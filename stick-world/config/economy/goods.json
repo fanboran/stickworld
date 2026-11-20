@@ -1,0 +1,163 @@
+{
+  "log": {
+    "id": "log",
+    "name_zh": "原木",
+    "category": "basic",
+    "icon": "🌲",
+    "desc": "伐木队采自树林——柱/椽/梁的毛料与锯解原料"
+  },
+  "iron_ore": {
+    "id": "iron_ore",
+    "name_zh": "铁矿",
+    "category": "basic",
+    "icon": "🪨",
+    "desc": "矿物·暂只做铁——采矿队采自矿洞"
+  },
+  "crops": {
+    "id": "crops",
+    "name_zh": "农作物",
+    "category": "basic",
+    "icon": "🌾",
+    "desc": "耕地产出——入药与纤维（搓绳）原料；进食可选增益、无饥饿（机制后续）"
+  },
+  "thatch": {
+    "id": "thatch",
+    "name_zh": "茅草",
+    "category": "mat",
+    "icon": "🌿",
+    "desc": "收割副产（麦秆梳束成捆）——茅草顶铺苫料（正片 thatch 材质）"
+  },
+  "timber": {
+    "id": "timber",
+    "name_zh": "木材",
+    "category": "mat",
+    "icon": "🪵",
+    "desc": "锯木坊锯解原木所得（锯材通用料）"
+  },
+  "charcoal": {
+    "id": "charcoal",
+    "name_zh": "木炭",
+    "category": "mat",
+    "icon": "⚫",
+    "desc": "炭窑焖烧木材所得（3柴1炭）——冶炼燃料：近纯碳无硫、兼还原剂（柴热值不足）"
+  },
+  "plank": {
+    "id": "plank",
+    "name_zh": "木板",
+    "category": "mat",
+    "icon": "🟫",
+    "desc": "锯木坊刨光木材所得——板墙/地板/门窗料"
+  },
+  "beam": {
+    "id": "beam",
+    "name_zh": "木梁",
+    "category": "mat",
+    "icon": "🪓",
+    "desc": "锯木坊制梁所得——梁柱构建筑的承重梁与椽"
+  },
+  "shingle": {
+    "id": "shingle",
+    "name_zh": "木瓦",
+    "category": "mat",
+    "icon": "🧱",
+    "desc": "锯木坊制瓦（木板开片）——屋面覆盖"
+  },
+  "door": {
+    "id": "door",
+    "name_zh": "门扇",
+    "category": "mat",
+    "icon": "🚪",
+    "desc": "锯木坊制门（板料拼装）——梁柱构建筑门窗安装环节到场料"
+  },
+  "window": {
+    "id": "window",
+    "name_zh": "窗扇",
+    "category": "mat",
+    "icon": "🔲",
+    "desc": "锯木坊制窗（板料拼装）——梁柱构建筑门窗安装环节到场料"
+  },
+  "iron_ingot": {
+    "id": "iron_ingot",
+    "name_zh": "铁锭",
+    "category": "mat",
+    "icon": "🔩",
+    "desc": "冶炼坊自产（或初始库存）"
+  },
+  "nail": {
+    "id": "nail",
+    "name_zh": "铁钉",
+    "category": "mat",
+    "icon": "📌",
+    "desc": "锻造坊制钉（铁锭冲打）——连接紧固件"
+  },
+  "iron_plate": {
+    "id": "iron_plate",
+    "name_zh": "铁板",
+    "category": "mat",
+    "icon": "⬜",
+    "desc": "锻造坊轧板（铁锭辗轧）——耐火铺面/器具"
+  },
+  "rope": {
+    "id": "rope",
+    "name_zh": "绳索",
+    "category": "mat",
+    "icon": "🪢",
+    "desc": "木器坊搓绳（农作物纤维）——绑扎/索具"
+  },
+  "iron_sword": {
+    "id": "iron_sword",
+    "name_zh": "铁剑",
+    "category": "prod",
+    "icon": "🗡️",
+    "desc": "锻造坊开刃出品——成军军械储备"
+  },
+  "potion": {
+    "id": "potion",
+    "name_zh": "药水",
+    "category": "prod",
+    "icon": "🧪",
+    "desc": "药剂坊熬制"
+  },
+  "handcart": {
+    "id": "handcart",
+    "name_zh": "手推车",
+    "category": "prod",
+    "icon": "🛒",
+    "desc": "木器坊装配——运输队载具（运力 1.8/人时）"
+  },
+  "molten_iron": {
+    "id": "molten_iron",
+    "name_zh": "铁水",
+    "category": "wip",
+    "icon": "",
+    "desc": "熔炼工序产出（铁矿+木材化铁水）——厂内物品，不可离厂，供锻打"
+  },
+  "billet": {
+    "id": "billet",
+    "name_zh": "毛坯",
+    "category": "wip",
+    "icon": "",
+    "desc": "锻打工序产出（铁水或铁锭锻毛坯）——厂内物品，不可离厂，供淬火"
+  },
+  "quenched_blade": {
+    "id": "quenched_blade",
+    "name_zh": "淬火件",
+    "category": "wip",
+    "icon": "",
+    "desc": "淬火工序产出（毛坯淬火）——厂内物品，不可离厂，供开刃"
+  },
+  "refined_herb": {
+    "id": "refined_herb",
+    "name_zh": "净药材",
+    "category": "wip",
+    "icon": "",
+    "desc": "炮制工序产出（农作物炮制净药材）——厂内物品，不可离厂，供熬制"
+  },
+  "cart_parts": {
+    "id": "cart_parts",
+    "name_zh": "车料",
+    "category": "wip",
+    "icon": "",
+    "desc": "备料工序产出（木板+铁锭备成车料）——厂内物品，不可离厂，供装配"
+  }
+}

@@ -114,6 +114,7 @@ const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_org_slots.gd",
 	"res://tests/unit/test_org_prereqs.gd",
 	"res://tests/unit/test_training_post.gd",
+	"res://tests/unit/test_economy_db.gd",
 ]
 
 ## unit 层 .tscn 反向自检豁免名单（默认空）。

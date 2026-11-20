@@ -4,8 +4,8 @@ extends RefCounted
 ## 放收尾不进加载屏步骤表（步骤数是加载屏副进度条契约）。所有消费端经
 ## group 查找（economy_api / settlement_panel），不给 GameRoot 加字段/接口。
 
-const EconomySetupScript := preload("res://modules/economy/setup.gd")
-const PanelScript := preload("res://modules/economy/ui/settlement_panel.gd")
+const EconomySetupScript := preload("res://modules/economy/setup.gd")  # audit-exempt: world 组合根装配 economy 自装配器
+const PanelScript := preload("res://modules/economy/ui/settlement_panel.gd")  # audit-exempt: world 组合根挂载经济面板
 const BridgeScript := preload("res://modules/world/scripts/settlement_bridge.gd")
 
 

@@ -1,0 +1,156 @@
+extends Node
+## 批量模式完成信号（TestRunner.finish_process 发射，batch_runner 消费）
+signal test_done(code: int)
+## 单元测试：聚落经济内核（SettlementSim）——开局/生产/施工/物流/人口/存档/样板 soak。
+##
+## 运行：进 tests/batch_runner.gd 的 UNIT_SCRIPTS（`bash tests/run_unit.sh`）。
+## 纯 RefCounted 状态 + JSON 数据表，零 autoload/场景树——unit 层准入。
+
+@warning_ignore("shadowed_global_identifier")
+const TestRunner := preload("res://tests/core/test_runner.gd")
+const StateScript := preload("res://modules/economy/scripts/settlement_state.gd")
+const Sim := preload("res://modules/economy/scripts/settlement_sim.gd")
+const Orgs := preload("res://modules/economy/scripts/sim/sim_orgs.gd")
+const Construction := preload("res://modules/economy/scripts/sim/sim_construction.gd")
+
+var _runner: TestRunner
+
+
+func _ready() -> void:
+	_runner = TestRunner.new()
+	_runner.add_test("聚落: 开局最小形态（根组织/预置建筑/10人/自举本金）", _test_reset)
+	_runner.add_test("聚落: 锯木线（设备门槛→原木出木材）", _test_sawmill)
+	_runner.add_test("聚落: 结构工作量制施工（民居全环节落成）", _test_construction)
+	_runner.add_test("聚落: 拉动制物流（关收货堆积→开收货回运）", _test_logistics)
+	_runner.add_test("聚落: 床位移民（空床来投）", _test_migration)
+	_runner.add_test("聚落: 存档 JSON 往返后继续推进等价", _test_save_roundtrip)
+	_runner.add_test("聚落: 完全体样板 200 时 soak（人口/剑产出）", _test_demo_soak)
+	_runner.run()
+	print(_runner.summary())
+	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
+
+
+func _test_reset() -> void:
+	var s = StateScript.new()
+	Sim.reset(s, 1001)
+	_runner.assert_equal(s.people.size(), 10, "开局 10 人（你+动员官+村民×8）")
+	_runner.assert_equal(s.orgs.size(), 1, "根组织唯一")
+	_runner.assert_equal(s.order.size(), 1, "组织序唯一")
+	_runner.assert_equal(s.count_buildings("warehouse"), 1, "仓库预置一座")
+	_runner.assert_equal(s.count_buildings("town_hall"), 1, "市政厅预置一座")
+	_runner.assert_equal(s.stock("log"), 30.0, "自举原木 30")
+	_runner.assert_equal(s.stock("timber"), 20.0, "自举木材 20")
+	_runner.assert_equal(s.housing_cap(), 0, "开局无民居/无床位")
+	var root: Dictionary = s.org("o001")
+	_runner.assert_equal(String(root.get("name", "")), "聚落", "根组织名为聚落")
+	_runner.assert_equal((root.get("slots", {}).get("市长", {}).get("persons", []) as Array).size(), 1, "市长在编（你）")
+	_runner.assert_equal((root.get("slots", {}).get("军事", {}).get("persons", []) as Array).size(), 1, "动员官在军事岗")
+
+
+func _test_sawmill() -> void:
+	var s = StateScript.new()
+	Sim.reset(s, 2222)
+	s.buildings["sawmill"] = [{
+		"id": "b900", "type": "sawmill", "storeys": 1,
+		"interior": {"锯架": true}, "org_id": "", "operational": true,
+	}]
+	var saw := Orgs.add_org_raw(s, "sawmill_shop", "锯木坊")
+	_runner.assert_false(saw.is_empty(), "锯木坊组织实例化")
+	_runner.assert_equal(String(saw.get("building_id", "")), "b900", "组织自动进驻空置锯木坊")
+	var idle: Array = s.idle_people()
+	_runner.assert_true(Orgs.put_person(s, String(saw.get("id", "")), "锯解", String(idle[0].get("id", ""))), "派一人锯解")
+	var before: float = s.stock("timber")
+	for i in 10:
+		Sim.advance(s, 1.0)
+	_runner.assert_gt(s.stock("timber"), before, "10 时后木材增加（原木→木材）")
+	_runner.assert_lt(s.stock("log"), 30.0, "原木被消耗")
+	# 设备门槛：没有制梁台，制梁工序不可跑
+	var beam_before: float = s.stock("beam")
+	for i in 5:
+		Sim.advance(s, 1.0)
+	_runner.assert_equal(s.stock("beam"), beam_before, "缺设备时制梁不产")
+
+
+func _test_construction() -> void:
+	var s = StateScript.new()
+	Sim.reset(s, 3333)
+	var crew := Orgs.add_org_raw(s, "construction_crew", "工程队")
+	var pool: Array = s.idle_people()
+	Orgs.put_person(s, String(crew.get("id", "")), "木作", String(pool[0].get("id", "")))
+	Orgs.put_person(s, String(crew.get("id", "")), "泥瓦", String(pool[1].get("id", "")))
+	Orgs.put_person(s, String(crew.get("id", "")), "小工", String(pool[2].get("id", "")))
+	Orgs.put_person(s, String(crew.get("id", "")), "小工", String(pool[3].get("id", "")))
+	_runner.assert_true(Sim.queue_shell(s, "house", "右"), "民居施工单可下（料齐）")
+	_runner.assert_equal(s.build_orders.size(), 1, "施工队列 1 单")
+	var log_before: float = s.stock("log")
+	for i in 300:
+		Sim.advance(s, 1.0)
+	_runner.assert_equal(s.count_buildings("house"), 1, "民居落成（全环节）")
+	_runner.assert_equal(s.build_orders.size(), 0, "施工队列清空")
+	_runner.assert_lt(s.stock("log"), log_before, "逐环节扣料（原木下降）")
+	_runner.assert_equal(s.housing_cap(), 4, "无床铺民居基准 4 位")
+
+
+func _test_logistics() -> void:
+	var s = StateScript.new()
+	Sim.reset(s, 4444)
+	var lumber := Orgs.add_org_raw(s, "lumber_team", "伐木队")
+	var pool: Array = s.idle_people()
+	Orgs.put_person(s, String(lumber.get("id", "")), "伐木", String(pool[0].get("id", "")))
+	# 默认收货全关：产出堆产地
+	for i in 10:
+		Sim.advance(s, 1.0)
+	_runner.assert_gt(float(s.buffers.get("树林|log", 0.0)), 0.0, "收货关时原木堆在产地")
+	var stock_before: float = s.stock("log")
+	s.intake["log"] = true
+	var haul := Orgs.add_org_raw(s, "transport_team", "运输队")
+	var pool2: Array = s.idle_people()
+	Orgs.put_person(s, String(haul.get("id", "")), "库管", String(pool2[0].get("id", "")))
+	Orgs.put_person(s, String(haul.get("id", "")), "搬运", String(pool2[1].get("id", "")))
+	for i in 20:
+		Sim.advance(s, 1.0)
+	_runner.assert_gt(s.stock("log"), stock_before, "收货开+库管/搬运在岗→回运入库")
+	_runner.assert_lt(float(s.buffers.get("树林|log", 0.0)), 4.0, "产地堆被搬走")
+
+
+func _test_migration() -> void:
+	var s = StateScript.new()
+	Sim.reset(s, 5555)
+	s.buildings["house"] = [
+		{"id": "h1", "type": "house", "storeys": 1, "interior": {"床铺": true}, "org_id": "", "operational": true},
+		{"id": "h2", "type": "house", "storeys": 1, "interior": {"床铺": true}, "org_id": "", "operational": true},
+	]
+	_runner.assert_equal(s.housing_cap(), 16, "2 座带床民居=16 位")
+	var before: int = s.people.size()
+	Sim.advance(s, 24.0)
+	_runner.assert_equal(s.people.size(), before + 1, "24 时后空床引来一名移民")
+
+
+func _test_save_roundtrip() -> void:
+	var a = StateScript.new()
+	Sim.load_demo(a)
+	var json_text := JSON.stringify(a.to_dict())
+	var parsed: Variant = JSON.parse_string(json_text)
+	_runner.assert_true(parsed is Dictionary, "存档 JSON 可解析")
+	var b = StateScript.new()
+	b.from_dict(parsed)
+	_runner.assert_equal(b.people.size(), a.people.size(), "往返人口数一致")
+	_runner.assert_equal(b.order.size(), a.order.size(), "往返组织数一致")
+	for i in 10:
+		Sim.advance(a, 1.0)
+		Sim.advance(b, 1.0)
+	_runner.assert_approx(b.stock("iron_sword"), a.stock("iron_sword"), 0.01, "往返后继续推进剑产出一致")
+	_runner.assert_approx(b.stock("timber"), a.stock("timber"), 0.01, "往返后木材存量一致")
+
+
+func _test_demo_soak() -> void:
+	var s = StateScript.new()
+	Sim.load_demo(s)
+	_runner.assert_equal(s.people.size(), 57, "样板 57 人（你+动员官+55 村民）")
+	_runner.assert_equal(s.count_buildings("house"), 7, "样板 7 座民居")
+	_runner.assert_equal(s.housing_cap(), 56, "7 座带床民居=56 位")
+	for i in 200:
+		Sim.advance(s, 1.0)
+	_runner.assert_gt(float(s.people.size()), 50.0, "200 时后人口未崩（无大规模离乡）")
+	_runner.assert_gt(s.stock("iron_sword"), 20.0, "锻造线产出铁剑")
+	_runner.assert_gt(float(s.stock("timber") + s.stock("plank") + s.stock("iron_ingot")), 0.0, "加工品有存量")

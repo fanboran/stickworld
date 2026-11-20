@@ -36,7 +36,7 @@ func _run() -> void:
 	_api = ApiScript.new()
 	_api.name = "EconomyAPI"
 	add_child(_api)
-	_api.load_demo()
+	_api.setup(20261120)  # 先拍开局空槽形态
 	var fake := FakeRoot.new()
 	fake.name = "FakeGameRoot"
 	fake.api = _api
@@ -46,6 +46,9 @@ func _run() -> void:
 	_panel.setup(fake)
 	_panel.open()
 	await _frames(8)
+	await _shot("settlement_00_start")
+	_api.load_demo()
+	await _frames(4)
 	await _shot("settlement_01_org")
 	_panel._tab_index = 1
 	_panel._refresh()

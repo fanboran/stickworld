@@ -3,12 +3,16 @@ extends RefCounted
 ## 只读 api 状态 + 转发玩家操作；规则在 economy/scripts/sim/sim_orgs.gd。
 
 const POS_LABEL := {"must": "必须", "semi": "半必须", "gain": "增益"}
+const DB := preload("res://modules/economy/scripts/economy_db.gd")
 
 
 func build(panel, parent: VBoxContainer) -> void:
 	var api: Node = panel.api
 	StickKit.label(parent, "组织（根组织 = 聚落；空槽点「派人」补员；有人在编后可「筹建」子组织）",
 			StickKit.LabelKind.HINT)
+	var next_hint := _next_hint(api)
+	if not next_hint.is_empty():
+		StickKit.label(parent, "下一步：" + next_hint, StickKit.LabelKind.BODY)
 	for oid_v in api.get_order():
 		var oid := String(oid_v)
 		var org: Dictionary = api.get_org(oid)
@@ -71,11 +75,27 @@ func _build_org_card(panel, parent: VBoxContainer, oid: String, org: Dictionary)
 					StickKit.ButtonKind.NORMAL, 24.0)
 
 
+## 开局引导：按当前组织树给出最小下一步（不替代 O1 目标链，只防玩家无头苍蝇）。
+func _next_hint(api: Node) -> String:
+	if api.state.first_org_of_template("production_bureau").is_empty():
+		return "根组织「生产」槽派人，再筹建生产局（采集/建造/制造三线）"
+	if api.state.first_org_of_template("lumber_team").is_empty():
+		return "生产局→采集→采集中心→伐木槽派人→筹建伐木队（原木来源）"
+	if api.state.first_org_of_template("sawmill_shop").is_empty():
+		return "生产局→制造→制造中心→锯木槽派人→筹建锯木坊（木材/木板）"
+	var saw: Dictionary = api.state.first_org_of_template("sawmill_shop")
+	if String(saw.get("building_id", "")).is_empty():
+		return "建筑页建一座锯木坊，落成后自动接纳锯木坊组织"
+	if not api.state.org_equip(saw, "锯架"):
+		return "建筑页给锯木坊装「锯架」，再给锯解槽派人"
+	return ""
+
+
 func _building_name(api: Node, building_id: String) -> String:
 	if building_id.is_empty():
 		return ""
 	for type in api.get_buildings():
 		for inst in api.get_buildings()[type]:
 			if String(inst.get("id", "")) == building_id:
-				return String(type)
+				return String(DB.get_building(String(type)).get("name_zh", type))
 	return ""

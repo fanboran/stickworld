@@ -46,4 +46,5 @@ economy/
 - 焦点城 = 出生聚落 + 玩家所在城；离屏城仍走 `core/entities/world_ledger.gd` 账面 tick。
 - 场景村民 = 经济人口投影（`world/scripts/settlement_bridge.gd`）；岗位动画/建筑实体落位待下一批。
 - 六厂数据/工序已齐；燃料链/库存曲线数值仍偏紧，调优归 E6。
+- 建筑解锁门禁：smithy→`tech_smithing`、alchemy→`tech_medicine`、academy→`tech_education`、barracks/training_ground→`tech_military_1`；里程碑在 `world/scripts/settlement_objectives.gd` 发放，`SettlementState.unlock_checker` 由 API 绑 `WorldState.has_unlock`（单测未注入=全放行）。
 - 旧 `town_life` 三职业与工时建造仍保留作 legacy 链路，正片入口走本模块面板。

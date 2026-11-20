@@ -48,6 +48,7 @@ func _ready() -> void:
 
 func setup(seed_value: int = 0) -> void:
 	SimScript.reset(state, seed_value)
+	_bind_unlock_checker()
 	_feed_seen = 0
 	_last_game_time = -1.0
 	_time_accum = 0.0
@@ -62,6 +63,7 @@ func setup(seed_value: int = 0) -> void:
 
 func load_demo() -> void:
 	SimScript.load_demo(state)
+	_bind_unlock_checker()
 	_feed_seen = 0
 	_last_game_time = -1.0
 	_time_accum = 0.0
@@ -184,6 +186,11 @@ func _flush_feed() -> void:
 		var row: Dictionary = state.feed[_feed_seen]
 		feed_posted.emit(String(row.get("text", "")), String(row.get("level", "")))
 		_feed_seen += 1
+
+
+func _bind_unlock_checker() -> void:
+	var ws := get_node_or_null("/root/WorldState")
+	state.unlock_checker = Callable(ws, "has_unlock") if ws != null and ws.has_method("has_unlock") else Callable()
 
 
 # ─────────────────────────── 查询 ────────────────────────────
@@ -404,6 +411,7 @@ func to_dict() -> Dictionary:
 
 func from_dict(data: Dictionary) -> void:
 	state.from_dict(data)
+	_bind_unlock_checker()
 	_initialized = true
 	_feed_seen = 0
 	_last_game_time = -1.0

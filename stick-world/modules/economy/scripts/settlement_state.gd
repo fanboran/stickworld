@@ -60,6 +60,9 @@ var rates: Dictionary = {}
 
 const DB := preload("res://modules/economy/scripts/economy_db.gd")
 
+## 解锁查询注入（API 装配时绑定 WorldState.has_unlock；单测/裸环境未注入 = 全放行）
+var unlock_checker: Callable = Callable()
+
 
 # ─────────────────────────── 查询 ────────────────────────────
 
@@ -197,6 +200,14 @@ func org_equip(org_data: Dictionary, item: String) -> bool:
 			if String(inst.get("id", "")) == building_id:
 				return (inst.get("interior", {}) as Dictionary).has(item)
 	return false
+
+
+func has_unlock(unlock_id: String) -> bool:
+	if unlock_id.is_empty():
+		return true
+	if not unlock_checker.is_valid():
+		return true
+	return bool(unlock_checker.call(unlock_id))
 
 
 func building_by_id(building_id: String) -> Dictionary:

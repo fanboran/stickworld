@@ -7,6 +7,19 @@ extends Node
 
 const QuestPanelScript := preload("res://modules/ui_global/scripts/hud/quest_panel.gd")
 
+## 里程碑 → 解锁发放（WorldState.grant_unlock；幂等，已解锁不重复播报）
+const UNLOCK_GRANTS := {
+	"sawmill": ["tech_smithing"],
+	"forge": ["tech_medicine", "tech_military_1"],
+	"army": ["tech_education"],
+}
+const UNLOCK_LABELS := {
+	"tech_smithing": "锻造坊",
+	"tech_medicine": "药剂坊",
+	"tech_military_1": "兵营/训练场",
+	"tech_education": "书院",
+}
+
 const OBJECTIVES := [
 	{"id": "production", "title": "搭起生产局",
 		"desc": "根组织「生产」槽派人，再筹建生产局（采集/建造/制造三线）"},
@@ -62,9 +75,23 @@ func _evaluate() -> void:
 			_panel.show_quest(String(obj["title"]), String(obj["desc"]))
 			return
 		_panel.mark_done(String(obj["title"]))
+		_grant_unlocks(String(obj["id"]))
 		_done[String(obj["id"])] = true
 		_next += 1
 	_panel.show_all_done()
+
+
+func _grant_unlocks(obj_id: String) -> void:
+	var ws := get_node_or_null("/root/WorldState")
+	if ws == null or not ws.has_method("grant_unlock"):
+		return
+	for unlock_id in (UNLOCK_GRANTS.get(obj_id, []) as Array):
+		if not ws.grant_unlock(String(unlock_id)):
+			continue
+		var bus := get_node_or_null("/root/EventBus")
+		if bus != null and bus.has_signal("ui_notification"):
+			bus.ui_notification.emit("解锁",
+					"新建筑可建：%s" % String(UNLOCK_LABELS.get(unlock_id, unlock_id)), "good")
 
 
 func _is_done(obj_id: String) -> bool:

@@ -28,9 +28,33 @@
     "prebuilt": false,
     "desc": "伐木队办公与工具场所（无它也能伐：探测/记录被禁）",
     "interior": [
-      { "item": "办公桌椅", "cost": { "timber": 6 }, "work": 6, "w": 2, "unlock": "解锁伐木队的探测/记录槽" },
-      { "item": "工具架", "cost": { "plank": 4 }, "work": 6, "w": 1, "effect": "伐木速率+25%" },
-      { "item": "额外椅子", "cost": { "plank": 2 }, "work": 3, "w": 1, "effect": "木材信息联络更快" }
+      {
+        "item": "办公桌椅",
+        "cost": {
+          "timber": 6
+        },
+        "work": 6,
+        "w": 2,
+        "unlock": "解锁伐木队的探测/记录槽"
+      },
+      {
+        "item": "工具架",
+        "cost": {
+          "plank": 4
+        },
+        "work": 6,
+        "w": 1,
+        "effect": "伐木速率+25%"
+      },
+      {
+        "item": "额外椅子",
+        "cost": {
+          "plank": 2
+        },
+        "work": 3,
+        "w": 1,
+        "effect": "木材信息联络更快"
+      }
     ]
   },
   "charcoal_kiln": {
@@ -42,9 +66,35 @@
     "prebuilt": false,
     "desc": "林边焖烧木炭——3柴1炭；炭易碎不宜远运，就地设窑",
     "interior": [
-      { "item": "窑膛", "cost": { "log": 4, "thatch": 2 }, "work": 6, "w": 2, "unlock": "烧炭工序（木材×3→木炭）" },
-      { "item": "守窑棚", "cost": { "log": 2, "thatch": 2 }, "work": 3, "w": 1, "effect": "烧炭工长班值守（焖烧数日不断人）" },
-      { "item": "炭棚", "cost": { "plank": 3 }, "work": 3, "w": 1, "effect": "贮炭防潮（机制后续）" }
+      {
+        "item": "窑膛",
+        "cost": {
+          "log": 4,
+          "thatch": 2
+        },
+        "work": 6,
+        "w": 2,
+        "unlock": "烧炭工序（木材×3→木炭）"
+      },
+      {
+        "item": "守窑棚",
+        "cost": {
+          "log": 2,
+          "thatch": 2
+        },
+        "work": 3,
+        "w": 1,
+        "effect": "烧炭工长班值守（焖烧数日不断人）"
+      },
+      {
+        "item": "炭棚",
+        "cost": {
+          "plank": 3
+        },
+        "work": 3,
+        "w": 1,
+        "effect": "贮炭防潮（机制后续）"
+      }
     ]
   },
   "sawmill": {
@@ -56,12 +106,60 @@
     "prebuilt": false,
     "desc": "锯解→制梁→制瓦→刨光→制门→制窗：原木出材，板出成品（开敞锯棚）",
     "interior": [
-      { "item": "锯架", "cost": { "timber": 8 }, "work": 8, "w": 2, "unlock": "锯解工序（原木→木材）" },
-      { "item": "制梁台", "cost": { "timber": 6 }, "work": 6, "w": 2, "unlock": "制梁工序（原木→木梁）" },
-      { "item": "制瓦刀", "cost": { "plank": 3 }, "work": 5, "w": 1, "unlock": "制瓦工序（木板→木瓦，需木工）" },
-      { "item": "刨台", "cost": { "plank": 2 }, "work": 5, "w": 2, "unlock": "刨光工序（木材→木板，需木工）" },
-      { "item": "制门台", "cost": { "plank": 4 }, "work": 5, "w": 2, "unlock": "制门工序（木板×2→门扇，需木工）" },
-      { "item": "制窗台", "cost": { "plank": 2 }, "work": 3, "w": 1, "unlock": "制窗工序（木板→窗扇，需木工）" }
+      {
+        "item": "锯架",
+        "cost": {
+          "timber": 8
+        },
+        "work": 8,
+        "w": 2,
+        "unlock": "锯解工序（原木→木材）"
+      },
+      {
+        "item": "制梁台",
+        "cost": {
+          "timber": 6
+        },
+        "work": 6,
+        "w": 2,
+        "unlock": "制梁工序（原木→木梁）"
+      },
+      {
+        "item": "制瓦刀",
+        "cost": {
+          "plank": 3
+        },
+        "work": 5,
+        "w": 1,
+        "unlock": "制瓦工序（木板→木瓦，需木工）"
+      },
+      {
+        "item": "刨台",
+        "cost": {
+          "plank": 2
+        },
+        "work": 5,
+        "w": 2,
+        "unlock": "刨光工序（木材→木板，需木工）"
+      },
+      {
+        "item": "制门台",
+        "cost": {
+          "plank": 4
+        },
+        "work": 5,
+        "w": 2,
+        "unlock": "制门工序（木板×2→门扇，需木工）"
+      },
+      {
+        "item": "制窗台",
+        "cost": {
+          "plank": 2
+        },
+        "work": 3,
+        "w": 1,
+        "unlock": "制窗工序（木板→窗扇，需木工）"
+      }
     ]
   },
   "smithy": {
@@ -73,14 +171,75 @@
     "prebuilt": false,
     "desc": "熔炼→锻打→淬火→开刃→制钉→轧板，出铁剑/铁钉/铁板（半成品不出厂）",
     "interior": [
-      { "item": "熔炉", "cost": { "timber": 8, "plank": 4, "iron_ore": 2 }, "work": 10, "w": 2, "unlock": "熔炼工序（铁矿+木材→铁水）" },
-      { "item": "铁砧", "cost": { "iron_ore": 4 }, "work": 8, "w": 2, "unlock": "锻打工序（铁水/铁锭→毛坯）" },
-      { "item": "水槽", "cost": { "timber": 6 }, "work": 5, "w": 1, "unlock": "淬火工序（毛坯→淬火件）" },
-      { "item": "磨石", "cost": { "iron_ore": 2 }, "work": 5, "w": 1, "unlock": "开刃工序（淬火件→铁剑，需锻造）" },
-      { "item": "制钉模", "cost": { "iron_ingot": 2, "timber": 2 }, "work": 6, "w": 1, "unlock": "制钉工序（铁锭→铁钉×4，需锻造）" },
-      { "item": "轧辊", "cost": { "iron_ingot": 3 }, "work": 6, "w": 1, "unlock": "轧板工序（铁锭→铁板，需锻造）" },
-      { "item": "风箱", "cost": { "timber": 4, "iron_ore": 1 }, "work": 4, "w": 1, "unlock": "风箱岗：拉风箱助熔，熔炼提速（鼓风提炉温）" }
-    ]
+      {
+        "item": "熔炉",
+        "cost": {
+          "timber": 8,
+          "plank": 4,
+          "iron_ore": 2
+        },
+        "work": 10,
+        "w": 2,
+        "unlock": "熔炼工序（铁矿+木材→铁水）"
+      },
+      {
+        "item": "铁砧",
+        "cost": {
+          "iron_ore": 4
+        },
+        "work": 8,
+        "w": 2,
+        "unlock": "锻打工序（铁水/铁锭→毛坯）"
+      },
+      {
+        "item": "水槽",
+        "cost": {
+          "timber": 6
+        },
+        "work": 5,
+        "w": 1,
+        "unlock": "淬火工序（毛坯→淬火件）"
+      },
+      {
+        "item": "磨石",
+        "cost": {
+          "iron_ore": 2
+        },
+        "work": 5,
+        "w": 1,
+        "unlock": "开刃工序（淬火件→铁剑，需锻造）"
+      },
+      {
+        "item": "制钉模",
+        "cost": {
+          "iron_ingot": 2,
+          "timber": 2
+        },
+        "work": 6,
+        "w": 1,
+        "unlock": "制钉工序（铁锭→铁钉×4，需锻造）"
+      },
+      {
+        "item": "轧辊",
+        "cost": {
+          "iron_ingot": 3
+        },
+        "work": 6,
+        "w": 1,
+        "unlock": "轧板工序（铁锭→铁板，需锻造）"
+      },
+      {
+        "item": "风箱",
+        "cost": {
+          "timber": 4,
+          "iron_ore": 1
+        },
+        "work": 4,
+        "w": 1,
+        "unlock": "风箱岗：拉风箱助熔，熔炼提速（鼓风提炉温）"
+      }
+    ],
+    "unlock": "tech_smithing"
   },
   "alchemy": {
     "id": "alchemy",
@@ -91,9 +250,26 @@
     "prebuilt": false,
     "desc": "农作物 → 净药材 → 药水",
     "interior": [
-      { "item": "切药刀", "cost": { "iron_ore": 1 }, "work": 4, "w": 1, "unlock": "炮制工序（农作物→净药材）" },
-      { "item": "药炉", "cost": { "timber": 8 }, "work": 6, "w": 2, "unlock": "熬制工序（净药材→药水，需制药）" }
-    ]
+      {
+        "item": "切药刀",
+        "cost": {
+          "iron_ore": 1
+        },
+        "work": 4,
+        "w": 1,
+        "unlock": "炮制工序（农作物→净药材）"
+      },
+      {
+        "item": "药炉",
+        "cost": {
+          "timber": 8
+        },
+        "work": 6,
+        "w": 2,
+        "unlock": "熬制工序（净药材→药水，需制药）"
+      }
+    ],
+    "unlock": "tech_medicine"
   },
   "training_ground": {
     "id": "training_ground",
@@ -103,11 +279,37 @@
     "floors": 3,
     "prebuilt": false,
     "desc": "教官与受训编制的训练场地",
-    "patch": { "门窗": { "cost": { "door": 1, "nail": 2, "rope": 2 } } },
+    "patch": {
+      "门窗": {
+        "cost": {
+          "door": 1,
+          "nail": 2,
+          "rope": 2
+        }
+      }
+    },
     "interior": [
-      { "item": "木人桩", "cost": { "timber": 6 }, "work": 6, "w": 1, "unlock": "解锁教官岗" },
-      { "item": "靶场", "cost": { "plank": 2, "rope": 2 }, "work": 5, "w": 2, "effect": "演武器材（机制后续）" }
-    ]
+      {
+        "item": "木人桩",
+        "cost": {
+          "timber": 6
+        },
+        "work": 6,
+        "w": 1,
+        "unlock": "解锁教官岗"
+      },
+      {
+        "item": "靶场",
+        "cost": {
+          "plank": 2,
+          "rope": 2
+        },
+        "work": 5,
+        "w": 2,
+        "effect": "演武器材（机制后续）"
+      }
+    ],
+    "unlock": "tech_military_1"
   },
   "barracks": {
     "id": "barracks",
@@ -117,7 +319,8 @@
     "floors": 3,
     "prebuilt": false,
     "desc": "常备军的营房",
-    "interior": []
+    "interior": [],
+    "unlock": "tech_military_1"
   },
   "office": {
     "id": "office",
@@ -128,7 +331,15 @@
     "prebuilt": false,
     "desc": "人事与组织的办公场所",
     "interior": [
-      { "item": "档案柜", "cost": { "timber": 5 }, "work": 5, "w": 2, "unlock": "人事岗就绪" }
+      {
+        "item": "档案柜",
+        "cost": {
+          "timber": 5
+        },
+        "work": 5,
+        "w": 2,
+        "unlock": "人事岗就绪"
+      }
     ]
   },
   "academy": {
@@ -139,11 +350,37 @@
     "floors": 3,
     "prebuilt": false,
     "desc": "研究与实验的场所",
-    "patch": { "门窗": { "cost": { "door": 1, "nail": 2, "rope": 2 } } },
+    "patch": {
+      "门窗": {
+        "cost": {
+          "door": 1,
+          "nail": 2,
+          "rope": 2
+        }
+      }
+    },
     "interior": [
-      { "item": "书架", "cost": { "plank": 4 }, "work": 5, "w": 2, "unlock": "解锁课题管理岗" },
-      { "item": "实验台", "cost": { "iron_ore": 2, "plank": 2 }, "work": 6, "w": 2, "unlock": "解锁实验岗" }
-    ]
+      {
+        "item": "书架",
+        "cost": {
+          "plank": 4
+        },
+        "work": 5,
+        "w": 2,
+        "unlock": "解锁课题管理岗"
+      },
+      {
+        "item": "实验台",
+        "cost": {
+          "iron_ore": 2,
+          "plank": 2
+        },
+        "work": 6,
+        "w": 2,
+        "unlock": "解锁实验岗"
+      }
+    ],
+    "unlock": "tech_education"
   },
   "house": {
     "id": "house",
@@ -154,7 +391,15 @@
     "prebuilt": false,
     "desc": "村民居住位（每层基准4位，装床铺翻倍）；有空位，移民来投；可加层至木质上限2层",
     "interior": [
-      { "item": "床铺", "cost": { "timber": 4 }, "work": 4, "w": 1, "effect": "居住位+4（按层折算）" }
+      {
+        "item": "床铺",
+        "cost": {
+          "timber": 4
+        },
+        "work": 4,
+        "w": 1,
+        "effect": "居住位+4（按层折算）"
+      }
     ]
   },
   "woodshop": {
@@ -166,9 +411,35 @@
     "prebuilt": false,
     "desc": "备料→搓绳→装配，出手推车/绳索（车料为厂内物品）",
     "interior": [
-      { "item": "木工台", "cost": { "timber": 8, "iron_ore": 2 }, "work": 8, "w": 2, "unlock": "备料工序（木板+铁锭→车料）" },
-      { "item": "搓绳架", "cost": { "timber": 4 }, "work": 4, "w": 2, "unlock": "搓绳工序（农作物×2→绳索）" },
-      { "item": "组装架", "cost": { "timber": 4, "iron_ore": 1 }, "work": 5, "w": 1, "unlock": "装配工序（车料→手推车，需木工）" }
+      {
+        "item": "木工台",
+        "cost": {
+          "timber": 8,
+          "iron_ore": 2
+        },
+        "work": 8,
+        "w": 2,
+        "unlock": "备料工序（木板+铁锭→车料）"
+      },
+      {
+        "item": "搓绳架",
+        "cost": {
+          "timber": 4
+        },
+        "work": 4,
+        "w": 2,
+        "unlock": "搓绳工序（农作物×2→绳索）"
+      },
+      {
+        "item": "组装架",
+        "cost": {
+          "timber": 4,
+          "iron_ore": 1
+        },
+        "work": 5,
+        "w": 1,
+        "unlock": "装配工序（车料→手推车，需木工）"
+      }
     ]
   },
   "smelter": {
@@ -179,9 +450,26 @@
     "floors": 3,
     "prebuilt": false,
     "desc": "矿石入炉炼铁，出铁锭",
-    "patch": { "门窗": { "cost": { "door": 1, "window": 1, "iron_ore": 2 } } },
+    "patch": {
+      "门窗": {
+        "cost": {
+          "door": 1,
+          "window": 1,
+          "iron_ore": 2
+        }
+      }
+    },
     "interior": [
-      { "item": "冶炼炉", "cost": { "iron_ore": 6, "plank": 4 }, "work": 12, "w": 2, "unlock": "冶炼工序（铁矿+木材→铁锭，需冶炼）" }
+      {
+        "item": "冶炼炉",
+        "cost": {
+          "iron_ore": 6,
+          "plank": 4
+        },
+        "work": 12,
+        "w": 2,
+        "unlock": "冶炼工序（铁矿+木材→铁锭，需冶炼）"
+      }
     ]
   }
 }

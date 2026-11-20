@@ -23,6 +23,7 @@ func _ready() -> void:
 	_runner.add_test("聚落: 结构工作量制施工（民居全环节落成）", _test_construction)
 	_runner.add_test("聚落: 拉动制物流（关收货堆积→开收货回运）", _test_logistics)
 	_runner.add_test("聚落: 床位移民（空床来投）", _test_migration)
+	_runner.add_test("聚落: 建筑解锁门禁（未解锁→资源检查前拒绝）", _test_unlock_gate)
 	_runner.add_test("聚落: 存档 JSON 往返后继续推进等价", _test_save_roundtrip)
 	_runner.add_test("聚落: 完全体样板 200 时 soak（人口/剑产出）", _test_demo_soak)
 	_runner.run()
@@ -124,6 +125,21 @@ func _test_migration() -> void:
 	var before: int = s.people.size()
 	Sim.advance(s, 24.0)
 	_runner.assert_equal(s.people.size(), before + 1, "24 时后空床引来一名移民")
+
+
+func _test_unlock_gate() -> void:
+	var s = StateScript.new()
+	Sim.reset(s, 6666)
+	s.unlock_checker = func(_id: String) -> bool: return false
+	var why := Construction.build_blocked(s, "shell", "smithy", "", -1)
+	_runner.assert_true(why.begins_with("未解锁"), "未解锁时锻造坊拒绝（实得：%s）" % why)
+	s.unlock_checker = func(_id: String) -> bool: return true
+	why = Construction.build_blocked(s, "shell", "smithy", "", -1)
+	_runner.assert_false(why.begins_with("未解锁"), "解锁后不再报未解锁（实得：%s）" % why)
+	# 无 unlock 字段的锯木坊不受影响
+	s.unlock_checker = func(_id: String) -> bool: return false
+	why = Construction.build_blocked(s, "shell", "sawmill", "", -1)
+	_runner.assert_false(why.begins_with("未解锁"), "无门禁建筑不受解锁影响")
 
 
 func _test_save_roundtrip() -> void:

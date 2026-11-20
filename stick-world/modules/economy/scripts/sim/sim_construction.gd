@@ -108,6 +108,9 @@ static func build_blocked(state, kind: String, building_type: String, item: Stri
 	var def: Dictionary = DB.get_building(building_type)
 	if def.is_empty():
 		return "未知建筑: %s" % building_type
+	var unlock_id := String(def.get("unlock", ""))
+	if not unlock_id.is_empty() and not state.has_unlock(unlock_id):
+		return "未解锁：%s" % unlock_id
 	if kind == "interior":
 		var inst: Dictionary = state.building(building_type, idx)
 		if inst.is_empty():

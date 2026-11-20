@@ -7,19 +7,41 @@ class_name WorldLedgerSetup extends RefCounted
 ## 后重跑装配会叠连旧连接造成多倍日 tick；方法绑定的连接随宿主节点释放
 ## 自动断开，天然幂等。同 root 重复装配另有护栏（按桥节点名查重）。
 ##
+## M3 扩充（W7/W8 离屏战争）：同一日脉冲桥同批推进战争账本
+## WorldWarLedger——先内政（WorldLedger 补员/成长）后战争（结算吃当日
+## 补员）。战争账是 runtime 账（wars/休战/邻接不进存档）：桥监听
+## EventBus.game_loaded（读档）与 WorldState.new_run_started（新开局，该信号
+## 在 WorldState 不在 EventBus）调 war.reset()——读档/新开局战争重置，
+## GameRoot 重建则随桥生灭整体换新实例。
+##
 ## 生命周期：桥节点随 GameRoot 子树生灭；本装配器自身 RefCounted 无状态。
 
 const ScriptLedger := preload("res://core/entities/world_ledger.gd")
+const ScriptWarLedger := preload("res://core/entities/world_war_ledger.gd")
 
 
-## 桥节点：连接绑定自身方法（_on_day），宿主释放即断连。
+## 桥节点：连接绑定自身方法（_on_day/_on_reset），宿主释放即断连。
 class Bridge extends Node:
+	## 战争账本实例（runtime 账，随桥生灭；类型见 ScriptWarLedger）
+	var war = null
+
+
 	func _ready() -> void:
 		EventBus.world_day_advanced.connect(_on_day)
+		EventBus.game_loaded.connect(_on_reset)
+		WorldState.new_run_started.connect(_on_reset)
+		war = ScriptWarLedger.new()
+		war.host = self
 
 
 	func _on_day() -> void:
 		ScriptLedger.advance_day(WorldState)
+		war.advance_day(WorldState)
+
+
+	## 读档/新开局：战争账重置（runtime 不进存档，世界账面城数据不动）
+	func _on_reset(_arg: int = -1) -> void:
+		war.reset()
 
 
 ## 装配入口（幂等）。root 传 GameRoot；桥挂其下随树生灭。

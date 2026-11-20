@@ -1,0 +1,49 @@
+# economy — 焦点聚落实体经济
+
+> 完整版蓝图 §3.3 的生产链层：建筑 × 人 × 工具，不是数值 tick。设计/契约见
+> [`聚落经济内核`](../../docs/技术/架构/数据与契约/聚落经济内核.md)；机制草案原型的活体来源是
+> [`tools/org_sim_web`](../../tools/org_sim_web/README.md)（sim.js），本模块是它的正片回铸。
+
+## 入口
+
+- `api.gd`：唯一对外面（Node）。信号 `settlement_changed` / `feed_posted` / `organization_ready` /
+  `building_completed` / `person_joined` / `person_left` / `production_stalled`；
+  方法见文件头。
+- `setup.gd`：world 收尾装配器（创建 `EconomyAPI`，订阅 `WorldState.new_run_started`）。
+- `ui/settlement_panel.gd`：B 键聚落管理面板（组织 / 建筑 / 仓库 / 总览四页）。
+
+## 结构
+
+```
+economy/
+├── api.gd                  # Node 门面（状态查询/玩家操作/存档/时钟驱动）
+├── setup.gd                # 装配器
+├── scripts/
+│   ├── economy_db.gd       # config/economy 四表装载 + validate
+│   ├── settlement_state.gd # 全部状态与 JSON 往返
+│   ├── settlement_sim.gd   # advance 编排 + 开局/样板
+│   └── sim/
+│       ├── sim_orgs.gd         # 人员/组织模板/槽位/筹建/工种
+│       ├── sim_production.gd   # 采集/工序/WIP/库存目标/停摆
+│       ├── sim_logistics.gd    # 产地堆/仓库拉动/载具磨损
+│       ├── sim_construction.gd # 环节 DAG/工种班组/落成/加层/软装
+│       └── sim_population.gd   # 移民/离乡/人事补员/自动扩建/训练
+└── ui/                     # 四页渲染（宿主 settlement_panel + 三子域）
+```
+
+数据表：`stick-world/config/economy/{goods,buildings,construction,orgs}.json`。运行时只认这些
+表；sim.js 只作设计参考，改设计先改表并同步 `org_sim_web`（活体草案）与系统文档。
+
+## 测试/工装
+
+- `tests/unit/test_settlement_sim.gd`：开局/锯木/施工/物流/移民/存档往返/样板 soak。
+- `tests/unit/test_economy_db.gd`：四表装载/完整性/映射。
+- `tests/dev/economy_smoke.gd`：headless 内核冒烟（开局/锯木/施工/物流/样板 600h）。
+- `tests/dev/economy_panel_shots.tscn`：四页截图（需显示运行）。
+
+## 当前边界
+
+- 焦点城 = 出生聚落 + 玩家所在城；离屏城仍走 `core/entities/world_ledger.gd` 账面 tick。
+- 场景村民 = 经济人口投影（`world/scripts/settlement_bridge.gd`）；岗位动画/建筑实体落位待下一批。
+- 六厂数据/工序已齐；燃料链/库存曲线数值仍偏紧，调优归 E6。
+- 旧 `town_life` 三职业与工时建造仍保留作 legacy 链路，正片入口走本模块面板。

@@ -26,6 +26,11 @@ var _initialized: bool = false
 ## 游戏时钟驱动（_process 读 WorldState.game_time 的小时差；暂停/倍速自动生效）
 var _last_game_time: float = -1.0
 var _time_accum: float = 0.0
+## 信号差分快照（人口/组织/建筑/停摆；advance 与玩家操作后对比发射）
+var _sig_people: Dictionary = {}
+var _sig_orgs: Dictionary = {}
+var _sig_buildings: Dictionary = {}
+var _sig_stalls: Dictionary = {}
 const TICK_STEP_HOURS := 0.25
 
 
@@ -47,8 +52,11 @@ func setup(seed_value: int = 0) -> void:
 	_last_game_time = -1.0
 	_time_accum = 0.0
 	_initialized = true
+	_snapshot_signals()
 	if OS.get_environment("STICK_ECONOMY_VERBOSE") == "1":
 		print("[Economy] setup seed=%d people=%d orgs=%d" % [seed_value, state.people.size(), state.order.size()])
+	if DisplayServer.get_name() != "headless":
+		call_deferred("_post_intro_hint")
 	settlement_changed.emit()
 
 
@@ -58,7 +66,14 @@ func load_demo() -> void:
 	_last_game_time = -1.0
 	_time_accum = 0.0
 	_initialized = true
+	_snapshot_signals()
 	settlement_changed.emit()
+
+
+func _post_intro_hint() -> void:
+	var bus := get_node_or_null("/root/EventBus")
+	if bus != null and bus.has_signal("ui_notification"):
+		bus.ui_notification.emit("聚落", "按 B 打开聚落管理（组织 / 建筑 / 仓库 / 总览）", "info")
 
 
 func is_initialized() -> bool:
@@ -70,6 +85,7 @@ func advance(dt: float) -> void:
 		return
 	SimScript.advance(state, dt)
 	_flush_feed()
+	_emit_signal_diffs()
 	settlement_changed.emit()
 
 
@@ -97,6 +113,68 @@ func _process(_delta: float) -> void:
 		SimScript.advance(state, TICK_STEP_HOURS)
 		_flush_feed()
 	settlement_changed.emit()
+
+
+# ─────────────────────────── 信号差分 ────────────────────────────
+
+func _snapshot_signals() -> void:
+	_sig_people = {}
+	for p in state.people:
+		_sig_people[String(p.get("id", ""))] = true
+	_sig_orgs = {}
+	for oid in state.order:
+		var o: Dictionary = state.orgs.get(oid, {})
+		_sig_orgs[String(oid)] = String(o.get("template", ""))
+	_sig_buildings = {}
+	for type in state.buildings:
+		var list: Array = state.buildings[type]
+		_sig_buildings[String(type)] = list.size()
+	_sig_stalls = {}
+	for oid in state.order:
+		var o: Dictionary = state.orgs.get(oid, {})
+		var reason := SimProduction.stall_info(state, o)
+		if not reason.is_empty():
+			_sig_stalls[String(oid)] = reason
+
+
+func _emit_signal_diffs() -> void:
+	# 人口进出
+	for p in state.people:
+		var pid := String(p.get("id", ""))
+		if not _sig_people.has(pid):
+			person_joined.emit(pid)
+			_sig_people[pid] = true
+	for pid in _sig_people.keys():
+		if state.person(String(pid)).is_empty():
+			person_left.emit(String(pid))
+			_sig_people.erase(pid)
+	# 组织新增（筹建/程序构筑）
+	for oid in state.order:
+		var o: Dictionary = state.orgs.get(oid, {})
+		if not _sig_orgs.has(String(oid)):
+			_sig_orgs[String(oid)] = String(o.get("template", ""))
+			organization_ready.emit(String(oid), String(o.get("template", "")))
+	# 建筑落成（按类型计数增加；取该类型最后一座 id）
+	for type in state.buildings:
+		var count: int = (state.buildings[type] as Array).size()
+		if count > int(_sig_buildings.get(String(type), 0)):
+			var list: Array = state.buildings[type]
+			var inst: Dictionary = list[count - 1]
+			building_completed.emit(String(inst.get("id", "")), String(type))
+		_sig_buildings[String(type)] = count
+	# 停摆新出现
+	for oid in state.order:
+		var o: Dictionary = state.orgs.get(oid, {})
+		var reason := SimProduction.stall_info(state, o)
+		if not reason.is_empty() and not _sig_stalls.has(String(oid)):
+			production_stalled.emit(String(oid), reason)
+	if not _sig_stalls.is_empty():
+		_sig_stalls = {}
+		for oid in state.order:
+			var o: Dictionary = state.orgs.get(oid, {})
+			var reason := SimProduction.stall_info(state, o)
+			if not reason.is_empty():
+				_sig_stalls[String(oid)] = reason
 
 
 func _flush_feed() -> void:
@@ -314,6 +392,7 @@ func get_person_by_entity(entity_id: String) -> Dictionary:
 
 func _after_action() -> void:
 	_flush_feed()
+	_emit_signal_diffs()
 	settlement_changed.emit()
 
 

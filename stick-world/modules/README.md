@@ -28,6 +28,7 @@
 | `tactics`              | 战术决策词汇（目标选择 TargetFinder + 战术号令 TacticalOrders，units/formation/combat 共用） | ✅ 在役       |
 | `stick_rig`            | 火柴人唯一视觉骨架（骨骼/动画/描边/血条/crowd 合批/武器表现，L1 渲染基础设施） | ✅ 在役       |
 | `construction`         | 建造/升级/拆除/修理（运行时）            | ✅ P0 完整     |
+| `economy`              | 焦点聚落实体经济（生产工序/结构工作量制施工/拉动物流/人口移民/组织槽位，B 键聚落管理面板） | ✅ 在役（E0-E7；六厂调优/存档集成待收） |
 | `building_gen`         | 程序化建筑生成（BuildingDef → 节点树）  | 🟡 B0-B2 阶段 |
 | `texture_gen`          | CPU 贴图 + GPU Shader 材质库     | ✅ 完整        |
 | `organization`         | 五层级通用组织管理（军/科/工/政/商）+ 槽位板子域（scripts/slots/：职能槽位/人员激活/机构嵌套，组织即制度） | ✅ 已收官（组织深化 + UI-W1~W4；槽位板骨架已立待接线） |

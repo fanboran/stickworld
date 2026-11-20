@@ -7,6 +7,8 @@ extends RefCounted
 const EconomySetupScript := preload("res://modules/economy/setup.gd")  # audit-exempt: world 组合根装配 economy 自装配器
 const PanelScript := preload("res://modules/economy/ui/settlement_panel.gd")  # audit-exempt: world 组合根挂载经济面板
 const BridgeScript := preload("res://modules/world/scripts/settlement_bridge.gd")
+const ObjectivesScript := preload("res://modules/world/scripts/settlement_objectives.gd")
+const ChronicleScript := preload("res://modules/world/scripts/world_chronicle.gd")
 
 
 static func assemble(root: Node) -> Node:
@@ -23,6 +25,18 @@ static func assemble(root: Node) -> Node:
 	var recruit_mgr: Node = root.get_node_or_null("RecruitManager")
 	if recruit_mgr != null:
 		recruit_mgr.set_process(false)
+	# 阶段目标卡：经济里程碑 → 既有 QuestPanel（左上 HUD 堆叠区）
+	var objectives := Node.new()
+	objectives.set_script(ObjectivesScript)
+	objectives.name = "SettlementObjectives"
+	root.add_child(objectives)
+	objectives.setup(root)
+	# 编年史：世界易手事件 → 通知 feed（W5 轻量先行）
+	var chronicle := Node.new()
+	chronicle.set_script(ChronicleScript)
+	chronicle.name = "WorldChronicle"
+	root.add_child(chronicle)
+	chronicle.setup(root)
 	# 聚落管理面板：挂 ModalOverlay（B 键开关；只读/转发经济 api）
 	var ui_root: Variant = root.get("ui_root")
 	if ui_root is Control:

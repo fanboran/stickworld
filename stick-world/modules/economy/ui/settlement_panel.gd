@@ -25,6 +25,7 @@ var _scroll: ScrollContainer = null
 var _content: VBoxContainer = null
 var _tab_index: int = 0
 var _refreshing: bool = false
+var _refresh_queued: bool = false
 
 
 func setup(_game_root: Node) -> void:
@@ -39,7 +40,22 @@ func setup(_game_root: Node) -> void:
 	_refresh()
 
 
+## 打开时补刷：面板可能在 API 初始化前就已装配（隐藏态不接收刷新），
+## 首次按 B 打开必须重渲染，否则停在「经济内核未初始化」。
+func open() -> void:
+	super.open()
+	if api != null and api.is_initialized():
+		_refresh()
+
+
 func _on_changed() -> void:
+	if visible and not _refresh_queued:
+		_refresh_queued = true
+		call_deferred("_deferred_refresh")
+
+
+func _deferred_refresh() -> void:
+	_refresh_queued = false
 	if visible:
 		_refresh()
 

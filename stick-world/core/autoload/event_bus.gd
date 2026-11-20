@@ -58,6 +58,13 @@ extends Node
 ## 监听方不必回查已 queue_free 的 BattleInstance。
 ## 发射方：BattleInstance._end
 @warning_ignore("unused_signal") signal battle_settled(battle_id: String, summary: Dictionary)
+# 领土易手（BattleOutcomeSink -> 叙事/情报类消费端）：守方战败"打赢即易手"落地时发射
+# （完整版蓝图 §3.2，征服外壳 C1）。settlement_id = 目标城聚落 id；from/to_faction =
+# 变更前后政权 id（WorldState.factions 键口径）。战略图染色不走本信号——
+# sink 直调 world_map api.set_tile_owner（归属染色管道预定接线入口）；
+# 本信号供编年史/战争情报/成政权节点判定等后续批次消费。
+## 发射方：BattleOutcomeSink._on_battle_settled
+@warning_ignore("unused_signal") signal territory_captured(settlement_id: String, from_faction: String, to_faction: String)
 # 战场规模脉动（BattleInstance -> 战斗氛围层/可观测性）：alive_units = 双方**存活**
 # 单位总数（接战规模的近似口径，伤亡会自然回落）。随胜负清点同拍（0.5s）低频广播，
 # start() 时先发一次初值；battle_ended 即战场消亡，不发 0（订阅方按 ended 收声）。

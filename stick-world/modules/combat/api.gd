@@ -29,6 +29,10 @@ extends Node
 ## 见 stick_rig/api.gd 导 ANIMS_SCRIPT 先例）。类型注解与静态调用共用。
 const BATTLE_SIM_SCRIPT: GDScript = preload("res://modules/combat/scripts/battle/battle_sim.gd")
 
+## 战斗结算消费端（C1 征服循环）——setup 时自装配为本节点子节点：
+## battle_settled → 守军扣减/打赢即易手/归属染色，随 GameRoot 子树生灭
+const OUTCOME_SINK_SCRIPT: GDScript = preload("res://modules/combat/scripts/battle/battle_outcome_sink.gd")
+
 
 # ─────────────────────────────── 运行时 ────────────────────────────────
 ## BattleDirector 实例引用（由 GameRoot 装配时注入）
@@ -44,6 +48,18 @@ var _tactical_orders: Node = null
 ## 注入 BattleDirector 引用（由 GameRoot._setup_combat_system 调用）
 func setup(director: Node) -> void:
 	_director = director
+	_ensure_outcome_sink()
+
+
+## 自装配战斗结算消费端（幂等，按子节点名查重——GameRoot 菜单往返重建时
+## 重跑装配不叠挂；sink 挂本节点下随 GameRoot 生灭，EventBus 连接自动断开）
+func _ensure_outcome_sink() -> void:
+	if get_node_or_null(^"BattleOutcomeSink") != null:
+		return
+	var sink := Node.new()
+	sink.set_script(OUTCOME_SINK_SCRIPT)
+	sink.name = "BattleOutcomeSink"
+	add_child(sink)
 
 
 ## 注入 FormationSystem 引用（跨图编队快照/恢复用）

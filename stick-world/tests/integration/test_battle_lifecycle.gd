@@ -55,6 +55,7 @@ func _register_tests() -> void:
 	# 同步测试（战斗启动前，装配验证）
 	_tests.append({"name": "装配: BattleDirector 已挂脚本", "fn": Callable(self, "_test_battle_director_scripted"), "async": false})
 	_tests.append({"name": "装配: CombatApi 已装配", "fn": Callable(self, "_test_combat_api_assembled"), "async": false})
+	_tests.append({"name": "装配: 战斗结算消费端已挂载且幂等", "fn": Callable(self, "_test_outcome_sink_assembled"), "async": false})
 
 	# 异步测试（需战斗启动后）
 	_tests.append({"name": "战斗: 启动 5v5 战斗", "fn": Callable(self, "_test_start_battle"), "async": true})
@@ -196,6 +197,22 @@ func _test_combat_api_assembled() -> void:
 	_runner.assert_true(api != null, "CombatApi 应为子节点")
 	if api != null:
 		_runner.assert_true(api.has_method("start_battle"), "CombatApi 应有 start_battle 方法")
+
+
+## 征服外壳 C1：CombatApi.setup 自装配战斗结算消费端（幂等查重防重复挂接）。
+func _test_outcome_sink_assembled() -> void:
+	var api: Node = _game_root.get_node_or_null("CombatApi")
+	_runner.assert_true(api != null, "CombatApi 应为子节点")
+	if api == null:
+		return
+	var sink: Node = api.get_node_or_null("BattleOutcomeSink")
+	_runner.assert_true(sink != null, "CombatApi.setup 应装配 BattleOutcomeSink")
+	if sink != null:
+		_runner.assert_true(sink.has_method("_on_battle_settled"), "sink 应有结算入口")
+		# 重复 setup（GameRoot 菜单往返重跑装配的形态）不得叠挂第二个
+		api.setup(_game_root.battle_director)
+		_runner.assert_true(api.get_node_or_null("BattleOutcomeSink") == sink,
+				"重复装配幂等（同一 sink 实例，不叠挂）")
 
 
 # ─────────────────────────────── 异步测试 ────────────────────────────────

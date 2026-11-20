@@ -109,6 +109,7 @@ INTEGRATION_SUITES=(
 	"tests/integration/test_weapon_sfx_bridge.tscn"
 	"tests/integration/test_battle_ambience.tscn"
 	"tests/integration/test_sim_tree_order.tscn"
+	"tests/integration/test_capture_pipeline.tscn"
 )
 SMOKE_SUITES=(
 	"tests/smoke/test_new_game_smoke.tscn"

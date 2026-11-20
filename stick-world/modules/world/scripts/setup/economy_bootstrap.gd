@@ -1,0 +1,35 @@
+extends RefCounted
+## 聚落经济启动器（world setup 助手）：API / 人口实体桥 / 管理面板一次装配。
+##
+## 放收尾不进加载屏步骤表（步骤数是加载屏副进度条契约）。所有消费端经
+## group 查找（economy_api / settlement_panel），不给 GameRoot 加字段/接口。
+
+const EconomySetupScript := preload("res://modules/economy/setup.gd")
+const PanelScript := preload("res://modules/economy/ui/settlement_panel.gd")
+const BridgeScript := preload("res://modules/world/scripts/settlement_bridge.gd")
+
+
+static func assemble(root: Node) -> Node:
+	if root == null:
+		return null
+	var api: Node = EconomySetupScript.assemble(root)
+	# 人口 ↔ 场景实体桥（初始人口由 initial_content 绑；本桥补移民/离乡增减）
+	var bridge := Node.new()
+	bridge.set_script(BridgeScript)
+	bridge.name = "SettlementBridge"
+	root.add_child(bridge)
+	bridge.setup(root)
+	# 旧人口再生计时器退役：人口增长归经济内核（床位/移民），防双人口源。
+	var recruit_mgr: Node = root.get_node_or_null("RecruitManager")
+	if recruit_mgr != null:
+		recruit_mgr.set_process(false)
+	# 聚落管理面板：挂 ModalOverlay（B 键开关；只读/转发经济 api）
+	var ui_root: Variant = root.get("ui_root")
+	if ui_root is Control:
+		var sp: Control = UIKit.full_rect(PanelScript, "SettlementPanel")
+		if (ui_root as Control).add_to_slot("ModalOverlay", sp):
+			if sp.has_method("setup"):
+				sp.setup(root)
+		else:
+			sp.queue_free()
+	return api

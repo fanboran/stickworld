@@ -67,6 +67,15 @@ func handle_shortcuts(event: InputEvent) -> void:
 	elif event.is_action_pressed("world/panel_logistics"):
 		_open_placeholder_panel("logistics")
 		_host.get_viewport().set_input_as_handled()
+	# B 开/关聚落管理面板（经济内核正片操作面）
+	elif event.is_action_pressed("world/panel_settlement"):
+		var sp: Control = _host.get_tree().get_first_node_in_group("settlement_panel")
+		if sp != null:
+			if sp.visible:
+				sp.close()
+			else:
+				sp.open()
+		_host.get_viewport().set_input_as_handled()
 	# E 开关背包（背包装备系统；其他模态打开时让位给 ESC 栈）
 	elif event.is_action_pressed("world/open_inventory"):
 		toggle_inventory()

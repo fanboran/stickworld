@@ -70,7 +70,7 @@ const _MapPartScript: GDScript = preload("res://modules/world/scripts/setup/syst
 const _ExtrasPartScript: GDScript = preload("res://modules/world/scripts/setup/system_setup_extras.gd")
 ## 武器动画音效桥（弓射/镐击命中帧 → SFX_EVENTS；同模块文件，见 finish_setup）
 const _WeaponAnimSfxBridgeScript: GDScript = preload("res://modules/world/scripts/weapon_anim_sfx_bridge.gd")
-
+const _EconomyBootstrapScript: GDScript = preload("res://modules/world/scripts/setup/economy_bootstrap.gd")
 var _root: GameRoot
 
 # ─────────────────────────────── Tab 三态（A3） ────────────────────────────────
@@ -182,8 +182,8 @@ func finish_setup() -> void:
 	bridge.name = "WeaponAnimSfxBridge"
 	_root.add_child(bridge)
 	WorldLedgerSetup.assemble(_root)  # 世界账面日脉冲桥（M2）——同上放收尾不进步骤表
+	_EconomyBootstrapScript.assemble(_root)  # 聚落经济内核+人口桥+管理面板（收尾不进步骤表）
 	call_deferred("_setup_battle_banner_deferred")
-
 
 ## 向 EnvironmentSystem 注入玩家实体查询 Callable（装配期下行注入）。
 func _inject_environment_player_query() -> void:

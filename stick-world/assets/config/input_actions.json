@@ -41,6 +41,8 @@
 			"binds": [ { "physical": "J" } ] },
 		{ "action": "world/panel_logistics", "domain": "world", "label": "后勤", "note": "功能占位面板",
 			"binds": [ { "physical": "L" } ] },
+		{ "action": "world/panel_settlement", "domain": "world", "label": "聚落", "note": "开/关聚落管理面板（组织/建筑/仓库/总览）",
+			"binds": [ { "physical": "B" } ] },
 		{ "action": "world/hotbar_1", "domain": "world", "label": "物品", "note": "使用快捷栏物品格 1",
 			"binds": [ { "physical": "1" } ] },
 		{ "action": "world/hotbar_2", "domain": "world", "label": "物品", "note": "使用快捷栏物品格 2",

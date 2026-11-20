@@ -117,6 +117,12 @@ SIZE_BASELINE = {
     "modules/world_map/scripts/map_renderer.gd": 772,
     "modules/world_map/scripts/map_renderer_geo.gd": 433,
     "modules/world_map/scripts/strategic_map_controller.gd": 745,
+    # 入册理由：完整版聚落经济内核首版——sim.js（1500 行活体草案）逐条回铸，
+    # 组织/生产/施工/物流/人口按域分文件后仍略超 400（跨域共享状态与调用链
+    # 使边界不可再切）；本批冻结现值，下一轮内容扩容前按域再拆。
+    "modules/economy/scripts/settlement_sim.gd": 439,
+    "modules/economy/scripts/sim/sim_orgs.gd": 463,
+    "modules/economy/scripts/sim/sim_production.gd": 405,
 }
 
 

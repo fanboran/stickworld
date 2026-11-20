@@ -49,11 +49,18 @@ func spawn_npcs(map: Node2D, spawn_y: float, on_progress: Callable = Callable())
 	var spawn_points: Array = []
 	if map.has_method("get_npc_spawn_points"):
 		spawn_points = map.get_npc_spawn_points()
+	# 经济内核在役：场景村民 = 聚落人口的可视投影（不再走旧 3 职业配比）。
+	# 第 0 人「你」绑玩家实体，其余人逐个 spawn 并绑 entity_id；人口增减由
+	# 经济内核驱动（后续桥接批补增删实体的运行时同步）。
+	var economy: Node = get_tree().get_first_node_in_group("economy_api") if is_inside_tree() else null
+	var use_economy: bool = economy != null and economy.is_initialized()
+	var people: Array = economy.get_people() if use_economy else []
+	var npc_count: int = maxi(0, people.size() - 1) if use_economy else _root.NPC_COUNT
 	var npcs: Array = []
-	for i in _root.NPC_COUNT:
+	for i in npc_count:
 		# 先上报再干活：副进度条这一格代表「本村民即将开始」（与建筑同一口径）
 		if on_progress.is_valid():
-			on_progress.call(i, _root.NPC_COUNT)
+			on_progress.call(i, npc_count)
 		var x: float = npc_start_x + 180.0 * float(i) if i < 5 else -250.0 - 180.0 * float(i - 5)
 		var y: float = spawn_y
 		if spawn_points.size() > 0:
@@ -87,11 +94,21 @@ func spawn_npcs(map: Node2D, spawn_y: float, on_progress: Callable = Callable())
 			# 村民身份标志（批次 4）：与职业解耦——待业/被征用离岗后仍是村民
 			#（wander 闲逛作用域），战斗/敌方单位无此标志（duck 写入，无类型依赖）
 			npc.set("is_villager", true)
+			if use_economy and i + 1 < people.size():
+				economy.bind_entity(String(people[i + 1].get("id", "")), str(npc.get_instance_id()))
 			npcs.append(npc)
 		# 逐个让帧：实体实例化+依赖注入分帧，加载动画不断流
 		# （headless 分叉理由同上：frame_post_draw 永不发射，见 spawn_initial_buildings）
 		if i % 2 == 1 and DisplayServer.get_name() != "headless":
 			await RenderingServer.frame_post_draw
+	if use_economy:
+		# 经济内核在役：玩家实体绑「你」，不再跑旧职业配比（旧资源线退役中）
+		var player: Node2D = _root.get_player_entity() if _root.has_method("get_player_entity") else null
+		if player != null and not people.is_empty():
+			economy.bind_entity(String(people[0].get("id", "")), str(player.get_instance_id()))
+		if on_progress.is_valid():
+			on_progress.call(npc_count, npc_count)
+		return
 	# 批量配比分配（town_life 模块：各职业不超过 min(quota, 工位容量)，
 	# 配额满待业 wander；契约见 modules/town_life/api.gd）
 	var stats: Dictionary = TownLifeAPI.assign_village_jobs(npcs)

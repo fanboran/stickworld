@@ -1,0 +1,124 @@
+extends Node
+## 聚落经济 ↔ 场景实体桥（world 组合根侧；economy 不反向依赖场景树）。
+##
+## 职责：经济内核的人口是权威；本桥把「没有场景实体的人口」spawn 成
+## StickmanEntity 并回写 entity_id，把「经济里已消失的人口」对应实体释放。
+## 初始 10 人由 initial_content.spawn_npcs 绑定；本桥主要补移民/离乡的运行时增减。
+##
+## 只在出生主街图（hd2d_street）做实体同步；跨图旅行时实体随场景释放，
+## 回城后桥会为无实体人口重新 spawn（entity_id 陈旧 = 视为未绑定）。
+## 玩家「你」绑玩家实体，不由本桥 spawn。
+
+const UnitsApi := preload("res://modules/units/api.gd")
+const HOME_MAP_ID := "hd2d_street"
+
+var _root: Node = null
+var _economy: Node = null
+var _syncing: bool = false
+## 本桥见过的实体绑定（entity_id -> true；人口消失时据此释放场景实体）
+var _spawned: Dictionary = {}
+
+
+func setup(root: Node) -> void:
+	_root = root
+	_economy = root.get_tree().get_first_node_in_group("economy_api")
+	if _economy != null and _economy.has_signal("settlement_changed"):
+		_economy.settlement_changed.connect(_on_changed)
+	call_deferred("_sync")
+
+
+func _on_changed() -> void:
+	# 节流：同一帧多次信号只同步一次
+	if _syncing:
+		return
+	_syncing = true
+	call_deferred("_sync")
+
+
+func _sync() -> void:
+	_syncing = false
+	if _root == null or _economy == null or not _economy.is_initialized():
+		return
+	if not _is_home_map():
+		return
+	var map: Node2D = _root.get_current_map() if _root.has_method("get_current_map") else null
+	if map == null:
+		return
+	var people: Array = _economy.get_people()
+	var live_persons: Dictionary = {}
+	var bound: Dictionary = {}
+	for i in people.size():
+		var p: Dictionary = people[i]
+		var pid := String(p.get("id", ""))
+		live_persons[pid] = true
+		if String(p.get("name", "")) == "你":
+			_bind_player(p)
+			continue
+		var eid := String(p.get("entity_id", ""))
+		if _entity_alive(eid):
+			bound[eid] = pid
+			_spawned[eid] = true
+			continue
+		var npc := _spawn_person(map, pid, i)
+		if npc != null:
+			var new_eid := str(npc.get_instance_id())
+			_economy.bind_entity(pid, new_eid)
+			bound[new_eid] = pid
+			_spawned[new_eid] = true
+	# 经济里已消失的人口：释放其场景实体（仅本桥见过的绑定）
+	for eid in _spawned.keys().duplicate():
+		if bound.has(String(eid)):
+			continue
+		var inst: Object = instance_from_id(int(eid))
+		if inst != null and is_instance_valid(inst):
+			(inst as Node).queue_free()
+		_spawned.erase(eid)
+
+
+func _is_home_map() -> bool:
+	if _root == null:
+		return false
+	var loader: Node = _root.scene_loader if "scene_loader" in _root else null
+	if loader == null or not loader.has_method("get_current_map_id"):
+		return true
+	return String(loader.get_current_map_id()) == HOME_MAP_ID
+
+
+func _bind_player(person: Dictionary) -> void:
+	if _root == null or not _root.has_method("get_player_entity"):
+		return
+	var player: Node2D = _root.get_player_entity()
+	if player == null:
+		return
+	if String(person.get("entity_id", "")).is_empty():
+		_economy.bind_entity(String(person.get("id", "")), str(player.get_instance_id()))
+
+
+func _spawn_person(map: Node2D, person_id: String, index: int) -> Node2D:
+	var points: Array = []
+	if map.has_method("get_npc_spawn_points"):
+		points = map.get_npc_spawn_points()
+	var pos := Vector2(1100.0 + 40.0 * float(index % 8), 420.0)
+	if not points.is_empty():
+		pos = points[index % points.size()] + Vector2(randf_range(-24.0, 24.0), 0.0)
+	var npc: Node2D = map.spawn_entity(UnitsApi.STICKMAN_ENTITY_SCENE, pos)
+	if npc == null:
+		return null
+	npc.set("is_villager", true)
+	if npc.has_method("set_user_controlled"):
+		npc.set_user_controlled(false)
+	if npc.has_method("set_construction_manager") and _root.get_construction_api() != null:
+		npc.set_construction_manager(_root.get_construction_api())
+	if npc.has_method("set_resources_api") and _root._resources_api != null:
+		npc.set_resources_api(_root._resources_api)
+	if npc.has_method("set_formation_system") and _root._formation_system != null:
+		npc.set_formation_system(_root._formation_system)
+	return npc
+
+
+func _entity_alive(entity_id: String) -> bool:
+	if entity_id.is_empty():
+		return false
+	var inst: Object = instance_from_id(int(entity_id))
+	return inst != null and is_instance_valid(inst)
+

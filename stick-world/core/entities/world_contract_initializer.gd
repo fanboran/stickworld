@@ -153,6 +153,9 @@ static func build_initial_contract(run_seed: int) -> Dictionary:
 		c.settlement_id = sid
 		c.tile_key = "city_%03d" % label
 		c.owner_state_id = str(owners[settlement_id])
+		# 出生聚落 = 玩家所在焦点城：账本 tick 跳过，实体经济内核接管（模拟分档）
+		if sid == spawn_id:
+			c.sim_tier = CityState.SimTier.FOCUS
 		c.level = level_from_score(base_ps)
 		c.population = derive_population(base_ps, sid, run_seed, sid == spawn_id)
 		c.pop_capacity = derive_pop_capacity(c.population, sid, run_seed)

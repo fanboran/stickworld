@@ -1,0 +1,77 @@
+extends RefCounted
+## 聚落管理·总览页：人口/床位/待业、各线在编、施工队列、呈报流；dev 样板入口。
+
+const DB := preload("res://modules/economy/scripts/economy_db.gd")
+
+const LINE_TEMPLATES := [
+	["lumber_team", "伐木队"], ["mining_team", "采矿队"], ["farming_team", "农垦队"],
+	["transport_team", "运输队"], ["warehouse_office", "库务所"],
+	["sawmill_shop", "锯木坊"], ["smithy_shop", "锻造坊"], ["alchemy_shop", "药剂坊"],
+	["woodcraft_shop", "木器坊"], ["smelter_shop", "冶炼坊"], ["charcoal_team", "烧炭队"],
+	["construction_crew", "工程队"], ["standing_army", "常备军"],
+	["research_academy", "科研院"], ["intel_bureau", "情报局"], ["hr_bureau", "人事局"],
+]
+
+
+func build(panel, parent: VBoxContainer) -> void:
+	var api: Node = panel.api
+	var pop := int(api.get_population())
+	var idle := 0
+	for p in api.get_people():
+		if String(p.get("org_id", "")).is_empty():
+			idle += 1
+	var houses := 0
+	var buildings: Dictionary = api.get_buildings()
+	for inst in buildings.get("house", []):
+		houses += 1
+	var top := StickKit.row(parent, 10)
+	StickKit.label(top, "人口 %d（待业 %d）" % [pop, idle], StickKit.LabelKind.SECTION)
+	StickKit.label(top, "床位 %d" % int(api.get_housing_cap()), StickKit.LabelKind.BODY)
+	StickKit.label(top, "民居 %d 座" % houses, StickKit.LabelKind.BODY)
+	StickKit.label(top, "组织 %d 个" % api.get_order().size(), StickKit.LabelKind.BODY)
+	StickKit.label(top, "时 %.1f" % api.get_hours(), StickKit.LabelKind.HINT)
+	var mob := StickKit.auto_button(top, "复员" if bool(api.state.mobilized) else "动员",
+			func() -> void: api.set_mobilized(not bool(api.state.mobilized)),
+			StickKit.ButtonKind.ACCENT if bool(api.state.mobilized) else StickKit.ButtonKind.NORMAL, 26.0)
+	mob.tooltip_text = "动员兵役：全体产率减半；常备兵役不减产"
+
+	StickKit.separator(parent)
+	StickKit.label(parent, "各线在编", StickKit.LabelKind.SECTION)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("v_separation", 2)
+	parent.add_child(grid)
+	for pair in LINE_TEMPLATES:
+		var total := 0
+		for org in api.state.orgs_of_template(String(pair[0])):
+			total += api.state.members_of(org)
+		StickKit.label(grid, String(pair[1]), StickKit.LabelKind.BODY)
+		StickKit.label(grid, "%d" % total, StickKit.LabelKind.BODY)
+
+	var queue: Array = api.get_build_orders()
+	if not queue.is_empty():
+		StickKit.separator(parent)
+		StickKit.label(parent, "施工队列", StickKit.LabelKind.SECTION)
+		for o_v in queue:
+			var o: Dictionary = o_v
+			var def: Dictionary = DB.get_building(String(o.get("type", "")))
+			var vol := maxf(1.0, float(o.get("vol", 1.0)))
+			StickKit.label(parent, "%s  %d%%" % [String(def.get("name_zh", o.get("type", ""))),
+					int(100.0 * float(o.get("done", 0.0)) / vol)], StickKit.LabelKind.BODY)
+
+	StickKit.separator(parent)
+	StickKit.label(parent, "呈报流（最近 20 条）", StickKit.LabelKind.SECTION)
+	var feed: Array = api.state.feed
+	var start := maxi(0, feed.size() - 20)
+	for i in range(start, feed.size()):
+		var row: Dictionary = feed[i]
+		var mark: String = String({"good": "✓", "warn": "!", "bad": "✗"}.get(String(row.get("level", "")), "·"))
+		StickKit.label(parent, "%s %s" % [mark, String(row.get("text", ""))], StickKit.LabelKind.HINT)
+
+	StickKit.separator(parent)
+	var dev := StickKit.row(parent, 8)
+	StickKit.auto_button(dev, "载入完全体样板（dev）", func() -> void:
+		StickKit.confirm(panel, "载入完全体样板", "将替换当前聚落为 57 人满编样板，确定？",
+				func() -> void: api.load_demo())
+	, StickKit.ButtonKind.NORMAL, 26.0)

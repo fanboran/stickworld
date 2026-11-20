@@ -27,6 +27,7 @@ const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_entity_states.gd",
 	"res://tests/unit/test_world_contract.gd",
 	"res://tests/unit/test_world_ledger.gd",
+	"res://tests/unit/test_world_state_view.gd",
 	"res://tests/unit/test_command_chain.gd",
 	"res://tests/unit/test_formation_system.gd",
 	"res://tests/unit/test_behavior_state_machine.gd",
@@ -116,6 +117,7 @@ const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_org_prereqs.gd",
 	"res://tests/unit/test_training_post.gd",
 	"res://tests/unit/test_economy_db.gd",
+	"res://tests/unit/test_settlement_sim.gd",
 ]
 
 ## unit 层 .tscn 反向自检豁免名单（默认空）。

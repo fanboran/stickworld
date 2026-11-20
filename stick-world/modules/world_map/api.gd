@@ -573,6 +573,19 @@ func get_states() -> Dictionary:
 	return _data.states
 
 
+# ===== 世界账面（只读查询，M2 观测与消费侧） =====
+
+## WorldState.cities/factions 的只读聚合视图（共享实例，绑本进程 autoload）。
+## 战略图 UI（聚落 tooltip/政权列表/政权详情）与外部模块经此查询政权/城账面，
+## 不散落访问 WorldState 字典；写回（战争/占领）归世界模型战争线，本面零写。
+var _world_view: WorldStateView = null
+
+func get_world_view() -> WorldStateView:
+	if _world_view == null:
+		_world_view = WorldStateView.from_node(self)
+	return _world_view
+
+
 # ===== 场景图切换 =====
 
 ## 进入聚落（关闭战略图，加载场景图）

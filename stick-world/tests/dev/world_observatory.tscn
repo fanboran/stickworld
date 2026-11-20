@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://c8worldobserv1"]
+
+[ext_resource type="Script" path="res://tests/dev/world_observatory.gd" id="1"]
+
+[node name="WorldObservatory" type="Node"]
+script = ExtResource("1")

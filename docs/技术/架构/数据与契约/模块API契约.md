@@ -700,6 +700,11 @@ func set_layer_on(layer: int, on: bool) -> void
 func is_layer_on(layer: int) -> bool
 # [Q] 返回该层当前开关态；默认 政治=开 城市=开 交通=关 资源=关
 
+# 世界账面只读视图（M2 观测与消费侧：WorldState.cities/factions 聚合出口）
+func get_world_view() -> WorldStateView
+# [Q] 返回模块内共享的 WorldStateView（零写）；UI 与外部模块经它查
+#     城市账面/政权聚合/排序行，不散落访问 WorldState 字典
+
 # 模块本地信号
 signal settlement_clicked(settlement_id: String)
 signal settlement_activated(settlement_id: String)

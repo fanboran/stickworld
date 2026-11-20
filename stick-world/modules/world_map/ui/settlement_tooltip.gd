@@ -9,7 +9,12 @@ class_name SettlementTooltip
 ## 数据源：每帧轮询 MapRenderer.hovered_tile_id（渲染器已做悬停命中检测），
 ## 内容更新抽成 update_for_tile 供测试直接调用（headless 下 _process 不运行）。
 ##
-## 内容：聚落名称 / 级别 / 归属政权 / 据点归属（仅配置里的据点）/ 进入状态
+## 账面真值（M2 观测与消费侧）：按 SettlementRef.settlement_id 查 WorldState.cities
+## （经 WorldStateView 只读视图，模块内不散落访问 autoload 字典）——命中时显示
+## 活的账面（归属政权名 / 人口 / 档位 / 守军合计，随 WorldLedger 日推进现查现显）；
+## 未入账（旧档/未装载/城外聚落）回退静态字段，不崩。
+##
+## 内容：聚落名称 / 级别（账面档位优先）/ 归属政权 / 账面人口·守军 / 进入状态
 ## （P6：按快速旅行可达性显示提示）。
 
 ## 鼠标指针到面板左上角的偏移（面板出现在指针右下侧）
@@ -19,17 +24,11 @@ const CURSOR_OFFSET := Vector2(18.0, 18.0)
 ## 都会改旅行提示文案；get_travel_status 含路网寻路，逐帧重算太浪费，按周期轮询
 const REFRESH_INTERVAL := 0.5
 
-## 聚落级别中文名（SettlementRef.Level：1 聚落 2 镇 3 城市 4 中心城市 5 帝国首都）
-const LEVEL_NAMES := {
-	1: "聚落",
-	2: "镇",
-	3: "城市",
-	4: "中心城市",
-	5: "帝国首都",
-}
-
 var _renderer: MapRenderer = null
 var _api: Node = null
+
+## 世界账面只读视图（_ready 绑 /root/WorldState；未绑定 = 全回退静态展示）
+var _view: WorldStateView = null
 
 var _name_label: Label = null
 var _level_label: Label = null
@@ -52,6 +51,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_widgets()
 	_auto_find_components()
+	_view = WorldStateView.from_node(self)
 	visible = false
 
 
@@ -135,11 +135,16 @@ func update_for_tile(tile: L1TileDef) -> void:
 		return
 	var s: SettlementRef = tile.settlement
 	_name_label.text = s.name if not s.name.is_empty() else s.settlement_id
-	var lvl_name: String = String(LEVEL_NAMES.get(s.level, "?"))
-	_level_label.text = "级别 T%d · %s" % [s.level, lvl_name]
-	var owner_name := _owner_display_name(tile)
-	_owner_label.text = "政权 %s" % owner_name
-	_update_territory_line(s)
+	# 账面真值优先（活的账面世界）：城入账时档位/归属/人口守军走 WorldState；
+	# 未入账回退静态字段（SettlementRef.level + L1 包 states）
+	var summary: Dictionary = _view.city_summary(s.settlement_id)
+	var level: int = int(summary.get("level", 0)) if bool(summary.get("found", false)) else s.level
+	_level_label.text = "级别 T%d · %s" % [level, WorldStateView.level_name(level)]
+	if bool(summary.get("found", false)) and bool(summary.get("owner_registered", false)):
+		_owner_label.text = "政权 %s" % str(summary.get("owner_name", ""))
+	else:
+		_owner_label.text = "政权 %s" % _owner_display_name(tile)
+	_update_territory_line(summary)
 	# 进入状态（P6 快速旅行语义，§5.10）：无 map_id = 未开放；SELF = 当前位置；
 	# 可达 = 双击弹旅行窗；不可达 = 注明原因（走过去仍可，见弹窗）
 	if s.map_id.is_empty():
@@ -184,12 +189,16 @@ func _owner_display_name(tile: L1TileDef) -> String:
 	return name if not name.is_empty() else tile.owner_state_id
 
 
-## 归属行骨架（与上一行的 worldgen 政权是两个层）：政权归属真值源接入
-## （世界模型统一契约）前恒隐藏——行本体与排布保留，接入后经真值域填充。
-func _update_territory_line(_s: SettlementRef) -> void:
+## 账面行：城入账（WorldState.cities 命中）显示人口·守军合计；未入账回退隐藏
+## （行本体与排布保留，避免旧档/未装载世界下误导）
+func _update_territory_line(summary: Dictionary) -> void:
 	if _territory_label == null:
 		return
-	_territory_label.visible = false
+	if not bool(summary.get("found", false)):
+		_territory_label.visible = false
+		return
+	_territory_label.text = WorldStateView.city_stats_line(summary)
+	_territory_label.visible = true
 
 
 ## 跟随鼠标：指针右下偏移，夹进安全矩形（HUD 预留区避让，不出屏）

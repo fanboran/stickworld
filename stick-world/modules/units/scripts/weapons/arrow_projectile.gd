@@ -90,7 +90,6 @@ var _stuck_host: Node = null
 ## 脚线逐帧刷新（与宿主 billboard 视觉锚同源同压缩，游移归零）
 var _stuck_line_offset: float = 0.0
 
-
 ## 发射参数：初速度矢量、伤害、射手、目标、拉弓力度（0~1）、重力（缺省 0=直线，兼容旧调用）、
 ## 解算飞行时间（>0 = 抛物线解算模式）、瞄准点地面线（solve_time 模式下插地判定线，
 ## 0 = 飞满 solve_time 即插）。
@@ -110,7 +109,6 @@ func setup(vel: Vector2, dmg: float, shooter: Node, target: Node = null, draw_po
 		_registered_target = target
 		# 目标 Collider 引用顺手缓存（_target_body_pos 每物理帧消费）
 		_target_collider = target.get_node_or_null("Collider") as Node2D
-
 
 func _ready() -> void:
 	# 箭在空中飞行：挂绝对高层（高于 y 排序单位 z≈0~140），落点不被单位身体盖住
@@ -264,6 +262,7 @@ func _physics_tick(delta: float) -> void:
 		landed = (_vel.y > 0.0 and global_position.y >= _launch_y + GROUND_DROP) \
 				or _flight_time >= MAX_FLIGHT_TIME
 	if landed:
+		AudioManager.play_event("arrow_hit", global_position)
 		_stick_ground()
 
 
@@ -331,6 +330,7 @@ func _is_headshot(target: Node, hit_pos: Vector2) -> bool:
 
 
 func _hit(target: Node) -> void:
+	AudioManager.play_event("arrow_hit", global_position)
 	# 箭矢终态：扣减在飞伤害估计（无论实际命中者是否登记目标——估计口径允许偏差）
 	_clear_incoming()
 	# ── 伤害走 DamagePipeline 单入口（SWL Unit.Damage 复刻）──

@@ -139,7 +139,7 @@ func _test_asset_accounting() -> void:
 	if not missing.is_empty():
 		print("[SfxPolicyTest] 全部变体缺失（当前不会发声）：%s" % str(missing))
 	# 少量关键事件必须在册（行为用例也依赖它们）
-	for key in [EV_MERGE, EV_INSTANT, "build_hit", "weapon_bow_fire", "weapon_pick_hit"]:
+	for key in [EV_MERGE, EV_INSTANT, "build_hit", "weapon_bow_fire", "weapon_pick_hit", "arrow_hit"]:
 		_runner.assert_gt(float(_variant_count(key)), 0.0,
 			"关键事件 %s 至少应有一个可用变体" % key)
 

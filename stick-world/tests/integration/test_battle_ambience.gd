@@ -9,7 +9,7 @@ extends Node
 ##     随胜负清点同拍（0.5s）周期续播
 ##   - 生命周期：battle_started 激活声场 / battle_ended 退场
 ##   - 规模分档：存活数 → 音量档（BATTLE_AMBIENCE_TIERS），未激活时忽略推送
-##   - 资产缺失静默：battle_crowd 资产未就位时激活态照常记账、不出声不报错
+##   - 资产在位：battle_crowd 单声道 16bit、30~60s（loop 数学前提，见用例注）
 ##
 ## headless 下没有音频设备，播放调用是安全空操作，出声无副作用。
 
@@ -28,6 +28,7 @@ func _ready() -> void:
 		_test_engagement_signal, true)
 	_runner.add_test("氛围层: battle_started 激活 / ended 退场", _test_lifecycle, true)
 	_runner.add_test("氛围层: 规模分档与未激活忽略", _test_tiering, true)
+	_runner.add_test("资产: battle_crowd 在位且满足 loop 数学前提", _test_asset_in_place, false)
 	_run_tests_async()
 
 
@@ -150,3 +151,26 @@ func _test_tiering() -> void:
 		"退场后推送不应重新激活")
 	_runner.assert_approx(float(MusicDirector.get_battle_ambience_report()["level"]),
 		0.0, 0.001, "退场后推送不应改档")
+
+
+## 资产在位与格式前提：battle_crowd 落位后，氛围层激活即应真出声。
+## 关键断言是**单声道 16bit**：MusicDirector 的 loop 数学（loop_end = 字节数/2）
+## 只对单声道恰好等于帧数——立体声件会播到数据末尾整段停住、循环落空
+## （tests/dev/audio_loop_probe.gd 实测）。格式回归由测试守住，不靠口头约定。
+func _test_asset_in_place() -> void:
+	_reset_ambience_state()
+	EventBus.battle_started.emit("amb_test_asset")
+	var rep: Dictionary = MusicDirector.get_battle_ambience_report()
+	EventBus.battle_ended.emit("amb_test_asset", true)
+	_runner.assert_true(bool(rep["has_stream"]),
+		"battle_crowd 资产应已在位（激活即出声的前提）")
+	var w: AudioStreamWAV = load("res://assets/audio/ambience/battle_crowd.wav") as AudioStreamWAV
+	_runner.assert_not_null(w, "battle_crowd.wav 应可加载为 AudioStreamWAV")
+	if w == null:
+		return
+	_runner.assert_false(w.stereo, "battle_crowd 须单声道（loop_end=字节数/2 的数学前提）")
+	_runner.assert_true(int(w.format) == AudioStreamWAV.FORMAT_16_BITS,
+		"battle_crowd 须 16bit PCM")
+	# 人群环境 loop 的时长口径：30~60s（太短有循环感、太长占包体）
+	_runner.assert_gt(w.get_length(), 29.9, "时长应 ≥30s（实测 %.1fs）" % w.get_length())
+	_runner.assert_lt(w.get_length(), 60.1, "时长应 ≤60s（实测 %.1fs）" % w.get_length())

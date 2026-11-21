@@ -187,19 +187,21 @@ func _on_target_map_loaded(map_id: String, _map_type: int) -> void:
 	if attackers.is_empty():
 		_notify("出征取消", "没有可出征的部队", "warn")
 		return
-	var defenders: Array = _spawn_defenders(map, garrison, attackers)
+	var shape := _battle_shape(city)
+	var defenders: Array = _spawn_defenders(map, garrison, attackers, shape)
 	if defenders.is_empty():
 		_notify("出征取消", "守军落阵失败", "warn")
 		return
 	# 账面语境：攻=玩家政权、守=目标城现属政权、目标=该城（结算端 C1 消费）
 	var ctx: ScriptBattleContext = ScriptBattleContext.for_city(city, PLAYER_FACTION_ID)
+	ctx.battle_shape = shape
 	var bi: Node = _director().start_battle_at(map, attackers, defenders,
 			ScriptBattleInstance.FACTION_ATTACKER, ctx)
 	if bi == null:
 		_notify("出征失败", "战斗启动失败", "warn")
 		return
 	_notify("接敌 · %s" % _display_name(settlement_id, city),
-			"守军 %d 已列阵，战斗开始" % defenders.size(), "info")
+			"战形 %s · 守军 %d 已列阵，战斗开始" % [_shape_label(shape), defenders.size()], "info")
 
 
 ## 读档完成：清在途出征（读档换图会重发 map_loaded，不清会在新世界误开旧目标之战）
@@ -213,13 +215,24 @@ func _on_game_loaded(_slot_index: int) -> void:
 ## 地图挂 ConquestAnchor 时以锚点为阵列原点（场景是布局唯一真相源），否则
 ## 程序化 fallback（地图右缘内缩、地面带垂直居中）——玩家自左入图，守军右列迎击。
 ## 战形细分（营地/要塞/城镇）属 C3+，本批通用阵列（GarrisonSpawner 默认行列规格）。
-func _spawn_defenders(map: Node2D, garrison: Dictionary, attackers: Array = []) -> Array:
+func _spawn_defenders(map: Node2D, garrison: Dictionary, attackers: Array = [],
+		shape: String = "field") -> Array:
 	var origin := _defender_origin(map)
 	# 守军与攻方同深度带：ConquestAnchor 可能在地图底缘，若直接用其 y，
 	# 双方分处不同 depth lane 会永远打不到（实测 1v2 相持 60s 不收束）。
 	if not attackers.is_empty() and is_instance_valid(attackers[0]) and attackers[0] is Node2D:
 		origin.y = (attackers[0] as Node2D).global_position.y
 	var opts := {"faction_id": ScriptBattleInstance.FACTION_DEFENDER}
+	# 战形阵列（C3 先行）：野战宽列/巷战紧凑/攻坚疏列；具体城墙掩体待战形批
+	if shape == "street":
+		opts["columns"] = 5
+		opts["gap_x"] = 64.0
+	elif shape == "assault":
+		opts["columns"] = 4
+		opts["gap_x"] = 80.0
+	else:
+		opts["columns"] = 8
+		opts["gap_x"] = 48.0
 	var scene := spawner_scene
 	if scene == null:
 		scene = _find_garrison_scene()
@@ -247,6 +260,23 @@ func _find_garrison_scene() -> PackedScene:
 
 
 ## 守军阵列原点：ConquestAnchor 优先，无锚点右缘内缩 + 地面带垂直居中
+## 战形由目标城档位决定（1 村=野战 / 2 镇=巷战 / 3+ 城=攻坚）。
+func _battle_shape(city: Variant) -> String:
+	var level := int(city.level) if "level" in city else 1
+	if level >= 3:
+		return "assault"
+	if level == 2:
+		return "street"
+	return "field"
+
+
+func _shape_label(shape: String) -> String:
+	match shape:
+		"street": return "巷战"
+		"assault": return "攻坚"
+		_: return "野战"
+
+
 func _defender_origin(map: Node2D) -> Vector2:
 	var anchor := map.get_node_or_null(CONQUEST_ANCHOR_NODE) as Node2D
 	if anchor != null:

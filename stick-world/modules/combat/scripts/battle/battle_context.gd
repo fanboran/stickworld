@@ -29,6 +29,10 @@ var target_tile_key: String = ""
 ## 攻方是否玩家政权（attacker_faction_id == "player" 的便捷读法；战斗横幅/叙事层用）
 var is_player_attacker: bool = false
 
+## 战形（C3 先行：field 野战 / street 巷战 / assault 攻坚；由目标城档位决定，
+## 守军阵列间距与文案消费；城墙/掩体专属机制待战形批）
+var battle_shape: String = "field"
+
 
 ## 从城市实体推导守方侧字段（开战调用方便捷工厂：目标城即守方政权下的城）。
 ## city 为 CityState（无类型注解：core 实体类，combat 允许鸭子读）。

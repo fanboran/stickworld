@@ -99,7 +99,7 @@ func _cover_layers_below(layer: int) -> void:
 
 
 ## 把屏幕提到父容器末尾（同槽内绘制在最上）
-func _raise_in_parent(screen: Control) -> void:
+func _raise_in_parent(screen: CanvasItem) -> void:
 	var parent := screen.get_parent()
 	if parent != null and screen.get_index() != parent.get_child_count() - 1:
 		parent.move_child(screen, parent.get_child_count() - 1)

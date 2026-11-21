@@ -121,6 +121,11 @@ func _build_header() -> void:
 	for gid in ["log", "crops", "timber", "plank", "iron_ingot", "iron_sword", "charcoal"]:
 		parts.append("%s %d" % [String(DB.goods_name(gid)), int(api.get_stocks().get(gid, 0.0))])
 	StickKit.label(top, "  ".join(parts), StickKit.LabelKind.HINT)
+	if api.state.building("town_hall", 0).is_empty():
+		StickKit.auto_button(top, "建立聚落", func() -> void: api.found_settlement(),
+				StickKit.ButtonKind.ACCENT, 26.0)
+		StickKit.label(_header, "当前是流浪队伍：先「建立聚落」拿到市政厅/仓库，再按组织页搭生产线",
+				StickKit.LabelKind.HINT)
 
 
 func _clear(node: Node) -> void:

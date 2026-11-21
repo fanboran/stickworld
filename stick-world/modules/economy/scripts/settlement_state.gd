@@ -46,6 +46,8 @@ var knobs: Dictionary = {
 }
 ## 本局种子（布局/出生属性/技能确定性）
 var seed: int = 0
+## 出身（tribal 部落首领 / drifter 该溜子 / townsman 城邦平民）
+var origin: String = "tribal"
 ## 动员状态（战时集结；常备兵役不减产，动员兵役产率减半）
 var mobilized: bool = false
 ## 自动化节拍
@@ -224,7 +226,7 @@ const SAVE_KEYS := [
 	"hours", "seq", "people", "orgs", "order", "stocks", "buffers", "wip",
 	"buildings", "city_left", "city_right", "city_satellite", "build_orders",
 	"org_tasks", "wear", "intake", "knobs", "seed", "auto_cooldown",
-	"pop_cooldown", "feed", "snapshot", "rates", "mobilized",
+	"pop_cooldown", "feed", "snapshot", "rates", "mobilized", "origin",
 ]
 
 

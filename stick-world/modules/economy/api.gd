@@ -17,6 +17,7 @@ const SimScript := preload("res://modules/economy/scripts/settlement_sim.gd")
 const StateScript := preload("res://modules/economy/scripts/settlement_state.gd")
 const DB := preload("res://modules/economy/scripts/economy_db.gd")
 const SignalsScript := preload("res://modules/economy/scripts/api_signals.gd")
+const DemoSript := preload("res://modules/economy/scripts/settlement_demo.gd")
 
 const SQL_ROW_DELETE := "DELETE FROM world_state WHERE slot_id = ? AND module_name = 'settlement_economy'"
 const SQL_ROW_SELECT := "SELECT data FROM world_state WHERE slot_id = ? AND module_name = 'settlement_economy'"
@@ -31,7 +32,6 @@ var _time_accum: float = 0.0
 var _signals: RefCounted = SignalsScript.new()
 const TICK_STEP_HOURS := 0.25
 
-
 func _ready() -> void:
 	add_to_group("economy_api")
 	var bus := get_node_or_null("/root/EventBus")
@@ -41,11 +41,10 @@ func _ready() -> void:
 		if bus.has_signal("game_loaded"):
 			bus.game_loaded.connect(_on_game_loaded)
 
-
 # ─────────────────────────── 生命周期 ────────────────────────────
 
-func setup(seed_value: int = 0) -> void:
-	SimScript.reset(state, seed_value)
+func setup(seed_value: int = 0, origin: String = "tribal") -> void:
+	SimScript.reset(state, seed_value, origin)
 	_bind_unlock_checker()
 	_feed_seen = 0
 	_last_game_time = -1.0
@@ -60,7 +59,7 @@ func setup(seed_value: int = 0) -> void:
 
 
 func load_demo() -> void:
-	SimScript.load_demo(state)
+	DemoSript.load_demo(state)
 	_bind_unlock_checker()
 	_feed_seen = 0
 	_last_game_time = -1.0
@@ -74,6 +73,20 @@ func _post_intro_hint() -> void:
 	var bus := get_node_or_null("/root/EventBus")
 	if bus != null and bus.has_signal("ui_notification"):
 		bus.ui_notification.emit("聚落", "按 B 打开聚落管理（组织 / 建筑 / 仓库 / 总览）", "info")
+
+
+## 建立聚落（该溜子/城邦平民起步；部落首领已有聚落返回 false）
+func found_settlement() -> bool:
+	var ok: bool = SimScript.found_settlement(state)
+	if ok:
+		_signals.snapshot(self)
+		_flush_feed()
+		settlement_changed.emit()
+	return ok
+
+
+func get_origin() -> String:
+	return state.origin
 
 
 func is_initialized() -> bool:

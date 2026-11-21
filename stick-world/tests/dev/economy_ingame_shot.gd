@@ -16,6 +16,9 @@ func _ready() -> void:
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(SHOT_DIR)
 	get_window().size = Vector2i(1920, 1080)
+	var origin := OS.get_environment("STICK_ORIGIN")
+	if not origin.is_empty() and WorldState != null:
+		WorldState.player_origin = origin
 	_game_root = GameRootScene.instantiate()
 	add_child(_game_root)
 	# 等新开局 + 地图加载 + 经济初始化（最多 30s）
@@ -39,9 +42,18 @@ func _run() -> void:
 	panel.open()
 	await _frames(10)
 	await RenderingServer.frame_post_draw
+	var suffix := "" if origin.is_empty() else "_" + origin
 	var img := get_viewport().get_texture().get_image()
-	img.save_png("%s/economy_ingame.png" % SHOT_DIR)
-	print("[IngameShot] economy_ingame.png  player_entities=%d" % _count_player_entities())
+	img.save_png("%s/economy_ingame%s.png" % [SHOT_DIR, suffix])
+	print("[IngameShot] economy_ingame%s.png  player_entities=%d" % [suffix, _count_player_entities()])
+	# 无聚落出身：再拍一张「建立聚落」后的状态
+	if not origin.is_empty() and origin != "tribal" and api.state.building("town_hall", 0).is_empty():
+		api.found_settlement()
+		await _frames(10)
+		await RenderingServer.frame_post_draw
+		var img2 := get_viewport().get_texture().get_image()
+		img2.save_png("%s/economy_ingame%s_founded.png" % [SHOT_DIR, suffix])
+		print("[IngameShot] economy_ingame%s_founded.png" % suffix)
 	get_tree().quit(0)
 
 

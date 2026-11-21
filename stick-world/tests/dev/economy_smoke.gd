@@ -4,6 +4,7 @@ extends SceneTree
 
 const StateScript := preload("res://modules/economy/scripts/settlement_state.gd")
 const Sim := preload("res://modules/economy/scripts/settlement_sim.gd")
+const Demo := preload("res://modules/economy/scripts/settlement_demo.gd")
 const Orgs := preload("res://modules/economy/scripts/sim/sim_orgs.gd")
 const DB := preload("res://modules/economy/scripts/economy_db.gd")
 
@@ -73,7 +74,7 @@ func _init() -> void:
 
 	print("== demo soak 100h ==")
 	var s5 = StateScript.new()
-	Sim.load_demo(s5)
+	Demo.load_demo(s5)
 	print("demo people=", s5.people.size(), " orgs=", s5.order.size(),
 		" houses=", s5.count_buildings("house"), " beds=", s5.housing_cap())
 	var saw: Dictionary = s5.first_org_of_template("sawmill_shop")

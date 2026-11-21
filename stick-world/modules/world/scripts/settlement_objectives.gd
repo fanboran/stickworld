@@ -69,6 +69,10 @@ func _mount_panel(root: Node) -> void:
 func _evaluate() -> void:
 	if _api == null or not _api.is_initialized() or _panel == null:
 		return
+	# 无聚落出身（该溜子/城邦平民）：第一个目标不是生产，是建立聚落
+	if _api.state.building("town_hall", 0).is_empty():
+		_panel.show_quest("建立聚落", "按 B 打开聚落管理 → 点「建立聚落」拿到市政厅/仓库，再从组织页搭生产线")
+		return
 	while _next < OBJECTIVES.size():
 		var obj: Dictionary = OBJECTIVES[_next]
 		if not _is_done(String(obj["id"])):

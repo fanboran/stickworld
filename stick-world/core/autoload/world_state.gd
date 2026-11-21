@@ -16,6 +16,8 @@ extends Node
 # ─────────────────────────── 冻结预留容器 ────────────────────────────────
 ## 新开局已重置（消费端按 run_seed 初始化；读档不发射）
 signal new_run_started
+## 本局出身（tribal/drifter/townsman；新开局向导写入，读档由经济内核状态恢复）
+var player_origin: String = "tribal"
 var stickmen: Dictionary = {}          # {id: StickmanState}
 var organizations: Dictionary = {}      # {id: OrganizationState}
 var regions: Dictionary = {}            # {str(id): RegionState}
@@ -74,7 +76,6 @@ var walk_target_map_id: String = ""
 ## 步行出发聚落场景 id（第一段往回走 = 回这里）
 var walk_origin_map_id: String = ""
 
-
 ## 新开局：重置本局种子（GameRoot 新游戏分支调用；读档路径走 load_save_data 恢复）
 func start_new_run() -> void:
 	run_seed = randi()
@@ -101,7 +102,6 @@ func has_unlock(unlock_id: String) -> bool:
 	if unlock_id.is_empty():
 		return false
 	return unlocks.has(unlock_id) or STARTING_UNLOCKS.has(unlock_id)
-
 
 ## 授予解锁/科技（幂等）。首次授予返回 true——调用方据此决定是否广播/提示
 func grant_unlock(unlock_id: String) -> bool:

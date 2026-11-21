@@ -10,6 +10,7 @@ signal test_done(code: int)
 const TestRunner := preload("res://tests/core/test_runner.gd")
 const StateScript := preload("res://modules/economy/scripts/settlement_state.gd")
 const Sim := preload("res://modules/economy/scripts/settlement_sim.gd")
+const Demo := preload("res://modules/economy/scripts/settlement_demo.gd")
 const Orgs := preload("res://modules/economy/scripts/sim/sim_orgs.gd")
 const Construction := preload("res://modules/economy/scripts/sim/sim_construction.gd")
 
@@ -23,6 +24,7 @@ func _ready() -> void:
 	_runner.add_test("聚落: 结构工作量制施工（民居全环节落成）", _test_construction)
 	_runner.add_test("聚落: 拉动制物流（关收货堆积→开收货回运）", _test_logistics)
 	_runner.add_test("聚落: 床位移民（空床来投）", _test_migration)
+	_runner.add_test("聚落: 三出身初始条件与建立聚落", _test_origins)
 	_runner.add_test("聚落: 建筑解锁门禁（未解锁→资源检查前拒绝）", _test_unlock_gate)
 	_runner.add_test("聚落: 存档 JSON 往返后继续推进等价", _test_save_roundtrip)
 	_runner.add_test("聚落: 完全体样板 200 时 soak（人口/剑产出）", _test_demo_soak)
@@ -127,6 +129,24 @@ func _test_migration() -> void:
 	_runner.assert_equal(s.people.size(), before + 1, "24 时后空床引来一名移民")
 
 
+func _test_origins() -> void:
+	var d = StateScript.new()
+	Sim.reset(d, 777, "drifter")
+	_runner.assert_equal(d.origin, "drifter", "出身记录")
+	_runner.assert_equal(d.people.size(), 4, "该溜子 4 人（你+3 帮手）")
+	_runner.assert_true(d.building("town_hall", 0).is_empty(), "该溜子开局无市政厅")
+	_runner.assert_equal(String(d.org("o001").get("name", "")), "队伍", "根组织为队伍")
+	_runner.assert_true(Sim.found_settlement(d), "建立聚落成功")
+	_runner.assert_false(d.building("town_hall", 0).is_empty(), "建立后市政厅落成")
+	_runner.assert_equal(d.count_buildings("warehouse"), 1, "建立后仓库一座")
+	_runner.assert_equal(String(d.org("o001").get("name", "")), "聚落", "根组织更名聚落")
+	var t = StateScript.new()
+	Sim.reset(t, 888, "townsman")
+	_runner.assert_equal(t.people.size(), 6, "城邦平民 6 人")
+	_runner.assert_true(t.building("town_hall", 0).is_empty(), "城邦平民开局无市政厅")
+	_runner.assert_gt(t.stock("iron_ingot"), 0.0, "城邦平民带少量铁锭本金")
+
+
 func _test_unlock_gate() -> void:
 	var s = StateScript.new()
 	Sim.reset(s, 6666)
@@ -144,7 +164,7 @@ func _test_unlock_gate() -> void:
 
 func _test_save_roundtrip() -> void:
 	var a = StateScript.new()
-	Sim.load_demo(a)
+	Demo.load_demo(a)
 	var json_text := JSON.stringify(a.to_dict())
 	var parsed: Variant = JSON.parse_string(json_text)
 	_runner.assert_true(parsed is Dictionary, "存档 JSON 可解析")
@@ -161,7 +181,7 @@ func _test_save_roundtrip() -> void:
 
 func _test_demo_soak() -> void:
 	var s = StateScript.new()
-	Sim.load_demo(s)
+	Demo.load_demo(s)
 	_runner.assert_equal(s.people.size(), 57, "样板 57 人（你+动员官+55 村民）")
 	_runner.assert_equal(s.count_buildings("house"), 7, "样板 7 座民居")
 	_runner.assert_equal(s.housing_cap(), 56, "7 座带床民居=56 位")

@@ -77,6 +77,8 @@ func _build_org_card(panel, parent: VBoxContainer, oid: String, org: Dictionary)
 
 ## 开局引导：按当前组织树给出最小下一步（不替代 O1 目标链，只防玩家无头苍蝇）。
 func _next_hint(api: Node) -> String:
+	if api.state.building("town_hall", 0).is_empty():
+		return "先点上方「建立聚落」——拿到市政厅/仓库与自举本金，再搭生产线"
 	if api.state.first_org_of_template("production_bureau").is_empty():
 		return "根组织「生产」槽派人，再筹建生产局（采集/建造/制造三线）"
 	if api.state.first_org_of_template("lumber_team").is_empty():

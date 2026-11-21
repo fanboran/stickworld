@@ -24,11 +24,11 @@ static func assemble(root: Node) -> Node:
 	var ws := root.get_node_or_null("/root/WorldState")
 	if ws != null and ws.has_signal("new_run_started"):
 		ws.new_run_started.connect(func() -> void:
-			api.setup(int(ws.get("run_seed")))
+			api.setup(int(ws.get("run_seed")), String(ws.get("player_origin")))
 		)
 	# 若装配晚于新开局（例如测试直接搭 GameRoot 后手动 start_new_run），
 	# 用现有 run_seed/城市域补一次初始化；读档路径此时 cities 通常为空，
 	# 不会误建（随后 game_loaded 恢复）。
 	if ws != null and int(ws.get("run_seed")) != 0 and not (ws.get("cities") as Dictionary).is_empty():
-		api.call_deferred("setup", int(ws.get("run_seed")))
+		api.call_deferred("setup", int(ws.get("run_seed")), String(ws.get("player_origin")))
 	return api

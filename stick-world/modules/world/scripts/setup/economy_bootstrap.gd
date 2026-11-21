@@ -13,7 +13,6 @@ const ConquestRewardsScript := preload("res://modules/world/scripts/settlement_c
 const MilitaryServiceScript := preload("res://modules/world/scripts/settlement_military_service.gd")
 const PolityServiceScript := preload("res://modules/world/scripts/player_polity_service.gd")
 const VictoryServiceScript := preload("res://modules/world/scripts/world_victory_service.gd")
-const ChroniclePanelScript := preload("res://modules/ui_global/scripts/panels/chronicle_panel.gd")
 const UnitsApi := preload("res://modules/units/api.gd")
 
 
@@ -76,7 +75,7 @@ static func assemble(root: Node) -> Node:
 	# 战报编年史面板（V 键；数据来自 world_chronicle group）
 	var ui_root: Variant = root.get("ui_root")
 	if ui_root is CanvasLayer:
-		var cp: Control = UIKit.full_rect(ChroniclePanelScript, "ChroniclePanel")
+		var cp: Control = UIAPI.create_chronicle_panel()
 		if (ui_root as CanvasLayer).add_to_slot("ModalOverlay", cp):
 			cp.setup(root)
 		else:

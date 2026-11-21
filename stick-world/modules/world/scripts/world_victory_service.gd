@@ -3,7 +3,6 @@ extends Node
 ## 只读 WorldState 聚合；不停止游戏（面板关闭后继续沙盒）。
 
 const VICTORY_RATIO := 0.80
-const PanelScript := preload("res://modules/ui_global/scripts/overlays/world_victory_panel.gd")
 
 var _root: Node = null
 var _won: bool = false
@@ -41,7 +40,7 @@ func _check() -> void:
 		ws.grant_unlock("world_unified")
 	var ui_root: Variant = _root.get("ui_root")
 	if ui_root is CanvasLayer:
-		var panel: Control = UIKit.full_rect(PanelScript, "WorldVictoryPanel")
+		var panel: Control = UIAPI.create_world_victory_panel()
 		if (ui_root as CanvasLayer).add_to_slot("ModalOverlay", panel):
 			panel.setup("你已控制 %d / %d 座城市（%.0f%%）——世界在你的名下重新归一。" % [
 				owned, total, 100.0 * float(owned) / float(total)])

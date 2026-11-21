@@ -36,6 +36,23 @@ static func create_save_panel() -> Control:
 	const SavePanelScript := preload("res://modules/ui_global/scripts/menus/save_panel.gd")
 	return UIKit.full_rect(SavePanelScript, "SavePanel")
 
+
+## 阶段目标卡脚本（world 阶段目标链实例化后经 place_in_zone 钉进左上堆叠区；
+## 该部件自声明体量、坐标由 zone 表算，故暴露脚本而非全屏工厂）。
+const QUEST_PANEL_SCRIPT: GDScript = preload("res://modules/ui_global/scripts/hud/quest_panel.gd")
+
+
+## 创建战报编年史面板（V 键模态；读 world_chronicle 组数据）。
+static func create_chronicle_panel() -> Control:
+	const ChroniclePanelScript := preload("res://modules/ui_global/scripts/panels/chronicle_panel.gd")
+	return UIKit.full_rect(ChroniclePanelScript, "ChroniclePanel")
+
+
+## 创建统合世界终局面板（玩家控制 ≥80% 城市时由 world_victory_service 打开）。
+static func create_world_victory_panel() -> Control:
+	const VictoryPanelScript := preload("res://modules/ui_global/scripts/overlays/world_victory_panel.gd")
+	return UIKit.full_rect(VictoryPanelScript, "WorldVictoryPanel")
+
 # ─────────────────────────────── 场景与组件路径 ────────────────────────────────
 # 跨模块取用本层场景/组件一律经本契约常量，消费方不写 ui_global 内部路径
 # （audit_deps 口径：跨模块路径字符串指向非 api.gd 文件记越界）。

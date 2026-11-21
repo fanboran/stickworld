@@ -5,8 +5,6 @@ extends Node
 ## 不替代后续三出身专属目标链。数据自 economy API（群体真值），不新增存档域
 ## （读档后按当前状态重算，已完成项不重复播报）。
 
-const QuestPanelScript := preload("res://modules/ui_global/scripts/hud/quest_panel.gd")
-
 ## 里程碑 → 解锁发放（WorldState.grant_unlock；幂等，已解锁不重复播报）
 const UNLOCK_GRANTS := {
 	"sawmill": ["tech_smithing"],
@@ -58,7 +56,7 @@ func _mount_panel(root: Node) -> void:
 	var ui_root: Variant = root.get("ui_root")
 	if not (ui_root is CanvasLayer):
 		return
-	var panel: Control = QuestPanelScript.new()
+	var panel: Control = UIAPI.QUEST_PANEL_SCRIPT.new()
 	if not (ui_root as CanvasLayer).add_to_slot("HudOverlay", panel):
 		panel.queue_free()
 		return

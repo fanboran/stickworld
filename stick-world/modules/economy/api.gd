@@ -12,6 +12,7 @@ signal building_completed(building_id: String, building_type: String)
 signal person_joined(person_id: String)
 signal person_left(person_id: String)
 signal production_stalled(org_id: String, reason: String)
+signal soldier_ready(person_id: String)
 
 const SimScript := preload("res://modules/economy/scripts/settlement_sim.gd")
 const StateScript := preload("res://modules/economy/scripts/settlement_state.gd")
@@ -19,6 +20,7 @@ const DB := preload("res://modules/economy/scripts/economy_db.gd")
 const SignalsScript := preload("res://modules/economy/scripts/api_signals.gd")
 const DemoSript := preload("res://modules/economy/scripts/settlement_demo.gd")
 const SaveScript := preload("res://modules/economy/scripts/api_save.gd")
+const ActionsScript := preload("res://modules/economy/scripts/api_actions.gd")
 
 var state: RefCounted = StateScript.new()
 var _feed_seen: int = 0
@@ -75,24 +77,22 @@ func _post_intro_hint() -> void:
 		bus.ui_notification.emit("聚落", "按 B 打开聚落管理（组织 / 建筑 / 仓库 / 总览）", "info")
 
 
-## 占领反哺（C6 先行；由 world 的 territory_captured 消费端调用）
+## 征募士兵/阵亡移除/占领反哺：规则在 sim，动作编排在 api_actions.gd
+func recruit_soldier() -> Dictionary:
+	return ActionsScript.recruit_soldier(self)
+
+
+func remove_person(person_id: String) -> void:
+	ActionsScript.remove_person(self, person_id)
+
+
 func apply_conquest_rewards(pop_gain: int = 2) -> void:
-	if not _initialized:
-		return
-	SimScript.apply_conquest_rewards(state, pop_gain)
-	_signals.snapshot(self)
-	_flush_feed()
-	settlement_changed.emit()
+	ActionsScript.apply_conquest_rewards(self, pop_gain)
 
 
 ## 建立聚落（该溜子/城邦平民起步；部落首领已有聚落返回 false）
 func found_settlement() -> bool:
-	var ok: bool = SimScript.found_settlement(state)
-	if ok:
-		_signals.snapshot(self)
-		_flush_feed()
-		settlement_changed.emit()
-	return ok
+	return ActionsScript.found_settlement(self)
 
 
 func get_origin() -> String:

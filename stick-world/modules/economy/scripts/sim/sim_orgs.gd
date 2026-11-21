@@ -23,7 +23,6 @@ const DEFAULT_SETTINGS := {
 	"科研院": {"选题": "实用优先"},
 }
 
-
 # ─────────────────────────── 人员 ────────────────────────────
 
 ## 出生/招募一条人员记录。fixed 可点名属性/技能（开局角色/样板）。
@@ -54,10 +53,10 @@ static func add_person_raw(state, name: String, fixed: Dictionary = {}) -> Dicti
 		"slot": "",
 		"idle_time": 0.0,
 		"entity_id": "",
+		"soldier": false,
 	}
 	state.people.append(p)
 	return p
-
 
 ## 移民入住：成年档案，属性 3~9，匠艺概率高于本地出生。
 static func add_immigrant(state, name: String = "村民") -> Dictionary:
@@ -83,6 +82,7 @@ static func add_immigrant(state, name: String = "村民") -> Dictionary:
 		"slot": "",
 		"idle_time": 0.0,
 		"entity_id": "",
+		"soldier": false,
 	}
 	state.people.append(p)
 	return p

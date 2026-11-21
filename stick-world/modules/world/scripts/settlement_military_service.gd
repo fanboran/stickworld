@@ -1,0 +1,84 @@
+extends Node
+## 聚落兵役桥（C6/经济→军队最小闭环）：
+##   economy.soldier_ready → 把该人口的场景实体改成士兵（阵营 0 / 非村民 / 铁剑）
+##   battle_settled（带 BattleContext 的玩家攻方）→ 按攻方阵亡数从士兵池移除人口
+##
+## 士兵不占经济岗位；玩家用既有编制面板把士兵编入队伍后出征（C2 launcher
+## 收集当前图 faction 0 非村民单位）。战损对账用摘要阵亡数近似，精确个体
+## 阵亡回写待战斗实体携带持久 person id 的批次。
+
+const UnitsApi := preload("res://modules/units/api.gd")
+
+var _root: Node = null
+var _api: Node = null
+
+
+func setup(root: Node) -> void:
+	_root = root
+	_api = root.get_tree().get_first_node_in_group("economy_api")
+	var bus := root.get_node_or_null("/root/EventBus")
+	if bus == null:
+		return
+	if _api != null and _api.has_signal("soldier_ready"):
+		_api.soldier_ready.connect(_on_soldier_ready)
+	if bus.has_signal("battle_settled"):
+		bus.battle_settled.connect(_on_battle_settled)
+
+
+func _on_soldier_ready(person_id: String) -> void:
+	if _api == null:
+		return
+	var p: Dictionary = _api.get_person(person_id)
+	if p.is_empty():
+		return
+	var entity: Node = _entity_of(p)
+	if entity == null:
+		entity = _spawn_at_player()
+		if entity == null:
+			return
+		_api.bind_entity(person_id, str(entity.get_instance_id()))
+	_equip(entity, person_id)
+
+
+func _on_battle_settled(_battle_id: String, summary: Dictionary) -> void:
+	var ctx: Variant = summary.get("context", null)
+	if ctx == null or str(ctx.attacker_faction_id) != "player":
+		return
+	var attacker_cas: int = int((summary.get("casualties", {}) as Dictionary).get(1, 0))
+	if attacker_cas <= 0 or _api == null:
+		return
+	var soldiers: Array = []
+	for p in _api.get_people():
+		if bool(p.get("soldier", false)):
+			soldiers.append(String(p.get("id", "")))
+	soldiers.sort()
+	for i in mini(attacker_cas, soldiers.size()):
+		_api.remove_person(String(soldiers[i]))
+
+
+func _entity_of(person: Dictionary) -> Node:
+	var eid := String(person.get("entity_id", ""))
+	if eid.is_empty():
+		return null
+	var inst: Object = instance_from_id(int(eid))
+	return inst as Node if inst != null and is_instance_valid(inst) else null
+
+
+func _spawn_at_player() -> Node:
+	var map: Node2D = _root.get_current_map() if _root.has_method("get_current_map") else null
+	var player: Node2D = _root.get_player_entity() if _root.has_method("get_player_entity") else null
+	if map == null:
+		return null
+	var pos: Vector2 = player.global_position + Vector2(40.0, 0.0) if player != null else Vector2.ZERO
+	var e: Node2D = map.spawn_entity(UnitsApi.STICKMAN_ENTITY_SCENE, pos, "stm_sword_001")
+	return e
+
+
+func _equip(entity: Node, person_id: String) -> void:
+	entity.set("is_villager", false)
+	entity.set("faction_id", 0)
+	entity.set_meta("economy_soldier", true)
+	entity.set_meta("economy_person_id", person_id)
+	var mount: Variant = entity.get("weapon_mount")
+	if mount != null and is_instance_valid(mount) and "weapon_type" in mount:
+		mount.set("weapon_type", 0)  # SWORD

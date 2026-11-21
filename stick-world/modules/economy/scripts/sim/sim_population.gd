@@ -176,7 +176,7 @@ static func _advance_migration(state, dt: float) -> void:
 	# 流失侧：闲置满 72 时（三天）离乡；开局角色（你/动员官）不离
 	var keep: Array = []
 	for p in state.people:
-		if not String(p.get("org_id", "")).is_empty():
+		if bool(p.get("soldier", false)) or not String(p.get("org_id", "")).is_empty():
 			p["idle_time"] = 0.0
 			keep.append(p)
 			continue

@@ -26,6 +26,7 @@ func _ready() -> void:
 	_runner.add_test("聚落: 床位移民（空床来投）", _test_migration)
 	_runner.add_test("聚落: 三出身初始条件与建立聚落", _test_origins)
 	_runner.add_test("聚落: 建筑解锁门禁（未解锁→资源检查前拒绝）", _test_unlock_gate)
+	_runner.add_test("聚落: 征募士兵（常备军+铁剑→soldier）", _test_recruit_soldier)
 	_runner.add_test("聚落: 占领反哺（归附人口+战利品）", _test_conquest_rewards)
 	_runner.add_test("聚落: 存档 JSON 往返后继续推进等价", _test_save_roundtrip)
 	_runner.add_test("聚落: 完全体样板 200 时 soak（人口/剑产出）", _test_demo_soak)
@@ -161,6 +162,25 @@ func _test_unlock_gate() -> void:
 	s.unlock_checker = func(_id: String) -> bool: return false
 	why = Construction.build_blocked(s, "shell", "sawmill", "", -1)
 	_runner.assert_false(why.begins_with("未解锁"), "无门禁建筑不受解锁影响")
+
+
+func _test_recruit_soldier() -> void:
+	var s = StateScript.new()
+	Sim.reset(s, 9191)
+	var army := Orgs.add_org_raw(s, "standing_army", "常备军")
+	var pool: Array = s.idle_people()
+	Orgs.put_person(s, String(army.get("id", "")), "军事", String(pool[0].get("id", "")))
+	# 给一名待业者造一个实体绑定（生产里由 initial_content/bridge 写）
+	var recruit: Dictionary = pool[1]
+	recruit["entity_id"] = "123456"
+	s.add_stock("iron_sword", 2.0)
+	var result: Dictionary = Sim.recruit_soldier(s)
+	_runner.assert_true(bool(result.get("ok", false)), "征募成功（实得：%s）" % str(result.get("reason", "")))
+	_runner.assert_true(bool(recruit.get("soldier", false)), "人口标记 soldier")
+	_runner.assert_approx(s.stock("iron_sword"), 1.0, 0.01, "铁剑消耗 1")
+	var no_sword: Dictionary = Sim.recruit_soldier(s)
+	_runner.assert_false(bool(no_sword.get("ok", false)), "无第二名有实体待业者→第二次征募失败")
+	_runner.assert_approx(s.stock("iron_sword"), 1.0, 0.01, "失败不扣铁剑")
 
 
 func _test_conquest_rewards() -> void:

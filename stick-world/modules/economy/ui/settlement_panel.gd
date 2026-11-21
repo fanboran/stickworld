@@ -121,6 +121,14 @@ func _build_header() -> void:
 	for gid in ["log", "crops", "timber", "plank", "iron_ingot", "iron_sword", "charcoal"]:
 		parts.append("%s %d" % [String(DB.goods_name(gid)), int(api.get_stocks().get(gid, 0.0))])
 	StickKit.label(top, "  ".join(parts), StickKit.LabelKind.HINT)
+	if not api.state.first_org_of_template("standing_army").is_empty():
+		var soldiers := 0
+		for person in api.get_people():
+			if bool(person.get("soldier", false)):
+				soldiers += 1
+		StickKit.auto_button(top, "征募士兵（铁剑1）", func() -> void: api.recruit_soldier(),
+				StickKit.ButtonKind.NORMAL, 26.0)
+		StickKit.label(top, "在役士兵 %d" % soldiers, StickKit.LabelKind.HINT)
 	if api.state.building("town_hall", 0).is_empty():
 		StickKit.auto_button(top, "建立聚落", func() -> void: api.found_settlement(),
 				StickKit.ButtonKind.ACCENT, 26.0)

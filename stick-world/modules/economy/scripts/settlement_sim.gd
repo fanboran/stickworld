@@ -248,6 +248,41 @@ static func found_settlement(state) -> bool:
 	return true
 
 
+## 征募一名士兵：消耗铁剑 ×1；选一名有场景实体的待业者标记为 soldier。
+## 实体装备/阵营由 world 的 MilitaryService 消费 soldier_ready 信号处理。
+static func recruit_soldier(state) -> Dictionary:
+	var army: Dictionary = state.first_org_of_template("standing_army")
+	if army.is_empty():
+		return {"ok": false, "reason": "尚未组建常备军"}
+	if (army.get("slots", {}).get("军事", {}).get("persons", []) as Array).is_empty():
+		return {"ok": false, "reason": "常备军军事岗无人在编"}
+	if state.stock("iron_sword") < 1.0:
+		return {"ok": false, "reason": "库中铁剑不足"}
+	for p in state.people:
+		if bool(p.get("soldier", false)) or not String(p.get("org_id", "")).is_empty():
+			continue
+		if String(p.get("entity_id", "")).is_empty():
+			continue
+		p["soldier"] = true
+		p["idle_time"] = 0.0
+		state.add_stock("iron_sword", -1.0)
+		state.feed.append({"t": state.hours,
+			"text": "%s 应征入伍（铁剑-1）；用编制面板编入队伍后出征" % String(p.get("name", "村民")),
+			"level": "good"})
+		return {"ok": true, "person_id": String(p.get("id", ""))}
+	return {"ok": false, "reason": "没有可应征的待业者（需已有场景实体）"}
+
+
+## 士兵阵亡（MilitaryService 战后对账）：从聚落人口移除。
+static func remove_person(state, person_id: String) -> void:
+	var p: Dictionary = state.person(person_id)
+	if p.is_empty():
+		return
+	SimOrgs.remove_person(state, person_id)
+	state.feed.append({"t": state.hours,
+		"text": "士兵阵亡：%s 不再归来" % String(p.get("name", "村民")), "level": "bad"})
+
+
 ## 占领反哺（C6 先行）：归附人口 + 战利品入焦点城。人口带随机技能/属性，
 ## 是「知识随人走」的最小载体；具体人才池/独特 NPC 归后续剧情批。
 static func apply_conquest_rewards(state, pop_gain: int = 2) -> void:

@@ -10,6 +10,7 @@ const BridgeScript := preload("res://modules/world/scripts/settlement_bridge.gd"
 const ObjectivesScript := preload("res://modules/world/scripts/settlement_objectives.gd")
 const ChronicleScript := preload("res://modules/world/scripts/world_chronicle.gd")
 const ConquestRewardsScript := preload("res://modules/world/scripts/settlement_conquest_rewards.gd")
+const MilitaryServiceScript := preload("res://modules/world/scripts/settlement_military_service.gd")
 const UnitsApi := preload("res://modules/units/api.gd")
 
 
@@ -51,6 +52,12 @@ static func assemble(root: Node) -> Node:
 	rewards.name = "SettlementConquestRewards"
 	root.add_child(rewards)
 	rewards.setup(root)
+	# 兵役桥：经济征募 → 实体换装；战损 → 人口移除
+	var military := Node.new()
+	military.set_script(MilitaryServiceScript)
+	military.name = "SettlementMilitaryService"
+	root.add_child(military)
+	military.setup(root)
 	# 聚落管理面板：挂 ModalOverlay（B 键开关；只读/转发经济 api）
 	var ui_root: Variant = root.get("ui_root")
 	if ui_root is CanvasLayer:

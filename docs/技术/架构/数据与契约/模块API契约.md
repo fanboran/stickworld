@@ -809,12 +809,23 @@ release() -> void
 
 ## 十四、环境模块 `modules/environment/api.gd`（EnvironmentAPI）
 
-> P0 阶段仅实现时间→光照映射（CanvasModulate 按 LIGHT_KEYFRAMES 插值）；天空/天气/地面震动/生物群系为 P1 规划。
+> 时间→光照映射（CanvasModulate 按 LIGHT_KEYFRAMES 插值）+ 天气状态机已实现；天空演出/地面震动/生物群系未做。
 
 ```gdscript
 const HOURS_PER_DAY: int = 24
 const LIGHT_KEYFRAMES: Array  # 时间[小时] -> CanvasModulate.color（深夜/黎明/早晨/正午/下午/黄昏/入夜 共 8 关键帧）
+
+# 天气（EnvironmentSystem 节点成员；信号 weather_changed(weather, intensity)）
+const WEATHER_TYPES: Array          # 已登记天气名：["clear", "rain"]（雪/雾在此扩）
+const INTENSITY_PRESETS: Dictionary # 强度档：light=0.35 / normal=0.65 / heavy=1.0
+func set_weather(name: String, intensity: Variant = "normal") -> void  # intensity 传档名或 0~1 数值；幂等；未登记名警告忽略
+func set_weather_auto(enabled: bool) -> void  # 自动轮换开关（默认开：晴 8~16h ↔ 雨 3~7h）
+func get_weather() -> String
+func get_weather_intensity() -> float   # clear 恒 0
+func get_weather_hours_left() -> float  # 自动轮换倒计时（游戏小时）
 ```
+
+> 雨的**视觉**由 hd2d 雨层消费（`environment_system` 组轮询，见 hd2d/api.gd 天气段）；雨的**声音**由 EnvironmentSystem 直驱 AudioManager 天气循环播放器（`rain_loop.wav`，淡入淡出 2s）。默认按游戏小时自动在晴/雨间轮换（`weather_auto`，同局种子确定序列）；`set_weather` 抢占一个完整天气时段，`set_weather_auto(false)` 后完全交给剧本/调试面板。
 
 ---
 

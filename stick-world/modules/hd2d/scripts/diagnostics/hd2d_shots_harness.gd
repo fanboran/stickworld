@@ -28,7 +28,7 @@ var w: Node3D = null   # 门面回引（_ready 注入；禁循环 preload 故不
 
 ## CLI 选项账（_parse_args 写；宿主 _ready 与光照域读 shots/flat/layout 等键）
 var _opts := {
-	"shots": "none", "res": "", "layout": "",
+	"shots": "none", "res": "", "layout": "", "weather": "",
 	"tag": "", "flat": false, "debug": false,
 	"hide": "",
 }  # shots 默认 "none" = 静默常驻模式（游戏地图挂载用；probe 出图须显式 --shots=…）
@@ -52,6 +52,10 @@ func _parse_args() -> void:
 		elif s.begins_with("--layout="):
 			# 布局驱动：读 city_layout 导出的布局 JSON 摆街（算法村，如村B）
 			_opts["layout"] = s.get_slice("=", 1)
+		elif s.begins_with("--weather="):
+			# 天气直驱（独立渲染无 EnvironmentSystem 组）：--weather=rain 或
+			# --weather=rain:heavy（档 light/normal/heavy 或 0~1 数值）
+			_opts["weather"] = s.get_slice("=", 1)
 		elif s.begins_with("--battlefield="):
 			# 战场模式：无墙无街的开阔野地（战场图宿主注入同款）
 			w.battlefield = s.get_slice("=", 1) != "0"
@@ -65,6 +69,20 @@ func _parse_args() -> void:
 	# 路径）零输出
 	if str(_opts["shots"]) != "none":
 		print("[hd2d] 跑法: godot --path stick-world res://modules/hd2d/scenes/hd2d_world.tscn -- --shots=all")
+
+
+## 应用 --weather= 天气直驱（宿主 _ready 建世界后调；正式游戏链路雨层轮询
+## EnvironmentSystem 组，本工装路径只在无环境系统的独立渲染里生效）
+func _apply_weather() -> void:
+	var spec := str(_opts.get("weather", ""))
+	if spec.is_empty():
+		return
+	var wname: String = spec.get_slice(":", 0)
+	var inten: Variant = "normal"
+	if spec.contains(":"):
+		inten = spec.get_slice(":", 1)
+	w.rain.set_weather(wname, inten)
+	print("[hd2d] 天气直驱: %s" % spec)
 
 
 ## 诊断对照实验：按 --hide= 组名隐藏节点组（shadow=接地影面片 / plat=台面系几何 /
@@ -251,6 +269,15 @@ func _run_shots(which: String) -> void:
 				w.light._apply_stage("c")
 				await _settle(1.4)
 				await _shot("hd2d_c_final")
+			"r":
+				# 雨天验收图（主街/战场皆可，随 battlefield 模式）：白昼全效档
+				# + 重雨——"一眼看出在下雨"的验收基线；--weather= 仍可覆盖强度
+				w.light._apply_light("day")
+				w.light._apply_stage("c")
+				w.rain.set_weather("rain", "heavy")
+				await _settle(1.6)
+				await _shot("hd2d_r_rain")
+				w.rain.set_weather("clear")
 			"e":
 				w.light._apply_light("night")
 				w.light._apply_stage("e")

@@ -67,6 +67,7 @@ func _ready() -> void:
 	_weather_player.bus = BUS_SFX
 	_weather_player.name = "_WeatherPlayer"
 	add_child(_weather_player)
+	_weather_channel = AudioWeatherChannel.new(_weather_player)
 
 	_apply_initial_volumes()
 
@@ -308,29 +309,21 @@ func _discard_sfx_player(player: Node) -> void:
 
 # ─────────────────────────────── 天气环境层（雨声等循环）────────────────────────────────
 
-## 循环播放天气音（雨声）；volume_linear 随强度刷新，切 asset 幂等
-func play_weather(path: String, volume_linear: float = 0.5) -> void:
-	if _weather_player == null or not ResourceLoader.exists(path):
-		return
-	var stream: AudioStream = _weather_player.stream
-	if stream == null or stream.resource_path != path:
-		stream = load(path)
-		if stream == null:
-			return
-		if stream is AudioStreamWAV:
-			# WAV 无缝循环：loop_end=帧数（16bit 单声道 → 字节数/2）
-			(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
-			(stream as AudioStreamWAV).loop_begin = 0
-			(stream as AudioStreamWAV).loop_end = (stream as AudioStreamWAV).data.size() / 2
-		_weather_player.stream = stream
-	_weather_player.volume_db = _to_db(clampf(volume_linear, 0.001, 1.0))
-	if not _weather_player.playing:
-		_weather_player.play()
+## 天气循环通道（子域助手 audio_weather_channel.gd：无缝循环设档 + 淡入/淡出补间）。
+## _weather_player 节点仍归本面：SFX 总线挂载、暂停 stream_paused 处置、
+## 测试经 get("_weather_player") 观测，都在 AudioManager 上。
+const AudioWeatherChannel := preload("res://core/services/audio_weather_channel.gd")
+var _weather_channel: RefCounted = null
 
 
-func stop_weather() -> void:
-	if _weather_player != null and _weather_player.playing:
-		_weather_player.stop()
+## 循环播放天气音（雨声）；volume_linear 随强度刷新，fade_s > 0 走音量补间淡入
+func play_weather(path: String, volume_linear: float = 0.5, fade_s: float = 0.0) -> void:
+	_weather_channel.play(path, volume_linear, fade_s)
+
+
+## 停天气音；fade_s > 0 先淡出到静音再 stop（转晴雨声不戛然而止），0 = 立即停
+func stop_weather(fade_s: float = 0.0) -> void:
+	_weather_channel.stop(fade_s)
 
 
 # ─────────────────────────────── 失焦静音 ────────────────────────────────

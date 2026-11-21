@@ -3,17 +3,19 @@ extends Node3D
 ##
 ## 起源是可行性原型（把 2D 绘制的火柴人放进 3D 场景、配合景深 + 辉光 + 暗角 +
 ## 分级后处理得到 HD-2D 观感），正式化后为本模块的场景脚本；职责拆分后本文件
-## 只保留：世界搭建编排（_build_world）、solid 数据域（碰撞/占地/城门/墙线）、
-## 相机与构图数学、光照/天幕/小地图烘焙/出图工装各域的接线与公开转发壳
+## 只保留：世界搭建编排（_build_world）、相机与构图数学、光照/天幕/小地图烘焙/
+## 出图工装各域的接线与公开转发壳
 ## （get_minimap_layout/bake_minimap_strip 被 Hd2dMapBase 按方法名 duck 调用）。
 ## 职责组件（scripts/ 下按域分子目录/平铺，_ready 注入门面回引 w）：
 ##   cards/      卡呈现域（卡材质/落位数学/接地影/画面宽）
 ##   placer/     摆街域（前排求解/三层背景/道具自然物摆放/布局查询）
 ##   ground/     地面域（分带铺设/台肩镶边/门前径/地面抬升/地表色账本）
+##   solids/     solid 数据域（碰撞/占地/城门/墙线的口径表）
 ##   walls/      城墙域（墙板/门楼几何/墙体材质）
 ##   char_stage/ 角色舞台域（关节烘焙桶与每实体装配）
 ##   clouds/     云牌域（云池/漂移/昼夜着色；节点即 Clouds 容器）
 ##   sky/        天幕天体域（贴图天幕/日月弧线/云牌装配口）
+##   weather/    天气雨层域（程序化 2D 雨丝，EnvironmentSystem 天气态驱动）
 ##   hd2d_light_rig.gd                 光照后处理域（昼夜档/后处理/DOF 档）
 ##   hd2d_minimap_baker.gd             小地图烘焙域（平面图数据/照片式底图）
 ##   diagnostics/hd2d_shots_harness.gd 出图工装（CLI 参数/截图 harness/辅助线）
@@ -47,6 +49,8 @@ const Hd2dGround := preload("res://modules/hd2d/scripts/ground/hd2d_ground.gd")
 const Hd2dWalls := preload("res://modules/hd2d/scripts/walls/hd2d_walls.gd")
 const Hd2dCharStage := preload("res://modules/hd2d/scripts/char_stage/hd2d_char_stage.gd")
 const Hd2dSkyCelestial := preload("res://modules/hd2d/scripts/sky/hd2d_sky_celestial.gd")
+const Hd2dRain := preload("res://modules/hd2d/scripts/weather/hd2d_rain.gd")
+const Hd2dSolids := preload("res://modules/hd2d/scripts/solids/hd2d_solids.gd")
 const Hd2dMinimapBaker := preload("res://modules/hd2d/scripts/hd2d_minimap_baker.gd")
 const Hd2dLightRig := preload("res://modules/hd2d/scripts/hd2d_light_rig.gd")
 const Hd2dShotsHarness := preload("res://modules/hd2d/scripts/diagnostics/hd2d_shots_harness.gd")
@@ -176,6 +180,8 @@ var char_stage := Hd2dCharStage.new()        # 角色舞台域（关节烘焙装
 var sky := Hd2dSkyCelestial.new()            # 天幕天体域（天幕 quad/日月弧线/云牌装配）
 var baker := Hd2dMinimapBaker.new()          # 小地图烘焙域（平面图/照片底图）
 var light := Hd2dLightRig.new()              # 光照后处理域（昼夜档/后处理/DOF 档）
+var rain := Hd2dRain.new()                   # 天气雨层域（程序化雨丝；环境系统组驱动）
+var solids := Hd2dSolids.new()               # solid 数据域（碰撞/占地/墙线的口径表）
 var shots := Hd2dShotsHarness.new()          # 出图工装（CLI/截图 harness/辅助线）
 
 
@@ -257,12 +263,14 @@ func _ready() -> void:
 	# 组件接线（回引注入；组件实例化在成员声明处，先于一切组件调用）
 	cards.w = self
 	placer.w = self
+	solids.w = self
 	ground.w = self
 	walls.w = self
 	char_stage.w = self
 	sky.w = self
 	baker.w = self
 	light.w = self
+	rain.w = self
 	shots.w = self
 	shots._parse_args()
 	if not layout_name.is_empty():
@@ -283,6 +291,7 @@ func _ready() -> void:
 			print("[hd2d] 战场模式（无墙无街开阔野地）")
 	_build_world()
 	shots._apply_hide_groups()
+	shots._apply_weather()   # --weather= 天气直驱（独立渲染；正式链路走环境系统组）
 	if bool(shots._opts.get("save_scene", false)):
 		shots._save_ground_scene_then_quit()
 		return
@@ -397,83 +406,24 @@ func _tex_abs_soft(p: String) -> Texture2D:
 
 
 ## 卡装配与背景卡落位随卡/摆街组件（cards._spawn_card / placer._spawn_bg_card）；
-## 本面只留 solids 消费口径。
+## solid 数据域随 solids 组件（hd2d_solids.gd：地基实心带/实心区间/占地带表），
+## 本面只留宿主 duck 壳（签名不变，小地图烘焙域经 w.solids 消费单栋口径）。
 
 
-## 单栋前排建筑的地基实心带（[x0,x1,y0,y1,基线y,卡可见高]：**x=格、y=px** 的
-## 混合口径，与碰撞墙消费端一致）。
-## 宽度=**占位槽宽**（cells，4 格整倍数）——创始人 2026-09-15 定案：紫占地带
-## 起码与白包楼框同宽（墙脚实测宽常远小于槽位，house_w16 实测仅 3.9 格，
-## "比白色框还窄"读作错误）；[6][7] 与 [0][1] 因此同为槽位宽。
-## 深度=烘焙实测 footprint[1]（贴地顶点相对阈值，烘端 2026-09-15 修正扁片后
-## 为真实基座深），下限 2 格防个别模型仍量出扁片；落位 dz 相对墙脚基线
-## （`footprint_off`[1]，烘端实测，正=朝相机），带前后沿 y = 基线
-## +(dz ± fd/2)×32。旧 JSON 无 footprint_off 时默认 dz=-fd/2（带=[基线-fd×32,
-## 基线]），不重烘行为不变。旧口径 [688, 基线+44] 前端比楼脚多伸 1.4 格、
-## 后端退到街心 z=0（创始人：显示的碰撞箱比楼低很多），已废。
-## [4]=卡底基线 px（F3 直立包楼框的底）、[5]=卡可见高 px。get_solid_rects
-## 与 get_building_rects 共用。
+## 单栋前排建筑的地基实心带口径随 solids 组件（小地图烘焙 duck 转发）
 func _building_solid_rect(occ: Array) -> Array:
-	var cx: float = (float(occ[0]) + float(occ[1])) * 0.5
-	var card: String = str(occ[2])
-	var meta: Dictionary = _cards.get(card, {})
-	var cells := float(meta.get("cells", 8.0))
-	# 深度=**全模型占地深**（含屋顶出檐，footprint_full[1]；旧 JSON 回退贴地
-	# 实测 footprint[1] 再回退 2.0），下限 2 格防扁片——创始人 2026-09-15：
-	# 紫色不能是扁片，墙脚贴地实测对大屋顶建筑只是窄条
-	var fp_full: Array = meta.get("footprint_full", Array())
-	var fp: Array = meta.get("footprint", [cells, 2.0])
-	var fd: float = 2.0
-	if fp_full.size() > 1:
-		fd = float(fp_full[1])
-	elif fp.size() > 1:
-		fd = float(fp[1])
-	fd = maxf(fd, 2.0)
-	var z: float = float(occ[3]) if occ.size() > 3 else 0.6
-	var base_y: float = 516.0 + z * 24.0
-	# 带后沿不越过深端行走界（黄线）——大屋顶卡的全深可能越过可行走边界
-	var y0: float = maxf(base_y - fd * 24.0, DEEP_WALK_Y)
-	# [0][1] 与 [6][7] 同为占位槽宽（宽度口径=白包楼框，创始人定案：
-	# 紫带起码与白框同宽）
-	return [cx - cells * 0.5, cx + cells * 0.5,
-			y0, base_y,
-			base_y, cards._card_visual_height(card),
-			cx - cells * 0.5, cx + cells * 0.5]
+	return solids._building_solid_rect(occ)
 
 
 ## 前排建筑+道具的实心区间（格，[x0,x1]）——宿主映射成 2D 碰撞墙，
 ## 玩家在街上走不会被楼/摆件穿透（创始人 2026-09-14）。
-## 建筑按**建筑格宽**对齐中心（画面宽含出檐，碰撞不该把出檐也堵死）；
-## 道具按卡宽收窄 15%（视觉留余量）。细杆件（灯笼）不挡。
 func get_solid_rects() -> Array:
-	var out: Array = []
-	for occ in _front_occ:
-		out.append(_building_solid_rect(occ))
-	for r in _prop_solids:
-		out.append(r)
-	if battlefield:
-		return out   # 战场无城墙（开阔野地，四向可走）
-	# 城墙碰撞带（±墙线，整带封死）：过墙只走门洞传送带（宿主 Area2D，
-	# 到门口即跨墙同图瞬移——创始人口径"到门口就传送，门外也得传送过去"；
-	# 整面直墙同时消除门缝夹角楔人问题）
-	var wx: float = _wall_x()
-	for sx: float in [-1.0, 1.0]:
-		out.append([sx * wx - WALL_T * 0.5, sx * wx + WALL_T * 0.5, DEEP_WALK_Y, WALK_FRONT_PX])
-	return out
+	return solids.get_solid_rects()
 
 
-## 前排建筑占地带（px 四元组 [x0,x1,y0,y1]，不含道具/城墙）——宿主转发给
-## F3 建筑宽度辅助线：左右边界竖线 + 整格浅网格（创始人 2026-09-15，
-## 2D 图 F3 版式样原样搬入 HD-2D；宽度口径=建筑格宽，与碰撞同源）。
-## 建筑间杂物占格带同列（创始人 2026-09-15：杂物按建筑算，F3 里同样
-## 画出双黄线与紫占地带——4 元组 rect，无直立包楼框）
+## 前排建筑占地带（px 四元组，不含道具/城墙）——宿主转发给 F3 建筑宽度辅助线。
 func get_building_rects() -> Array:
-	var out: Array = []
-	for occ in _front_occ:
-		out.append(_building_solid_rect(occ))
-	for occ in _clutter_occ:
-		out.append(occ)
-	return out
+	return solids.get_building_rects()
 
 
 ## ── 小地图数据供给（宿主 Hd2dMapBase 按方法名 duck 调用，签名不变）──
@@ -910,6 +860,11 @@ func _build_world() -> void:
 	# 纯 2D 场景不经 hd2d_world，工程级 msaa_2d=2（2D 路径抗锯齿生命线）保持不动。
 	_post_viewport_msaa2d = get_viewport().msaa_2d
 	get_viewport().msaa_2d = Viewport.MSAA_DISABLED
+
+	# --- 天气雨层：程序化 2D 雨丝，layer 0.45（后处理 0.5 之下，雨吃到分级）；
+	# 状态源=正式链路轮询环境系统组，工装/探针经 rain 成员直驱（baker 同款 duck）
+	add_child(rain)
+	rain.name = "Rain"
 
 	# HUD 标签（只在遮挡对照图里显示，给两格加字；工厂在出图工装组件）
 	_hud = shots._make_label(Vector2(24, 18), 30)

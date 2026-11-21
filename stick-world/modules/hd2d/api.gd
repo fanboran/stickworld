@@ -26,6 +26,12 @@ const WORLD_SCENE: PackedScene = preload("res://modules/hd2d/scenes/hd2d_world.t
 ## - set_cam_zoom(user_zoom: float) 滚轮缩放（与 2D 逐像素 1:1）
 ## 昼夜（2D CanvasModulate 够不到 3D，宿主读 game_time 后切档）
 ## - set_light_mode(mode: String)  "day" / "night"（幂等可反复调）
+## 天气（雨层 weather/hd2d_rain.gd：EnvironmentSystem 在树时自动轮询其组态，
+## 宿主无需手动推；无环境系统的独立渲染/工装经 **rain 成员**直驱（baker 同款
+## 成员 duck 口径））
+## - rain.set_weather(name: String, intensity: Variant = "normal")
+##   name ∈ "clear"/"rain"；intensity 为 "light"/"normal"/"heavy" 档名或 0~1 数值
+## - rain.get_weather() -> String
 ## 碰撞/引导（宿主映射成 2D 静态体与 Area2D）
 ## - get_solid_rects() -> Array    实心区间 [x0,x1,y0,y1]（建筑地基带/道具点障碍/城墙整带）
 ## - get_gates() -> Array          城门洞表 [{x, y0, y1}]；空 = 无墙无门（战场）

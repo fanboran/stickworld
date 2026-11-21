@@ -6,8 +6,11 @@ extends Node
 ##   - 时间推进（接 WorldState.game_time）
 ##   - 时间映射到 CanvasModulate.color（按关键帧插值）
 ##
-## 后续阶段扩展：天空、天气、地面震动、生物群落。
-## 详见 docs/技术/架构/场景与战斗/场景与战斗架构.md §十一。
+## 天气（clear/rain，可扩雪/雾）：状态机在本节点（跨场景保持），视觉由消费方
+## 拉取（HD-2D 雨层经 environment_system 组逐帧轮询），声音由本系统直接驱动
+## AudioManager 天气循环播放器（雨声淡入/转晴淡出）。
+## 后续阶段扩展：雪/雾、天气随剧本自动演变、地面震动、生物群落。
+## 详见 docs/技术/架构/场景与战斗/场景与战斗架构.md §环境系统。
 
 # EnvironmentAPI 是全局 class_name，无需 preload
 
@@ -29,8 +32,57 @@ const MORNING_HOUR := 8.0
 	set(v):
 		time_of_day = fposmod(v, 24.0)
 
+# ─────────────────────────────── 天气状态机 ────────────────────────────────
+## 天气是跨场景保持的全局环境态（与时间同级）：状态只存本节点，消费方拉取
+## ——HD-2D 雨层（hd2d_rain.gd）经 "environment_system" 组找到本节点逐帧轮询；
+## 声音反方向：本系统切换天气时直接推给 AudioManager 天气循环播放器。
+## 默认按游戏小时自动在晴/雨间轮换（weather_auto）；剧本/调试面板可 set_weather
+## 抢占一个完整天气时段，或 set_weather_auto(false) 完全交给剧本驱动。
+
+## 天气变化信号（模块节点信号；未走 EventBus——消费方经组轮询或直连本节点）
+signal weather_changed(weather: String, intensity: float)
+
+const WEATHER_CLEAR := "clear"
+const WEATHER_RAIN := "rain"
+## 已登记天气类型（雪/雾在数组追加即可，视觉侧按类型消费）
+const WEATHER_TYPES: Array = [WEATHER_CLEAR, WEATHER_RAIN]
+
+## 强度档（轻/中/重 → 线性 0~1）。set_weather 第二参可传档名字符串或数值；
+## 数值直接钳 0~1，供剧本需要连续强度时用。
+const INTENSITY_PRESETS := {
+	"light": 0.35,
+	"normal": 0.65,
+	"heavy": 1.0,
+}
+
+## 雨声循环资产（在役；导入已改 PCM16 单声道，AudioManager 侧按帧数设 WAV 循环）
+const RAIN_AUDIO_PATH := "res://assets/audio/sfx/rain_loop.wav"
+## 雨声音量随强度线性映射（线性 0~1 通道音量；轻雨垫底、重雨明显）
+const RAIN_VOL_MIN := 0.22
+const RAIN_VOL_MAX := 0.62
+## 雨声淡入/淡出时长（s）：转晴时雨声先收，视觉雨丝随消费方自己的平滑系数收
+const WEATHER_AUDIO_FADE_S := 2.0
+## 自动演变：晴 8~16 小时 ↔ 雨 3~7 小时（游戏小时；一昼夜 24h ≈ 现实 10 分钟）
+const AUTO_CLEAR_HOURS := Vector2(8.0, 16.0)
+const AUTO_RAIN_HOURS := Vector2(3.0, 7.0)
+## 自动落雨的强度区间（轻到中重；避免每场雨都是暴雨）
+const AUTO_RAIN_MIN := 0.35
+const AUTO_RAIN_MAX := 0.85
+
+## 当前天气名（WEATHER_TYPES 之一；默认晴）
+var weather: String = WEATHER_CLEAR
+## 当前天气强度 0~1（clear 恒 0；rain 由档位/数值给定）
+var weather_intensity: float = 0.0
+## 自动天气演变开关（默认开；关掉后完全由 set_weather 驱动）
+@export var weather_auto: bool = true
+
+
 # ─────────────────────────────── 内部状态 ────────────────────────────────
 var _canvas_modulate: CanvasModulate = null
+
+## 自动天气计时（游戏小时）与随机源（本局种子播种，多局天气不同）
+var _weather_hours_left: float = 0.0
+var _weather_rng := RandomNumberGenerator.new()
 
 ## 跟随玩家（接管实体）的暖光（PLACEHOLDER 素材 2026-08-22；替换项 P2）：
 ## 夜晚玩家自带的营火/灯笼光。位置跟踪玩家而非镜头——玩家不在场（主菜单/战斗空场）
@@ -46,8 +98,13 @@ var _player_query: Callable = Callable()
 # ─────────────────────────────── 生命周期 ────────────────────────────────
 
 func _ready() -> void:
+	# 登记组：消费方（HD-2D 雨层等表现层）经 "environment_system" 组发现本节点
+	# 拉取天气/时间态——L1 表现侧不向上遍历场景树（同 post_process_layer 组语义）
+	add_to_group("environment_system")
 	_ensure_canvas_modulate()
 	_ensure_camp_light()
+	_seed_weather_rng()
+	_schedule_weather()
 	if WorldState:
 		# WorldState.game_time 单位为小时（0~24），存档加载后已有值则恢复，
 		# 否则以本节点初始 time_of_day 为准
@@ -60,8 +117,17 @@ func _ready() -> void:
 	# 覆盖掉刚恢复的时间，读档永远回不到存档时刻
 	if EventBus and EventBus.has_signal("game_loaded"):
 		EventBus.game_loaded.connect(_on_game_loaded)
+	# 新开局信号在 WorldState.start_new_run 内、run_seed 已刷新后发射——此时用本局
+	# 种子重排天气，保证同种子开局天气序列一致（GameRoot 的时钟重置早于该信号）
+	if WorldState and WorldState.has_signal("new_run_started"):
+		WorldState.new_run_started.connect(_on_new_run_started)
 	# 立即设置初始光照，避免首帧白屏
 	_update_lighting()
+
+
+func _on_new_run_started() -> void:
+	_seed_weather_rng()
+	_schedule_weather()
 
 
 ## 读档时钟对齐。WorldState 在 autoload 阶段先连接 game_loaded（恢复 game_time），
@@ -79,15 +145,21 @@ func reset_to_new_run_clock() -> void:
 	time_of_day = MORNING_HOUR
 	if WorldState:
 		WorldState.game_time = time_of_day
+	# 新局天气从晴开始（若上一局正在下雨，信号会让雨层/雨声同步收掉）
+	set_weather(WEATHER_CLEAR)
+	_seed_weather_rng()
+	_schedule_weather()
 
 
 func _process(delta: float) -> void:
 	# 昼夜推进：本节点 PAUSABLE，暂停冻结由引擎总闸负责（原 is_paused 自查已删）；
 	# 步长经 sim_delta 携带速度档——修复「倍速不作用于昼夜」的节律脱钩
+	var advanced_hours: float = 0.0
 	if TimeManager:
 		var hours_per_second: float = 24.0 / seconds_per_day
 		var prev_time := time_of_day
-		time_of_day += hours_per_second * TimeManager.sim_delta(delta)
+		advanced_hours = hours_per_second * TimeManager.sim_delta(delta)
+		time_of_day += advanced_hours
 		if WorldState:
 			WorldState.game_time = time_of_day
 		# 跨 24 回绕 = 新的一天：发日脉冲（M2 世界账面 tick 锚，无参纯节拍；
@@ -95,6 +167,8 @@ func _process(delta: float) -> void:
 		if time_of_day < prev_time:
 			if EventBus and EventBus.has_signal("world_day_advanced"):
 				EventBus.world_day_advanced.emit()
+	# 天气按游戏小时轮换（暂停/倍速经 sim_delta 已折算；零推进不推进计时）
+	_advance_weather(advanced_hours)
 	# 更新光照
 	_update_lighting()
 	_update_camp_light()
@@ -203,3 +277,97 @@ func get_current_light_color() -> Color:
 	if _canvas_modulate == null:
 		return Color.WHITE
 	return _canvas_modulate.color
+
+
+# ─────────────────────────────── 天气公共 API ────────────────────────────────
+
+## 设置天气。name ∈ WEATHER_TYPES（未登记名 push_warning 并忽略，防剧本侧拼错
+## 静默落到晴）；intensity 可传档名（"light"/"normal"/"heavy"）或 0~1 数值。
+## clear 强度恒 0。同天气同强度幂等（不重发信号/不重启雨声）。
+func set_weather(name: String, intensity: Variant = "normal") -> void:
+	if not (name in WEATHER_TYPES):
+		push_warning("[Environment] 未登记的天气类型: %s（忽略）" % name)
+		return
+	var inten: float = _resolve_intensity(intensity)
+	if name == WEATHER_CLEAR:
+		inten = 0.0
+	if name == weather and absf(inten - weather_intensity) < 0.001:
+		return
+	weather = name
+	weather_intensity = inten
+	weather_changed.emit(weather, weather_intensity)
+	_apply_weather_audio()
+	# 手动设定同样占一个完整天气时段（晴 8~16h / 雨 3~7h），到点后自动轮换；
+	# 剧本要永久锁定某天气时调 set_weather_auto(false)。
+	_schedule_weather()
+
+
+## 自动天气演变开关。关闭后 set_weather 仍立即生效，但不再自动轮换。
+func set_weather_auto(enabled: bool) -> void:
+	weather_auto = enabled
+	if enabled:
+		_schedule_weather()
+
+
+## 当前天气剩余游戏小时（自动轮换倒计时；调试/测试可读）
+func get_weather_hours_left() -> float:
+	return _weather_hours_left
+
+
+## 当前天气名
+func get_weather() -> String:
+	return weather
+
+
+## 当前天气强度（0~1；clear 恒 0）
+func get_weather_intensity() -> float:
+	return weather_intensity
+
+
+## 自动轮换推进：active 游戏小时耗尽后晴↔雨切换，并重排下一时段。
+func _advance_weather(advanced_hours: float) -> void:
+	if not weather_auto or advanced_hours <= 0.0:
+		return
+	_weather_hours_left -= advanced_hours
+	if _weather_hours_left > 0.0:
+		return
+	if weather == WEATHER_RAIN:
+		set_weather(WEATHER_CLEAR)
+	else:
+		set_weather(WEATHER_RAIN, _weather_rng.randf_range(AUTO_RAIN_MIN, AUTO_RAIN_MAX))
+
+
+## 按当前天气排下一段停留时长（游戏小时）
+func _schedule_weather() -> void:
+	var span := AUTO_RAIN_HOURS if weather == WEATHER_RAIN else AUTO_CLEAR_HOURS
+	_weather_hours_left = _weather_rng.randf_range(span.x, span.y)
+
+
+## 随机源播种：优先本局种子（同局同天气序列），无种子时随机（测试/裸树）
+func _seed_weather_rng() -> void:
+	var seed_value: int = WorldState.run_seed if WorldState != null else 0
+	if seed_value != 0:
+		_weather_rng.seed = seed_value
+	else:
+		_weather_rng.randomize()
+
+
+## 强度入参归一：档名字符串查 INTENSITY_PRESETS（未登记档名回落 normal 并警告），
+## 数值钳 0~1
+func _resolve_intensity(intensity: Variant) -> float:
+	if intensity is String:
+		if INTENSITY_PRESETS.has(intensity):
+			return float(INTENSITY_PRESETS[intensity])
+		push_warning("[Environment] 未登记的强度档: %s（回落 normal）" % str(intensity))
+		return float(INTENSITY_PRESETS["normal"])
+	return clampf(float(intensity), 0.0, 1.0)
+
+
+## 天气 → 雨声：rain 淡入（音量随强度），clear/其他淡出转晴。
+## AudioManager 缺席（裸最小树）时静默跳过——声音是增强，不是状态机的依赖。
+func _apply_weather_audio() -> void:
+	if weather == WEATHER_RAIN:
+		var vol: float = lerpf(RAIN_VOL_MIN, RAIN_VOL_MAX, weather_intensity)
+		AudioManager.play_weather(RAIN_AUDIO_PATH, vol, WEATHER_AUDIO_FADE_S)
+	else:
+		AudioManager.stop_weather(WEATHER_AUDIO_FADE_S)

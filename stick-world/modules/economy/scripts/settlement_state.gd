@@ -78,7 +78,7 @@ func person(person_id: String) -> Dictionary:
 func idle_people() -> Array:
 	var out: Array = []
 	for p in people:
-		if String(p.get("org_id", "")).is_empty():
+		if String(p.get("org_id", "")).is_empty() and not bool(p.get("soldier", false)):
 			out.append(p)
 	return out
 

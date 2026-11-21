@@ -279,6 +279,20 @@ static func recruit_soldier(state) -> Dictionary:
 	return {"ok": false, "reason": "没有可应征的待业者（需已有场景实体）"}
 
 
+## 复员全部士兵：回待业池；武器已消耗不返还（装备损耗口径，非库存回收）。
+static func demobilize_soldiers(state) -> Array:
+	var ids: Array = []
+	for p in state.people:
+		if not bool(p.get("soldier", false)):
+			continue
+		p["soldier"] = false
+		p["weapon"] = ""
+		ids.append(String(p.get("id", "")))
+	if not ids.is_empty():
+		state.feed.append({"t": state.hours, "text": "%d 名士兵复员回待业池（武器已消耗）" % ids.size(), "level": "info"})
+	return ids
+
+
 ## 士兵阵亡（MilitaryService 战后对账）：从聚落人口移除。
 static func remove_person(state, person_id: String) -> void:
 	var p: Dictionary = state.person(person_id)

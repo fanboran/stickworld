@@ -21,6 +21,8 @@ func setup(root: Node) -> void:
 		return
 	if _api != null and _api.has_signal("soldier_ready"):
 		_api.soldier_ready.connect(_on_soldier_ready)
+	if _api != null and _api.has_signal("soldiers_demobilized"):
+		_api.soldiers_demobilized.connect(_on_soldiers_demobilized)
 	if bus.has_signal("battle_settled"):
 		bus.battle_settled.connect(_on_battle_settled)
 
@@ -38,6 +40,21 @@ func _on_soldier_ready(person_id: String) -> void:
 			return
 		_api.bind_entity(person_id, str(entity.get_instance_id()))
 	_equip(entity, person_id)
+
+
+func _on_soldiers_demobilized(person_ids: Array) -> void:
+	for pid_v in person_ids:
+		var p: Dictionary = _api.get_person(String(pid_v)) if _api != null else {}
+		if p.is_empty():
+			continue
+		var entity: Node = _entity_of(p)
+		if entity == null:
+			continue
+		entity.set("is_villager", true)
+		entity.remove_meta("economy_soldier")
+		var mount: Variant = entity.get("weapon_mount")
+		if mount != null and is_instance_valid(mount) and "weapon_type" in mount:
+			mount.set("weapon_type", 6)  # NONE
 
 
 func _on_battle_settled(_battle_id: String, summary: Dictionary) -> void:

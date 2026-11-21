@@ -114,7 +114,7 @@ func _build_header() -> void:
 	StickKit.label(top, "人口 %d / 床位 %d" % [api.get_population(), api.get_housing_cap()], StickKit.LabelKind.BODY)
 	var idle := 0
 	for p in api.get_people():
-		if String(p.get("org_id", "")).is_empty():
+		if String(p.get("org_id", "")).is_empty() and not bool(p.get("soldier", false)):
 			idle += 1
 	StickKit.label(top, "待业 %d" % idle, StickKit.LabelKind.BODY)
 	var parts: Array = []
@@ -129,6 +129,9 @@ func _build_header() -> void:
 		StickKit.auto_button(top, "征募士兵（武器1）", func() -> void: api.recruit_soldier(),
 				StickKit.ButtonKind.NORMAL, 26.0)
 		StickKit.label(top, "在役士兵 %d" % soldiers, StickKit.LabelKind.HINT)
+		if soldiers > 0:
+			StickKit.auto_button(top, "复员", func() -> void: api.demobilize_soldiers(),
+					StickKit.ButtonKind.NORMAL, 26.0)
 	if api.state.building("town_hall", 0).is_empty():
 		StickKit.auto_button(top, "建立聚落", func() -> void: api.found_settlement(),
 				StickKit.ButtonKind.ACCENT, 26.0)

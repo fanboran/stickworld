@@ -18,7 +18,7 @@ func build(panel, parent: VBoxContainer) -> void:
 	var pop := int(api.get_population())
 	var idle := 0
 	for p in api.get_people():
-		if String(p.get("org_id", "")).is_empty():
+		if String(p.get("org_id", "")).is_empty() and not bool(p.get("soldier", false)):
 			idle += 1
 	var houses := 0
 	var buildings: Dictionary = api.get_buildings()

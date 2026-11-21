@@ -13,6 +13,7 @@ signal person_joined(person_id: String)
 signal person_left(person_id: String)
 signal production_stalled(org_id: String, reason: String)
 signal soldier_ready(person_id: String)
+signal soldiers_demobilized(person_ids: Array)
 
 const SimScript := preload("res://modules/economy/scripts/settlement_sim.gd")
 const StateScript := preload("res://modules/economy/scripts/settlement_state.gd")
@@ -59,7 +60,6 @@ func setup(seed_value: int = 0, origin: String = "tribal") -> void:
 		call_deferred("_post_intro_hint")
 	settlement_changed.emit()
 
-
 func load_demo() -> void:
 	DemoSript.load_demo(state)
 	_bind_unlock_checker()
@@ -70,17 +70,17 @@ func load_demo() -> void:
 	_signals.snapshot(self)
 	settlement_changed.emit()
 
-
 func _post_intro_hint() -> void:
 	var bus := get_node_or_null("/root/EventBus")
 	if bus != null and bus.has_signal("ui_notification"):
 		bus.ui_notification.emit("聚落", "按 B 打开聚落管理（组织 / 建筑 / 仓库 / 总览）", "info")
 
-
 ## 征募士兵/阵亡移除/占领反哺：规则在 sim，动作编排在 api_actions.gd
 func recruit_soldier() -> Dictionary:
 	return ActionsScript.recruit_soldier(self)
 
+func demobilize_soldiers() -> int:
+	return ActionsScript.demobilize_soldiers(self)
 
 func remove_person(person_id: String) -> void:
 	ActionsScript.remove_person(self, person_id)

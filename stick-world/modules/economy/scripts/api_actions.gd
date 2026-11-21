@@ -22,6 +22,18 @@ static func recruit_soldier(api) -> Dictionary:
 	return result
 
 
+static func demobilize_soldiers(api) -> int:
+	if not api._initialized:
+		return 0
+	var ids: Array = SimScript.demobilize_soldiers(api.state)
+	if not ids.is_empty():
+		api.soldiers_demobilized.emit(ids)
+		api._signals.snapshot(api)
+		api._flush_feed()
+		api.settlement_changed.emit()
+	return ids.size()
+
+
 static func remove_person(api, person_id: String) -> void:
 	if not api._initialized:
 		return

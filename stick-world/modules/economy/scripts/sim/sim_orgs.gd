@@ -146,7 +146,6 @@ static func add_org_raw(state, template_id: String, name_override: String = "", 
 	_try_occupy_building(state, org)
 	return org
 
-
 ## 自动进驻一座空置同类建筑；没有则空挂（基础运转受限，工序停摆）。
 static func _try_occupy_building(state, org_data: Dictionary) -> void:
 	var tpl: Dictionary = DB.get_org(String(org_data.get("template", "")))
@@ -160,7 +159,6 @@ static func _try_occupy_building(state, org_data: Dictionary) -> void:
 			org_data["building_id"] = String(inst.get("id", ""))
 			return
 
-
 # ─────────────────────────── 槽位人员 ────────────────────────────
 
 static func slot_cap(state, org_data: Dictionary, slot_name: String) -> int:
@@ -168,7 +166,6 @@ static func slot_cap(state, org_data: Dictionary, slot_name: String) -> int:
 	if String(def.get("fn", "")) == "搬运":
 		return 5 * maxi(1, state.count_buildings("warehouse"))
 	return maxi(1, int(def.get("n", 1)))
-
 
 static func slot_def(org_data: Dictionary, slot_name: String) -> Dictionary:
 	return ((org_data.get("slots", {}).get(slot_name, {}) as Dictionary).get("def", {}) as Dictionary)
@@ -246,6 +243,9 @@ static func put_person(state, org_id: String, slot_name: String, person_id: Stri
 		return true
 	var p: Dictionary = state.person(person_id)
 	if p.is_empty():
+		return false
+	if bool(p.get("soldier", false)):
+		state.feed.append({"t": state.hours, "text": "在役士兵不能派往民间岗位（先复员）", "level": "bad"})
 		return false
 	# 一人只占一岗：先从旧岗撤出
 	_unassign_from_any(state, person_id)

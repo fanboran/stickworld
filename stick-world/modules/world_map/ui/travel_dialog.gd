@@ -21,6 +21,11 @@ class_name TravelDialog
 ## 玩家确认旅行方式：mode = WorldAPI.TravelMode.WALK / FAST_TRAVEL / TELEPORT
 signal travel_confirmed(settlement_id: String, mode: int)
 
+## 玩家确认出征（征服外壳 C2）：settlement_id = 目标城聚落 id。
+## 控制器转发：关战略图 + 发 EventBus.conquest_requested（出征主流程由
+## combat 的 ConquestLauncher 接管，弹窗只出请求）
+signal attack_confirmed(settlement_id: String)
+
 ## 全屏遮罩（压暗地图 + 消费鼠标防点穿）
 var _dim: Control = null
 ## 居中窗口
@@ -29,6 +34,10 @@ var _title_label: Label = null
 var _status_label: Label = null
 var _walk_btn: Button = null
 var _fast_btn: Button = null
+## 出征区（敌城才显示）：情报行 + 出征按钮
+var _attack_row: HBoxContainer = null
+var _attack_btn: Button = null
+var _attack_label: Label = null
 ## 当前弹窗目标（空 = 关闭态）
 var _settlement_id: String = ""
 ## 确认模式（open_confirm）：主按钮变「传送」并发 TELEPORT（直达，不查可达性）
@@ -36,6 +45,13 @@ var _teleport_mode: bool = false
 ## 步行状态复核钩子（装配注入：func(settlement_id) -> Dictionary {ok, reason}；
 ## 弹窗不直接依赖 api 实例——控制器连接时绑定）
 var walk_status_fn: Callable = Callable()
+
+## 出征情报钩子（装配注入：func(settlement_id) -> Dictionary
+## {enemy: bool, garrison: int, faction_name: String}；enemy=true 时显示出征区）。
+## 数据源 = 世界账面（WorldState.cities 经 world_map api 只读视图）——目标城入账
+## 且非玩家所有才可出征；兵力/战斗互斥等完整校验由 ConquestLauncher.request
+## 权威执行（拒绝经 ui_notification 反馈），弹窗只做敌情展示。
+var attack_info_fn: Callable = Callable()
 
 
 func _ready() -> void:
@@ -77,6 +93,17 @@ func _build_widgets() -> void:
 	_cancel_button(btn_row)
 	_walk_btn = StickKit.button(btn_row, "走过去", _on_walk_pressed)
 	_fast_btn = StickKit.button(btn_row, "快速旅行", _on_fast_pressed, StickKit.ButtonKind.ACCENT)
+	# 出征区（敌城才显示，见 _refresh_attack_area）：情报行 + 出征按钮
+	box.add_child(HSeparator.new())
+	_attack_row = HBoxContainer.new()
+	_attack_row.add_theme_constant_override("separation", 8)
+	_attack_row.visible = false
+	box.add_child(_attack_row)
+	_attack_btn = StickKit.button(_attack_row, "出征", _on_attack_pressed)
+	_attack_btn.tooltip_text = "带当前部队进攻该城：抵达后守军列阵接敌，打赢即易手"
+	_attack_label = StickKit.label(_attack_row, "", StickKit.LabelKind.TINY, StickTokens.WARN)
+	_attack_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_attack_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 
 func _cancel_button(parent: Control) -> void:
@@ -113,6 +140,7 @@ func open_for(settlement_id: String, settlement_name: String, status: Dictionary
 		_status_label.modulate = StickTokens.WARN
 		_fast_btn.disabled = true
 		_fast_btn.tooltip_text = reason
+	_refresh_attack_area()
 	visible = true
 
 
@@ -129,6 +157,7 @@ func open_confirm(settlement_id: String, settlement_name: String) -> void:
 	_fast_btn.text = "传送"
 	_fast_btn.disabled = false
 	_fast_btn.tooltip_text = ""
+	_refresh_attack_area()
 	visible = true
 
 
@@ -160,3 +189,30 @@ func _on_fast_pressed() -> void:
 	close()
 	if not sid.is_empty():
 		travel_confirmed.emit(sid, mode)
+
+
+## 按目标城账面刷新出征区（open_confirm/open_for 共用）：
+## 情报钩子缺失/未命中敌城 → 隐藏；敌城 → 显示守军情报，按钮恒可点
+##（兵力/战斗互斥等完整校验在 ConquestLauncher.request，拒绝经通知反馈）
+func _refresh_attack_area() -> void:
+	if _attack_row == null:
+		return
+	if _settlement_id.is_empty() or not attack_info_fn.is_valid():
+		_attack_row.visible = false
+		return
+	var info: Variant = attack_info_fn.call(_settlement_id)
+	var data: Dictionary = info if info is Dictionary else {}
+	if not bool(data.get("enemy", false)):
+		_attack_row.visible = false
+		return
+	_attack_label.text = "守军 %d · 归 %s" % [int(data.get("garrison", 0)),
+			str(data.get("faction_name", "无主政权"))]
+	_attack_row.visible = true
+
+
+## 出征确认：关窗 + 发 attack_confirmed（控制器转发为 EventBus.conquest_requested）
+func _on_attack_pressed() -> void:
+	var sid := _settlement_id
+	close()
+	if not sid.is_empty():
+		attack_confirmed.emit(sid)

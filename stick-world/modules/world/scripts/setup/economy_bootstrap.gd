@@ -9,6 +9,7 @@ const PanelScript := preload("res://modules/economy/ui/settlement_panel.gd")  # 
 const BridgeScript := preload("res://modules/world/scripts/settlement_bridge.gd")
 const ObjectivesScript := preload("res://modules/world/scripts/settlement_objectives.gd")
 const ChronicleScript := preload("res://modules/world/scripts/world_chronicle.gd")
+const UnitsApi := preload("res://modules/units/api.gd")
 
 
 static func assemble(root: Node) -> Node:
@@ -31,6 +32,12 @@ static func assemble(root: Node) -> Node:
 	objectives.name = "SettlementObjectives"
 	root.add_child(objectives)
 	objectives.setup(root)
+	# 征服守军实体场景注入（GarrisonSpawner scene 必填；world→units/api.gd 合法）
+	var combat_api: Variant = root.get("_combat_api")
+	if combat_api is Node:
+		var launcher: Node = (combat_api as Node).get_node_or_null("ConquestLauncher")
+		if launcher != null:
+			launcher.set("spawner_scene", UnitsApi.STICKMAN_ENTITY_SCENE)
 	# 编年史：世界易手事件 → 通知 feed（W5 轻量先行）
 	var chronicle := Node.new()
 	chronicle.set_script(ChronicleScript)

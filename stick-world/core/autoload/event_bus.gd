@@ -65,6 +65,12 @@ extends Node
 # 本信号供编年史/战争情报/成政权节点判定等后续批次消费。
 ## 发射方：BattleOutcomeSink._on_battle_settled
 @warning_ignore("unused_signal") signal territory_captured(settlement_id: String, from_faction: String, to_faction: String)
+# 出征请求（战略图 UI -> ConquestLauncher，征服外壳 C2）：settlement_id = 目标城
+# 聚落 id（CityState.settlement_id 同键）。发射方（strategic_map_controller 转发
+# TravelDialog.attack_confirmed）先关战略图再发射；launcher 侧做完整校验
+# （防重入/账面/兵力/战斗互斥），拒绝时经 ui_notification 反馈原因。
+## 发射方：strategic_map_controller._on_attack_confirmed
+@warning_ignore("unused_signal") signal conquest_requested(settlement_id: String)
 # 战场规模脉动（BattleInstance -> 战斗氛围层/可观测性）：alive_units = 双方**存活**
 # 单位总数（接战规模的近似口径，伤亡会自然回落）。随胜负清点同拍（0.5s）低频广播，
 # start() 时先发一次初值；battle_ended 即战场消亡，不发 0（订阅方按 ended 收声）。

@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://c1conquestentry0"]
+
+[ext_resource type="Script" path="res://tests/integration/test_conquest_entry.gd" id="1_conquest"]
+
+[node name="Main" type="Node"]
+script = ExtResource("1_conquest")

@@ -141,6 +141,12 @@ func _auto_find_components() -> void:
 		# 步行可达性复核（F6）：弹窗按 get_walk_status 适配「走过去」按钮
 		if _travel_dialog != null and api != null and api.has_method("get_walk_status"):
 			_travel_dialog.walk_status_fn = get_walk_status_checked
+		# 出征入口（征服外壳 C2）：敌城弹窗显示出征区；确认 → 关战略图 +
+		# 发 EventBus.conquest_requested（主流程由 combat 的 ConquestLauncher 接管）
+		if _travel_dialog != null:
+			if not _travel_dialog.attack_confirmed.is_connected(_on_attack_confirmed):
+				_travel_dialog.attack_confirmed.connect(_on_attack_confirmed)
+			_travel_dialog.attack_info_fn = _attack_info
 	if _title_bar == null:
 		_title_bar = MapControllerUtil.find_sibling(self, "MapTitleBar") as MapTitleBar
 	if _legend == null:
@@ -312,6 +318,33 @@ func _open_faction_detail(state_id: String) -> void:
 		return
 	var data: L1WorldData = api.get_data() if api != null and api.has_method("get_data") else null
 	_detail_panel.open_faction(state_id, data)
+
+
+## 出征确认转发（TravelDialog.attack_confirmed → EventBus.conquest_requested，
+## 征服外壳 C2）：先关战略图（弹窗已自关；出发即离开地图视图），再发请求——
+## 主流程（校验/旅行/接敌）由 combat 的 ConquestLauncher 接管，本控制器零依赖 combat。
+func _on_attack_confirmed(settlement_id: String) -> void:
+	if settlement_id.is_empty():
+		return
+	close()
+	EventBus.conquest_requested.emit(settlement_id)
+
+
+## 出征情报查询（TravelDialog.attack_info_fn 注入点）：目标城账面敌情
+## {enemy: bool, garrison: int, faction_name: String}——城入账且非玩家所有即敌城；
+## 兵力/战斗互斥等完整校验由 ConquestLauncher 权威执行，这里只喂展示文案。
+func _attack_info(settlement_id: String) -> Dictionary:
+	var out := {"enemy": false, "garrison": 0, "faction_name": ""}
+	if api == null or not api.has_method("get_world_view"):
+		return out
+	var summary: Dictionary = (api.get_world_view() as WorldStateView).city_summary(settlement_id)
+	if not bool(summary.get("found", false)):
+		return out
+	var owner_id := str(summary.get("owner_state_id", ""))
+	out["enemy"] = owner_id != WorldStateView.PLAYER_FACTION_ID
+	out["garrison"] = int(summary.get("garrison", 0))
+	out["faction_name"] = (api.get_world_view() as WorldStateView).faction_display_name(owner_id)
+	return out
 
 
 ## 相机聚焦某聚落所在地块（政权列表行点击兜底 / 详情面板「定位都城」共用；

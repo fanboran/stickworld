@@ -33,6 +33,11 @@ const BATTLE_SIM_SCRIPT: GDScript = preload("res://modules/combat/scripts/battle
 ## battle_settled → 守军扣减/打赢即易手/归属染色，随 GameRoot 子树生灭
 const OUTCOME_SINK_SCRIPT: GDScript = preload("res://modules/combat/scripts/battle/battle_outcome_sink.gd")
 
+## 出征入口（C2 征服循环）——setup 时自装配为本节点子节点：
+## conquest_requested → 校验/旅行/守军落阵/接敌开战（带 BattleContext），
+## 随 GameRoot 子树生灭
+const LAUNCHER_SCRIPT: GDScript = preload("res://modules/combat/scripts/battle/conquest_launcher.gd")
+
 
 # ─────────────────────────────── 运行时 ────────────────────────────────
 ## BattleDirector 实例引用（由 GameRoot 装配时注入）
@@ -49,6 +54,19 @@ var _tactical_orders: Node = null
 func setup(director: Node) -> void:
 	_director = director
 	_ensure_outcome_sink()
+	_ensure_launcher()
+
+
+## 自装配出征入口（幂等，按子节点名查重——GameRoot 菜单往返重建时重跑装配
+## 不叠挂；launcher 挂本节点下随 GameRoot 生灭，EventBus 连接自动断开。
+## launcher 的 director 缺省经 _director 反查——setup 先装配后挂子，注入序安全）
+func _ensure_launcher() -> void:
+	if get_node_or_null(^"ConquestLauncher") != null:
+		return
+	var launcher := Node.new()
+	launcher.set_script(LAUNCHER_SCRIPT)
+	launcher.name = "ConquestLauncher"
+	add_child(launcher)
 
 
 ## 自装配战斗结算消费端（幂等，按子节点名查重——GameRoot 菜单往返重建时

@@ -14,6 +14,7 @@ signal person_left(person_id: String)
 signal production_stalled(org_id: String, reason: String)
 signal soldier_ready(person_id: String)
 signal soldiers_demobilized(person_ids: Array)
+signal settlement_founded
 
 const SimScript := preload("res://modules/economy/scripts/settlement_sim.gd")
 const StateScript := preload("res://modules/economy/scripts/settlement_state.gd")
@@ -84,7 +85,6 @@ func demobilize_soldiers() -> int:
 
 func remove_person(person_id: String) -> void:
 	ActionsScript.remove_person(self, person_id)
-
 
 func apply_conquest_rewards(pop_gain: int = 2) -> void:
 	ActionsScript.apply_conquest_rewards(self, pop_gain)

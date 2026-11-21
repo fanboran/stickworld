@@ -11,6 +11,7 @@ const ObjectivesScript := preload("res://modules/world/scripts/settlement_object
 const ChronicleScript := preload("res://modules/world/scripts/world_chronicle.gd")
 const ConquestRewardsScript := preload("res://modules/world/scripts/settlement_conquest_rewards.gd")
 const MilitaryServiceScript := preload("res://modules/world/scripts/settlement_military_service.gd")
+const PolityServiceScript := preload("res://modules/world/scripts/player_polity_service.gd")
 const UnitsApi := preload("res://modules/units/api.gd")
 
 
@@ -58,6 +59,12 @@ static func assemble(root: Node) -> Node:
 	military.name = "SettlementMilitaryService"
 	root.add_child(military)
 	military.setup(root)
+	# 成政权节点：玩家聚落 tile 归属改 player（AI 开始把你纳入战争判定）
+	var polity := Node.new()
+	polity.set_script(PolityServiceScript)
+	polity.name = "PlayerPolityService"
+	root.add_child(polity)
+	polity.setup(root)
 	# 聚落管理面板：挂 ModalOverlay（B 键开关；只读/转发经济 api）
 	var ui_root: Variant = root.get("ui_root")
 	if ui_root is CanvasLayer:

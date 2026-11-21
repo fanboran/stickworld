@@ -46,6 +46,7 @@ static func remove_person(api, person_id: String) -> void:
 static func found_settlement(api) -> bool:
 	var ok: bool = SimScript.found_settlement(api.state)
 	if ok:
+		api.settlement_founded.emit()
 		api._signals.snapshot(api)
 		api._flush_feed()
 		api.settlement_changed.emit()

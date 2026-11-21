@@ -9,6 +9,7 @@ const PanelScript := preload("res://modules/economy/ui/settlement_panel.gd")  # 
 const BridgeScript := preload("res://modules/world/scripts/settlement_bridge.gd")
 const ObjectivesScript := preload("res://modules/world/scripts/settlement_objectives.gd")
 const ChronicleScript := preload("res://modules/world/scripts/world_chronicle.gd")
+const ConquestRewardsScript := preload("res://modules/world/scripts/settlement_conquest_rewards.gd")
 const UnitsApi := preload("res://modules/units/api.gd")
 
 
@@ -44,6 +45,12 @@ static func assemble(root: Node) -> Node:
 	chronicle.name = "WorldChronicle"
 	root.add_child(chronicle)
 	chronicle.setup(root)
+	# 占领反哺：玩家易手 → 经济内核归附人口/战利品（C6 先行）
+	var rewards := Node.new()
+	rewards.set_script(ConquestRewardsScript)
+	rewards.name = "SettlementConquestRewards"
+	root.add_child(rewards)
+	rewards.setup(root)
 	# 聚落管理面板：挂 ModalOverlay（B 键开关；只读/转发经济 api）
 	var ui_root: Variant = root.get("ui_root")
 	if ui_root is CanvasLayer:

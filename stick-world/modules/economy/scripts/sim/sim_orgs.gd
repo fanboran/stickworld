@@ -60,7 +60,7 @@ static func add_person_raw(state, name: String, fixed: Dictionary = {}) -> Dicti
 
 
 ## 移民入住：成年档案，属性 3~9，匠艺概率高于本地出生。
-static func add_immigrant(state) -> Dictionary:
+static func add_immigrant(state, name: String = "村民") -> Dictionary:
 	state.seq["person"] = int(state.seq.get("person", 0)) + 1
 	var seq_n := int(state.seq["person"])
 	var rng := _rng(state, seq_n)
@@ -70,7 +70,7 @@ static func add_immigrant(state) -> Dictionary:
 			skills.append(art)
 	var p := {
 		"id": "p%03d" % seq_n,
-		"name": "村民",
+		"name": name,
 		"attrs": {
 			"str": 3 + rng.randi_range(0, 6),
 			"int": 3 + rng.randi_range(0, 6),

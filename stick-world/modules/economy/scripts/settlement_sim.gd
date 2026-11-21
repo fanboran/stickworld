@@ -248,6 +248,19 @@ static func found_settlement(state) -> bool:
 	return true
 
 
+## 占领反哺（C6 先行）：归附人口 + 战利品入焦点城。人口带随机技能/属性，
+## 是「知识随人走」的最小载体；具体人才池/独特 NPC 归后续剧情批。
+static func apply_conquest_rewards(state, pop_gain: int = 2) -> void:
+	for i in maxi(0, pop_gain):
+		SimOrgs.add_immigrant(state, "归附者")
+	state.add_stock("iron_sword", 2.0)
+	state.add_stock("iron_ingot", 4.0)
+	state.add_stock("potion", 1.0)
+	state.feed.append({"t": state.hours,
+		"text": "占领反哺：%d 名归附者入城，铁剑2/铁锭4/药水1入库" % maxi(0, pop_gain),
+		"level": "good"})
+
+
 static func queue_shell(state, building_type: String, side: String = "右") -> bool:
 	return SimConstruction.queue_build(state, "shell", building_type, "", -1, side)
 

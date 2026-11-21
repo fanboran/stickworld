@@ -18,9 +18,7 @@ const StateScript := preload("res://modules/economy/scripts/settlement_state.gd"
 const DB := preload("res://modules/economy/scripts/economy_db.gd")
 const SignalsScript := preload("res://modules/economy/scripts/api_signals.gd")
 const DemoSript := preload("res://modules/economy/scripts/settlement_demo.gd")
-
-const SQL_ROW_DELETE := "DELETE FROM world_state WHERE slot_id = ? AND module_name = 'settlement_economy'"
-const SQL_ROW_SELECT := "SELECT data FROM world_state WHERE slot_id = ? AND module_name = 'settlement_economy'"
+const SaveScript := preload("res://modules/economy/scripts/api_save.gd")
 
 var state: RefCounted = StateScript.new()
 var _feed_seen: int = 0
@@ -30,6 +28,8 @@ var _last_game_time: float = -1.0
 var _time_accum: float = 0.0
 ## 信号差分助手（人口/组织/建筑/停摆；advance 与玩家操作后对比发射）
 var _signals: RefCounted = SignalsScript.new()
+## 存档 DB 注入（单测假 DB；null = /root/SaveManager 真库）
+var save_db_override: Object = null
 const TICK_STEP_HOURS := 0.25
 
 func _ready() -> void:
@@ -73,6 +73,16 @@ func _post_intro_hint() -> void:
 	var bus := get_node_or_null("/root/EventBus")
 	if bus != null and bus.has_signal("ui_notification"):
 		bus.ui_notification.emit("聚落", "按 B 打开聚落管理（组织 / 建筑 / 仓库 / 总览）", "info")
+
+
+## 占领反哺（C6 先行；由 world 的 territory_captured 消费端调用）
+func apply_conquest_rewards(pop_gain: int = 2) -> void:
+	if not _initialized:
+		return
+	SimScript.apply_conquest_rewards(state, pop_gain)
+	_signals.snapshot(self)
+	_flush_feed()
+	settlement_changed.emit()
 
 
 ## 建立聚落（该溜子/城邦平民起步；部落首领已有聚落返回 false）
@@ -138,7 +148,7 @@ func _flush_feed() -> void:
 
 
 func _bind_unlock_checker() -> void:
-	var ws := get_node_or_null("/root/WorldState")
+	var ws := get_node_or_null("/root/WorldState") if is_inside_tree() else null
 	state.unlock_checker = Callable(ws, "has_unlock") if ws != null and ws.has_method("has_unlock") else Callable()
 
 
@@ -371,29 +381,8 @@ func from_dict(data: Dictionary) -> void:
 func _on_game_saving(slot_index: int) -> void:
 	if not _initialized:
 		return
-	var sm := get_node_or_null("/root/SaveManager")
-	var db = sm.get_db() if sm != null and sm.has_method("get_db") else null
-	if db == null:
-		return
-	db.query_with_bindings(SQL_ROW_DELETE, [slot_index])
-	if not db.insert_row("world_state", {
-		"slot_id": slot_index,
-		"module_name": "settlement_economy",
-		"data": JSON.stringify(to_dict()),
-	}):
-		push_error("[EconomyAPI] 存档行写入失败 slot=%d: %s" % [slot_index, str(db.error_message)])
+	SaveScript.save(self, slot_index)
 
 
 func _on_game_loaded(slot_index: int) -> void:
-	var sm := get_node_or_null("/root/SaveManager")
-	var db = sm.get_db() if sm != null and sm.has_method("get_db") else null
-	if db == null:
-		return
-	var rows: Array = []
-	if db.query_with_bindings(SQL_ROW_SELECT, [slot_index]):
-		rows = db.query_result
-	if rows.is_empty():
-		return
-	var parsed: Variant = JSON.parse_string(str(rows[0].get("data", "")))
-	if parsed is Dictionary:
-		from_dict(parsed)
+	SaveScript.load(self, slot_index)

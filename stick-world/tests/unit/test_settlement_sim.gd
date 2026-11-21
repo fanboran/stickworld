@@ -26,6 +26,7 @@ func _ready() -> void:
 	_runner.add_test("聚落: 床位移民（空床来投）", _test_migration)
 	_runner.add_test("聚落: 三出身初始条件与建立聚落", _test_origins)
 	_runner.add_test("聚落: 建筑解锁门禁（未解锁→资源检查前拒绝）", _test_unlock_gate)
+	_runner.add_test("聚落: 占领反哺（归附人口+战利品）", _test_conquest_rewards)
 	_runner.add_test("聚落: 存档 JSON 往返后继续推进等价", _test_save_roundtrip)
 	_runner.add_test("聚落: 完全体样板 200 时 soak（人口/剑产出）", _test_demo_soak)
 	_runner.run()
@@ -160,6 +161,16 @@ func _test_unlock_gate() -> void:
 	s.unlock_checker = func(_id: String) -> bool: return false
 	why = Construction.build_blocked(s, "shell", "sawmill", "", -1)
 	_runner.assert_false(why.begins_with("未解锁"), "无门禁建筑不受解锁影响")
+
+
+func _test_conquest_rewards() -> void:
+	var s = StateScript.new()
+	Sim.reset(s, 9090)
+	var before: int = s.people.size()
+	Sim.apply_conquest_rewards(s, 2)
+	_runner.assert_equal(s.people.size(), before + 2, "归附 2 人入城")
+	_runner.assert_gt(s.stock("iron_sword"), 0.0, "铁剑战利品入库")
+	_runner.assert_gt(s.stock("iron_ingot"), 0.0, "铁锭战利品入库")
 
 
 func _test_save_roundtrip() -> void:

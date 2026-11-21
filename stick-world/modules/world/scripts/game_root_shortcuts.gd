@@ -67,6 +67,15 @@ func handle_shortcuts(event: InputEvent) -> void:
 	elif event.is_action_pressed("world/panel_logistics"):
 		_open_placeholder_panel("logistics")
 		_host.get_viewport().set_input_as_handled()
+	# V 开/关战报编年史
+	elif event.is_action_pressed("world/panel_chronicle"):
+		var cp: Control = _host.get_tree().get_first_node_in_group("chronicle_panel")
+		if cp != null:
+			if cp.visible:
+				cp.close()
+			else:
+				cp.open()
+		_host.get_viewport().set_input_as_handled()
 	# B 开/关聚落管理面板（经济内核正片操作面）
 	elif event.is_action_pressed("world/panel_settlement"):
 		var sp: Control = _host.get_tree().get_first_node_in_group("settlement_panel")

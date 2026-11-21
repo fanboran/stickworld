@@ -13,6 +13,7 @@ var _entries: Array = []
 
 func setup(root: Node) -> void:
 	_root = root
+	add_to_group("world_chronicle")
 	var bus := root.get_node_or_null("/root/EventBus")
 	if bus == null:
 		return

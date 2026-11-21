@@ -5,6 +5,21 @@ extends RefCounted
 const POS_LABEL := {"must": "必须", "semi": "半必须", "gain": "增益"}
 const DB := preload("res://modules/economy/scripts/economy_db.gd")
 
+## 组织指令设置（01 §5.3；sim 的 ORG_PANELS 选项回铸）
+const SETTING_CHOICES := {
+	"兵役制度": ["动员兵役", "常备兵役"],
+	"自动扩建": ["关", "开"],
+	"载具": ["人力搬运", "手推车"],
+	"装卸规则": ["均匀分运", "大宗优先"],
+	"运输计划": ["均匀", "偏重原木", "偏重铁矿", "偏重农作物"],
+	"出材偏好": ["优先木材", "优先木板"],
+	"锻打原料": ["铁水优先", "铁锭优先"],
+	"库存目标": ["不限", "满20", "满40", "满80", "满160"],
+	"训练目标": ["属性·str", "属性·int", "属性·agi", "属性·cft", "属性·cmd",
+		"技能·木工", "技能·锻造", "技能·制药", "技能·冶炼", "技能·识字"],
+}
+const FACTORY_TEMPLATES := ["sawmill_shop", "smithy_shop", "alchemy_shop", "woodcraft_shop", "smelter_shop"]
+
 
 func build(panel, parent: VBoxContainer) -> void:
 	var api: Node = panel.api
@@ -40,6 +55,7 @@ func _build_org_card(panel, parent: VBoxContainer, oid: String, org: Dictionary)
 		StickKit.label(head, "⏸ " + stall, StickKit.LabelKind.HINT)
 	if oid != "o001":
 		StickKit.auto_button(head, "解散", func() -> void: api.disband_org(oid), StickKit.ButtonKind.NORMAL, 26.0)
+	_build_settings(api, box, oid, org)
 	var slots: Dictionary = org.get("slots", {})
 	for fn_v in slots:
 		var fn := String(fn_v)
@@ -73,6 +89,52 @@ func _build_org_card(panel, parent: VBoxContainer, oid: String, org: Dictionary)
 			StickKit.auto_button(row, "筹建 " + tpl_name,
 					func() -> void: api.start_org_task(oid, fn, tpl_id),
 					StickKit.ButtonKind.NORMAL, 24.0)
+
+
+## 组织指令设置：按已有 settings 键渲染循环按钮（训练营的受训组织单独取 org 列表）。
+func _build_settings(api: Node, parent: VBoxContainer, oid: String, org: Dictionary) -> void:
+	var settings: Dictionary = org.get("settings", {})
+	var row: HBoxContainer = null
+	for key in settings:
+		if String(key) == "库存目标" and not FACTORY_TEMPLATES.has(String(org.get("template", ""))):
+			continue
+		if row == null:
+			row = StickKit.row(parent, 6)
+		var choices: Array = SETTING_CHOICES.get(String(key), [])
+		if choices.is_empty():
+			continue
+		var current := String(settings[key])
+		var next := _next_choice(choices, current)
+		StickKit.auto_button(row, "%s：%s" % [key, current],
+				func() -> void: api.set_setting(oid, String(key), next),
+				StickKit.ButtonKind.NORMAL, 24.0)
+	# 训练营：受训组织选择（空串 = 未选）
+	if String(org.get("template", "")) == "training_camp":
+		if row == null:
+			row = StickKit.row(parent, 6)
+		var selected := String(settings.get("受训组织", ""))
+		var label := "受训组织：未选"
+		if not selected.is_empty():
+			var target: Dictionary = api.get_org(selected)
+			label = "受训组织：%s" % String(target.get("name", selected))
+		StickKit.auto_button(row, label, func() -> void:
+			var ids: Array = []
+			for oid2 in api.get_order():
+				if String(oid2) != oid:
+					ids.append(String(oid2))
+			if ids.is_empty():
+				return
+			var idx := ids.find(selected)
+			var next_id := String(ids[(idx + 1) % ids.size()]) if idx >= 0 else String(ids[0])
+			api.set_setting(oid, "受训组织", next_id)
+		, StickKit.ButtonKind.NORMAL, 24.0)
+
+
+func _next_choice(choices: Array, current: String) -> String:
+	var idx := choices.find(current)
+	if idx < 0:
+		return String(choices[0])
+	return String(choices[(idx + 1) % choices.size()])
 
 
 ## 开局引导：按当前组织树给出最小下一步（不替代 O1 目标链，只防玩家无头苍蝇）。

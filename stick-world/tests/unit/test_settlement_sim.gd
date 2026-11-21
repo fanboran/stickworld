@@ -27,6 +27,7 @@ func _ready() -> void:
 	_runner.add_test("聚落: 三出身初始条件与建立聚落", _test_origins)
 	_runner.add_test("聚落: 建筑解锁门禁（未解锁→资源检查前拒绝）", _test_unlock_gate)
 	_runner.add_test("聚落: 征募士兵（常备军+铁剑→soldier）", _test_recruit_soldier)
+	_runner.add_test("聚落: 训练落个体（属性+1）", _test_training)
 	_runner.add_test("聚落: 占领反哺（归附人口+战利品）", _test_conquest_rewards)
 	_runner.add_test("聚落: 存档 JSON 往返后继续推进等价", _test_save_roundtrip)
 	_runner.add_test("聚落: 完全体样板 200 时 soak（人口/剑产出）", _test_demo_soak)
@@ -181,6 +182,31 @@ func _test_recruit_soldier() -> void:
 	var no_sword: Dictionary = Sim.recruit_soldier(s)
 	_runner.assert_false(bool(no_sword.get("ok", false)), "无第二名有实体待业者→第二次征募失败")
 	_runner.assert_approx(s.stock("iron_sword"), 1.0, 0.01, "失败不扣铁剑")
+	var demob: Array = Sim.demobilize_soldiers(s)
+	_runner.assert_equal(demob.size(), 1, "复员 1 名士兵")
+	_runner.assert_false(bool(recruit.get("soldier", false)), "复员后不再是在役士兵")
+	_runner.assert_true(s.idle_people().has(recruit), "复员回待业池")
+
+
+func _test_training() -> void:
+	var s = StateScript.new()
+	Sim.reset(s, 9292)
+	# 受训组织：锯木坊（1 名锯工）+ 训练营（1 名教官）
+	var saw_bldg := {"id": "b900", "type": "sawmill", "storeys": 1,
+		"interior": {"锯架": true}, "org_id": "", "operational": true}
+	s.buildings["sawmill"] = [saw_bldg]
+	var saw := Orgs.add_org_raw(s, "sawmill_shop", "锯木坊")
+	var pool: Array = s.idle_people()
+	Orgs.put_person(s, String(saw.get("id", "")), "锯解", String(pool[0].get("id", "")))
+	var camp := Orgs.add_org_raw(s, "training_camp", "训练营")
+	Orgs.put_person(s, String(camp.get("id", "")), "教官", String(pool[1].get("id", "")))
+	camp["settings"]["受训组织"] = String(saw.get("id", ""))
+	camp["settings"]["训练目标"] = "属性·cft"
+	var trainee: Dictionary = s.person(String((saw.slots["锯解"]["persons"] as Array)[0]))
+	var before := float(trainee["attrs"].get("cft", 0.0))
+	for i in 60:
+		Sim.advance(s, 1.0)
+	_runner.assert_gt(float(trainee["attrs"].get("cft", 0.0)), before, "训练 60h 后受训者 cft 提升")
 
 
 func _test_conquest_rewards() -> void:

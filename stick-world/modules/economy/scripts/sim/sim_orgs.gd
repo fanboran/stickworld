@@ -21,6 +21,7 @@ const DEFAULT_SETTINGS := {
 	"锯木坊": {"出材偏好": "优先木材"},
 	"锻造坊": {"锻打原料": "铁水优先"},
 	"科研院": {"选题": "实用优先"},
+	"训练营": {"训练目标": "属性·cft"},
 }
 
 # ─────────────────────────── 人员 ────────────────────────────
@@ -169,7 +170,6 @@ static func slot_cap(state, org_data: Dictionary, slot_name: String) -> int:
 
 static func slot_def(org_data: Dictionary, slot_name: String) -> Dictionary:
 	return ((org_data.get("slots", {}).get(slot_name, {}) as Dictionary).get("def", {}) as Dictionary)
-
 
 static func slot_persons(org_data: Dictionary, slot_name: String) -> Array:
 	return ((org_data.get("slots", {}).get(slot_name, {}) as Dictionary).get("persons", []) as Array)

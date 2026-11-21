@@ -25,6 +25,7 @@ func _ready() -> void:
 	_runner.add_test("开局门禁消费档案时间", _test_gate_consumes_profile)
 	_runner.add_test("节拍分帧：决策只在节拍边界、双相位轮转", _test_beat_phase_rotation)
 	_runner.add_test("基础节拍下限钳制", _test_beat_min_clamp)
+	_runner.add_test("C5 撤仗：力量跌破基线且敌方仍占优", _test_retreat_predicate)
 	_runner.add_test("difficulty 遗留键宽容忽略", _test_legacy_difficulty_key_ignored)
 	_runner.run()
 	print(_runner.summary())
@@ -136,6 +137,23 @@ func _test_beat_min_clamp() -> void:
 	_runner.assert_equal(ctx.battle.count_allies_queries, 0, "0.3s < 0.5s 下限不触发")
 	ctx.ai.tick(0.2)
 	_runner.assert_equal(ctx.battle.count_allies_queries, 1, "累计 0.5s 触发首拍")
+	ctx.teardown()
+
+
+func _test_retreat_predicate() -> void:
+	var ctx := _make_ctx({})
+	ctx.ai._initial_own_strength = 10.0
+	ctx.ai._own_strength = 2.0
+	ctx.ai._enemy_strength = 5.0
+	_runner.assert_true(ctx.ai._retreat.should_retreat(), "2/10 且敌 5>2.4 → 撤仗")
+	ctx.ai._own_strength = 9.0
+	_runner.assert_false(ctx.ai._retreat.should_retreat(), "9/10 → 不撤仗")
+	ctx.ai._own_strength = 2.0
+	ctx.ai._enemy_strength = 1.0
+	_runner.assert_false(ctx.ai._retreat.should_retreat(), "敌不强于本方 → 不撤仗")
+	ctx.ai._retreat._retreating = true
+	ctx.ai._retreat._retreat_until = ctx.ai.call("_now") + 10.0
+	_runner.assert_true(ctx.ai._retreat.is_retreating(), "撤仗窗口内可观测")
 	ctx.teardown()
 
 

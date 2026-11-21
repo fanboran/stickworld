@@ -82,6 +82,15 @@ func issue_stance_orders() -> void:
 	issue_orders(squads, plan_of)
 
 
+## 全阵营撤仗（C5 敌将决策）：RETREAT + withdraw 档回己方锚点。
+## 只由 TeamAi 在「打崩了」时调用；玩家手动号令保护期仍由 issue_orders 避让。
+func issue_retreat(extra: Dictionary = {}) -> void:
+	var squads: Array = _squads.own_combat_squads()
+	if squads.is_empty():
+		return
+	issue_orders(squads, {}, ScriptTacticalOrders.OrderType.RETREAT, Vector2.ZERO, extra)
+
+
 ## 攻击槽目标重定向重发（TaskBoard.tick 目标超时 → 脏槽的绑定小队向新目标推进）
 func issue_retarget_orders(dirty_slot_ids: Array) -> void:
 	var squads: Array = _squads.own_combat_squads()

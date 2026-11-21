@@ -19,6 +19,8 @@ modules/hd2d/
 │   └── hd2d_world.tscn             # 3D 世界根场景（Hd2dWorld，挂 hd2d_world.gd）
 ├── scripts/
 │   ├── hd2d_world.gd               # Hd2dWorld：世界构建（卡摆放/墙/地面/天空云/光照/相机镜像）+ duck API + 布局/战场/资源图模式 + 原型截图跑法（--shots）
+│   ├── interiors/                  # 内景域：def→内景资产映射（catalog）/前墙 alpha 状态机（state）/
+│   │                               #   `_back` 层落位数学（layout）/域组件（域名 = 组件文件）
 │   ├── char_rig_3d.gd              # 角色 3D 宿主（唯一宿主）：骨架驱动/脚底锚定/接地影/武器挂载
 │   ├── char_direct_buckets.gd      # RowBucket 官方 setter 紧凑行制：MultiMesh 批渲染容器
 │   ├── char_joint_atlas.gd         # 关节贴图图集预烘（骨架轨迹 → 图集采样）
@@ -52,6 +54,9 @@ modules/hd2d/
   `get_solid_rects` / `get_gates` / `get_wall_x` / `get_building_rects` /
   `spawn_nature_card_at` / `get_open_work_sites` / `get_layout_width` /
   `get_ground_squash` / `get_ground_lift_world` / `get_ground_lift_px`
+- 内景域查询（`interiors` 成员，卡组合剖视接线）：`has_interior_for_card(card)` /
+  `get_states()` 快照 / `entry_count()` / `set_inside_at(x_px, on)`（工装直驱；
+  生产触发走交互区 Area2D，口径见 HD-2D街景系统 §6.8）
 
 ---
 

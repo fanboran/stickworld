@@ -12,7 +12,8 @@ extends RefCounted
 ##   "F:/SteamLibrary/steamapps/common/Godot Engine/godot.windows.opt.tools.64.exe" \
 ##     --path stick-world res://modules/hd2d/scenes/hd2d_world.tscn -- --shots=all
 ##
-##   # 只出某一张：--shots=a | b | c | d | e | s（s=主街巡览六机位）
+##   # 只出某一张：--shots=a | b | c | d | e | s（s=主街巡览六机位）| i（内景验收
+##   # 三连：室外/smithy 化开/cottage 对照，1920×1080 → user://shots/）
 ##   # 性能档（关 vsync + 可选放大分辨率压过刷新率上限）：--perf=1 [--res=2560x1440]
 ##   # 角色 quad 通道对照：--char=blend|scissor
 ##
@@ -228,14 +229,15 @@ func _settle(sec: float) -> void:
 	await w.get_tree().create_timer(sec).timeout
 
 
-func _shot(shot_name: String) -> String:
+func _shot(shot_name: String, out_dir: String = "") -> String:
 	await RenderingServer.frame_post_draw
 	var img := w.get_viewport().get_texture().get_image()
-	DirAccess.make_dir_recursive_absolute(w._temp + "proto_hd2d")
+	var dir: String = out_dir if not out_dir.is_empty() else w._temp + "proto_hd2d"
+	DirAccess.make_dir_recursive_absolute(dir)
 	var tag := str(_opts.get("tag", ""))
 	if not tag.is_empty():
 		shot_name += tag
-	var p: String = w._temp + "proto_hd2d/" + shot_name + ".png"
+	var p: String = dir.path_join(shot_name + ".png")
 	var err := img.save_png(p)
 	if err != OK:
 		push_error("[hd2d] 截图失败 %s (err=%d)" % [p, err])
@@ -247,6 +249,27 @@ func _shot(shot_name: String) -> String:
 
 func _last_frame_ms() -> float:
 	return 1000.0 / max(1.0, Performance.get_monitor(Performance.TIME_FPS))
+
+
+## 内景验收档机位：按管线 def 找已接内景前排卡的世界 x（px）；未接返回 0
+## （布局驱动图 def 可能不在前排，0 = 居中机位兜底，不崩）
+func _entry_x_px(def: String) -> float:
+	for s: Dictionary in w.interiors.get_states():
+		if str(s["def"]) == def:
+			return float(s["x_px"])
+	return 0.0
+
+
+## 把窗口内容区钉到目标像素（验收图须精确 1920×1080）：先按目标设窗，再按
+## 实测视口与窗口尺寸差（标题栏等装饰）补差重设，两帧落地
+func _ensure_window_px(target: Vector2i) -> void:
+	DisplayServer.window_set_size(target)
+	await _settle(0.2)
+	var vp := w.get_viewport().get_visible_rect().size
+	var decor := Vector2i(DisplayServer.window_get_size()) - Vector2i(vp)
+	if decor != Vector2i.ZERO:
+		DisplayServer.window_set_size(target + decor)
+		await _settle(0.2)
 
 
 func _run_shots(which: String) -> void:
@@ -293,5 +316,32 @@ func _run_shots(which: String) -> void:
 					w.set_cam_x(cam_x)
 					await _settle(1.2)
 					await _shot("hd2d_s_street_x%d" % int(cam_x))
+				w.set_cam_x(0.0)
+			"i":
+				# 内景接线验收档（P2b 建筑差集）：三张 1920×1080 → user://shots/
+				#   i1 室外正常（内景层已在卡后常驻，开放棚卡正面可见内景）
+				#   i2 站 smithy 交互区：前墙化开 alpha 0.3、内景清晰
+				#   i3 对照类 cottage 同状态（不同 def 内景）
+				# 产物落 user://shots/（绝对路径随跑打印），状态直驱走
+				# interiors.set_inside_at（不依赖 Area2D 物理触发）
+				w.light._apply_light("day")
+				w.light._apply_stage("c")
+				w.set_cam_zoom(1.0)
+				await _ensure_window_px(Vector2i(1920, 1080))
+				var out_dir := ProjectSettings.globalize_path("user://shots/")
+				var smithy_x := _entry_x_px("smithy1")
+				var cottage_x := _entry_x_px("cottage")
+				w.set_cam_x(smithy_x / 24.0)
+				await _settle(1.2)
+				await _shot("hd2d_i1_street_outside", out_dir)
+				w.interiors.set_inside_at(smithy_x, true)
+				await _settle(0.6)
+				await _shot("hd2d_i2_smithy_inside", out_dir)
+				w.interiors.set_inside_at(smithy_x, false)
+				w.set_cam_x(cottage_x / 24.0)
+				w.interiors.set_inside_at(cottage_x, true)
+				await _settle(0.8)
+				await _shot("hd2d_i3_cottage_inside", out_dir)
+				w.interiors.set_inside_at(cottage_x, false)
 				w.set_cam_x(0.0)
 	print("[hd2d] 出图用时 %.1f s" % (float(Time.get_ticks_usec() - t0) / 1000000.0))

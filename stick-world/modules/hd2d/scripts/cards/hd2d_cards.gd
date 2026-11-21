@@ -67,6 +67,9 @@ func _spawn_card(card: String, x: float, z_off: float, skyline: bool = false,
 	mi.material_override = m
 	mi.name = "Card_" + card
 	w._card_root.add_child(mi)
+	# 前排卡交内景域登记（_back 内景层 + 前墙化开幽灵材质；背景卡不参与）
+	if not skyline:
+		w.interiors.register_front_card(card, x, z_off, ground, mi)
 	return mi
 
 

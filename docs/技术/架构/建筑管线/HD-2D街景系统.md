@@ -557,3 +557,12 @@ offset/limits 变化时手搓漂、变换不会）。
 ### 6.7 已知偏差与待收线（改这块之前先看）
 
 - ~~CityGen plan.row≥1 运行时不消费~~ **已恢复（创始人指认回归）**：中途一次背景改写把「三层背景+吃 plan.row≥1+地面跟第三层」丢成了「两层扫铺+地面跟第二层」——第三层整层消失、地面后退 3.5 格（=「后景缩水/没到最后一排根部」）。现恢复三层：bg1=plan.row≥1、bg2/bg3 吸附前层缝+补洞，末层楼根=地平线基线，far_z=get(2) 与它同源。
+
+### 6.8 内景接线（`_back` 常驻层 + 前墙化开）
+
+34 套管线内景（`assets/tex/proto25d/interiors/pbr_int_<def>_{back,front}.png`）已接进 HD-2D 卡组合，域组件 `scripts/interiors/`（catalog 映射 / state 状态机 / layout 落位 / interiors 编排，规格出处《建筑室内结构》§2）：
+
+- **分层**：卡 = 前墙层（实体态 card.gdshader，alpha 预通道写深度）；`_back` 内景层 = 常驻 quad（同 cam basis、写深度、不写影），置于卡后 `SEP_CELLS`（0.12 格视轴退避防共面）。进交互区（Area2D，mask=实体层、`is_user_controlled` 鸭子判定，只认玩家——村民路过不化墙）→ 卡换装 `card_fade.gdshader`（零深度 + `fade` 0.3 幽灵混合，`hd2d_interior_state` 0.2s 线性推帧），内景经深度测试露出；出区回装。换装制而非只调 alpha：card.gdshader 的 scissor discard 吃最终 alpha，0.3 < alpha_cut 0.4 会整卡 discard 而非幽灵。`_front` PNG（前墙外皮）留管线侧对位用——HD-2D 组合里前墙由卡承担。
+- **落位公式**（零 per-def 魔法数字，资产无 pivot 元数据，由烘端帧式反推；细节在 `hd2d_interior_layout.gd` 文件头）：1 内景 px = 1/32 格（烘端 zoom=1）；画幅中心≈建筑中心（对齐台账 back_c_err ≤1.5px）；内容 bbox 底缘（=地板前沿）钉卡底贴地基线；`scale = min(1, 卡格宽×32÷内容宽, 卡可见高÷内容高)` 只缩不放。
+- **已知误差与管线修正点**：① 内景烘于 tilt 20°、卡 26°，竖向比例差 ~4.4% 含在近似里（正修 = 内景改 26° 重烘）；② 内景基准档（多数 12 格）≠ 卡实际格宽时按格宽缩入——宽檐窄墙卡（house 族/谷仓）缩后家具偏小，基准档宽卡（warehouse_w16 等）内景居中、两侧露化开前墙（规格 §2.2"居中+补缝"，补缝件未做）；③ 卡窗玻璃像素不透明（materials.py `glass_clear` 纯透射烘成 alpha=255，§建筑室内结构 §4.1）→ "窗外看内景"只在开放棚类（smithy/谷仓/门楼）成立，真窗透需卡侧烘 thin_glass 窗格；④ 发光物以烘焙亮部呈现，夜档经 glow 表驱动（`_back` 材质入 `_card_mats` 昼夜表，夜版内景缺失回退日版+场景光）。
+- **消费口**（api.gd）：`interiors.has_interior_for_card(card)` / `interiors.get_states()` 快照 / `interiors.set_inside_at(x_px, on)` 工装直驱；验收出图 `--shots=i`（室外 / smithy 化开 / cottage 对照，1920×1080 → `user://shots/`）。

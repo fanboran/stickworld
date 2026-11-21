@@ -40,6 +40,11 @@ const WORLD_SCENE: PackedScene = preload("res://modules/hd2d/scenes/hd2d_world.t
 ## - spawn_nature_card_at(card: String, x_px: float, y_px: float)  资源点 → PBR 卡随点落
 ## - get_open_work_sites() -> Array  露天工位（台面铁砧等，TownLife duck 消费）
 ## - get_layout_width() -> float     布局街宽（格；布局驱动模式）
+## 内景（interiors 域组件，前墙化开/剖视内景接线，规格《建筑室内结构》）
+## - interiors.has_interior_for_card(card: String) -> bool   卡是否有可接内景（34 def 目录 + 资产在盘）
+## - interiors.get_states() -> Array                         条目快照 [{card,def,x_px,inside,alpha}]（工装/调试消费）
+## - interiors.entry_count() -> int                          已接内景的前排卡数
+## - interiors.set_inside_at(x_px: float, on: bool)          按世界 x 直驱进出（dev 工装；生产触发走 Area2D 交互区）
 ## 小地图（宿主 Hd2dMapBase duck 取 baker 域组件 `_hd.get("baker")`，去抖机器在 baker 侧）
 ## - baker.bake_for_map(帧参数…, sink)  首烘底图（含 headless 守卫），完成后回调 sink 派发纹理
 ## - baker.request_rebake()            脏重烘请求（防抖轮询由 baker 驱动）

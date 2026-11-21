@@ -11,6 +11,7 @@ extends Node3D
 ##   placer/     摆街域（前排求解/三层背景/道具自然物摆放/布局查询）
 ##   ground/     地面域（分带铺设/台肩镶边/门前径/地面抬升/地表色账本）
 ##   solids/     solid 数据域（碰撞/占地/城门/墙线的口径表）
+##   interiors/  内景域（def 映射/`_back` 常驻层/交互区/前墙化开，见 HD-2D街景系统 §6.8）
 ##   walls/      城墙域（墙板/门楼几何/墙体材质）
 ##   char_stage/ 角色舞台域（关节烘焙桶与每实体装配）
 ##   clouds/     云牌域（云池/漂移/昼夜着色；节点即 Clouds 容器）
@@ -51,6 +52,7 @@ const Hd2dCharStage := preload("res://modules/hd2d/scripts/char_stage/hd2d_char_
 const Hd2dSkyCelestial := preload("res://modules/hd2d/scripts/sky/hd2d_sky_celestial.gd")
 const Hd2dRain := preload("res://modules/hd2d/scripts/weather/hd2d_rain.gd")
 const Hd2dSolids := preload("res://modules/hd2d/scripts/solids/hd2d_solids.gd")
+const Hd2dInteriors := preload("res://modules/hd2d/scripts/interiors/hd2d_interiors.gd")
 const Hd2dMinimapBaker := preload("res://modules/hd2d/scripts/hd2d_minimap_baker.gd")
 const Hd2dLightRig := preload("res://modules/hd2d/scripts/hd2d_light_rig.gd")
 const Hd2dShotsHarness := preload("res://modules/hd2d/scripts/diagnostics/hd2d_shots_harness.gd")
@@ -182,6 +184,7 @@ var baker := Hd2dMinimapBaker.new()          # 小地图烘焙域（平面图/�
 var light := Hd2dLightRig.new()              # 光照后处理域（昼夜档/后处理/DOF 档）
 var rain := Hd2dRain.new()                   # 天气雨层域（程序化雨丝；环境系统组驱动）
 var solids := Hd2dSolids.new()               # solid 数据域（碰撞/占地/墙线的口径表）
+var interiors := Hd2dInteriors.new()         # 内景域（_back 内景层/前墙化开/交互区）
 var shots := Hd2dShotsHarness.new()          # 出图工装（CLI/截图 harness/辅助线）
 
 
@@ -271,6 +274,7 @@ func _ready() -> void:
 	baker.w = self
 	light.w = self
 	rain.w = self
+	interiors.w = self
 	shots.w = self
 	shots._parse_args()
 	if not layout_name.is_empty():
@@ -290,6 +294,7 @@ func _ready() -> void:
 		if battlefield:
 			print("[hd2d] 战场模式（无墙无街开阔野地）")
 	_build_world()
+	interiors.finish_build()   # 内景交互区（前排卡登记已在 _build_world 内完成）
 	shots._apply_hide_groups()
 	shots._apply_weather()   # --weather= 天气直驱（独立渲染；正式链路走环境系统组）
 	if bool(shots._opts.get("save_scene", false)):
@@ -898,3 +903,4 @@ func _process(delta: float) -> void:
 	if _measuring:
 		_samples.append(delta * 1000.0)
 	sky._update_celestial()
+	interiors.tick(delta)   # 内景前墙 alpha 状态机推进（OUT 恒等步，零开销量级）

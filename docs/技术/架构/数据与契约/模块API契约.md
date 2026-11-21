@@ -175,6 +175,26 @@ static func prime() -> void   # 装配 priming：建单例挂存档订阅（boot
 
 ---
 
+## 三-B、经济模块 `modules/economy/api.gd`
+
+> 焦点聚落实体经济门面（完整版蓝图 §3.3；契约详档见 [`聚落经济内核.md`](聚落经济内核.md)）。
+> 外部只经本 api 或 `EventBus` 交互；规则在 `scripts/sim/*`。
+
+**信号**：`settlement_changed` / `feed_posted(text, level)` / `organization_ready(org_id, template)` /
+`building_completed(building_id, type)` / `person_joined(person_id)` / `person_left(person_id)` /
+`production_stalled(org_id, reason)` / `soldier_ready(person_id)` / `soldiers_demobilized(person_ids)` /
+`settlement_founded`
+
+**方法（节选）**：
+- 生命周期：`setup(seed, origin)` / `load_demo()` / `advance(dt)` / `to_dict()/from_dict()`
+- 查询：`get_stocks/get_buffers/get_wip/get_buildings/get_orgs/get_people/get_rates/get_snapshot/get_city_layout`
+- 玩家操作：`queue_shell/queue_floor/install_equipment/cancel_build/dismantle`
+- 组织：`start_org_task/put_best/put_person/pull_persons/disband_org/set_setting/set_intake`
+- 进程/兵役：`recruit_soldier/demobilize_soldiers/remove_person/found_settlement/apply_conquest_rewards`
+- 时间驱动：`_process` 读 `WorldState.game_time` 小时差（0.25h 步长，暂停/倍速自动）
+
+---
+
 ## 三、资源模块 `modules/resources/api.gd`
 
 ```gdscript

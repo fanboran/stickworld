@@ -12,6 +12,7 @@ const ChronicleScript := preload("res://modules/world/scripts/world_chronicle.gd
 const ConquestRewardsScript := preload("res://modules/world/scripts/settlement_conquest_rewards.gd")
 const MilitaryServiceScript := preload("res://modules/world/scripts/settlement_military_service.gd")
 const PolityServiceScript := preload("res://modules/world/scripts/player_polity_service.gd")
+const VictoryServiceScript := preload("res://modules/world/scripts/world_victory_service.gd")
 const UnitsApi := preload("res://modules/units/api.gd")
 
 
@@ -65,6 +66,12 @@ static func assemble(root: Node) -> Node:
 	polity.name = "PlayerPolityService"
 	root.add_child(polity)
 	polity.setup(root)
+	# 终局判定：玩家控制 ≥80% 城市 → 统合世界面板
+	var victory := Node.new()
+	victory.set_script(VictoryServiceScript)
+	victory.name = "WorldVictoryService"
+	root.add_child(victory)
+	victory.setup(root)
 	# 聚落管理面板：挂 ModalOverlay（B 键开关；只读/转发经济 api）
 	var ui_root: Variant = root.get("ui_root")
 	if ui_root is CanvasLayer:

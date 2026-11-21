@@ -5,7 +5,7 @@ extends RefCounted
 ## 手动保护期仍由 emitter 避让）。本类只被 TeamAi.stance_update 调用。
 
 ## 占位阈值：力量跌破初始 35% 且敌方 > 本方 1.2 倍；窗口 15s
-const RETREAT_RATIO: float = 0.35
+const RETREAT_RATIO: float = 0.20
 const RETREAT_ENEMY_RATIO: float = 1.2
 const RETREAT_WINDOW: float = 15.0
 
@@ -34,6 +34,9 @@ func tick() -> bool:
 
 func should_retreat() -> bool:
 	if _host._stance == _host.STANCE_GARRISON:
+		return false
+	# 驻守触发（近敌且己方已崩）优先：RALLY 收缩比撤退更保守，不抢姿态机语义。
+	if _host.we_have_no_defenders_and_the_enemy_units_are_close():
 		return false
 	if _host._initial_own_strength <= 0.0 or _host._enemy_strength <= 0.0:
 		return false

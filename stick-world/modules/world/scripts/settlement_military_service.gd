@@ -25,6 +25,8 @@ func setup(root: Node) -> void:
 		_api.soldiers_demobilized.connect(_on_soldiers_demobilized)
 	if bus.has_signal("battle_settled"):
 		bus.battle_settled.connect(_on_battle_settled)
+	if bus.has_signal("map_loaded"):
+		bus.map_loaded.connect(func(_mid: String, _mt: int) -> void: call_deferred("_reequip_soldiers"))
 
 
 func _on_soldier_ready(person_id: String) -> void:
@@ -55,6 +57,18 @@ func _on_soldiers_demobilized(person_ids: Array) -> void:
 		var mount: Variant = entity.get("weapon_mount")
 		if mount != null and is_instance_valid(mount) and "weapon_type" in mount:
 			mount.set("weapon_type", 6)  # NONE
+
+
+## 地图加载/读档后经济人口实体被重新 spawn：在役士兵重新换装（村民→士兵）。
+func _reequip_soldiers() -> void:
+	if _api == null:
+		return
+	for p in _api.get_people():
+		if not bool(p.get("soldier", false)):
+			continue
+		var entity: Node = _entity_of(p)
+		if entity != null:
+			_equip(entity, String(p.get("id", "")))
 
 
 func _on_battle_settled(_battle_id: String, summary: Dictionary) -> void:

@@ -126,7 +126,7 @@ func _build_header() -> void:
 		for person in api.get_people():
 			if bool(person.get("soldier", false)):
 				soldiers += 1
-		StickKit.auto_button(top, "征募士兵（铁剑1）", func() -> void: api.recruit_soldier(),
+		StickKit.auto_button(top, "征募士兵（武器1）", func() -> void: api.recruit_soldier(),
 				StickKit.ButtonKind.NORMAL, 26.0)
 		StickKit.label(top, "在役士兵 %d" % soldiers, StickKit.LabelKind.HINT)
 	if api.state.building("town_hall", 0).is_empty():

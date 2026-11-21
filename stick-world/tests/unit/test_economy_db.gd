@@ -76,7 +76,7 @@ func _test_spot_checks() -> void:
 	_runner.assert_equal(int(char_step.get("in_city", {}).get("timber", 0)), 3, "烧炭 耗木材3")
 	_runner.assert_equal(int(char_step.get("out_city", {}).get("charcoal", 0)), 1, "烧炭 出木炭1")
 	# 锻造坊 6 工序 + 7 设备目录（6 工序设备 + 风箱岗）
-	_runner.assert_equal((EconomyDBScript.get_org("smithy_shop").get("steps", []) as Array).size(), 6, "smithy_shop 6 工序")
+	_runner.assert_equal((EconomyDBScript.get_org("smithy_shop").get("steps", []) as Array).size(), 7, "smithy_shop 7 工序")
 	_runner.assert_equal((EconomyDBScript.get_building("smithy").get("interior", []) as Array).size(), 7, "锻造坊 7 项软装设备")
 	# 民居有床铺；仓库/市政厅开局预置
 	var house_items: Array = []

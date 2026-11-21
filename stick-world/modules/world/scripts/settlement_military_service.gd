@@ -79,6 +79,13 @@ func _equip(entity: Node, person_id: String) -> void:
 	entity.set("faction_id", 0)
 	entity.set_meta("economy_soldier", true)
 	entity.set_meta("economy_person_id", person_id)
+	var p: Dictionary = _api.get_person(person_id)
+	var weapon := String(p.get("weapon", "iron_sword")) if not p.is_empty() else "iron_sword"
+	var wt := 0
+	if weapon == "iron_spear":
+		wt = 1
+	elif weapon == "wood_bow":
+		wt = 2
 	var mount: Variant = entity.get("weapon_mount")
 	if mount != null and is_instance_valid(mount) and "weapon_type" in mount:
-		mount.set("weapon_type", 0)  # SWORD
+		mount.set("weapon_type", wt)

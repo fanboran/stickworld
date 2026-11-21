@@ -54,6 +54,7 @@ static func add_person_raw(state, name: String, fixed: Dictionary = {}) -> Dicti
 		"idle_time": 0.0,
 		"entity_id": "",
 		"soldier": false,
+		"weapon": "",
 	}
 	state.people.append(p)
 	return p
@@ -83,17 +84,16 @@ static func add_immigrant(state, name: String = "村民") -> Dictionary:
 		"idle_time": 0.0,
 		"entity_id": "",
 		"soldier": false,
+		"weapon": "",
 	}
 	state.people.append(p)
 	return p
-
 
 static func remove_person(state, person_id: String) -> void:
 	for i in state.people.size():
 		if String(state.people[i].get("id", "")) == person_id:
 			state.people.remove_at(i)
 			return
-
 
 # ─────────────────────────── 组织实例化 ────────────────────────────
 

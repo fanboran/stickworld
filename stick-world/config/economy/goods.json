@@ -159,5 +159,26 @@
     "category": "wip",
     "icon": "",
     "desc": "备料工序产出（木板+铁锭备成车料）——厂内物品，不可离厂，供装配"
+  },
+  "iron_spear": {
+    "id": "iron_spear",
+    "name_zh": "铁矛",
+    "category": "prod",
+    "icon": "🔱",
+    "desc": "锻造坊制矛——长柄兵器，列阵与守城的主力"
+  },
+  "wood_bow": {
+    "id": "wood_bow",
+    "name_zh": "木弓",
+    "category": "prod",
+    "icon": "🏹",
+    "desc": "木器坊制弓——远程兵器，消耗箭矢"
+  },
+  "wood_shield": {
+    "id": "wood_shield",
+    "name_zh": "木盾",
+    "category": "prod",
+    "icon": "🛡️",
+    "desc": "木器坊制盾——近战防护"
   }
 }

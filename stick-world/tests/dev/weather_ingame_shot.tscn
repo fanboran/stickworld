@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://weatheringameshot01"]
+
+[ext_resource type="Script" path="res://tests/dev/weather_ingame_shot.gd" id="1"]
+
+[node name="WeatherIngameShot" type="Node"]
+script = ExtResource("1")

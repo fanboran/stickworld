@@ -46,9 +46,16 @@ static func assemble(root: Node) -> Node:
 	chronicle.setup(root)
 	# 聚落管理面板：挂 ModalOverlay（B 键开关；只读/转发经济 api）
 	var ui_root: Variant = root.get("ui_root")
-	if ui_root is Control:
+	if ui_root is CanvasLayer:
+		# 旧资源条退役显示：经济内核面板是唯一资源真相（旧 resources.tres 账本
+		# 仅 legacy 建造链路用；双条并排会让玩家读两套木材/铁锭）
+		var hud: Variant = (ui_root as CanvasLayer).get("global_hud")
+		if hud is Control:
+			var legacy_host: Node = (hud as Control).get_node_or_null("ResourceBarHost")
+			if legacy_host is CanvasItem:
+				(legacy_host as CanvasItem).visible = false
 		var sp: Control = UIKit.full_rect(PanelScript, "SettlementPanel")
-		if (ui_root as Control).add_to_slot("ModalOverlay", sp):
+		if (ui_root as CanvasLayer).add_to_slot("ModalOverlay", sp):
 			if sp.has_method("setup"):
 				sp.setup(root)
 		else:

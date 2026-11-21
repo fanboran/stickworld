@@ -27,6 +27,7 @@ const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_entity_states.gd",
 	"res://tests/unit/test_world_contract.gd",
 	"res://tests/unit/test_world_ledger.gd",
+	"res://tests/unit/test_world_war_ledger.gd",
 	"res://tests/unit/test_world_state_view.gd",
 	"res://tests/unit/test_command_chain.gd",
 	"res://tests/unit/test_formation_system.gd",

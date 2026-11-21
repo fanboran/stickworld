@@ -56,13 +56,13 @@ func setup(root: Node) -> void:
 
 func _mount_panel(root: Node) -> void:
 	var ui_root: Variant = root.get("ui_root")
-	if not (ui_root is Control):
+	if not (ui_root is CanvasLayer):
 		return
 	var panel: Control = QuestPanelScript.new()
-	if not (ui_root as Control).add_to_slot("HudOverlay", panel):
+	if not (ui_root as CanvasLayer).add_to_slot("HudOverlay", panel):
 		panel.queue_free()
 		return
-	(ui_root as Control).place_in_zone(&"top_left_stack", panel)
+	(ui_root as CanvasLayer).place_in_zone(&"top_left_stack", panel)
 	_panel = panel
 
 

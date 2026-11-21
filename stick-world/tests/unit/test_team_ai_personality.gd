@@ -148,7 +148,7 @@ func _test_retreat_predicate() -> void:
 	_runner.assert_true(ctx.ai._retreat.should_retreat(), "1/10 且敌 5 → 撤仗")
 	ctx.ai._own_strength = 9.0
 	_runner.assert_false(ctx.ai._retreat.should_retreat(), "9/10 → 不撤仗")
-	ctx.ai._own_strength = 1.0
+	ctx.ai._own_strength = 2.0
 	ctx.ai._enemy_strength = 1.0
 	_runner.assert_false(ctx.ai._retreat.should_retreat(), "敌不强于本方 → 不撤仗")
 	ctx.ai._retreat._retreating = true

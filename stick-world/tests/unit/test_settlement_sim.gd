@@ -355,6 +355,8 @@ func _test_followers() -> void:
 	_runner.assert_false(s2.hire_candidate.is_empty(), "慕名者出现")
 	_runner.assert_equal(int(s2.hire_candidate.get("cost", -1)), 0, "慕名来投免费")
 	_runner.assert_true(bool(s2.hire_candidate.get("renown", false)), "标记为慕名")
+	_runner.assert_equal(String(s2.hire_candidate.get("unique_id", "")), "unique_smith_zhou",
+		"首档人望来投的是独特命名追随者（周铁匠）")
 	var pop2 := s2.population()
 	var r2 := Sim.hire_candidate(s2)
 	_runner.assert_true(bool(r2.get("ok", false)), "免费收留成功")

@@ -17,6 +17,17 @@ const HIRE_SKILL_COST := 12
 const RENOWN_THRESHOLDS: Array[int] = [8, 20, 40]
 const CANDIDATE_ARTS: Array[String] = ["木工", "锻造", "冶炼", "制药", "识字"]
 
+## 独特命名追随者（剧情人物机制位先行；人名/技能为 AI 提案，待剧情批次定稿）。
+## 键 = 人望阈值档位（1 起，对应 RENOWN_THRESHOLDS 索引+1）。
+const UNIQUE_NPCS := {
+	1: {"id": "unique_smith_zhou", "name": "周铁匠",
+		"skills": ["锻造", "冶炼"], "attrs": {"str": 7, "int": 5, "agi": 5, "cft": 8, "cmd": 5}},
+	2: {"id": "unique_herbalist_lin", "name": "林药师",
+		"skills": ["制药", "识字"], "attrs": {"str": 4, "int": 8, "agi": 5, "cft": 6, "cmd": 4}},
+	3: {"id": "unique_veteran_oneeye", "name": "独眼老兵",
+		"skills": ["锻造"], "attrs": {"str": 8, "int": 5, "agi": 6, "cft": 5, "cmd": 8}},
+}
+
 
 static func advance(state, dt: float) -> void:
 	if dt <= 0.0:
@@ -46,6 +57,8 @@ static func hire(state) -> Dictionary:
 		"attr": c.get("attrs", {}),
 		"skills": c.get("skills", []),
 	})
+	if not String(c.get("unique_id", "")).is_empty():
+		person["unique_id"] = String(c["unique_id"])
 	state.add_stock("coin", -float(cost))
 	state.hire_candidate = {}
 	state.hire_cooldown = CANDIDATE_INTERVAL_HOURS
@@ -88,20 +101,27 @@ static func _spawn_candidate(state, from_renown: bool) -> void:
 	var n := int(state.seq["candidate"])
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(state.seed) + n * 7919 + int(state.hours)
+	var unique: Dictionary = UNIQUE_NPCS.get(int(state.renown_tier), {}) if from_renown else {}
+	if not unique.is_empty() and _unique_present(state, String(unique.get("id", ""))):
+		unique = {}
 	var art: String = CANDIDATE_ARTS[rng.randi_range(0, CANDIDATE_ARTS.size() - 1)]
-	var skills: Array = [art]
-	if from_renown or rng.randf() < 0.25:
+	var skills: Array = (unique.get("skills", [art]) as Array).duplicate()
+	if unique.is_empty() and (from_renown or rng.randf() < 0.25):
 		var second: String = CANDIDATE_ARTS[rng.randi_range(0, CANDIDATE_ARTS.size() - 1)]
 		if second != art:
 			skills.append(second)
 	var attrs := {}
-	for key in ["str", "int", "agi", "cft", "cmd"]:
-		attrs[key] = rng.randi_range(4, 7)
+	if not unique.is_empty():
+		attrs = (unique.get("attrs", {}) as Dictionary).duplicate()
+	else:
+		for key in ["str", "int", "agi", "cft", "cmd"]:
+			attrs[key] = rng.randi_range(4, 7)
 	var cost := 0 if from_renown else HIRE_BASE_COST + HIRE_SKILL_COST * skills.size()
-	var name := "慕名者" if from_renown else "游荡者"
+	var name := String(unique.get("name", "慕名者")) if not unique.is_empty() 			else ("慕名者" if from_renown else "游荡者")
 	state.hire_candidate = {
 		"name": name, "attrs": attrs, "skills": skills,
 		"cost": cost, "renown": from_renown,
+		"unique_id": String(unique.get("id", "")),
 	}
 	state.feed.append({"t": state.hours,
 		"text": "%s求见：%s｜%s（%s）" % [
@@ -109,6 +129,15 @@ static func _spawn_candidate(state, from_renown: bool) -> void:
 			"慕名而来，愿追随你" if from_renown else "愿受雇佣",
 			"免费" if cost == 0 else "铜币 %d" % cost],
 		"level": "good"})
+
+
+static func _unique_present(state, unique_id: String) -> bool:
+	if unique_id.is_empty():
+		return false
+	for p in state.people:
+		if String(p.get("unique_id", "")) == unique_id:
+			return true
+	return false
 
 
 static func _skills_text(person: Dictionary) -> String:

@@ -17,6 +17,13 @@ var _preset: Dictionary = {}
 
 
 static func open_panel(layer: Control, preset_id: String) -> UIPlaceholderPanel:
+	# 真实面板优先：已接管的预设（如成就墙）经 UIAPI 登记的工厂路由，
+	# 未登记环境（主菜单模板预览等）回退本占位内容。返回值仅对本类面板有意义，
+	# 接管面板（异类）返回 null。
+	var opener: Callable = UIAPI.empire_panel_opener(preset_id)
+	if opener.is_valid():
+		opener.call(layer)
+		return null
 	for preset in UIPlaceholderPresets.PRESETS:
 		if preset["id"] == preset_id:
 			var stack := UIModalStack.find(layer)

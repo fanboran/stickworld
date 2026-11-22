@@ -21,7 +21,7 @@ const PRESETS: Array[Dictionary] = [
 		"id": "collection",
 		"title": "成就",
 		"desc": "成就图章：一枚图标 + 进度数字的轻量展示（完整图章墙见 07-成就系统）。",
-		"note": "接入点：成就系统落地后接入；图章展示见 02 篇 L5 大界面",
+		"note": "已被成就模块接管：achievement 服务装配时经 UIAPI.register_empire_panel_opener 登记真面板（图章墙）；未装配环境（主菜单模板预览）回退本占位",
 	},
 	{
 		"id": "empire_overview",

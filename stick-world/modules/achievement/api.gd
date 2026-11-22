@@ -1,26 +1,35 @@
-## Achievement 模块公共接口契约（骨架占位）
+## Achievement 模块公共接口契约
 ##
-## 成就图章骨架：四档稀有度占位表注册表 + 幂等解锁记录 + 落档（图章存档绑定）。
+## 成就图章：平权手工清单（config/achievements/achievements.tres，无稀有度）
+## + 幂等解锁记录 + 事件计数器 + 落档（图章存档绑定）。
 ## 结构/机制边界与升格路径见 AchievementManager 类头；设计真相源 =
-## docs/设计/系统/07-成就系统.md（逐枚清单待创始人）。
+## docs/设计/系统/07-成就系统.md（逐枚条目为 AI 提案，标注「提案/待定」）。
 ##
 ## 外部模块经本契约交互（禁 preload 模块内部脚本；存档走模块自订阅
 ## game_saving/game_loaded 直写 world_state 模块行——inventory/WorldState 同款契约）：
+##   - AchievementAPI.mount(root)
+##       装配解锁服务（world 组合根调用一次；幂等）：EventBus/economy 订阅 +
+##       图章墙接管顶栏 "collection" 预设 + 解锁播报。
 ##   - AchievementAPI.unlock(def_id, empire_snapshot) -> Dictionary
 ##       解锁一枚图章（幂等；Result；时刻取 WorldState.game_time）。
 ##   - AchievementAPI.is_unlocked(def_id) -> bool
 ##   - AchievementAPI.get_achievement_defs()/get_achievement_def(def_id)
 ##   - AchievementAPI.get_records()
+##   - AchievementAPI.increment_counter(key, amount)/get_counter(key)
+##       事件计数器（战斗胜利/占领等累计值，随档保存——服务端语义）。
 ##   - AchievementAPI.get_save_data()/load_save_data(data)/reset_for_new_run()
 class_name AchievementAPI
 extends RefCounted
 
 ## static var 生命周期（原型转正门槛③）：进程级单例（ItemDB 同模式）——运行态
-## 只有解锁记录（图章存档绑定，覆盖存档重新收集）；读档经 game_loaded 回调
-## 重置、新开局经 reset_for_new_run 重置（新游戏流程的接线随内容批次落——
-## 骨架期无生产写入方，无残留态风险）。存档事件在单例首建时挂接（数据只能经
-## 单例产生 ⇒ 有数据 ⇒ 已挂接），reset 时对称摘除连接，不留僵尸订阅。
+## 有解锁记录与事件计数器（图章存档绑定，覆盖存档重新收集）；读档经 game_loaded
+## 回调重置、新开局经 reset_for_new_run 重置（system_setup_core_systems 组织
+## 装配步调用）。存档事件在单例首建时挂接（数据只能经单例产生 ⇒ 有数据 ⇒
+## 已挂接），reset 时对称摘除连接，不留僵尸订阅。
 static var _mgr: AchievementManager = null
+
+## 解锁服务节点（mount 挂进树；组 achievement_service）
+static var _service: Node = null
 
 
 static func _instance() -> AchievementManager:
@@ -30,7 +39,24 @@ static func _instance() -> AchievementManager:
 	return _mgr
 
 
+## 装配解锁服务（幂等；服务脚本属本模块内部，外部不引用）。
+static func mount(root: Node) -> void:
+	if _service != null and is_instance_valid(_service):
+		return
+	const ServiceScript := preload("res://modules/achievement/scripts/achievement_service.gd")
+	var svc: Node = ServiceScript.new()
+	svc.name = "AchievementService"
+	root.add_child(svc)
+	if svc.has_method("setup"):
+		svc.setup(root)
+	_service = svc
+
+
 static func reset_for_new_run() -> void:
+	if _service != null:
+		if is_instance_valid(_service):
+			_service.queue_free()
+		_service = null
 	if _mgr != null:
 		_unhook_save_events()
 		_mgr = null
@@ -52,8 +78,7 @@ static func _unhook_save_events() -> void:
 		EventBus.game_loaded.disconnect(_mgr._on_game_loaded)
 
 
-## 解锁一枚图章（生产入口：时刻取 WorldState.game_time；条件判定机制待逐枚
-## 清单定稿，骨架期由调用方显式给 id）。
+## 解锁一枚图章（生产入口：时刻取 WorldState.game_time）。
 static func unlock(def_id: String, empire_snapshot: Dictionary = {}) -> Dictionary:
 	return _instance().unlock(def_id, WorldState.game_time, empire_snapshot)
 
@@ -72,6 +97,15 @@ static func get_achievement_def(def_id: String) -> Dictionary:
 
 static func get_records() -> Array:
 	return _instance().get_records()
+
+
+## 事件计数器（战斗胜利/占领等累计值；随档保存，阈值类成就读档不重数）。
+static func increment_counter(key: String, amount := 1) -> void:
+	_instance().increment_counter(key, amount)
+
+
+static func get_counter(key: String) -> int:
+	return _instance().get_counter(key)
 
 
 static func get_save_data() -> Dictionary:

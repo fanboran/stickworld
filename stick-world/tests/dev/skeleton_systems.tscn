@@ -85,7 +85,7 @@ text = "成就（幂等解锁·平权）"
 
 [node name="BtnAchUnlock" type="Button" parent="VB/Modules/AchBox"]
 layout_mode = 2
-text = "解锁占位成就"
+text = "解锁首枚图章"
 
 [node name="BtnAchAgain" type="Button" parent="VB/Modules/AchBox"]
 layout_mode = 2

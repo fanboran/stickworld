@@ -228,8 +228,13 @@ func _validate_preset_data(data: Dictionary) -> String:
 	for e in entries:
 		if not (e is Dictionary):
 			return "预设条目须为 Dictionary"
-		if String(e.get("key", "")) == "":
+		var key_v: Variant = e.get("key", "")
+		if not (key_v is String) or (key_v as String).is_empty():
 			return "预设条目缺少 key"
-		if int(e.get("level", 0)) < _manager.TIER_MIN or int(e.get("level", 0)) > _manager.TIER_MAX:
-			return "预设条目 %s 层级 %s 超出 %d-%d 范围" % [String(e.get("key", "")), String(e.get("level", 0)), _manager.TIER_MIN, _manager.TIER_MAX]
+		var level_v: Variant = e.get("level", 0)
+		if not (level_v is int or level_v is float):
+			return "预设条目 %s 层级须为整数" % key_v
+		var level: int = int(level_v)
+		if level < _manager.TIER_MIN or level > _manager.TIER_MAX:
+			return "预设条目 %s 层级 %d 超出 %d-%d 范围" % [key_v, level, _manager.TIER_MIN, _manager.TIER_MAX]
 	return ""

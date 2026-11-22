@@ -331,10 +331,13 @@ func _on_attack_confirmed(settlement_id: String) -> void:
 
 
 ## 出征情报查询（TravelDialog.attack_info_fn 注入点）：目标城账面敌情
-## {enemy: bool, garrison: int, faction_name: String}——城入账且非玩家所有即敌城；
-## 兵力/战斗互斥等完整校验由 ConquestLauncher 权威执行，这里只喂展示文案。
+## {enemy, garrison, faction_name, level, shape, shape_label, loot}——城入账且非
+## 玩家所有即敌城；兵力/战斗互斥等完整校验由 ConquestLauncher 权威执行，
+## 这里只喂展示文案（战形映射与 launcher 同口径：1 村野战/2 镇巷战/3+ 城攻坚）。
 func _attack_info(settlement_id: String) -> Dictionary:
-	var out := {"enemy": false, "garrison": 0, "faction_name": ""}
+	var out := {"enemy": false, "garrison": 0, "faction_name": "",
+		"level": 0, "shape": "field", "shape_label": "野战",
+		"loot": "归附者 2 名 + 军械/铁锭/药水"}
 	if api == null or not api.has_method("get_world_view"):
 		return out
 	var summary: Dictionary = (api.get_world_view() as WorldStateView).city_summary(settlement_id)
@@ -344,6 +347,14 @@ func _attack_info(settlement_id: String) -> Dictionary:
 	out["enemy"] = owner_id != WorldStateView.PLAYER_FACTION_ID
 	out["garrison"] = int(summary.get("garrison", 0))
 	out["faction_name"] = (api.get_world_view() as WorldStateView).faction_display_name(owner_id)
+	out["level"] = int(summary.get("level", 0))
+	var shape := "field"
+	if int(out["level"]) >= 3:
+		shape = "assault"
+	elif int(out["level"]) == 2:
+		shape = "street"
+	out["shape"] = shape
+	out["shape_label"] = {"field": "野战", "street": "巷战", "assault": "攻坚"}.get(shape, "野战")
 	return out
 
 

@@ -205,8 +205,10 @@ func _refresh_attack_area() -> void:
 	if not bool(data.get("enemy", false)):
 		_attack_row.visible = false
 		return
-	_attack_label.text = "守军 %d · 归 %s" % [int(data.get("garrison", 0)),
-			str(data.get("faction_name", "无主政权"))]
+	_attack_label.text = "守军 %d · %s · 归 %s\n预计战利：%s" % [
+		int(data.get("garrison", 0)), str(data.get("shape_label", "野战")),
+		str(data.get("faction_name", "无主政权")), str(data.get("loot", "战利品"))]
+	_attack_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_attack_row.visible = true
 
 

@@ -109,7 +109,7 @@ func _ach_unlock_again() -> void:
 func _ach_records() -> void:
 	var records: Array = AchievementAPI.get_records()
 	if records.is_empty():
-		_log("[成就] 暂无解锁（占位定义 %d 枚）" % AchievementAPI.get_achievement_defs().size())
+		_log("[成就] 暂无解锁（清单 %d 枚）" % AchievementAPI.get_achievement_defs().size())
 		return
 	var parts: Array = []
 	for record in records:

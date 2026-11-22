@@ -78,6 +78,14 @@ const ZONES: Dictionary = {
 		"mode": "fill",
 		"desc": "左下贴底：NotificationFeed",
 	},
+	&"bottom_center": {
+		"anchors": [0.5, 1.0, 0.5, 1.0],
+		"region": [-480.0, -150.0, 480.0, -96.0],
+		"mode": "dock",
+		"dock_h": "center",
+		"dock_v": "end",
+		"desc": "底部中央贴底：SubtitleOverlay（叙事字幕条）",
+	},
 }
 
 # ─────────────────────────────── 运行状态 ────────────────────────────────

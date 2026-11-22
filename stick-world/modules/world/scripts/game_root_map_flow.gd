@@ -73,6 +73,10 @@ func _load_start_village() -> void:
 		env.reset_to_new_run_clock()
 	if WorldState and WorldState.has_method("start_new_run"):
 		WorldState.start_new_run()
+	# 成就记录/计数器与叙事档案同为"本局态"：新开局清零防跨局残留
+	# （图章存档绑定；读档路径不受影响——game_loaded 走各模块自己的行恢复）
+	AchievementAPI.reset_for_new_run()
+	UIAPI.narrative_reset()
 	# 原型阶段：每次启动都是新游戏（重建存档），不自动读档——旧存档与新代码
 	# 不兼容会带来异常状态（灰屏/位置错乱）；手动存档/读档（SavePanel/quick_*）保留
 	print_verbose("[GameRoot] 开始新游戏")

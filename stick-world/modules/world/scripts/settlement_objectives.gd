@@ -1,5 +1,6 @@
 extends Node
-## 聚落阶段目标链（O1 的轻量先行）：把经济内核的里程碑喂给既有 QuestPanel。
+## 聚落阶段目标链（O1 的轻量先行）：把经济内核的里程碑喂给既有 QuestPanel，
+## 完成时经叙事档案落信件（UIAPI.narrative_push）。
 ##
 ## 设计：完整版蓝图 §二/§3.9 的起步阶段；这里只做「第一步」可读目标，
 ## 不替代后续三出身专属目标链。数据自 economy API（群体真值），不新增存档域
@@ -78,9 +79,26 @@ func _evaluate() -> void:
 			return
 		_panel.mark_done(String(obj["title"]))
 		_grant_unlocks(String(obj["id"]))
+		_notify_objective_done(String(obj["id"]), String(obj["title"]), String(obj["desc"]))
 		_done[String(obj["id"])] = true
 		_next += 1
 	_panel.show_all_done()
+
+
+## 阶段目标完成 → 叙事档案信件（真实事件源之一）。去重记忆 = WorldState.unlocks
+## 的 objective_done_* 位（随档持久）：读档重算不重发信件。
+func _notify_objective_done(obj_id: String, title: String, desc: String) -> void:
+	var ws := get_node_or_null("/root/WorldState")
+	if ws == null or not ws.has_method("grant_unlock"):
+		return
+	if not ws.grant_unlock("objective_done_" + obj_id):
+		return
+	var day := 0
+	if ws.get("game_time") != null:
+		day = int(float(ws.get("game_time")) / 24.0) + 1
+	UIAPI.narrative_push(UIAPI.NARRATIVE_LETTER, "阶段目标达成：%s" % title,
+			"「%s」达成。\n\n%s\n\n下一程的路已在账上排开——账房会继续呈报。" % [title, desc],
+			{"sender": "聚落账房", "day": day, "meta": {"objective_id": obj_id}})
 
 
 func _grant_unlocks(obj_id: String) -> void:

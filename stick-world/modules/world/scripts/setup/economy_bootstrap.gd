@@ -14,6 +14,7 @@ const MilitaryServiceScript := preload("res://modules/world/scripts/settlement_m
 const PolityServiceScript := preload("res://modules/world/scripts/player_polity_service.gd")
 const VictoryServiceScript := preload("res://modules/world/scripts/world_victory_service.gd")
 const UnitsApi := preload("res://modules/units/api.gd")
+const AchievementApi := preload("res://modules/achievement/api.gd")  # api.gd 契约（成就解锁服务装配）
 
 
 static func assemble(root: Node) -> Node:
@@ -72,17 +73,16 @@ static func assemble(root: Node) -> Node:
 	victory.name = "WorldVictoryService"
 	root.add_child(victory)
 	victory.setup(root)
-	# 战报编年史面板（V 键；数据来自 world_chronicle group）
+	# 叙事档案（V 键）：战报/信件/字幕容器服务（易手/战斗结算/经济佳报生产端
+	# + 面板与字幕条挂载；阶段目标完成信件由 objectives 直写）
+	UIAPI.mount_narrative_service(root)
+	# 成就解锁服务：EventBus/经济信号 → 幂等解锁 + 图章墙接管顶栏「成就」入口
+	AchievementApi.mount(root)
+	# 聚落管理面板：挂 ModalOverlay（B 键开关；只读/转发经济 api）
+	# 旧资源条退役显示：经济内核面板是唯一资源真相（旧 resources.tres 账本
+	# 仅 legacy 建造链路用；双条并排会让玩家读两套木材/铁锭）
 	var ui_root: Variant = root.get("ui_root")
 	if ui_root is CanvasLayer:
-		var cp: Control = UIAPI.create_chronicle_panel()
-		if (ui_root as CanvasLayer).add_to_slot("ModalOverlay", cp):
-			cp.setup(root)
-		else:
-			cp.queue_free()
-		# 聚落管理面板：挂 ModalOverlay（B 键开关；只读/转发经济 api）
-		# 旧资源条退役显示：经济内核面板是唯一资源真相（旧 resources.tres 账本
-		# 仅 legacy 建造链路用；双条并排会让玩家读两套木材/铁锭）
 		var hud: Variant = (ui_root as CanvasLayer).get("global_hud")
 		if hud is Control:
 			var legacy_host: Node = (hud as Control).get_node_or_null("ResourceBarHost")

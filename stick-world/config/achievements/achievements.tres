@@ -7,29 +7,146 @@ script = ExtResource("1")
 resource_name = "achievements"
 _meta = {
 	"resource_name": "achievements",
-	"version": "0.2.0",
-	"description": "占位表：achievement 骨架消费（07-成就系统：平权手工清单，无稀有度无隐藏档）；逐枚清单待创始人——id placeholder 前缀、条件描述空",
-	"category": "skeleton_placeholder"
+	"version": "1.0.0",
+	"description": "图章清单（07-成就系统：平权手工清单，无稀有度无隐藏档）。〔提案/待定〕逐枚条目为 AI 提案，待创始人定夺；cond/threshold = achievement_service 经 AchievementConditions 评估的解锁条件，icon = assets/icons 图形母题",
+	"category": "achievement_defs"
 }
 variables = {
 	"data": [
 		{
-			"id": "placeholder_ach_01",
-			"name_zh": "占位成就01",
-			"category": null,
-			"condition_desc": ""
+			"id": "ach_first_blood",
+			"name_zh": "初战告捷",
+			"category": "军事",
+			"condition_desc": "赢得第一场战斗",
+			"icon": "短剑",
+			"cond": "battle_wins",
+			"threshold": 1
 		},
 		{
-			"id": "placeholder_ach_02",
-			"name_zh": "占位成就02",
-			"category": null,
-			"condition_desc": ""
+			"id": "ach_ten_wins",
+			"name_zh": "十战告捷",
+			"category": "军事",
+			"condition_desc": "累计赢得 10 场战斗",
+			"icon": "战鼓",
+			"cond": "battle_wins",
+			"threshold": 10
 		},
 		{
-			"id": "placeholder_ach_03",
-			"name_zh": "占位成就03",
-			"category": null,
-			"condition_desc": ""
+			"id": "ach_first_capture",
+			"name_zh": "攻城拔寨",
+			"category": "军事",
+			"condition_desc": "首次占领一座敌方聚落",
+			"icon": "圆盾",
+			"cond": "captures",
+			"threshold": 1
+		},
+		{
+			"id": "ach_first_takeover",
+			"name_zh": "亲临一线",
+			"category": "军事",
+			"condition_desc": "首次接管火柴人亲自参战",
+			"icon": "火柴人",
+			"cond": "takeover",
+			"threshold": 1
+		},
+		{
+			"id": "ach_standing_army",
+			"name_zh": "常备成军",
+			"category": "组织",
+			"condition_desc": "常备军建制成军（军事岗有人任职）",
+			"icon": "头盔",
+			"cond": "standing_army",
+			"threshold": 1
+		},
+		{
+			"id": "ach_iron_arsenal",
+			"name_zh": "军械充盈",
+			"category": "经济",
+			"condition_desc": "库存铁剑达到 50 把",
+			"icon": "铁砧",
+			"cond": "iron_swords",
+			"threshold": 50
+		},
+		{
+			"id": "ach_townfolk",
+			"name_zh": "人烟渐起",
+			"category": "经济",
+			"condition_desc": "玩家政权账面人口达到 50",
+			"icon": "房屋",
+			"cond": "population",
+			"threshold": 50
+		},
+		{
+			"id": "ach_forge_open",
+			"name_zh": "锻造开炉",
+			"category": "经济",
+			"condition_desc": "锻造坊建成并装上熔炉开炉",
+			"icon": "锻造锤",
+			"cond": "forge_ready",
+			"threshold": 1
+		},
+		{
+			"id": "ach_first_settlement",
+			"name_zh": "白手起家",
+			"category": "建设",
+			"condition_desc": "建立第一座聚落",
+			"icon": "篝火",
+			"cond": "settlements_founded",
+			"threshold": 1
+		},
+		{
+			"id": "ach_builder_ten",
+			"name_zh": "营造有成",
+			"category": "建设",
+			"condition_desc": "累计落成 10 座建筑",
+			"icon": "十字镐",
+			"cond": "buildings_built",
+			"threshold": 10
+		},
+		{
+			"id": "ach_five_cities",
+			"name_zh": "割据一方",
+			"category": "疆域",
+			"condition_desc": "玩家政权控制 5 座城市",
+			"icon": "旗帜",
+			"cond": "cities_owned",
+			"threshold": 5
+		},
+		{
+			"id": "ach_unify_world",
+			"name_zh": "统一者",
+			"category": "疆域",
+			"condition_desc": "控制全图八成城市，世界重归一统",
+			"icon": "王冠",
+			"cond": "world_unified",
+			"threshold": 1
+		},
+		{
+			"id": "ach_first_research",
+			"name_zh": "格物初成",
+			"category": "学问",
+			"condition_desc": "科研院首次研究出新技能",
+			"icon": "试管架",
+			"cond": "research_done",
+			"threshold": 1
+		},
+		{
+			"id": "ach_research_three",
+			"name_zh": "学有所成",
+			"category": "学问",
+			"condition_desc": "科研院累计研究出 3 项新技能",
+			"icon": "两本书",
+			"cond": "research_done",
+			"threshold": 3
+		},
+		{
+			"id": "ach_stamp_five",
+			"name_zh": "集章五枚",
+			"category": "收藏",
+			"condition_desc": "图章收集达到 5 枚",
+			"icon": "奖章",
+			"cond": "stamps",
+			"threshold": 5
 		}
 	]
 }

@@ -499,24 +499,34 @@ static func reset_for_new_run() -> void
 
 ---
 
-## 八、成就模块 `modules/achievement/api.gd`（骨架占位：结构已接线、逐枚清单待创始人）
+## 八、成就模块 `modules/achievement/api.gd`（图章在役：真实清单 + 事件驱动解锁 + 图章墙）
 
-> 骨架做实：平权手工清单占位表（07 号）+ 幂等解锁记录
-> （获得时刻 + 帝国状态快照）。图章存档绑定。机制面（条件判定、图章墙 UI
-> 的灰暗剪影、Steam 同步）待逐枚清单定稿后实装。设计真相源
+> 平权手工清单（config/achievements/achievements.tres，15 枚〔提案/待定〕，无稀有度）
+> + 幂等解锁记录（获得时刻 + 帝国状态快照，图章存档绑定）+ 事件计数器（随档）。
+> 条件判定归 achievement_service（订阅 EventBus territory_captured/battle_settled/
+> user_control_started + economy api 组信号 + WorldState 账面，经
+> AchievementConditions 纯评估）；图章墙挂 EMPIRE_PANEL 模态层（运行时接管
+> 顶栏「成就」/K 键的 "collection" 预设）。Steam 同步待后续批次。设计真相源
 > [`../../../设计/系统/07-成就系统.md`](../../../设计/系统/07-成就系统.md)。
 
 ```gdscript
+# 装配解锁服务（world 组合根调用一次；幂等）：EventBus/经济订阅 + 图章墙入口登记
+static func mount(root: Node) -> void
+
 # 解锁一枚图章（幂等：已获得再调用 = 无操作不重发信号——收藏不膨胀）
 static func unlock(def_id: String, empire_snapshot: Dictionary = {}) -> Dictionary
-# [P] def_id 在占位表注册
+# [P] def_id 在图章清单注册
 # [Q] 首次成功：记录追加（快照存副本）+ manager 发 achievement_unlocked；重复返回 {"ok": true, "already": true}
 
 # 查询
 static func is_unlocked(def_id: String) -> bool
-static func get_achievement_defs() -> Array     # 占位表全行
+static func get_achievement_defs() -> Array     # 图章清单全行（含 cond/threshold/icon）
 static func get_achievement_def(def_id: String) -> Dictionary
 static func get_records() -> Array              # AchievementRecord（def_id/时刻/快照）
+
+# 事件计数器（战斗胜利/占领等累计值，随档保存——阈值类成就读档不重数）
+static func increment_counter(key: String, amount := 1) -> void
+static func get_counter(key: String) -> int
 
 # 存档（模块自订阅 game_saving/game_loaded 直写 world_state 模块行 'achievement'）
 static func get_save_data() -> Dictionary

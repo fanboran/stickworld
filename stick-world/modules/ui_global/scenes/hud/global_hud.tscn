@@ -78,7 +78,7 @@ script = ExtResource("8_sbtn")
 layout_mode = 2
 custom_minimum_size = Vector2(0, 30)
 size_flags_vertical = 4
-tooltip_text = "成就（占位）"
+tooltip_text = "成就（图章墙）"
 text = "成就"
 
 [node name="CenteredButton" type="Button" parent="MarginContainer/HBoxContainer" unique_id=137787552]

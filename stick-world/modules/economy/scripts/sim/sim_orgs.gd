@@ -141,7 +141,7 @@ static func add_org_raw(state, template_id: String, name_override: String = "", 
 		var first: String = org.slots.keys()[0]
 		org.slots[first]["def"]["lead"] = true
 	if kind != "hall":
-		org.settings["库存目标"] = "不限"
+		org.settings["库存目标"] = "满80"
 	state.orgs[org_id] = org
 	state.order.append(org_id)
 	_try_occupy_building(state, org)

@@ -21,6 +21,7 @@ func _ready() -> void:
 	_runner = TestRunner.new()
 	_runner.add_test("聚落: 开局最小形态（根组织/预置建筑/10人/自举本金）", _test_reset)
 	_runner.add_test("聚落: 锯木线（设备门槛→原木出木材）", _test_sawmill)
+	_runner.add_test("聚落: 工序按槽派人 + 主产物库存门只停主工序", _test_step_staffing_target)
 	_runner.add_test("聚落: 结构工作量制施工（民居全环节落成）", _test_construction)
 	_runner.add_test("聚落: 拉动制物流（关收货堆积→开收货回运）", _test_logistics)
 	_runner.add_test("聚落: 床位移民（空床来投）", _test_migration)
@@ -75,6 +76,37 @@ func _test_sawmill() -> void:
 	for i in 5:
 		Sim.advance(s, 1.0)
 	_runner.assert_equal(s.stock("beam"), beam_before, "缺设备时制梁不产")
+
+
+func _test_step_staffing_target() -> void:
+	var s = StateScript.new()
+	Sim.reset(s, 3333)
+	s.buildings["sawmill"] = [{
+		"id": "b901", "type": "sawmill", "storeys": 1,
+		"interior": {"锯架": true, "刨台": true}, "org_id": "", "operational": true,
+	}]
+	var saw := Orgs.add_org_raw(s, "sawmill_shop", "锯木坊")
+	_runner.assert_equal(String(saw.get("settings", {}).get("库存目标", "")), "满80",
+		"工厂默认库存目标=满80（防无限囤积）")
+	var pool: Array = s.idle_people()
+	Orgs.put_person(s, String(saw.get("id", "")), "锯解", String(pool[0].get("id", "")))
+	var plank_before: float = s.stock("plank")
+	for i in 10:
+		Sim.advance(s, 1.0)
+	_runner.assert_gt(s.stock("timber"), 0.0, "锯解有人→出木材")
+	_runner.assert_approx(s.stock("plank"), plank_before, 0.001,
+		"刨光槽无人→不产木板（不拿锯解的人凑数）")
+	# 主产物=木板、库存已满：只停刨光，锯解继续供木材
+	saw["settings"]["出材偏好"] = "优先木板"
+	saw["settings"]["库存目标"] = "满20"
+	s.add_stock("plank", 20.0)
+	Orgs.put_person(s, String(saw.get("id", "")), "刨光", String(pool[1].get("id", "")))
+	var timber_before: float = s.stock("timber")
+	var plank_full: float = s.stock("plank")
+	for i in 5:
+		Sim.advance(s, 1.0)
+	_runner.assert_gt(s.stock("timber"), timber_before, "木板满仓时锯解仍转（燃料线不断供）")
+	_runner.assert_approx(s.stock("plank"), plank_full, 0.001, "木板满仓→刨光停")
 
 
 func _test_construction() -> void:

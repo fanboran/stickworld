@@ -68,11 +68,25 @@ static func all_member_ids(org_data: Dictionary) -> Array:
 	return out
 
 
-## 库存目标盯的主产物：锯木坊按出材偏好，其余盯末道产物。
+## 库存目标盯的主产物：按厂种指定主产品（多产出厂不盯"最后一道"，
+## 避免锯木坊盯木板/锻造坊盯铁矛导致主产品无上限或错线）。
 static func target_res_of(state, org_data: Dictionary) -> String:
 	var template := String(org_data.get("template", ""))
-	if template == "sawmill_shop":
-		return "timber" if String(org_data.get("settings", {}).get("出材偏好", "")) == "优先木材" else "plank"
+	match template:
+		"sawmill_shop":
+			return "timber" if String(org_data.get("settings", {}).get("出材偏好", "")) == "优先木材" else "plank"
+		"smithy_shop":
+			return "iron_sword"
+		"woodcraft_shop":
+			return "handcart"
+		"alchemy_shop":
+			return "potion"
+		"smelter_shop":
+			return "iron_ingot"
+		"charcoal_team":
+			return "charcoal"
+		_:
+			pass
 	var steps: Array = org_data.get("steps", [])
 	for i in range(steps.size() - 1, -1, -1):
 		var out_city: Dictionary = steps[i].get("out_city", {})
@@ -93,6 +107,17 @@ static func target_hit(state, org_data: Dictionary) -> bool:
 	return not goods_id.is_empty() and state.stock(goods_id) >= target_of(org_data)
 
 
+## 单步库存门：只停"产出主产物"的那道工序；同厂别的工序（如锯木坊锯解）
+## 继续供木材给燃料/建造，不被木板满仓一起闷死。
+static func step_target_hit(state, org_data: Dictionary, st: Dictionary) -> bool:
+	var goods_id := target_res_of(state, org_data)
+	if goods_id.is_empty():
+		return false
+	if not (st.get("out_city", {}) as Dictionary).has(goods_id):
+		return false
+	return state.stock(goods_id) >= target_of(org_data)
+
+
 ## 停产原因（UI ⏸ 徽标）：空串 = 有工序在转。
 static func stall_info(state, org_data: Dictionary) -> String:
 	var steps: Array = org_data.get("steps", [])
@@ -101,8 +126,15 @@ static func stall_info(state, org_data: Dictionary) -> String:
 			return ""
 		if String(org_data.get("building_id", "")).is_empty():
 			return "未驻建筑——工序停摆"
-		if target_hit(state, org_data):
-			return "库存达标·歇线"
+		var any_staffed := false
+		for st in steps:
+			var slot: Dictionary = (org_data.get("slots", {}) as Dictionary).get(
+					String(st.get("name", "")), {})
+			if not (slot.get("persons", []) as Array).is_empty():
+				any_staffed = true
+				break
+		if not any_staffed:
+			return "工序无人——槽位空置"
 		var all_no_equip := true
 		for st in steps:
 			if state.org_equip(org_data, String(st.get("equip", ""))):
@@ -112,11 +144,19 @@ static func stall_info(state, org_data: Dictionary) -> String:
 			return "缺设备——工序停摆"
 		var can_run := false
 		for st in steps:
+			var slot2: Dictionary = (org_data.get("slots", {}) as Dictionary).get(
+					String(st.get("name", "")), {})
+			if (slot2.get("persons", []) as Array).is_empty():
+				continue
+			if step_target_hit(state, org_data, st):
+				continue
 			if _step_runnable(state, org_data, st):
 				can_run = true
 				break
 		if can_run:
 			return ""
+		if target_hit(state, org_data):
+			return "主产物库存达标·歇线"
 		var missing_arts: Array = []
 		for st in steps:
 			var art := String(st.get("art", ""))
@@ -289,41 +329,23 @@ static func advance_factories(state, dt: float, mult: float, flow: Dictionary) -
 		var steps: Array = o.get("steps", [])
 		if steps.is_empty():
 			continue
-		var workers: int = state.members_of(o)
-		if workers <= 0:
+		if state.members_of(o) <= 0:
 			continue
-		if target_hit(state, o):
-			continue
-		var runnable: Array = []
-		for st in steps:
-			runnable.append(_step_runnable(state, o, st))
-		var run_count := 0
-		for r in runnable:
-			if bool(r):
-				run_count += 1
-		if run_count == 0:
-			continue
-		var pref := String(o.get("settings", {}).get("出材偏好", ""))
-		var weights: Array = []
-		var w_sum := 0.0
 		for i in steps.size():
-			var w := 1.0
-			if not pref.is_empty():
-				var main := "锯解" if pref == "优先木材" else "刨光"
-				if String(steps[i].get("name", "")) == main:
-					w = 2.0
-			weights.append(w)
-			if bool(runnable[i]):
-				w_sum += w
-		if w_sum <= 0.0:
-			continue
-		var member_ids := all_member_ids(o)
-		var cft_m := attr_mult(state, member_ids, "cft")
-		for i in steps.size():
-			if not bool(runnable[i]):
-				continue
 			var st: Dictionary = steps[i]
-			var want := float(state.knobs.get("craft", 0.6)) * cft_m * (float(workers) * float(weights[i]) / w_sum) * mult * dt
+			# 工序必须由**同名槽位**的人推动：空槽 = 该工序停着，不拿别的槽
+			# 的人凑数（否则"只派锯解"会连刨光一起转，木材永远为 0）。
+			var step_name := String(st.get("name", ""))
+			var slot: Dictionary = (o.get("slots", {}) as Dictionary).get(step_name, {})
+			var persons: Array = slot.get("persons", [])
+			if persons.is_empty():
+				continue
+			if step_target_hit(state, o, st):
+				continue
+			if not _step_runnable(state, o, st):
+				continue
+			var want := float(state.knobs.get("craft", 0.6)) \
+					* attr_mult(state, persons, "cft") * float(persons.size()) * mult * dt
 			var out_city: Dictionary = st.get("out_city", {})
 			if not out_city.is_empty():
 				var unit := 0.0
@@ -332,7 +354,6 @@ static func advance_factories(state, dt: float, mult: float, flow: Dictionary) -
 				var category := String(DB.category_of(String(out_city.keys()[0])))
 				if unit > 0.0:
 					want = minf(want, state.category_room(category) / unit)
-			var step_name := String(st.get("name", ""))
 			if step_name == "熔炼" and _slot_count(o, "风箱") > 0 and state.org_equip(o, "风箱"):
 				want *= 1.2
 			if step_name == "冶炼":

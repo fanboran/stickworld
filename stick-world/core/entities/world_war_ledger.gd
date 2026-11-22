@@ -166,7 +166,7 @@ func _progress_wars(cities: Dictionary, factions: Dictionary) -> void:
 			(c as CityState).wealth = maxi(0, (c as CityState).wealth - STAGING_WEALTH_LOSS_DAY)
 		# 攻方接壤兵力耗尽 = 无力再战，按放弃收场（防双方归零僵局）
 		if int(att["units"]) <= 0:
-			_end_war(war)
+			_end_war(war, "abandoned")
 			stats["abandoned"] += 1
 			continue
 		# progress 向攻方推进或守方回拉（分差占合力比例 × 满速率）
@@ -177,7 +177,7 @@ func _progress_wars(cities: Dictionary, factions: Dictionary) -> void:
 		if progress >= 1.0:
 			_capture(cities, factions, war, target)
 		elif progress <= -1.0:
-			_end_war(war)
+			_end_war(war, "abandoned")
 			stats["abandoned"] += 1
 
 
@@ -194,7 +194,7 @@ func _capture(cities: Dictionary, factions: Dictionary, war: Dictionary,
 	if setter.is_valid():
 		setter.call(str(target.tile_key), to_faction)
 	EventBus.territory_captured.emit(str(target.settlement_id), from_faction, to_faction)
-	_end_war(war)
+	_end_war(war, "captured")
 	stats["captured"] += 1
 	# 灭国清算：守方最后一城失守 = 政权除名（政权数递减的微观来源；玩家
 	# 保留 id 豁免——玩家政权壳归 M5 出身线管辖），涉其战争就地终结
@@ -215,12 +215,16 @@ func _capture(cities: Dictionary, factions: Dictionary, war: Dictionary,
 				continue
 			var other: Dictionary = wars[pk]
 			if other["attacker"] == from_faction or other["defender"] == from_faction:
-				wars.erase(pk)
+				_end_war(other, "void")  # 一方灭国，交战语义不复存在
 
 
-## 战争收场：移出进行表 + 设记仇休战（同政权对、不分攻守方向）
-func _end_war(war: Dictionary) -> void:
-	wars.erase(str(war["pair_key"]))
+## 战争收场：移出进行表 + 广播 war_ended（outcome 见 EventBus 目录）+
+## 设记仇休战（同政权对、不分攻守方向）
+func _end_war(war: Dictionary, outcome: String) -> void:
+	var pair_key := str(war["pair_key"])
+	wars.erase(pair_key)
+	EventBus.war_ended.emit(pair_key, str(war["target_city"]), str(war["attacker"]),
+			str(war["defender"]), outcome)
 	var tkey := truce_key(str(war["attacker"]), str(war["defender"]))
 	_truce_until[tkey] = day + truce_days(tkey, day, _run_seed_last)
 
@@ -318,6 +322,8 @@ func _declare_wars(cities: Dictionary, factions: Dictionary) -> void:
 			"progress": 0.0,
 			"status": "active",
 		}
+		# 战略图战争情报（M3）消费端经 EventBus 知情「哪里在打」（war_marker_layer 等）
+		EventBus.war_started.emit(pair, best_sid, faction_id, str(target.owner_state_id))
 		stats["started"] += 1
 
 

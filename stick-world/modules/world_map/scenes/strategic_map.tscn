@@ -1,4 +1,4 @@
-[gd_scene load_steps=17 format=3 uid="uid://cniltfyetryqk"]
+[gd_scene load_steps=18 format=3 uid="uid://cniltfyetryqk"]
 
 [ext_resource type="Script" path="res://modules/world_map/scripts/strategic_map_controller.gd" id="1_ctrl"]
 [ext_resource type="Script" path="res://modules/world_map/scripts/map_renderer.gd" id="2_renderer"]
@@ -15,6 +15,7 @@
 [ext_resource type="Script" path="res://modules/world_map/ui/province_switch_arrows.gd" id="14_arrows"]
 [ext_resource type="Script" path="res://modules/world_map/ui/province_states_panel.gd" id="15_states"]
 [ext_resource type="PackedScene" uid="uid://c7fdetailpnl01" path="res://modules/world_map/ui/faction_detail_panel.tscn" id="16_detail"]
+[ext_resource type="Script" path="res://modules/world_map/ui/war_intel_panel.gd" id="17_war"]
 
 [node name="StrategicMap" type="CanvasLayer"]
 
@@ -71,6 +72,10 @@ script = ExtResource("15_states")
 visible = false
 
 [node name="FactionDetailPanel" parent="." instance=ExtResource("16_detail")]
+visible = false
+
+[node name="WarIntelPanel" type="PanelContainer" parent="."]
+script = ExtResource("17_war")
 visible = false
 
 [node name="ProvinceSwitchArrows" type="Control" parent="."]

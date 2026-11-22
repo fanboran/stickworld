@@ -68,6 +68,13 @@ var _states_panel: ProvinceStatesPanel = null
 ## 政权详情面板（CanvasLayer 直接子节点；列表行点击唤出，账面真值见面板头注）
 var _detail_panel: FactionDetailPanel = null
 
+## 战争情报面板（CanvasLayer 直接子节点；「哪里在打」+ 最近易手摘要，
+## 自订阅情报中枢变化，控制器只管随视图显隐）
+var _war_panel: WarIntelPanel = null
+
+## 战争标记层（渲染器子节点，「哪里在打」交战叉标记；数据经情报中枢喂入）
+var _war_layer: WarMarkerLayer = null
+
 ## 左右切省箭头（CanvasLayer 直接子节点，同批显隐；目标由本控制器按邻省方位算，
 ## 见 province_switch_arrows.gd）
 var _arrows: ProvinceSwitchArrows = null
@@ -127,6 +134,18 @@ func _auto_find_components() -> void:
 		map_camera = MapControllerUtil.find_child(self, func(c: Node) -> bool: return c is MapCamera) as MapCamera
 	if api == null:
 		api = MapControllerUtil.find_child(self, func(c: Node) -> bool: return c.name.to_lower() == "api")
+	# C4 归属同步：渲染器邻包懒装载的运行时归属查表钩子（api 归属累积表经情报中枢）
+	if api != null and map_renderer != null and api.has_method("get_intel"):
+		map_renderer.tile_owner_lookup = (api.get_intel() as WorldMapIntel).owner_of
+		# 战争标记层挂渲染器（地图空间子节点）；情报变化即重喂当前视图的标记
+		if _war_layer == null:
+			_war_layer = WarMarkerLayer.new()
+			_war_layer.name = "WarMarkerLayer"
+			map_renderer.add_child(_war_layer)
+			if map_camera != null:
+				_war_layer.zoom_fn = map_camera.get_zoom
+		if not (api.get_intel() as WorldMapIntel).war_intel_changed.is_connected(_on_war_intel_changed):
+			(api.get_intel() as WorldMapIntel).war_intel_changed.connect(_on_war_intel_changed)
 	# 指示器/tooltip 挂 CanvasLayer 直下（Control 挂 Node2D 下 anchor 参照矩形为 0 会跑位），
 	# 显隐由本控制器与 _hud 一同同步
 	if _indicator == null:
@@ -142,11 +161,13 @@ func _auto_find_components() -> void:
 		if _travel_dialog != null and api != null and api.has_method("get_walk_status"):
 			_travel_dialog.walk_status_fn = get_walk_status_checked
 		# 出征入口（征服外壳 C2）：敌城弹窗显示出征区；确认 → 关战略图 +
-		# 发 EventBus.conquest_requested（主流程由 combat 的 ConquestLauncher 接管）
+		# 发 EventBus.conquest_requested（主流程由 combat 的 ConquestLauncher 接管）；
+		# 情报钩子走情报中枢（守军/战形/战利 + 人口/档位/距离，见 WorldMapIntel.attack_info）
 		if _travel_dialog != null:
 			if not _travel_dialog.attack_confirmed.is_connected(_on_attack_confirmed):
 				_travel_dialog.attack_confirmed.connect(_on_attack_confirmed)
-			_travel_dialog.attack_info_fn = _attack_info
+			if api != null and api.has_method("get_intel"):
+				_travel_dialog.attack_info_fn = (api.get_intel() as WorldMapIntel).attack_info
 	if _title_bar == null:
 		_title_bar = MapControllerUtil.find_sibling(self, "MapTitleBar") as MapTitleBar
 	if _legend == null:
@@ -168,6 +189,8 @@ func _auto_find_components() -> void:
 			_arrows.targets_fn = _arrow_ring_config
 			_arrows.activate_fn = switch_province
 			_arrows.screen_pos_fn = map_to_screen_pos
+	if _war_panel == null:
+		_war_panel = MapControllerUtil.find_sibling(self, "WarIntelPanel") as WarIntelPanel
 	if _ocean_backdrop == null:
 		_ocean_backdrop = MapControllerUtil.find_sibling(self, "OceanBackground")
 	if _mode_manager == null:
@@ -243,8 +266,16 @@ func _set_overlay_visible(v: bool) -> void:
 		_detail_panel.close()
 	if _arrows != null:
 		_arrows.set_shown(v)
+	if _war_panel != null:
+		_war_panel.set_shown(v)
 	if _tooltip != null and _tooltip.has_method("reset"):
 		_tooltip.call("reset")  # 复位 hover 记忆，重开后按当前鼠标位置重新评估
+
+
+## 战争情报变化（情报中枢广播）：重喂当前视图的战争标记（面板自订阅自刷新）
+func _on_war_intel_changed() -> void:
+	if _war_layer != null and api != null and api.has_method("get_intel"):
+		_war_layer.set_markers((api.get_intel() as WorldMapIntel).war_markers())
 
 
 func _handle_left_click(screen_pos: Vector2) -> void:
@@ -328,34 +359,6 @@ func _on_attack_confirmed(settlement_id: String) -> void:
 		return
 	close()
 	EventBus.conquest_requested.emit(settlement_id)
-
-
-## 出征情报查询（TravelDialog.attack_info_fn 注入点）：目标城账面敌情
-## {enemy, garrison, faction_name, level, shape, shape_label, loot}——城入账且非
-## 玩家所有即敌城；兵力/战斗互斥等完整校验由 ConquestLauncher 权威执行，
-## 这里只喂展示文案（战形映射与 launcher 同口径：1 村野战/2 镇巷战/3+ 城攻坚）。
-func _attack_info(settlement_id: String) -> Dictionary:
-	var out := {"enemy": false, "garrison": 0, "faction_name": "",
-		"level": 0, "shape": "field", "shape_label": "野战",
-		"loot": "归附者 2 名 + 军械/铁锭/药水"}
-	if api == null or not api.has_method("get_world_view"):
-		return out
-	var summary: Dictionary = (api.get_world_view() as WorldStateView).city_summary(settlement_id)
-	if not bool(summary.get("found", false)):
-		return out
-	var owner_id := str(summary.get("owner_state_id", ""))
-	out["enemy"] = owner_id != WorldStateView.PLAYER_FACTION_ID
-	out["garrison"] = int(summary.get("garrison", 0))
-	out["faction_name"] = (api.get_world_view() as WorldStateView).faction_display_name(owner_id)
-	out["level"] = int(summary.get("level", 0))
-	var shape := "field"
-	if int(out["level"]) >= 3:
-		shape = "assault"
-	elif int(out["level"]) == 2:
-		shape = "street"
-	out["shape"] = shape
-	out["shape_label"] = {"field": "野战", "street": "巷战", "assault": "攻坚"}.get(shape, "野战")
-	return out
 
 
 ## 相机聚焦某聚落所在地块（政权列表行点击兜底 / 详情面板「定位都城」共用；
@@ -609,6 +612,8 @@ func _refresh_view_meta() -> void:
 	# 政权列表按当前包重刷（换省后整表换政权/都城）
 	if _states_panel != null and api != null and api.has_method("get_data"):
 		_states_panel.set_data(api.get_data())
+	# 战争标记按当前包重解析（换省后标记目标集随包变化）
+	_on_war_intel_changed()
 	# 切省箭头按当前省份的邻省重算（换省后两侧目标都变）
 	if _arrows != null:
 		_arrows.refresh()

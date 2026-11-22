@@ -181,7 +181,6 @@ func _rebuild_city_rows(row: Dictionary, data: L1WorldData) -> void:
 		var empty := StickKit.label(_city_rows_box, "名下无城", StickKit.LabelKind.TINY,
 				StickTokens.TEXT_FAINT)
 		empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_city_rows_box.add_child(empty)
 
 
 ## CityState → city_summary 同形摘要（复用视图的行文案口径）

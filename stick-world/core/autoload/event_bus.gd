@@ -65,6 +65,23 @@ extends Node
 # 本信号供编年史/战争情报/成政权节点判定等后续批次消费。
 ## 发射方：BattleOutcomeSink._on_battle_settled
 @warning_ignore("unused_signal") signal territory_captured(settlement_id: String, from_faction: String, to_faction: String)
+# 地块归属变更广播（C4 全消费端同步）：world_map api.set_tile_owner（归属累积表
+# 唯一入口，战斗结算/离屏战争/成政权声明都汇于此）应用易手后发射。tile_key =
+# 城块染色口径 id（"city_%03d"，L1 包 tile_id 同键）；from/to_owner = 变更前后
+# 政权 id（WorldState.factions 键口径）。消费端：L3 城块覆染层 / L1 政权列表与
+# 详情面板刷新等战略图即时知情链路；写作方只经 set_tile_owner，不直发本信号。
+## 发射方：world_map api.set_tile_owner
+@warning_ignore("unused_signal") signal territory_owner_changed(tile_key: String, from_owner: String, to_owner: String)
+# 战争开始（WorldWarLedger -> 战略图战争情报 M3）：离屏账面对推开战即广播。
+# war_id = 账本 pair_key（"攻>守"，战场唯一键）；target_settlement_id = 目标城
+# 聚落 id；attacker/defender_faction = 政权 id（WorldState.factions 键口径）。
+## 发射方：WorldWarLedger._declare_wars
+@warning_ignore("unused_signal") signal war_started(war_id: String, target_settlement_id: String, attacker_faction: String, defender_faction: String)
+# 战争收场（WorldWarLedger -> 战略图战争情报 M3）：outcome ∈ {captured 攻占易手,
+# abandoned 放弃/耗尽, void 一方灭国清算就地终结}。与 war_started 同键成对；
+# captured 时 territory_captured 已先行易手广播。
+## 发射方：WorldWarLedger._capture / _progress_wars / 灭国清算
+@warning_ignore("unused_signal") signal war_ended(war_id: String, target_settlement_id: String, attacker_faction: String, defender_faction: String, outcome: String)
 # 出征请求（战略图 UI -> ConquestLauncher，征服外壳 C2）：settlement_id = 目标城
 # 聚落 id（CityState.settlement_id 同键）。发射方（strategic_map_controller 转发
 # TravelDialog.attack_confirmed）先关战略图再发射；launcher 侧做完整校验

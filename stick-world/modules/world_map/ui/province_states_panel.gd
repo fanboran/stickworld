@@ -103,6 +103,33 @@ func set_data(data: L1WorldData) -> void:
 			ledger[str(row.get("state_id", ""))] = row
 		for state_id in data.states:
 			_entries.append(_state_entry(data, str(state_id), ledger))
+		# 账面有而包静态表无的政权补行（运行时新政权——玩家成政权后的首枚即此
+		# 形态：城在包内、政权不在包 states 表）：名/色取账面与 PoliticalLut 图色，
+		# 都城反查包内聚落名；补行后统一走玩家置顶排序
+		var known := {}
+		for e in _entries:
+			known[str(e.get("state_id", ""))] = true
+		for row in ledger.values():
+			var sid := str(row.get("state_id", ""))
+			if known.has(sid) or sid.is_empty():
+				continue
+			var capital_id := str(row.get("capital_settlement_id", ""))
+			var capital_name := capital_id
+			var sref: SettlementRef = data.get_settlement(capital_id)
+			if sref != null and not sref.name.is_empty():
+				capital_name = sref.name
+			var fname := str(row.get("name", ""))
+			_entries.append({
+				"state_id": sid,
+				"name": fname if not fname.is_empty() else sid,
+				"color": WorldMapIntel.faction_color(sid),
+				"capital": capital_name,
+				"settlement_id": capital_id,
+				"n_cities": int(row.get("n_cities", 0)),
+				"population": int(row.get("population", 0)),
+				"garrison": int(row.get("garrison", 0)),
+				"is_player": bool(row.get("is_player", sid == WorldStateView.PLAYER_FACTION_ID)),
+			})
 		WorldStateView.sort_faction_rows(_entries)
 		for e in _entries:
 			_add_row(e)

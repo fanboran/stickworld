@@ -74,6 +74,12 @@ func get_faction(state_id: String) -> FactionState:
 	return _ws.factions.get(state_id) as FactionState
 
 
+## 城市域全表（{settlement_id: CityState}；战争情报对账等遍历消费端用）。
+## **只读约定**：返回引用不设防（遍历/查值用，禁止经此写账面——写回走战争线）
+func all_cities() -> Dictionary:
+	return _cities()
+
+
 ## 归属政权显示名：注册政权用其 name；玩家 id 兜底「玩家政权」；未知 id 显示
 ## id 本身；空 id 显示「无主」
 func faction_display_name(state_id: String) -> String:

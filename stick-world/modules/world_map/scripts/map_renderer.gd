@@ -20,10 +20,8 @@ class_name MapRenderer
 ## 琥珀只出现在路由高亮（操作语义）。
 ##
 ## 建成区 blob V2（§R5，创始人拍板随人口增长动态化）：每包三档严格嵌套贴图
-## （blob_low/mid/high.png，high ⊆ mid ⊆ low）逐层叠加 = 每城烘焙档形状；
-## 运行时按扰动后 population_score 判档（0.35/0.65，SettlementBlob.tier_of），
-## 与烘焙档不同的城经「单城小贴图」修正（升档直接叠加覆盖；降档先以
-## l1_terrain.png 原样回贴擦除旧档像素再重画影响域各城）——补丁分帧生成防卡顿。
+## 逐层叠加，运行时按扰动后 population_score 判档（SettlementBlob.tier_of），
+## 与烘焙档不同的城经「单城小贴图」修正（降档先回贴底图擦旧档再重画影响域）；
 ## 贴图未就绪时回退包几何矢量画法（blob_v2_geo.bin 环顶点）。
 ##
 ## 分层（context 坐标系，含邻居老 L1 块扩展区域）：
@@ -55,9 +53,7 @@ var _camera: MapCamera = null
 var hovered_tile_id: String = ""
 
 ## 性能缓存：城市描边链 + 出生 L1 轮廓 + 邻居空心轮廓 + 河流折线（原始平滑点列；
-## 不随 zoom/hover 变化，set_data 后首帧构建一次复用）。
-## 原实现每帧重建描边段并对每段遍历湖全部边做距离计算（4668 段 × 湖边数 ≈ 百万级），
-## hover 每帧触发 → 卡顿源；缓存后 hover 重绘 = 一次 draw_polyline 循环。
+## set_data 后首帧构建一次复用，原每帧重建是 hover 卡顿源）。
 ## ⚠️ 存的是**逐地块链**（非去重段）：三岔口灰线分叉的收敛手段，见 map_renderer_geo。
 var _cached_tile_chains: Array[PackedVector2Array] = []
 ## 三岔交汇点（≥3 地块共享顶点；描边时补同色小圆盖住各环折角的外凸尖，"灰线分叉"收敛）
@@ -429,6 +425,20 @@ func set_owned_tiles(tile_keys: Array) -> void:
 	queue_redraw()
 
 
+## 归属运行时查表钩子（控制器注入 api.get_tile_owner）：邻包懒装载时对包内
+## 地块逐块比对运行时归属——包数据是生成期静态快照，装载晚于易手会陈旧
+var tile_owner_lookup: Callable = Callable()
+
+
+## 归属改写落地（C4，WorldMapIntel.apply_capture 调用）：当前包 + 已装载邻包的
+## tile.owner_state_id 就地更新 → 政治色 mesh 重烘 + 邻包 mesh 重建（幂等）
+func apply_tile_owner(tile_key: String, owner_id: String) -> void:
+	WorldMapIntel.mutate_tiles(_data, tile_key, owner_id)
+	_nb().apply_owner(tile_key, owner_id)
+	_Geo.bake_base_meshes(self)
+	queue_redraw()
+
+
 ## 地块填充色（政治模式填充的唯一取色处）：玩家已占 → 玩家疆域色；否则所属政权色。
 func tile_fill_color(tile: L1TileDef) -> Color:
 	if _owned_tiles.has(tile.tile_id):
@@ -496,9 +506,7 @@ func refresh() -> void:
 	queue_redraw()
 
 
-## ===== 贴图异步加载机制体在 map_renderer_tex_jobs.gd（_h 回引本宿主）=====
-## 状态（_tex_thread/_tex_result/_tex_slot/_load_queue）留本文件；queue/pump/join/poll
-## 经 _tex() 访问器驱动。完成前当前模式回退矢量管线，解码完成后 queue_redraw 自动切上。
+## ===== 贴图异步加载机制体在 map_renderer_tex_jobs.gd（状态留本文件，经 _tex() 驱动）=====
 
 
 func _check_blob_ready() -> void:
@@ -511,9 +519,7 @@ func _check_blob_ready() -> void:
 	_blob().reconcile_tiers()
 
 
-## ===== 单城档位补丁机制体在 map_renderer_blob_layer.gd（_h 回引本宿主）=====
-## 状态（_geo/_city_tier/_blob_tex/_city_overlays/_city_erases/_overlay_queue）留本文件；
-## 对账/补丁生成/档位绘制经 _blob() 访问器驱动（公共入口 invalidate_blob 转发同助手）。
+## ===== 单城档位补丁机制体在 map_renderer_blob_layer.gd（状态留本文件，经 _blob() 驱动）=====
 
 
 func _exit_tree() -> void:
@@ -763,10 +769,3 @@ func clear_route_highlight() -> void:
 ## 写回本宿主 _cached_* / 河流 / 道路分级缓存字段；本壳名保留供 bench 直调）。
 func _build_cached_geometry() -> void:
 	_Geo.build_cached_geometry(self)
-
-
-## 无向边去重 key：已迁 `MapSketch.edge_key`（L1 城界共享边去重 / L3 国界邻接共用）。
-
-
-## 折线按 dash/gap 弧长切段：已迁 `MapSketch.dash_segments`（R8 层2 通用化——
-## 路由高亮与 L2/L3 政治模式虚线界线共用同一实现）。

@@ -376,9 +376,12 @@ func _read_json_rel(rel: String) -> Dictionary:
 func _tex_abs(p: String) -> Texture2D:
 	if _tex_cache.has(p):
 		return _tex_cache[p]
-	# 优先用**工程内副本**（res://…/tex/）——这样场景存成 .tscn 时是外链引用而非内嵌
-	if p.contains("/temp/"):
-		var q := "res://modules/hd2d/assets/tex/" + p.get_slice("/temp/", 1)
+	# 优先用**工程内副本**（res://…/tex/）——这样场景存成 .tscn 时是外链引用而非内嵌。
+	# 导出包内 res:// 不可 globalize 时 _temp 可能是相对 "temp/…"（无前导斜杠），
+	# 故按 "temp/" 子串切片而不是只认 "/temp/"。
+	var temp_idx := p.find("temp/")
+	if temp_idx >= 0:
+		var q := "res://modules/hd2d/assets/tex/" + p.substr(temp_idx + 5)
 		if ResourceLoader.exists(q):
 			var rt := ResourceLoader.load(q)
 			if rt is Texture2D:
@@ -401,9 +404,10 @@ func _tex_abs(p: String) -> Texture2D:
 ## 每次启动都往报错日志里灌"纹理缺失"污染报错自检。
 ## 解析优先级与 _tex_abs 一致（temp 实文件 → 工程 tex/ 副本）。
 func _tex_abs_soft(p: String) -> Texture2D:
-	if p.contains("/temp/"):
-		var q := "res://modules/hd2d/assets/tex/" + p.get_slice("/temp/", 1)
-		if FileAccess.file_exists(q):
+	var temp_idx := p.find("temp/")
+	if temp_idx >= 0:
+		var q := "res://modules/hd2d/assets/tex/" + p.substr(temp_idx + 5)
+		if ResourceLoader.exists(q):
 			return _tex_abs(p)
 	if FileAccess.file_exists(p):
 		return _tex_abs(p)

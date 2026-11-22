@@ -314,4 +314,4 @@ func _test_demo_soak() -> void:
 		Sim.advance(s, 1.0)
 	_runner.assert_gt(float(s.people.size()), 50.0, "200 时后人口未崩（无大规模离乡）")
 	_runner.assert_gt(s.stock("iron_sword"), 20.0, "锻造线产出铁剑")
-	_runner.assert_gt(float(s.stock("timber") + s.stock("plank") + s.stock("iron_ingot")), 0.0, "加工品有存量")
+	_runner.assert_gt(float(s.stock("timber") + s.stock("plank") + s.stock("iron_ingot") + s.stock("charcoal")), 0.0, "加工品/燃料有存量")

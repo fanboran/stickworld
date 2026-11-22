@@ -24,7 +24,8 @@ economy/
 │   ├── settlement_sim.gd   # advance 编排 + 开局/样板
 │   └── sim/
 │       ├── sim_orgs.gd         # 人员/组织模板/槽位/筹建/工种
-│       ├── sim_production.gd   # 采集/工序/WIP/库存目标/停摆
+│       ├── sim_production.gd   # 采集/停摆/库存目标/工序可跑判据
+│       ├── sim_factory.gd      # 工厂工序推进（按同名槽位/WIP/库容/提速）
 │       ├── sim_logistics.gd    # 产地堆/仓库拉动/载具磨损
 │       ├── sim_construction.gd # 环节 DAG/工种班组/落成/加层/软装
 │       ├── sim_population.gd   # 移民/离乡/人事补员/自动扩建/训练

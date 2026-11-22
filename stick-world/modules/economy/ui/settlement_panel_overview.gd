@@ -62,9 +62,10 @@ func build(panel, parent: VBoxContainer) -> void:
 				counts[key] = int(counts[key]) + 1
 	for art in counts:
 		StickKit.label(skill_row, "%s %d" % [art, int(counts[art])], StickKit.LabelKind.BODY)
-	var rp := float(api.get_research_progress())
+	# 科研进度：120 实验员·时为一项新技能（SimResearch.PROGRESS_PER_SKILL）
+	var rp := float(api.state.research_prog)
 	if rp > 0.01:
-		StickKit.label(skill_row, "科研 %.0f%%" % (100.0 * rp / 120.0),
+		StickKit.label(skill_row, "科研 %.0f%%" % (100.0 * minf(1.0, rp / 120.0)),
 				StickKit.LabelKind.HINT)
 
 	var queue: Array = api.get_build_orders()

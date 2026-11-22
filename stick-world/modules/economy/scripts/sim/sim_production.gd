@@ -7,6 +7,7 @@ extends RefCounted
 ## `state` 无类型形参（单测直构 SettlementState）。
 
 const DB := preload("res://modules/economy/scripts/economy_db.gd")
+const SimFactory := preload("res://modules/economy/scripts/sim/sim_factory.gd")
 
 ## 地形→原料（原料窄口径：一地形一产物）
 const TERRAIN_PRODUCT := {"树林": "log", "矿洞": "iron_ore", "耕地": "crops"}
@@ -323,104 +324,6 @@ static func advance_dept_gather(state, dt: float, mult: float, flow: Dictionary)
 
 # ─────────────────────────── ④ 工厂工序 ────────────────────────────
 
+## 工厂工序推进已拆到 sim_factory.gd（行数棘轮 + 单一职责）；本壳保留调用面。
 static func advance_factories(state, dt: float, mult: float, flow: Dictionary) -> void:
-	for oid in state.order:
-		var o: Dictionary = state.orgs.get(oid, {})
-		var steps: Array = o.get("steps", [])
-		if steps.is_empty():
-			continue
-		if state.members_of(o) <= 0:
-			continue
-		for i in steps.size():
-			var st: Dictionary = steps[i]
-			# 工序必须由**同名槽位**的人推动：空槽 = 该工序停着，不拿别的槽
-			# 的人凑数（否则"只派锯解"会连刨光一起转，木材永远为 0）。
-			var step_name := String(st.get("name", ""))
-			var slot: Dictionary = (o.get("slots", {}) as Dictionary).get(step_name, {})
-			var persons: Array = slot.get("persons", [])
-			if persons.is_empty():
-				continue
-			if step_target_hit(state, o, st):
-				continue
-			if not _step_runnable(state, o, st):
-				continue
-			var want := float(state.knobs.get("craft", 0.6)) \
-					* attr_mult(state, persons, "cft") * float(persons.size()) * mult * dt
-			var out_city: Dictionary = st.get("out_city", {})
-			if not out_city.is_empty():
-				var unit := 0.0
-				for goods_id in out_city:
-					unit += float(out_city[goods_id])
-				var category := String(DB.category_of(String(out_city.keys()[0])))
-				if unit > 0.0:
-					want = minf(want, state.category_room(category) / unit)
-			if step_name == "熔炼" and _slot_count(o, "风箱") > 0 and state.org_equip(o, "风箱"):
-				want *= 1.2
-			if step_name == "冶炼":
-				if _slot_count(o, "上料") > 0:
-					want *= 1.2
-				if _slot_count(o, "鼓风") > 0:
-					want *= 1.2
-			var produced := 0.0
-			var in_city: Dictionary = st.get("in_city", {})
-			if not in_city.is_empty():
-				var can := want
-				for goods_id in in_city:
-					can = minf(can, state.stock(String(goods_id)) / float(in_city[goods_id]))
-				if can > 0.0:
-					for goods_id in in_city:
-						var used := float(in_city[goods_id]) * can
-						state.add_stock(String(goods_id), -used)
-						flow[String(goods_id)] = float(flow.get(String(goods_id), 0.0)) - used
-					produced = can
-			var wip_in := String(st.get("wip_in", ""))
-			if not wip_in.is_empty():
-				var inner := 0.0
-				var outer := 0.0
-				var alt: Dictionary = st.get("alt_city", {})
-				var ingot_first := String(o.get("settings", {}).get("锻打原料", "")) == "铁锭优先" and not alt.is_empty()
-				if ingot_first:
-					var can_out := want
-					for goods_id in alt:
-						can_out = minf(can_out, state.stock(String(goods_id)) / float(alt[goods_id]))
-					if can_out > 0.0:
-						for goods_id in alt:
-							var used := float(alt[goods_id]) * can_out
-							state.add_stock(String(goods_id), -used)
-							flow[String(goods_id)] = float(flow.get(String(goods_id), 0.0)) - used
-						outer = can_out
-					inner = minf(want - outer, _wip_of(state, o, wip_in))
-					_add_wip(state, o, wip_in, -inner)
-				else:
-					inner = minf(want, _wip_of(state, o, wip_in))
-					_add_wip(state, o, wip_in, -inner)
-					if not alt.is_empty():
-						var can_out := minf(want - inner, _alt_can(state, alt))
-						if can_out > 0.0:
-							for goods_id in alt:
-								var used := float(alt[goods_id]) * can_out
-								state.add_stock(String(goods_id), -used)
-								flow[String(goods_id)] = float(flow.get(String(goods_id), 0.0)) - used
-							outer = can_out
-				produced = inner + outer
-			if produced <= 0.0:
-				continue
-			var wip_out := String(st.get("wip", ""))
-			if not wip_out.is_empty():
-				_add_wip(state, o, wip_out, produced)
-			elif not out_city.is_empty():
-				for goods_id in out_city:
-					var added := float(out_city[goods_id]) * produced
-					state.add_stock(String(goods_id), added)
-					flow[String(goods_id)] = float(flow.get(String(goods_id), 0.0)) + added
-
-
-static func _alt_can(state, alt: Dictionary) -> float:
-	var can := INF
-	for goods_id in alt:
-		can = minf(can, state.stock(String(goods_id)) / float(alt[goods_id]))
-	return can if can != INF else 0.0
-
-
-static func _slot_count(org_data: Dictionary, slot_name: String) -> int:
-	return (org_data.get("slots", {}).get(slot_name, {}).get("persons", []) as Array).size()
+	SimFactory.advance(state, dt, mult, flow)

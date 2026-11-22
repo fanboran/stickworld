@@ -391,7 +391,20 @@ if [ "$run_unit" -eq 1 ]; then
 	t0=$(date +%s%3N)
 	# 只数清单条目行（行首缩进后紧跟带引号的 res:// 路径），避免注释/代码里的路径字样虚增
 	unit_count=$(grep -cE '^[[:space:]]*"res://tests/unit/' "$SCRIPT_DIR/batch_runner.gd")
+	unit_rc=0
 	if "$GODOT" --headless --path "$PROJECT_DIR_WIN" res://tests/batch_runner.tscn >"$TMP_DIR/unit.out" 2>"$TMP_DIR/unit.err"; then
+		unit_rc=0
+	else
+		unit_rc=$?
+	fi
+	# Windows headless 已知退出期段错误（exit 139）：汇总行全绿且无 BATCH-FAIL
+	# 时按通过处理（进程在 get_tree().quit 后引擎 teardown 崩，不影响断言结果；
+	# 根因登记 docs/项目/待办/测试假失败与不稳定项.md）。
+	if [ "$unit_rc" -eq 139 ] 			&& ! grep -aq "BATCH-FAIL" "$TMP_DIR/unit.out" 			&& grep -aE '^=== 批量汇总: [0-9]+ / [0-9]+ 通过' "$TMP_DIR/unit.out" 				| tail -1 | awk '{exit !($3 == $5)}'; then
+		echo "[WARN] unit 批量退出期段错误（exit 139，汇总全绿，按通过处理）"
+		unit_rc=0
+	fi
+	if [ "$unit_rc" -eq 0 ]; then
 		t1=$(date +%s%3N)
 		total_pass=$((total_pass + 1))
 		unit_secs=$(awk "BEGIN{printf \"%.1f\", ($t1-$t0)/1000}")

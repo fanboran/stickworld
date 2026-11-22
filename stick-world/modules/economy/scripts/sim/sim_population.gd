@@ -197,9 +197,12 @@ static func _advance_wear(state, dt: float) -> void:
 		return
 	if String(army.get("settings", {}).get("兵役制度", "")) != "常备兵役":
 		return
-	if state.members_of(army) <= 0:
+	var soldiers: int = state.members_of(army)
+	if soldiers <= 0:
 		return
-	state.wear["sword"] = float(state.wear.get("sword", 0.0)) + dt
+	# 磨损按**在役人数**累积：1 人 1 剑/150 小时，10 人同窗口换 10 把
+	#（旧口径按全军 1 把/150h，军备几乎不消耗 → 铁剑无限囤积）
+	state.wear["sword"] = float(state.wear.get("sword", 0.0)) + dt * float(soldiers)
 	while float(state.wear["sword"]) >= 150.0:
 		state.wear["sword"] = float(state.wear["sword"]) - 150.0
 		var quartermaster := (army.get("slots", {}).get("军需", {}).get("persons", []) as Array).size() > 0

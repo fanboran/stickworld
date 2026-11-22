@@ -13,6 +13,7 @@ const Sim := preload("res://modules/economy/scripts/settlement_sim.gd")
 const Demo := preload("res://modules/economy/scripts/settlement_demo.gd")
 const Orgs := preload("res://modules/economy/scripts/sim/sim_orgs.gd")
 const SimResearch := preload("res://modules/economy/scripts/sim/sim_research.gd")
+const SimPopulation := preload("res://modules/economy/scripts/sim/sim_population.gd")
 const Construction := preload("res://modules/economy/scripts/sim/sim_construction.gd")
 
 var _runner: TestRunner
@@ -29,6 +30,7 @@ func _ready() -> void:
 	_runner.add_test("聚落: 三出身初始条件与建立聚落", _test_origins)
 	_runner.add_test("聚落: 建筑解锁门禁（未解锁→资源检查前拒绝）", _test_unlock_gate)
 	_runner.add_test("聚落: 征募士兵（常备军+铁剑→soldier）", _test_recruit_soldier)
+	_runner.add_test("聚落: 军械磨损按在役人数缩放", _test_wear_scales_with_soldiers)
 	_runner.add_test("聚落: 训练落个体（属性+1）", _test_training)
 	_runner.add_test("聚落: 科研院产出新技能长在实验员身上", _test_research)
 	_runner.add_test("聚落: 追随者雇佣/人望来投（铜币闸+床位闸）", _test_followers)
@@ -221,6 +223,25 @@ func _test_recruit_soldier() -> void:
 	_runner.assert_equal(demob.size(), 1, "复员 1 名士兵")
 	_runner.assert_false(bool(recruit.get("soldier", false)), "复员后不再是在役士兵")
 	_runner.assert_true(s.idle_people().has(recruit), "复员回待业池")
+
+
+func _test_wear_scales_with_soldiers() -> void:
+	var s = StateScript.new()
+	Demo.load_demo(s)
+	var army: Dictionary = s.first_org_of_template("standing_army")
+	army["settings"]["兵役制度"] = "常备兵役"
+	s.add_stock("iron_sword", 20.0)
+	# 补足 6 名在役：军事1 + 军需1 + 哨卫4（磨损=dt×人数）
+	for i in 5:
+		var p := Orgs.add_person_raw(s, "士兵")
+		var slots: Array = ["军需", "哨卫", "哨卫2", "哨卫2", "哨卫2"]
+		Orgs.put_person(s, String(army.get("id", "")), String(slots[i]), String(p.get("id", "")))
+	var before := s.stock("iron_sword")
+	var soldiers := s.members_of(army)
+	_runner.assert_gt(soldiers, 1, "夹具应在役多人")
+	SimPopulation._advance_wear(s, 150.0)
+	_runner.assert_approx(s.stock("iron_sword"), before - float(soldiers), 0.01,
+		"%d 名在役×150h → 换装同数铁剑（旧口径只 1 把）" % soldiers)
 
 
 func _test_training() -> void:

@@ -38,6 +38,7 @@ func _ready() -> void:
 	_apply_slot_z_orders()
 	_setup_zone_layout()
 	_setup_modal_stack()
+	_register_codex_opener()
 	_setup_notification_feed()
 	_bind_event_bus()
 	_apply_theme()
@@ -53,6 +54,12 @@ func _apply_slot_z_orders() -> void:
 	var system := get_node_or_null("SystemOverlay") as Control
 	if system != null:
 		system.z_index = LayerOrder.Z_SYSTEM
+
+
+## 图鉴接管 collection 预设（顶栏「图鉴」/ J 键走真面板；未登记环境回退占位）。
+func _register_codex_opener() -> void:
+	UIAPI.register_empire_panel_opener("collection", func(layer: Control) -> void:
+		UIAPI.open_codex(layer))
 
 
 ## 装配统一模态栈（层键字典 + 逐层 pop，替代 GameRoot._handle_escape 特判）

@@ -155,6 +155,27 @@ static func create_public_layer_panel() -> Control:
 	panel.add_to_group("public_layer_panel")
 	return panel
 
+
+## 打开图鉴（物品/建筑/组织只读条目；J / 顶栏「图鉴」的 collection 真面板）。
+static func open_codex(layer: Control) -> void:
+	if layer == null:
+		return
+	const CodexPanelScript := preload("res://modules/ui_global/scripts/codex/codex_panel.gd")
+	var stack := UIModalStack.find(layer)
+	if stack != null and stack.is_open(UIModalStack.Layer.EMPIRE_PANEL):
+		var existing: Control = stack.get_entry(UIModalStack.Layer.EMPIRE_PANEL)
+		if existing != null and existing.get_script() == CodexPanelScript:
+			stack.raise_to_top(UIModalStack.Layer.EMPIRE_PANEL)
+			return
+		stack.pop(UIModalStack.Layer.EMPIRE_PANEL)
+	var panel: Control = UIKit.full_rect(CodexPanelScript, "CodexPanel")
+	layer.add_child(panel)
+	panel.setup()
+	if stack != null:
+		stack.push(panel, UIModalStack.Layer.EMPIRE_PANEL)
+	else:
+		panel.open()
+
 # ─────────────────────────────── 场景与组件路径 ────────────────────────────────
 # 跨模块取用本层场景/组件一律经本契约常量，消费方不写 ui_global 内部路径
 # （audit_deps 口径：跨模块路径字符串指向非 api.gd 文件记越界）。

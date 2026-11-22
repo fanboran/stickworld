@@ -58,6 +58,9 @@ func apply_startup_display() -> void:
 		DisplayServer.window_set_vsync_mode(
 				DisplayServer.VSYNC_ENABLED if bool(_data["display/vsync"])
 				else DisplayServer.VSYNC_DISABLED)
+	# 窗口化时恢复上次窗口尺寸；全屏模式由 apply_window_mode 接管，不改尺寸
+	if not is_fullscreen() and _data.has("display/resolution_width") 			and _data.has("display/resolution_height"):
+		get_window().size = get_resolution()
 
 
 ## 应用窗口模式：0=窗口化，1=无边框全屏，2=独占全屏（设置面板 video/window_mode）。

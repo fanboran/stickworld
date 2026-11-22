@@ -320,6 +320,11 @@ func _apply_live_setting(key: String, value: Variant) -> void:
 		"video/window_mode":
 			if ConfigManager and ConfigManager.has_method("apply_window_mode"):
 				ConfigManager.apply_window_mode(int(value))
+		"display/resolution":
+			if ConfigManager and ConfigManager.has_method("set_resolution"):
+				var parts := String(value).split("×")
+				if parts.size() == 2:
+					ConfigManager.set_resolution(Vector2i(int(parts[0]), int(parts[1])))
 		"video/ui_scale":
 			get_window().content_scale_factor = float(value) / 100.0
 		"display/vsync":
@@ -482,6 +487,7 @@ const SETTINGS_SCHEMA: Array[Dictionary] = [
 			"id": "video", "title": "画面", "icon": &"望远镜",
 			"fields": [
 				{"key": "video/window_mode", "label": "窗口模式", "type": "option", "options": ["窗口化", "无边框全屏", "独占全屏"], "default": 0},
+				{"key": "display/resolution", "label": "窗口分辨率", "type": "option", "options": ["1280×720", "1600×900", "1920×1080", "2560×1440"], "default": "1280×720"},
 				{"key": "display/vsync", "label": "垂直同步", "type": "toggle", "default": true},
 				{"key": "video/ui_scale", "label": "界面缩放", "type": "slider", "min": 75, "max": 150, "step": 5, "default": 100},
 				{"key": "video/show_fps", "label": "显示 FPS", "type": "toggle", "default": false},

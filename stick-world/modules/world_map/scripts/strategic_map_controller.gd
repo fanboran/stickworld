@@ -337,7 +337,7 @@ func _on_attack_confirmed(settlement_id: String) -> void:
 func _attack_info(settlement_id: String) -> Dictionary:
 	var out := {"enemy": false, "garrison": 0, "faction_name": "",
 		"level": 0, "shape": "field", "shape_label": "野战",
-		"loot": "归附者 2 名 + 军械/铁锭/药水"}
+		"loot": "归附者 2 名 + 军械/铁锭/药水/铜币20"}
 	if api == null or not api.has_method("get_world_view"):
 		return out
 	var summary: Dictionary = (api.get_world_view() as WorldStateView).city_summary(settlement_id)

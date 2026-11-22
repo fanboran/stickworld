@@ -64,6 +64,8 @@ func setup(root: Node) -> void:
 			bus.game_loaded.connect(_on_game_loaded)
 		if bus.has_signal("new_run_started"):
 			bus.new_run_started.connect(_on_new_run)
+		if bus.has_signal("territory_captured"):
+			bus.territory_captured.connect(_on_territory_captured)
 	_mount_panel(root)
 	call_deferred("_refresh_context")
 
@@ -95,6 +97,11 @@ func _on_game_loaded(_slot: int) -> void:
 func _on_new_run() -> void:
 	_abandon("新开局")
 	_refresh_context()
+
+
+func _on_territory_captured(settlement_id: String, _from: String, _to: String) -> void:
+	if settlement_id == _city_id:
+		_refresh_context()
 
 
 func _refresh_context() -> void:

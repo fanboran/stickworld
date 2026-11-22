@@ -8,6 +8,9 @@ extends RefCounted
 ## alpha 1.0→0.3 状态机（hd2d_interior_state）。分层契约：
 ## _back 在后（常驻、写深度、不写影）、卡=前墙层在前（实体态写深度，
 ## 进区换装零深度+30% 混合）；遮挡全交深度测试，火柴人/街具在前排 z 更近。
+## 交互区只驱动视觉/状态机，**不发 EventBus.interior_entered/exited、不改
+## InputDispatcher 模式**——HD-2D 剖视不需要切 INDOOR 场景态；旧 Building
+## 链路的模式信号保持原义，避免站门口就把战斗/接管模式抢掉。
 ##
 ## 约定：w = 宿主门面（hd2d_world）回引，_ready 时注入；组件间经 w 互访成员属
 ## 模块内部自由域，模块对外契约只有 modules/hd2d/api.gd 的 duck 面
@@ -230,7 +233,6 @@ func _on_zone_body_entered(body: Node2D, e: Dictionary) -> void:
 		return
 	e["zone_count"] = int(e["zone_count"]) + 1
 	(e["state"] as InteriorState).enter()
-	_emit_interior_signal(true, e)
 
 
 func _on_zone_body_exited(body: Node2D, e: Dictionary) -> void:
@@ -239,22 +241,8 @@ func _on_zone_body_exited(body: Node2D, e: Dictionary) -> void:
 	e["zone_count"] = maxi(0, int(e["zone_count"]) - 1)
 	if int(e["zone_count"]) == 0:
 		(e["state"] as InteriorState).exit()
-		_emit_interior_signal(false, e)
 
 
 func _is_player(body: Node2D) -> bool:
 	return body is CharacterBody2D and body.has_method("is_user_controlled") \
 		and body.is_user_controlled()
-
-
-## EventBus.interior_entered|exited 契约转发（HD-2D 无 Building 实体，以卡
-## MeshInstance 的 instance_id 代位；autoload 缺席安全跳过——batch 单测环境）
-func _emit_interior_signal(entered: bool, e: Dictionary) -> void:
-	var eb := w.get_node_or_null("/root/EventBus")
-	if eb == null or not eb.has_signal("interior_entered"):
-		return
-	var id: int = (e["mi"] as MeshInstance3D).get_instance_id()
-	if entered:
-		eb.interior_entered.emit(id)
-	else:
-		eb.interior_exited.emit(id)

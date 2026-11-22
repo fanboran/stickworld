@@ -26,9 +26,11 @@ func _exit_tree() -> void:
 	PlayerControlAPI.unregister_input_dispatcher(self)
 
 
-## 玩家进入建筑交互区 → 切入 INDOOR 模式
+## 玩家进入建筑交互区 → 切入 INDOOR 模式。
+## 只在 EXPLORE 下接管：战斗中/接管中/建造中走进建筑交互区不应被抢模式
+##（HD-2D 内景交互区覆盖整栋+门前带，USER_CONTROL 测试站位可能落在区内）。
 func _on_interior_entered(_building_id: int) -> void:
-	if get_mode() != PlayerControlAPI.Mode.INDOOR:
+	if get_mode() == PlayerControlAPI.Mode.EXPLORE:
 		enter_indoor_mode()
 
 # ─────────────────────────────── 状态 ────────────────────────────────

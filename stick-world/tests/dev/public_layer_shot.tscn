@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://publiclayershot01"]
+
+[ext_resource type="Script" path="res://tests/dev/public_layer_shot.gd" id="1"]
+
+[node name="PublicLayerShot" type="Node"]
+script = ExtResource("1")

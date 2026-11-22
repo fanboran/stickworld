@@ -76,6 +76,12 @@ func handle_shortcuts(event: InputEvent) -> void:
 			else:
 				cp.open()
 		_host.get_viewport().set_input_as_handled()
+	# C 开/关城镇公共层（AI 城打工/交易；非 AI 城由服务层提示拒绝）
+	elif event.is_action_pressed("world/panel_town"):
+		var pub: Node = _host.get_tree().get_first_node_in_group("public_layer_service")
+		if pub != null and pub.has_method("toggle_panel"):
+			pub.toggle_panel()
+		_host.get_viewport().set_input_as_handled()
 	# B 开/关聚落管理面板（经济内核正片操作面）
 	elif event.is_action_pressed("world/panel_settlement"):
 		var sp: Control = _host.get_tree().get_first_node_in_group("settlement_panel")

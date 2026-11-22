@@ -122,6 +122,7 @@ const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_economy_db.gd",
 	"res://tests/unit/test_economy_save.gd",
 	"res://tests/unit/test_settlement_sim.gd",
+	"res://tests/unit/test_public_layer.gd",
 	"res://tests/unit/test_garrison_spawner.gd",
 	"res://tests/unit/test_conquest_launcher.gd",
 ]

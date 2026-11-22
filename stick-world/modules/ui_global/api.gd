@@ -53,6 +53,14 @@ static func create_world_victory_panel() -> Control:
 	const VictoryPanelScript := preload("res://modules/ui_global/scripts/overlays/world_victory_panel.gd")
 	return UIKit.full_rect(VictoryPanelScript, "WorldVictoryPanel")
 
+
+## 创建城镇公共层面板（AI 城打工/交易；数据/规则由 world 的 PublicLayerService 注入）。
+static func create_public_layer_panel() -> Control:
+	const PublicLayerPanelScript := preload("res://modules/ui_global/scripts/panels/public_layer_panel.gd")
+	var panel: Control = UIKit.full_rect(PublicLayerPanelScript, "PublicLayerPanel")
+	panel.add_to_group("public_layer_panel")
+	return panel
+
 # ─────────────────────────────── 场景与组件路径 ────────────────────────────────
 # 跨模块取用本层场景/组件一律经本契约常量，消费方不写 ui_global 内部路径
 # （audit_deps 口径：跨模块路径字符串指向非 api.gd 文件记越界）。

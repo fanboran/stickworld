@@ -43,6 +43,8 @@
 			"binds": [ { "physical": "L" } ] },
 		{ "action": "world/panel_settlement", "domain": "world", "label": "聚落", "note": "开/关聚落管理面板（组织/建筑/仓库/总览）",
 			"binds": [ { "physical": "B" } ] },
+		{ "action": "world/panel_town", "domain": "world", "label": "城镇", "note": "开/关城镇公共层（AI 城打工/交易）",
+			"binds": [ { "physical": "C" } ] },
 		{ "action": "world/panel_chronicle", "domain": "world", "label": "战报", "note": "开/关战报编年史",
 			"binds": [ { "physical": "V" } ] },
 		{ "action": "world/hotbar_1", "domain": "world", "label": "物品", "note": "使用快捷栏物品格 1",

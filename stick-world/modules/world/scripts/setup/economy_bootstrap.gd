@@ -13,6 +13,7 @@ const ConquestRewardsScript := preload("res://modules/world/scripts/settlement_c
 const MilitaryServiceScript := preload("res://modules/world/scripts/settlement_military_service.gd")
 const PolityServiceScript := preload("res://modules/world/scripts/player_polity_service.gd")
 const VictoryServiceScript := preload("res://modules/world/scripts/world_victory_service.gd")
+const PublicLayerServiceScript := preload("res://modules/world/scripts/public_layer_service.gd")
 const UnitsApi := preload("res://modules/units/api.gd")
 
 
@@ -94,4 +95,10 @@ static func assemble(root: Node) -> Node:
 				sp.setup(root)
 		else:
 			sp.queue_free()
+	# 城镇公共层（AI 城打工/交易；C 键；自挂 PublicLayerPanel）
+	var public_layer := Node.new()
+	public_layer.set_script(PublicLayerServiceScript)
+	public_layer.name = "PublicLayerService"
+	root.add_child(public_layer)
+	public_layer.setup(root)
 	return api

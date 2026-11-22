@@ -27,7 +27,8 @@ economy/
 │       ├── sim_production.gd   # 采集/工序/WIP/库存目标/停摆
 │       ├── sim_logistics.gd    # 产地堆/仓库拉动/载具磨损
 │       ├── sim_construction.gd # 环节 DAG/工种班组/落成/加层/软装
-│       └── sim_population.gd   # 移民/离乡/人事补员/自动扩建/训练
+│       ├── sim_population.gd   # 移民/离乡/人事补员/自动扩建/训练
+│       └── sim_research.gd     # 科研院产技能（长在实验员身上）
 └── ui/                     # 四页渲染（宿主 settlement_panel + 三子域）
 ```
 

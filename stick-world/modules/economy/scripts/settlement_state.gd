@@ -37,6 +37,8 @@ var build_orders: Array = []
 var org_tasks: Array = []
 ## 磨损 {cart: float, sword: float}
 var wear: Dictionary = {"cart": 0.0, "sword": 0.0}
+## 科研进度（0~SimResearch.PROGRESS_PER_SKILL；新技能长在实验员身上）
+var research_prog: float = 0.0
 ## 仓库收货政策 {goods_id: bool}（三类基础原料独立，默认全关）
 var intake: Dictionary = {"log": false, "iron_ore": false, "crops": false}
 ## 调参 {gather, dept_gather, haul, craft, uninfo, buffer, capacity}
@@ -227,6 +229,7 @@ const SAVE_KEYS := [
 	"buildings", "city_left", "city_right", "city_satellite", "build_orders",
 	"org_tasks", "wear", "intake", "knobs", "seed", "auto_cooldown",
 	"pop_cooldown", "feed", "snapshot", "rates", "mobilized", "origin",
+	"research_prog",
 ]
 
 

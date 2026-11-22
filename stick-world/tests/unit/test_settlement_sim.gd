@@ -12,6 +12,7 @@ const StateScript := preload("res://modules/economy/scripts/settlement_state.gd"
 const Sim := preload("res://modules/economy/scripts/settlement_sim.gd")
 const Demo := preload("res://modules/economy/scripts/settlement_demo.gd")
 const Orgs := preload("res://modules/economy/scripts/sim/sim_orgs.gd")
+const SimResearch := preload("res://modules/economy/scripts/sim/sim_research.gd")
 const Construction := preload("res://modules/economy/scripts/sim/sim_construction.gd")
 
 var _runner: TestRunner
@@ -29,6 +30,7 @@ func _ready() -> void:
 	_runner.add_test("聚落: 建筑解锁门禁（未解锁→资源检查前拒绝）", _test_unlock_gate)
 	_runner.add_test("聚落: 征募士兵（常备军+铁剑→soldier）", _test_recruit_soldier)
 	_runner.add_test("聚落: 训练落个体（属性+1）", _test_training)
+	_runner.add_test("聚落: 科研院产出新技能长在实验员身上", _test_research)
 	_runner.add_test("聚落: 占领反哺（归附人口+战利品）", _test_conquest_rewards)
 	_runner.add_test("聚落: 存档 JSON 往返后继续推进等价", _test_save_roundtrip)
 	_runner.add_test("聚落: 完全体样板 200 时 soak（人口/剑产出）", _test_demo_soak)
@@ -266,6 +268,40 @@ func _test_save_roundtrip() -> void:
 		Sim.advance(b, 1.0)
 	_runner.assert_approx(b.stock("iron_sword"), a.stock("iron_sword"), 0.01, "往返后继续推进剑产出一致")
 	_runner.assert_approx(b.stock("timber"), a.stock("timber"), 0.01, "往返后木材存量一致")
+
+
+func _test_research() -> void:
+	var s = StateScript.new()
+	Sim.reset(s, 4444, "drifter")
+	s.buildings["academy"] = [{
+		"id": "b950", "type": "academy", "storeys": 1,
+		"interior": {"书架": true, "实验台": true}, "org_id": "", "operational": true,
+	}]
+	var academy := Orgs.add_org_raw(s, "research_academy", "科研院")
+	_runner.assert_equal(String(academy.get("building_id", "")), "b950", "科研院进驻书院")
+	var you: Dictionary = s.people[0]
+	Orgs.put_person(s, String(academy.get("id", "")), "课题管理", String(you.get("id", "")))
+	var researchers: Array = []
+	for i in 2:
+		var p := Orgs.add_person_raw(s, "研究员", {"attr": {"int": 8}, "skills": ["识字"]})
+		researchers.append(p)
+		Orgs.put_person(s, String(academy.get("id", "")), "实验", String(p.get("id", "")))
+	_runner.assert_equal((academy.slots["实验"].get("persons", []) as Array).size(), 2, "两名实验员在编")
+	_runner.assert_equal(SimResearch.progress_of(s), 0.0, "开局科研进度为 0")
+	for i in 60:
+		Sim.advance(s, 1.0)
+	_runner.assert_gt(SimResearch.progress_of(s), 0.0, "实验推进科研进度")
+	var learned := false
+	for p in researchers:
+		for art in (p.get("skills", []) as Array):
+			if String(art) in SimResearch.RESEARCH_ARTS:
+				learned = true
+	_runner.assert_true(learned, "60h 内至少产出一门制造技能")
+	var has_feed := false
+	for f in s.feed:
+		if String(f.get("text", "")).contains("科研院："):
+			has_feed = true
+	_runner.assert_true(has_feed, "产出有呈报")
 
 
 func _test_demo_soak() -> void:

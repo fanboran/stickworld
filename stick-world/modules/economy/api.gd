@@ -23,6 +23,7 @@ const SignalsScript := preload("res://modules/economy/scripts/api_signals.gd")
 const DemoSript := preload("res://modules/economy/scripts/settlement_demo.gd")
 const SaveScript := preload("res://modules/economy/scripts/api_save.gd")
 const ActionsScript := preload("res://modules/economy/scripts/api_actions.gd")
+const Research := preload("res://modules/economy/scripts/sim/sim_research.gd")
 
 var state: RefCounted = StateScript.new()
 var _feed_seen: int = 0
@@ -208,6 +209,11 @@ func get_snapshot() -> Dictionary:
 
 func get_hours() -> float:
 	return state.hours
+
+
+## 科研进度（0~SimResearch.PROGRESS_PER_SKILL；总览页技能台账用）
+func get_research_progress() -> float:
+	return Research.progress_of(state)
 
 
 func get_population() -> int:

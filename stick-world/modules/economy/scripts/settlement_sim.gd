@@ -47,6 +47,7 @@ static func reset(state, seed_value: int = 0, origin: String = "tribal") -> void
 	state.build_orders = []
 	state.org_tasks = []
 	state.wear = {"cart": 0.0, "sword": 0.0}
+	state.research_prog = 0.0
 	state.intake = {"log": false, "iron_ore": false, "crops": false}
 	state.knobs = {
 		"gather": 0.8, "dept_gather": 0.4, "haul": 1.2, "craft": 0.6,
@@ -178,6 +179,8 @@ static func advance(state, dt: float) -> void:
 	SimPopulation.advance_automation(state, dt, mult)
 	# ⑥ 训练
 	SimPopulation.advance_training(state, dt, mult)
+	# ⑥″ 科研：新技能先长在实验员身上（研究线）
+	SimResearch.advance(state, dt, mult)
 	# 快照：按情报链更新周期刷新
 	var interval := intel_interval(state)
 	if state.snapshot.is_empty() or (interval != INF and state.hours - float(state.snapshot.get("at", 0.0)) >= interval):

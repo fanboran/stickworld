@@ -49,6 +49,24 @@ func build(panel, parent: VBoxContainer) -> void:
 		StickKit.label(grid, String(pair[1]), StickKit.LabelKind.BODY)
 		StickKit.label(grid, "%d" % total, StickKit.LabelKind.BODY)
 
+	# 技能台账（科技＝个人技能；组织呈报口径）：活人身上的技能计数 +
+	# 科研院新技能进度。缺哪门手艺一眼可见，去哪里补人（训练/科研/征服）由玩家定。
+	StickKit.separator(parent)
+	var skill_row := StickKit.row(parent, 12)
+	StickKit.label(skill_row, "技能台账", StickKit.LabelKind.SECTION)
+	var counts := {"木工": 0, "锻造": 0, "冶炼": 0, "制药": 0, "识字": 0}
+	for p in api.get_people():
+		for art in (p.get("skills", []) as Array):
+			var key := String(art)
+			if counts.has(key):
+				counts[key] = int(counts[key]) + 1
+	for art in counts:
+		StickKit.label(skill_row, "%s %d" % [art, int(counts[art])], StickKit.LabelKind.BODY)
+	var rp := float(api.get_research_progress())
+	if rp > 0.01:
+		StickKit.label(skill_row, "科研 %.0f%%" % (100.0 * rp / 120.0),
+				StickKit.LabelKind.HINT)
+
 	var queue: Array = api.get_build_orders()
 	if not queue.is_empty():
 		StickKit.separator(parent)

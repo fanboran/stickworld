@@ -48,6 +48,7 @@ var _jobs_day: int = -1
 var _active: Dictionary = {}
 var _remaining: float = 0.0
 var _ui_accum: float = 0.0
+var _hint_city: String = ""
 
 
 func setup(root: Node) -> void:
@@ -120,6 +121,10 @@ func _refresh_context() -> void:
 	_refresh_jobs()
 	if not _is_ai_city:
 		_abandon("城镇归属变更")
+	elif _hint_city != _city_id:
+		_hint_city = _city_id
+		_notify("城镇公共层", "这是 %s 的城——按 C 可以打工、买卖货物（城主仍是 %s）。" % [
+			_city_name, _faction_name], "info")
 	changed.emit()
 
 

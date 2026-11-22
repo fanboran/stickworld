@@ -48,6 +48,12 @@ func _run() -> void:
 	await _frames(8)
 	await _shot("settlement_00_start")
 	_api.load_demo()
+	# 总览技能台账/追随者候选的展示夹具（不影响前面开局截图）
+	_api.state.renown = 8
+	_api.state.hire_candidate = {
+		"name": "游荡者", "attrs": {"str": 6, "int": 6, "agi": 5, "cft": 7, "cmd": 4},
+		"skills": ["木工", "锻造"], "cost": 36, "renown": false,
+	}
 	await _frames(4)
 	await _shot("settlement_01_org")
 	_panel._tab_index = 1

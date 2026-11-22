@@ -78,6 +78,8 @@ func _evaluate() -> void:
 			return
 		_panel.mark_done(String(obj["title"]))
 		_grant_unlocks(String(obj["id"]))
+		if _api.followers != null:
+			_api.followers.add_renown(2)
 		_done[String(obj["id"])] = true
 		_next += 1
 	_panel.show_all_done()

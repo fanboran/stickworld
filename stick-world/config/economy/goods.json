@@ -180,5 +180,12 @@
     "category": "prod",
     "icon": "🛡️",
     "desc": "木器坊制盾——近战防护"
+  },
+  "coin": {
+    "id": "coin",
+    "name_zh": "铜币",
+    "category": "basic",
+    "icon": "🪙",
+    "desc": "通用货币——雇佣追随者/交易用；不占生产链，不参与建造"
   }
 }

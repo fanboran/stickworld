@@ -29,6 +29,8 @@ func build(panel, parent: VBoxContainer) -> void:
 	StickKit.label(top, "床位 %d" % int(api.get_housing_cap()), StickKit.LabelKind.BODY)
 	StickKit.label(top, "民居 %d 座" % houses, StickKit.LabelKind.BODY)
 	StickKit.label(top, "组织 %d 个" % api.get_order().size(), StickKit.LabelKind.BODY)
+	StickKit.label(top, "铜币 %d" % int(api.get_stocks().get("coin", 0.0)), StickKit.LabelKind.BODY)
+	StickKit.label(top, "人望 %d" % int(api.state.renown), StickKit.LabelKind.BODY)
 	StickKit.label(top, "时 %.1f" % api.get_hours(), StickKit.LabelKind.HINT)
 	var mob := StickKit.auto_button(top, "复员" if bool(api.state.mobilized) else "动员",
 			func() -> void: api.set_mobilized(not bool(api.state.mobilized)),
@@ -67,6 +69,23 @@ func build(panel, parent: VBoxContainer) -> void:
 	if rp > 0.01:
 		StickKit.label(skill_row, "科研 %.0f%%" % (100.0 * minf(1.0, rp / 120.0)),
 				StickKit.LabelKind.HINT)
+
+	# 追随者：门口候选（雇佣/人望二机制；自然吸引走床位移民不在此列）
+	var cand: Dictionary = api.state.hire_candidate
+	if not cand.is_empty():
+		StickKit.separator(parent)
+		var crow := StickKit.row(parent, 8)
+		var tag := "慕名来投" if bool(cand.get("renown", false)) else "待雇佣"
+		var skills: Array = cand.get("skills", [])
+		StickKit.label(crow, "%s：%s｜会%s｜%s" % [
+			tag, String(cand.get("name", "游荡者")),
+			"/".join(skills) if not skills.is_empty() else "无手艺",
+			"免费" if int(cand.get("cost", 0)) == 0 else "铜币 %d" % int(cand.get("cost", 0))],
+			StickKit.LabelKind.BODY)
+		StickKit.auto_button(crow, "收留" if int(cand.get("cost", 0)) == 0 else "雇佣",
+				func() -> void: api.followers.hire(), StickKit.ButtonKind.ACCENT, 24.0)
+		StickKit.auto_button(crow, "婉拒",
+				func() -> void: api.followers.dismiss(), StickKit.ButtonKind.NORMAL, 24.0)
 
 	var queue: Array = api.get_build_orders()
 	if not queue.is_empty():

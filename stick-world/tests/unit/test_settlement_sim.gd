@@ -31,6 +31,7 @@ func _ready() -> void:
 	_runner.add_test("聚落: 征募士兵（常备军+铁剑→soldier）", _test_recruit_soldier)
 	_runner.add_test("聚落: 训练落个体（属性+1）", _test_training)
 	_runner.add_test("聚落: 科研院产出新技能长在实验员身上", _test_research)
+	_runner.add_test("聚落: 追随者雇佣/人望来投（铜币闸+床位闸）", _test_followers)
 	_runner.add_test("聚落: 占领反哺（归附人口+战利品）", _test_conquest_rewards)
 	_runner.add_test("聚落: 存档 JSON 往返后继续推进等价", _test_save_roundtrip)
 	_runner.add_test("聚落: 完全体样板 200 时 soak（人口/剑产出）", _test_demo_soak)
@@ -304,6 +305,41 @@ func _test_research() -> void:
 	_runner.assert_true(has_feed, "产出有呈报")
 
 
+func _test_followers() -> void:
+	var s = StateScript.new()
+	Sim.reset(s, 5555)
+	_add_test_houses(s)
+	_runner.assert_gt(s.stock("coin"), 0.0, "开局有铜币")
+	# 6h 门口刷新候选
+	for i in 7:
+		Sim.advance(s, 1.0)
+	var cand: Dictionary = s.hire_candidate
+	_runner.assert_false(cand.is_empty(), "6h 后门口出现候选")
+	var cost := int(cand.get("cost", 0))
+	var coins_before := s.stock("coin")
+	var pop_before := s.population()
+	var result := Sim.hire_candidate(s)
+	_runner.assert_true(bool(result.get("ok", false)), "雇佣成功: %s" % result.get("reason", ""))
+	_runner.assert_equal(s.population(), pop_before + 1, "雇佣后人口 +1")
+	_runner.assert_approx(s.stock("coin"), coins_before - float(cost), 0.001, "扣铜币")
+	_runner.assert_true(s.hire_candidate.is_empty(), "候选已入伙清空")
+	var person: Dictionary = result.get("person", {})
+	_runner.assert_false((person.get("skills", []) as Array).is_empty(), "追随者带手艺")
+	# 人望阈值：8 触发免费慕名来投
+	var s2 = StateScript.new()
+	Sim.reset(s2, 6666)
+	_add_test_houses(s2)
+	Sim.add_renown(s2, 8)
+	_runner.assert_equal(int(s2.renown_tier), 1, "人望 8 触发第一档")
+	_runner.assert_false(s2.hire_candidate.is_empty(), "慕名者出现")
+	_runner.assert_equal(int(s2.hire_candidate.get("cost", -1)), 0, "慕名来投免费")
+	_runner.assert_true(bool(s2.hire_candidate.get("renown", false)), "标记为慕名")
+	var pop2 := s2.population()
+	var r2 := Sim.hire_candidate(s2)
+	_runner.assert_true(bool(r2.get("ok", false)), "免费收留成功")
+	_runner.assert_equal(s2.population(), pop2 + 1, "慕名者入人口")
+
+
 func _test_demo_soak() -> void:
 	var s = StateScript.new()
 	Demo.load_demo(s)
@@ -315,3 +351,13 @@ func _test_demo_soak() -> void:
 	_runner.assert_gt(float(s.people.size()), 50.0, "200 时后人口未崩（无大规模离乡）")
 	_runner.assert_gt(s.stock("iron_sword"), 20.0, "锻造线产出铁剑")
 	_runner.assert_gt(float(s.stock("timber") + s.stock("plank") + s.stock("iron_ingot") + s.stock("charcoal")), 0.0, "加工品/燃料有存量")
+
+
+## 追随者用例夹具：两座带床民居（16 床位）——reset 后才有空床招人。
+func _add_test_houses(s) -> void:
+	s.buildings["house"] = [
+		{"id": "bh1", "type": "house", "storeys": 1, "interior": {"床铺": true},
+			"org_id": "", "operational": true},
+		{"id": "bh2", "type": "house", "storeys": 1, "interior": {"床铺": true},
+			"org_id": "", "operational": true},
+	]

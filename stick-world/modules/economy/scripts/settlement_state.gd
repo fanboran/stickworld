@@ -39,6 +39,14 @@ var org_tasks: Array = []
 var wear: Dictionary = {"cart": 0.0, "sword": 0.0}
 ## 科研进度（0~SimResearch.PROGRESS_PER_SKILL；新技能长在实验员身上）
 var research_prog: float = 0.0
+## 人望（个体层名望）：做事/占领累积，越过阈值引发"慕名来投"候选
+var renown: int = 0
+## 已触发的人望阈值档数（防同一阈值反复投奔）
+var renown_tier: int = 0
+## 当前求见候选 {name, attrs, skills, cost, renown}；空 = 无人
+var hire_candidate: Dictionary = {}
+## 候选刷新冷却（游戏小时）
+var hire_cooldown: float = 0.0
 ## 仓库收货政策 {goods_id: bool}（三类基础原料独立，默认全关）
 var intake: Dictionary = {"log": false, "iron_ore": false, "crops": false}
 ## 调参 {gather, dept_gather, haul, craft, uninfo, buffer, capacity}
@@ -229,7 +237,7 @@ const SAVE_KEYS := [
 	"buildings", "city_left", "city_right", "city_satellite", "build_orders",
 	"org_tasks", "wear", "intake", "knobs", "seed", "auto_cooldown",
 	"pop_cooldown", "feed", "snapshot", "rates", "mobilized", "origin",
-	"research_prog",
+	"research_prog", "renown", "renown_tier", "hire_candidate", "hire_cooldown",
 ]
 
 

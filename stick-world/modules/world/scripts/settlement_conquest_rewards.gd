@@ -22,3 +22,5 @@ func _on_captured(_settlement_id: String, from_faction: String, to_faction: Stri
 	if _api == null or not _api.is_initialized():
 		return
 	_api.apply_conquest_rewards(2)
+	if _api.followers != null:
+		_api.followers.add_renown(3)

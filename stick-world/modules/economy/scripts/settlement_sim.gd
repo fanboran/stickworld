@@ -13,7 +13,7 @@ const START_STOCKS := {
 	"timber": 20.0, "charcoal": 0.0, "plank": 10.0, "beam": 0.0,
 	"shingle": 0.0, "door": 0.0, "window": 0.0, "iron_ingot": 0.0,
 	"nail": 0.0, "iron_plate": 0.0, "rope": 0.0, "iron_sword": 0.0,
-	"potion": 0.0, "handcart": 0.0,
+	"potion": 0.0, "handcart": 0.0, "coin": 40.0,
 }
 
 
@@ -32,12 +32,14 @@ static func reset(state, seed_value: int = 0, origin: String = "tribal") -> void
 		state.stocks = {"log": 10.0, "iron_ore": 0.0, "crops": 10.0, "thatch": 5.0,
 			"timber": 5.0, "charcoal": 0.0, "plank": 5.0, "beam": 0.0, "shingle": 0.0,
 			"door": 0.0, "window": 0.0, "iron_ingot": 0.0, "nail": 0.0, "iron_plate": 0.0,
-			"rope": 0.0, "iron_sword": 0.0, "potion": 0.0, "handcart": 0.0}
+			"rope": 0.0, "iron_sword": 0.0, "potion": 0.0, "handcart": 0.0,
+			"coin": 20.0}
 	elif origin == "townsman":
 		state.stocks = {"log": 15.0, "iron_ore": 0.0, "crops": 15.0, "thatch": 5.0,
 			"timber": 8.0, "charcoal": 0.0, "plank": 8.0, "beam": 0.0, "shingle": 0.0,
 			"door": 0.0, "window": 0.0, "iron_ingot": 2.0, "nail": 0.0, "iron_plate": 0.0,
-			"rope": 0.0, "iron_sword": 0.0, "potion": 0.0, "handcart": 0.0}
+			"rope": 0.0, "iron_sword": 0.0, "potion": 0.0, "handcart": 0.0,
+			"coin": 30.0}
 	state.buffers = {}
 	state.wip = {}
 	state.buildings = {}
@@ -48,6 +50,10 @@ static func reset(state, seed_value: int = 0, origin: String = "tribal") -> void
 	state.org_tasks = []
 	state.wear = {"cart": 0.0, "sword": 0.0}
 	state.research_prog = 0.0
+	state.renown = 0
+	state.renown_tier = 0
+	state.hire_candidate = {}
+	state.hire_cooldown = 0.0
 	state.intake = {"log": false, "iron_ore": false, "crops": false}
 	state.knobs = {
 		"gather": 0.8, "dept_gather": 0.4, "haul": 1.2, "craft": 0.6,
@@ -181,6 +187,8 @@ static func advance(state, dt: float) -> void:
 	SimPopulation.advance_training(state, dt, mult)
 	# ⑥″ 科研：新技能先长在实验员身上（研究线）
 	SimResearch.advance(state, dt, mult)
+	# ⑥‴ 追随者：门口候选（雇佣）/慕名来投（人望）
+	SimFollowers.advance(state, dt)
 	# 快照：按情报链更新周期刷新
 	var interval := intel_interval(state)
 	if state.snapshot.is_empty() or (interval != INF and state.hours - float(state.snapshot.get("at", 0.0)) >= interval):
@@ -314,8 +322,9 @@ static func apply_conquest_rewards(state, pop_gain: int = 2) -> void:
 	state.add_stock("iron_sword", 2.0)
 	state.add_stock("iron_ingot", 4.0)
 	state.add_stock("potion", 1.0)
+	state.add_stock("coin", 20.0)
 	state.feed.append({"t": state.hours,
-		"text": "占领反哺：%d 名归附者入城，铁剑2/铁锭4/药水1入库" % maxi(0, pop_gain),
+		"text": "占领反哺：%d 名归附者入城，铁剑2/铁锭4/药水1/铜币20入库" % maxi(0, pop_gain),
 		"level": "good"})
 
 
@@ -380,3 +389,17 @@ static func _as_array(value) -> Array:
 	if value is Dictionary:
 		return (value as Dictionary).values()
 	return []
+
+
+# ─────────────────────────── 追随者（雇佣/人望） ────────────────────────────
+
+static func hire_candidate(state) -> Dictionary:
+	return SimFollowers.hire(state)
+
+
+static func dismiss_candidate(state) -> void:
+	SimFollowers.dismiss(state)
+
+
+static func add_renown(state, amount: int) -> void:
+	SimFollowers.add_renown(state, amount)

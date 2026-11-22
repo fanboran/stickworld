@@ -118,7 +118,7 @@ func _build_header() -> void:
 			idle += 1
 	StickKit.label(top, "待业 %d" % idle, StickKit.LabelKind.BODY)
 	var parts: Array = []
-	for gid in ["log", "crops", "timber", "plank", "iron_ingot", "iron_sword", "charcoal"]:
+	for gid in ["log", "crops", "timber", "plank", "iron_ingot", "iron_sword", "charcoal", "coin"]:
 		parts.append("%s %d" % [String(DB.goods_name(gid)), int(api.get_stocks().get(gid, 0.0))])
 	StickKit.label(top, "  ".join(parts), StickKit.LabelKind.HINT)
 	if not api.state.first_org_of_template("standing_army").is_empty():

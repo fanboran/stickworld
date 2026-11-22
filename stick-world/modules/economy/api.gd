@@ -15,7 +15,6 @@ signal production_stalled(org_id: String, reason: String)
 signal soldier_ready(person_id: String)
 signal soldiers_demobilized(person_ids: Array)
 signal settlement_founded
-
 const SimScript := preload("res://modules/economy/scripts/settlement_sim.gd")
 const StateScript := preload("res://modules/economy/scripts/settlement_state.gd")
 const DB := preload("res://modules/economy/scripts/economy_db.gd")
@@ -23,8 +22,9 @@ const SignalsScript := preload("res://modules/economy/scripts/api_signals.gd")
 const DemoSript := preload("res://modules/economy/scripts/settlement_demo.gd")
 const SaveScript := preload("res://modules/economy/scripts/api_save.gd")
 const ActionsScript := preload("res://modules/economy/scripts/api_actions.gd")
-
+const FollowersScript := preload("res://modules/economy/scripts/api_followers.gd")
 var state: RefCounted = StateScript.new()
+var followers: RefCounted = FollowersScript.new()
 var _feed_seen: int = 0
 var _initialized: bool = false
 ## 游戏时钟驱动（_process 读 WorldState.game_time 的小时差；暂停/倍速自动生效）
@@ -35,9 +35,9 @@ var _signals: RefCounted = SignalsScript.new()
 ## 存档 DB 注入（单测假 DB；null = /root/SaveManager 真库）
 var save_db_override: Object = null
 const TICK_STEP_HOURS := 0.25
-
 func _ready() -> void:
 	add_to_group("economy_api")
+	followers.api = self
 	var bus := get_node_or_null("/root/EventBus")
 	if bus != null:
 		if bus.has_signal("game_saving"):

@@ -31,6 +31,10 @@ uniform float night_comp : hint_range(0.0, 1.0) = 0.0;
 uniform float base_cut : hint_range(0.0, 0.45) = 0.0;
 // 幽灵档透明度：1.0=与 card.gdshader 观感一致（换装瞬间无跳变），0.3=进屋契约档
 uniform float fade : hint_range(0.0, 1.0) = 1.0;
+// 檐口线（UV.y，0=卡顶）：只让檐口以下的前墙参与淡出，屋顶/山墙/烟囱保持不透明。
+// 卡 PNG 是整栋一张（前墙+屋顶未拆），整卡 0.3 会让建筑像浮空盒子；按檐口分带后
+// 读作"屋顶留着、前墙化开"的娃娃屋剖视（《建筑室内结构》§2.4 建议的运行时近似）。
+uniform float eave_v : hint_range(0.0, 1.0) = 0.48;
 
 const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
 // 只裁近全透明底：幽灵态不再做 0.4 硬剪（软边直接按 fade 混合，轮廓完整）
@@ -54,7 +58,9 @@ void fragment() {
 		discard;
 	}
 	vec4 base = _samp_rgba(UV);
-	float a = base.a * fade;
+	// 檐口以上恒不透明；檐口以下按 fade 混合（软过渡 2% 卡高，避免硬切线）
+	float wall_mask = smoothstep(eave_v - 0.02, eave_v + 0.02, UV.y);
+	float a = base.a * mix(1.0, fade, wall_mask);
 	if (a < GHOST_CUT) {
 		discard;
 	}

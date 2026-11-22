@@ -269,21 +269,29 @@ func _test_truce() -> void:
 	_free_ws([ws])
 
 
-## 豁免与账本卫生：玩家政权城/FOCUS 城不进账面火力；reset 清账幂等
+## 战争对称与账本卫生：玩家离屏 LEDGER 城可被 AI 攻占；FOCUS 城不进账面火力；
+## 玩家政权不由账本代宣战；reset 清账幂等
 func _test_protection_and_reset() -> void:
-	# 玩家政权之城：AI 邻军再强也不构成候选（玩家在场=真实战斗，归 C2）
+	# 玩家离屏城：AI 邻军更强 → 开战并最终易手（战争对称）
 	var ai := _city("settlement_city_070", "ai", Vector2(7000, 7000), 40, 300)
 	var pc := _city("settlement_city_071", "player", Vector2(7012, 7000), 2, 100)
-	# 攻方仅 FOCUS 城：接壤无 LEDGER 城 → 无攻方战力 → 不开战（玩家在场的战场是真实战斗）
+	# 玩家在场 FOCUS 城（ai2）：攻方无 LEDGER 城 → 不进账面火力
 	var focus := _city("settlement_city_072", "ai2", Vector2(7000, 7030), 40, 300, CityState.SimTier.FOCUS)
 	var foe := _city("settlement_city_073", "def", Vector2(7012, 7030), 4, 62)
 	var ws := _ws([ai, pc, focus, foe], ["ai", "player", "ai2", "def"])
 	var war: WorldWarLedger = ScriptWar.new()
-	for i in range(30):
+	for i in range(200):
 		war.advance_day(ws)
-	_runner.assert_equal(pc.owner_state_id, "player", "玩家城不被账面战争染指")
+		if pc.owner_state_id != "player":
+			break
+	_runner.assert_equal(pc.owner_state_id, "ai", "玩家离屏城可被 AI 攻占（战争对称）")
 	_runner.assert_equal(focus.owner_state_id, "ai2", "FOCUS 城不被账面战争染指")
-	_runner.assert_equal(war.active_war_count(), 0, "两组豁免场景均无战争")
+	# 玩家不会由账本代宣战：玩家无 LEDGER 城时不是攻方
+	var player_war_attacker := false
+	for w in war.wars.values():
+		if str(w.get("attacker", "")) == "player":
+			player_war_attacker = true
+	_runner.assert_false(player_war_attacker, "玩家政权不由账本代宣战")
 	# reset 幂等：清账后计数/战争/休战全归零
 	war.wars["x>y"] = {"pair_key": "x>y", "attacker": "x", "defender": "y",
 			"target_city": "s", "start_day": 1, "progress": 0.0, "status": "active"}

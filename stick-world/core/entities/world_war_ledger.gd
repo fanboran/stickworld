@@ -6,7 +6,8 @@ class_name WorldWarLedger extends RefCounted
 ## ── 定位与边界 ──
 ##   账面对推层：AI 对 AI 的战争按日推进（战力/损耗/进度/易手），玩家在场的
 ##   战场是真实战斗（BattleInstance 全套，C2 线）——本层不做出征/玩家战斗，
-##   玩家政权之城（owner == "player"）与 FOCUS 焦点城不进账面火力。
+##   玩家 FOCUS 焦点城（玩家在场）不进账面火力；玩家离屏 LEDGER 城可被 AI 攻击
+##   （战争对称），但玩家政权不由账本代为宣战。
 ##   占领≠吞并：只改 tile/城归属（owner_state_id），不做附庸/民心/第三方归属链；
 ##   无反扑计时器、无控制度渐进（蓝图 §七砍除表）；无外交——记仇用确定性
 ##   hash 休战表示，不引入关系系统。
@@ -259,6 +260,9 @@ func _declare_wars(cities: Dictionary, factions: Dictionary) -> void:
 	fids.sort()
 	for fid in fids:
 		var faction_id := str(fid)
+		# 玩家是唯一非 AI 政权：不由账本替玩家宣战/开火（玩家出征走 C2 真实战斗）
+		if faction_id == PLAYER_FACTION_ID:
+			continue
 		if _attacker_war_count(faction_id) >= MAX_WARS_PER_ATTACKER:
 			continue
 		# ③内政余量：政权人口/财富达阈值（不能打到破产；0 城政权无桶自然跳过）
@@ -276,12 +280,11 @@ func _declare_wars(cities: Dictionary, factions: Dictionary) -> void:
 				if t == null:
 					continue
 				# 目标须是敌政权 LEDGER 城（FOCUS=玩家在场走真实战斗；
-				# 玩家政权之城不进账面火力——玩家战斗归 C2 出征线）
+				# 玩家离屏 LEDGER 城纳入火力——战争对称）
 				if t.sim_tier != CityState.SimTier.LEDGER:
 					continue
 				var defender_id := str(t.owner_state_id)
-				if defender_id == faction_id or defender_id.is_empty() \
-						or defender_id == PLAYER_FACTION_ID:
+				if defender_id == faction_id or defender_id.is_empty():
 					continue
 				if not factions.has(defender_id):
 					continue

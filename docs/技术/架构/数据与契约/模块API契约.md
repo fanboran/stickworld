@@ -191,6 +191,7 @@ static func prime() -> void   # 装配 priming：建单例挂存档订阅（boot
 - 玩家操作：`queue_shell/queue_floor/install_equipment/cancel_build/dismantle`
 - 组织：`start_org_task/put_best/put_person/pull_persons/disband_org/set_setting/set_intake`
 - 进程/兵役：`recruit_soldier/demobilize_soldiers/remove_person/found_settlement/apply_conquest_rewards`
+- 账本支出：`spend_stock(goods_id, amount) -> float`（不足按现有量扣、返回实扣；死亡惩罚等玩家侧扣款出口）
 - 时间驱动：`_process` 读 `WorldState.game_time` 小时差（0.25h 步长，暂停/倍速自动）
 
 ---

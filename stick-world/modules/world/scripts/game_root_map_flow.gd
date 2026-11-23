@@ -219,6 +219,9 @@ func _on_map_loaded(map_id: String, map_type: int) -> void:
 			# 接管玩家实体（地图切换时需重新接管新实体）
 		if player.has_method("set_user_controlled"):
 			player.set_user_controlled(true)
+		# 真身标记（玩家死亡语义）：接管其他单位时真身仍是这条命，死亡才走惩罚；
+		# 接管单位死亡只退出接管（units 死亡收口读 meta 发不同信号，见 PlayerDeathService）
+		player.set_meta("player_avatar", true)
 		# 玩家也注入 ConstructionManager（按F搬运/建造交互需要）
 		if player.has_method("set_construction_manager") and _host._construction_api != null:
 			player.set_construction_manager(_host._construction_api)

@@ -85,14 +85,35 @@ func on_died() -> void:
 			bi.on_unit_died(_entity)
 	# 死亡掉落（创始人口径：物品直接落地，无翻包环节）——按个体 loadout
 	# 个体化生成清单（spawn 建档，两步机制第二步），散落地面等玩家拾取。
-	# 玩家接管实体不掉（装备属于玩家背包）；尸体淡出走常规节奏（遗物容器
-	# 停留 ×3 逻辑不再触发——无 meta("loot")）。
+	# 玩家真身（meta player_avatar）不掉落：装备属于玩家背包，真身死亡惩罚
+	# （掉行囊/铜币）由 world PlayerDeathService 统一处理，两条通道不重复掉落；
+	# 接管单位/普通 NPC 按各自 loadout 常规掉落（接管非真身时装备归其本人）。
 	# 旧翻包式遗物容器（generate_loot_container + 翻包窗口链路）保留未动，
 	# 去留另行裁决。
 	# 滞留/淡出由 _physics_process 死亡分支的物理帧计时**唯一驱动**
 	#（A1b：时长真相源归一 4/12s + 1.2s 淡出）
-	if not _entity.user_controlled:
+	if not _entity.get_meta("player_avatar", false):
 		_drop_loadout_items()
+	# 玩家死亡语义（world PlayerDeathService 消费）：真身死亡走惩罚/复活；
+	# 接管单位（非真身）死亡只退出接管、无惩罚——两者信号分开，消费端不猜。
+	var channel := player_death_channel(_entity)
+	if EventBus != null:
+		if channel == "avatar":
+			EventBus.player_avatar_died.emit(_entity)
+		elif channel == "controlled":
+			EventBus.user_controlled_unit_died.emit(_entity)
+
+
+## 死亡归属通道（纯判定，供 on_died 分发与单测直调）：
+## "avatar" = 真身（meta player_avatar）/"controlled" = 非真身接管体/"" = 普通 NPC。
+static func player_death_channel(entity: Node) -> String:
+	if entity == null or not is_instance_valid(entity):
+		return ""
+	if entity.get_meta("player_avatar", false):
+		return "avatar"
+	if entity.has_method("is_user_controlled") and entity.is_user_controlled():
+		return "controlled"
+	return ""
 
 
 ## 尸体物理帧（宿主 _physics_tick 死亡分支委托）：清零速度、Collider 禁用计时、

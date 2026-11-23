@@ -45,6 +45,7 @@ func _ready() -> void:
 	_runner.add_test("守军: 武器按 profile 映射", _test_weapons)
 	_runner.add_test("守军: 行列布阵与中心对齐", _test_formation)
 	_runner.add_test("守军: 空编成零生成/未知 profile 跳过", _test_empty_and_unknown)
+	_runner.add_test("守军: max_units 上限（投影裁剪，固定序）", _test_max_units)
 	_runner.run()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
@@ -94,3 +95,20 @@ func _test_empty_and_unknown() -> void:
 	_runner.assert_equal(Spawner.spawn(map, {}, Vector2.ZERO).size(), 0, "空编成零生成")
 	var units: Array = Spawner.spawn(map, {"stm_sword_001": 1, "no_such_profile": 5}, Vector2.ZERO, {"scene": PackedScene.new()})
 	_runner.assert_equal(units.size(), 1, "未知 profile 跳过，不造实体")
+
+
+## 投影上限：FOCUS 守城攻方可能多城合计 48，按 max_units 裁到一屏规模；
+## 裁剪顺序 = PROFILE_ORDER（先剑后矛后弓），且中心对齐按实际生成数算宽度。
+func _test_max_units() -> void:
+	var map := FakeMap.new()
+	_runner.track_node(map)
+	var units: Array = Spawner.spawn(map,
+			{"stm_sword_001": 3, "stm_spear_001": 3, "stm_bow_001": 3},
+			Vector2(500, 400),
+			{"columns": 3, "gap_x": 50.0, "max_units": 5, "scene": PackedScene.new()})
+	_runner.assert_equal(units.size(), 5, "上限 5 人")
+	_runner.assert_equal(map.spawned.size(), 5, "地图只生成 5 个实体")
+	_runner.assert_equal(String(map.spawned[0]["def_id"]), "stm_sword_001", "固定序先剑")
+	_runner.assert_equal(String(map.spawned[2]["def_id"]), "stm_sword_001", "剑 3 人用满")
+	_runner.assert_equal(String(map.spawned[3]["def_id"]), "stm_spear_001", "第 4 人转矛")
+	_runner.assert_approx(map.spawned[0]["pos"].x, 450.0, 0.01, "中心对齐按实生成数（5 人 3 列）")

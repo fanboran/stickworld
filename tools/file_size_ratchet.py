@@ -46,6 +46,12 @@ SIZE_BASELINE = {
     # 登记（工作树有其进行中的未提交拆分，现值更低——提交后跑 --regen 回填收缩）。
     "core/autoload/save_manager.gd": 573,
     "core/autoload/world_state.gd": 455,
+    # 入册理由：战争账本本体（W7 开战判定 + W8 离屏拉锯 + FOCUS 真实守城
+    # 状态机与广播收口）。纯算法已拆 world_war_ledger_combat（战力/损耗）与
+    # world_war_ledger_focus（FOCUS 判定/投影/收场规则）两子域；本体只剩状态表
+    # 读写与 EventBus/休战/灭国次序——这些次序必须在一处收口，再拆会变成跨文件
+    # 隐形契约。后续增行须先拆战争生命周期（capture/end/elimination）子域。
+    "core/entities/world_war_ledger.gd": 486,
     "core/services/audio_manager.gd": 901,
     "core/services/music_director.gd": 947,
     "modules/building_gen/buildings/building_exterior.gd": 783,

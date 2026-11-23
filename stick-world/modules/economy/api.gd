@@ -89,19 +89,19 @@ func remove_person(person_id: String) -> void:
 func apply_conquest_rewards(pop_gain: int = 2) -> void:
 	ActionsScript.apply_conquest_rewards(self, pop_gain)
 
+## 库存支出（玩家侧扣款/死亡惩罚）：不足按现有量扣，返回实扣量
+func spend_stock(goods_id: String, amount: float) -> float:
+	return ActionsScript.spend_stock(self, goods_id, amount)
 
 ## 建立聚落（该溜子/城邦平民起步；部落首领已有聚落返回 false）
 func found_settlement() -> bool:
 	return ActionsScript.found_settlement(self)
 
-
 func get_origin() -> String:
 	return state.origin
 
-
 func is_initialized() -> bool:
 	return _initialized
-
 
 func advance(dt: float) -> void:
 	if not _initialized or dt <= 0.0:

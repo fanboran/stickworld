@@ -186,7 +186,6 @@ func _remap_formation_keys(raw: Dictionary, iid_to_ent: Dictionary) -> Dictionar
 		})
 	return {"squads": squads_out, "platoons": platoons_out}
 
-
 ## 保存实体到 DB
 ## 实体行收集后走 insert_rows 事务批包（逐行 insert_row 每行一次磁盘提交，
 ## 中期存档数百实体时为存档卡顿主源之一，同 building_persistence 的批包改造）
@@ -399,6 +398,7 @@ func _restore_entities(db, slot_id: int, map_id: String, map: Node2D) -> Diction
 		# 玩家接管
 		if int(row["is_player"]) == 1 and entity.has_method("set_user_controlled"):
 			entity.set_user_controlled(true)
+			entity.set_meta("player_avatar", true)  # 读档归一化：当前接管体即真身
 			if _root.camera_rig != null and _root.camera_rig.has_method("set_follow_target"):
 				_root.camera_rig.set_follow_target(entity)
 			# 读档进入即对准玩家（水平居中）

@@ -30,6 +30,8 @@ const PROFILE_ORDER: Array[String] = ["stm_sword_001", "stm_spear_001", "stm_bow
 ##   gap_x: float（列距 px，默认 48）
 ##   row_gap: float（行距 px，默认 20）
 ##   center: bool（true = origin 为阵列中心；false = 左端）
+##   max_units: int（>0 = 按 PROFILE_ORDER 顺序最多刷这么多；0/缺省 = 全部）
+## 返回存活实例数组。
 static func spawn(map: Node2D, garrison: Dictionary, origin: Vector2, opts: Dictionary = {}) -> Array:
 	if map == null or garrison.is_empty():
 		return []
@@ -41,16 +43,20 @@ static func spawn(map: Node2D, garrison: Dictionary, origin: Vector2, opts: Dict
 	var columns: int = maxi(1, int(opts.get("columns", 10)))
 	var gap_x: float = float(opts.get("gap_x", 48.0))
 	var row_gap: float = float(opts.get("row_gap", 20.0))
+	var max_units: int = int(opts.get("max_units", 0))
 	var total := _total(garrison)
+	var to_spawn: int = total if max_units <= 0 else mini(total, max_units)
 	var start := origin
 	if bool(opts.get("center", true)):
-		var width := float(mini(total, columns) - 1) * gap_x
+		var width := float(mini(to_spawn, columns) - 1) * gap_x
 		start.x -= width * 0.5
 	var units: Array = []
 	var idx := 0
 	for profile in PROFILE_ORDER:
 		var count := int(garrison.get(profile, 0))
 		for i in count:
+			if idx >= to_spawn:
+				return units
 			var col := idx % columns
 			var row := idx / columns
 			var pos := start + Vector2(float(col) * gap_x, -float(row) * row_gap)

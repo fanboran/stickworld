@@ -32,6 +32,8 @@
 |------|------|--------|--------|---------|
 | `user_control_started` | entity | UserControlInterface | UI、Units、TimeManager | 玩家接管 |
 | `user_control_ended` | entity | UserControlInterface | UI、Units、TimeManager | 退出接管 |
+| `player_avatar_died` | entity | StickmanEntity 死亡收口（meta player_avatar=true） | world PlayerDeathService | 玩家真身阵亡（惩罚/复活/UI） |
+| `user_controlled_unit_died` | entity | StickmanEntity 死亡收口（非真身 user_controlled） | world PlayerDeathService | 接管单位阵亡（退出接管、无惩罚） |
 
 ### 14.3 建筑/室内事件
 
@@ -49,7 +51,7 @@
 |------|------|--------|--------|---------|
 | `battle_started` | battle_id | BattleInstance（combat，start()） | UI（全局 HUD、战斗横幅）、TimeManager（开战自动暂停）、AudioManager（SFX）、MusicDirector（战斗声场）、world_map api（战斗中标志） | 战斗开始 |
 | `battle_ended` | battle_id, victory | BattleInstance（combat，_end()） | 同 `battle_started`（随 victory 收声/解暂停/恢复快速旅行） | 战斗结束 |
-| `battle_settled` | battle_id, summary: Dictionary | BattleInstance._end（先于 `battle_ended` 发射） | BattleOutcomeSink（combat，征服外壳 C1：守军扣减/打赢即易手/染色直调）、narrative_service/achievement_service（玩家阵营战斗的战报与获胜计数）、测试断言（结算套件、RL env、dev 场景） | 战斗结算载荷先到、胜负随后；summary 携带 result/reason/duration/player_wins/player_faction/casualties/alive/context（context = BattleContext 账面语境，无账面语境战斗为 null），监听方不必回查已 queue_free 的 BattleInstance |
+| `battle_settled` | battle_id, summary: Dictionary | BattleInstance._end（先于 `battle_ended` 发射） | BattleOutcomeSink（combat，征服外壳 C1：守军扣减/打赢即易手/染色直调/攻方 staging 阵亡扣回）、FocusDefenseService（world，FOCUS 守城收场清理）、narrative_service/achievement_service（玩家阵营战斗的战报与获胜计数）、测试断言（结算套件、RL env、dev 场景） | 战斗结算载荷先到、胜负随后；summary 携带 result/reason/duration/player_wins/player_faction/casualties/alive/context（context = BattleContext 账面语境，无账面语境战斗为 null），监听方不必回查已 queue_free 的 BattleInstance |
 | `territory_captured` | settlement_id, from_faction, to_faction | BattleOutcomeSink._on_battle_settled（守方战败易手落地时） | 测试断言（capture 管线）；已接线消费：world_chronicle（通知播报）/ narrative_service（战报）/ achievement_service（占领计数）；战争情报等后续批次继续 | 领土易手：目标城归属政权变更（政权 id 口径）。战略图染色不经本信号——sink 直调 world_map api.set_tile_owner |
 | `battle_engagement_changed` | battle_id, alive_units: int | BattleInstance（start() 先发初值 / _physics_tick 低频广播） | MusicDirector（战斗声场规模档）、测试 | 战场规模脉动：alive_units = 双方存活总数；battle_ended 即战场消亡，不发 0 |
 | `team_ai_stance_changed` | battle_id, faction, from_stance, to_stance, reason | TeamAi（宿主 _set_stance） | 调试 HUD（combat `team_ai_hud.gd`，DebugApi drawer F3 显隐）、测试断言 | 阵营 AI 姿态切换（0=GARRISON/1=DEFEND/2=ATTACK，对齐 dump Team.Stance 枚举序） |

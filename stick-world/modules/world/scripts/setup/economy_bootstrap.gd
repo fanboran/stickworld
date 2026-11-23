@@ -11,6 +11,8 @@ const ObjectivesScript := preload("res://modules/world/scripts/settlement_object
 const ChronicleScript := preload("res://modules/world/scripts/world_chronicle.gd")
 const ConquestRewardsScript := preload("res://modules/world/scripts/settlement_conquest_rewards.gd")
 const MilitaryServiceScript := preload("res://modules/world/scripts/settlement_military_service.gd")
+const FocusDefenseServiceScript := preload("res://modules/world/scripts/focus_defense_service.gd")
+const PlayerDeathServiceScript := preload("res://modules/world/scripts/player_death_service.gd")
 const PolityServiceScript := preload("res://modules/world/scripts/player_polity_service.gd")
 const VictoryServiceScript := preload("res://modules/world/scripts/world_victory_service.gd")
 const PublicLayerServiceScript := preload("res://modules/world/scripts/public_layer_service.gd")
@@ -62,6 +64,18 @@ static func assemble(root: Node) -> Node:
 	military.name = "SettlementMilitaryService"
 	root.add_child(military)
 	military.setup(root)
+	# FOCUS 真实守城：AI 攻玩家在场城 → 当前场景接敌（账本请求 → 布阵 → 结算回流）
+	var focus_defense := Node.new()
+	focus_defense.set_script(FocusDefenseServiceScript)
+	focus_defense.name = "FocusDefenseService"
+	root.add_child(focus_defense)
+	focus_defense.setup(root)
+	# 玩家死亡语义：真身死亡惩罚/复活；接管单位死亡只退出接管（无惩罚）
+	var player_death := Node.new()
+	player_death.set_script(PlayerDeathServiceScript)
+	player_death.name = "PlayerDeathService"
+	root.add_child(player_death)
+	player_death.setup(root)
 	# 成政权节点：玩家聚落 tile 归属改 player（AI 开始把你纳入战争判定）
 	var polity := Node.new()
 	polity.set_script(PolityServiceScript)

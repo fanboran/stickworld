@@ -338,6 +338,18 @@ User Control 时：
 - Tab → 打开该层级管理面板
 - ESC → 退出接管
 
+### 7.6 玩家死亡语义（真身 vs 接管单位）
+
+死亡收口按 `meta("player_avatar")` 分两路（`modules/units/scripts/entity/entity_death.gd`）：
+
+- **真身**：`EventBus.player_avatar_died(entity)` → `world PlayerDeathService`：
+  - 惩罚：行囊每类散落 ceil(1/3)（至少 1 件）、聚落公账铜币散落 30%（下限 5，经 `EconomyAPI.spend_stock` 扣出并落地 `con_coin`）；
+  - 复活：当前图属我方聚落 → 该图 spawn 点；否则回出生主街（旅行，`map_loaded` 落人后补标记/虚弱）；新真身半血 + `StatusEffects.SLOW` 15 秒；
+  - UI：`ui_notification` 报损失与复活地点；死亡不结束进行中的战斗。
+- **接管单位（非真身）**：`EventBus.user_controlled_unit_died(entity)` → 退出接管回真身（真身不在则回探索模式），零惩罚；尸体按常规战损掉落/淡出。
+- **真身标记**：GameRoot spawn 玩家时写 `meta("player_avatar")`；读档时 `_restore_entities` 把 `is_player=1` 行归一化为真身（存档不新增字段）。
+- **读档衔接**：`game_loaded` 清 pending/去重表；跨图复活挂起只存 runtime，读档丢弃。接管单位掉落由 `entity_death` 按个体 loadout 走（非真身恒掉），真身掉落由死亡惩罚统一处理，两路不重复。
+
 ---
 
 ## 八、战斗系统

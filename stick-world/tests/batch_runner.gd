@@ -129,6 +129,8 @@ const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_public_layer.gd",
 	"res://tests/unit/test_garrison_spawner.gd",
 	"res://tests/unit/test_conquest_launcher.gd",
+	"res://tests/unit/test_focus_defense.gd",
+	"res://tests/unit/test_player_death.gd",
 ]
 
 ## unit 层 .tscn 反向自检豁免名单（默认空）。

@@ -7,46 +7,94 @@ script = ExtResource("1")
 resource_name = "skills"
 _meta = {
 	"resource_name": "skills",
-	"version": "0.1.0",
-	"description": "技能定义表（04-科技系统 技能本位：制造/使用/组织三类平铺清单，替代旧 tech 三表与 manufacturing 表）；行内容待策划——id placeholder 前缀、target 关联对象占位空",
-	"category": "skeleton_placeholder"
+	"version": "1.0.0",
+	"description": "技能定义表（04-科技系统 技能本位：制造/使用/组织三类平铺清单，会/不会二元，知识随人走）；与聚落经济 arts 词汇同源"
 }
 variables = {
 	"data": [
 		{
-			"id": "placeholder_skill_mfg_01",
-			"name_zh": "占位制造技能01",
+			"id": "skill_woodwork",
+			"name_zh": "木工",
 			"category": "制造",
 			"target": null,
-			"description": ""
+			"description": "看料下锯、按图木作——锯木/木器/制梁制门一类工序的手艺。"
 		},
 		{
-			"id": "placeholder_skill_mfg_02",
-			"name_zh": "占位制造技能02",
+			"id": "skill_forge",
+			"name_zh": "锻造",
 			"category": "制造",
 			"target": null,
-			"description": ""
+			"description": "掌炉锻打、开刃淬火——铁剑铁矛与钉板器具出自这双手。"
 		},
 		{
-			"id": "placeholder_skill_use_01",
-			"name_zh": "占位使用技能01",
+			"id": "skill_smelt",
+			"name_zh": "冶炼",
+			"category": "制造",
+			"target": null,
+			"description": "鼓风看火、出铁成锭——把矿石与木炭变成可用之铁。"
+		},
+		{
+			"id": "skill_medicine",
+			"name_zh": "制药",
+			"category": "制造",
+			"target": null,
+			"description": "炮制熬炼、配伍研磨——药草入釜，成散成膏。"
+		},
+		{
+			"id": "skill_herb",
+			"name_zh": "采药",
 			"category": "使用",
 			"target": null,
-			"description": ""
+			"description": "识草认季、循山采撷——知道什么草在什么坡上、什么时候能采。"
 		},
 		{
-			"id": "placeholder_skill_use_02",
-			"name_zh": "占位使用技能02",
+			"id": "skill_mine",
+			"name_zh": "采矿",
 			"category": "使用",
 			"target": null,
-			"description": ""
+			"description": "看脉支护、凿岩取矿——矿洞里的活计与塌方风险都由这门手艺担着。"
 		},
 		{
-			"id": "placeholder_skill_org_01",
-			"name_zh": "占位组织技能01",
+			"id": "skill_lumber",
+			"name_zh": "伐木",
+			"category": "使用",
+			"target": null,
+			"description": "择木下斧、顺纹放倒——林子里出多少料，看的是斧手的眼力。"
+		},
+		{
+			"id": "skill_farm",
+			"name_zh": "耕作",
+			"category": "使用",
+			"target": null,
+			"description": "选种积肥、应时耕耘——地力与收成之间的那点分寸。"
+		},
+		{
+			"id": "skill_literacy",
+			"name_zh": "识字",
 			"category": "组织",
 			"target": null,
-			"description": ""
+			"description": "读文记账、抄写呈报——科研与文书类组织的前提。"
+		},
+		{
+			"id": "skill_org_manage",
+			"name_zh": "组织管理",
+			"category": "组织",
+			"target": null,
+			"description": "定岗派工、考绩调剂——让一群人按制度自己转起来。"
+		},
+		{
+			"id": "skill_schedule",
+			"name_zh": "调度",
+			"category": "组织",
+			"target": null,
+			"description": "排班次、配运力——仓储与搬运不堆积、不空转。"
+		},
+		{
+			"id": "skill_train",
+			"name_zh": "训练",
+			"category": "组织",
+			"target": null,
+			"description": "教动作、纠架势——把新兵练成可用之卒，也把师傅的手艺传下去。"
 		}
 	]
 }

@@ -133,7 +133,9 @@ static func present_empire_screen(layer: Control, panel: Control) -> Control:
 			return existing
 		stack.pop(UIModalStack.Layer.EMPIRE_PANEL)
 	layer.add_child(panel)
-	if panel.has_method("_build_screen"):
+	# 工厂若已在 setup 里建过（_bg 非空）则不再重复建窗——否则会出现一个居中
+	# 主窗 + 一个未定位的左上角副本（双 _build_screen）。
+	if panel.has_method("_build_screen") and panel.get("_bg") == null:
 		panel.call("_build_screen")
 	if stack != null:
 		stack.push(panel, UIModalStack.Layer.EMPIRE_PANEL)

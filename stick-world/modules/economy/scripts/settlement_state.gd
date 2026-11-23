@@ -71,12 +71,18 @@ var snapshot: Dictionary = {}
 var rates: Dictionary = {}
 
 const DB := preload("res://modules/economy/scripts/economy_db.gd")
+const SimResearchScript := preload("res://modules/economy/scripts/sim/sim_research.gd")
 
 ## 解锁查询注入（API 装配时绑定 WorldState.has_unlock；单测/裸环境未注入 = 全放行）
 var unlock_checker: Callable = Callable()
 
 
 # ─────────────────────────── 查询 ────────────────────────────
+
+## 科研院产出一门技能的累计进度目标（UI 百分比/进度条分母；与 SimResearch 同源）
+func research_target() -> float:
+	return SimResearchScript.PROGRESS_PER_SKILL
+
 
 func person(person_id: String) -> Dictionary:
 	for p in people:

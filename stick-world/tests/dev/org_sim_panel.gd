@@ -13,8 +13,8 @@ extends Control
 
 const TRAIN_FUNCTION := "训练"
 const RESEARCH_FUNCTION := "科研"
-const EXPERT_SKILL := "placeholder_skill_org_01"
-const USE_SKILL := "placeholder_skill_use_01"
+const EXPERT_SKILL := "skill_org_manage"
+const USE_SKILL := "skill_herb"
 ## 职能→建筑占位映射（待内容；未映射职能无建筑要求）
 const FUNCTION_BUILDINGS := {"训练": "训练营"}
 

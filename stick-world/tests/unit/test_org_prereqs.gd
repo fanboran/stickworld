@@ -4,7 +4,7 @@ signal test_done(code: int)
 ## 单元测试：职能明面前提（01-组织系统 §2.5 明面/隐形两层中的「明面」层）。
 ##
 ## 占位表（config/organizations/function_prereqs.tres）：科研→在编有人会
-## placeholder_skill_org_01；参谋→在编有人 cmd≥3。
+## skill_org_manage；参谋→在编有人 cmd≥3。
 ## 静态注入面与 SkillAPI 台账均进程级——holder id 带本套前缀防跨套污染。
 ## 隐形前提（建筑/人手/支撑链）以运转状态表现，见 test_training_post 停摆用例。
 
@@ -59,11 +59,11 @@ func _test_skill_condition() -> void:
 	_inject()
 	_personnel["pr_org_skill"] = ["pr_h_novice"]
 	var r: Dictionary = ScriptOrgPrereqs.check("pr_org_skill", "科研")
-	_runner.assert_false(bool(r.get("ok")), "在编无人会 placeholder_skill_org_01 → 拒绝")
+	_runner.assert_false(bool(r.get("ok")), "在编无人会 skill_org_manage → 拒绝")
 	var results: Array = r.get("results")
 	_runner.assert_false(bool(results[0].get("passed")), "逐条结果 ✓/✗ 可展示")
 	# 有人会（出身自带）→ 通过
-	ScriptSkillAPI.learn_skill("placeholder_skill_org_01", "pr_h_novice",
+	ScriptSkillAPI.learn_skill("skill_org_manage", "pr_h_novice",
 			ScriptSkillRecord.Source.BIRTH)
 	r = ScriptOrgPrereqs.check("pr_org_skill", "科研")
 	_runner.assert_true(bool(r.get("ok")), "在编有人会 → 通过")
@@ -88,7 +88,7 @@ func _test_slot_gate() -> void:
 	_runner.assert_false(bool(r.get("ok")), "槽位系统加「科研」槽被明面前提拦截")
 	_runner.assert_true(String(r.get("error", "")).contains("明面前提"), "拒绝理由可读")
 	_personnel["pr_org_gate"] = ["pr_h_gate"]
-	ScriptSkillAPI.learn_skill("placeholder_skill_org_01", "pr_h_gate",
+	ScriptSkillAPI.learn_skill("skill_org_manage", "pr_h_gate",
 			ScriptSkillRecord.Source.BIRTH)
 	r = ScriptOrgSlotSystem.add_slot("pr_org_gate", "科研")
 	_runner.assert_true(bool(r.get("ok")), "有人会后开槽通过")

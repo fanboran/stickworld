@@ -82,6 +82,7 @@ INTEGRATION_SUITES=(
 	"tests/integration/test_combat_control.tscn"
 	"tests/integration/test_menu_navigation.tscn"
 	"tests/integration/test_modal_stack.tscn"
+	"tests/integration/test_empire_panels.tscn"
 	"tests/integration/test_esc_key_input.tscn"
 	"tests/integration/test_ui_layout.tscn"
 	"tests/integration/test_battle_ui.tscn"
@@ -143,6 +144,8 @@ declare -A SUITE_TIMEOUT=(
 	["tests/integration/test_combat_control.tscn"]=90
 	["tests/integration/test_menu_navigation.tscn"]=95
 	["tests/integration/test_modal_stack.tscn"]=95
+	# 真 GameRoot boot + 三面板打开/关闭（~10s，给 boot 余量）
+	["tests/integration/test_empire_panels.tscn"]=120
 	["tests/integration/test_esc_key_input.tscn"]=150
 	["tests/integration/test_ui_layout.tscn"]=90
 	["tests/integration/test_battle_ui.tscn"]=90

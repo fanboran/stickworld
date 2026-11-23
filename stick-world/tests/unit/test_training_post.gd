@@ -102,12 +102,12 @@ func _test_teacher_source() -> void:
 	_make_post()
 	_add_army("tp_army_a", 3, ["tp_s_a"])
 	var r: Dictionary = _post.add_arrangement("tp_trainer", "训练", "tp_army_a",
-			"skill", "placeholder_skill_use_01")
+			"skill", "skill_herb")
 	_runner.assert_false(bool(r.get("ok")), "槽上教官无人会 → 无从施训")
-	ScriptSkillAPI.learn_skill("placeholder_skill_use_01", "tp_teacher",
+	ScriptSkillAPI.learn_skill("skill_herb", "tp_teacher",
 			ScriptSkillRecord.Source.BIRTH)
 	r = _post.add_arrangement("tp_trainer", "训练", "tp_army_a",
-			"skill", "placeholder_skill_use_01")
+			"skill", "skill_herb")
 	_runner.assert_true(bool(r.get("ok")), "教官会后建立安排")
 	_runner.assert_equal(String(r.get("arrangement", {}).get("teacher_holder_id")),
 			"tp_teacher", "教学教官=会该技能的槽上人员")
@@ -167,20 +167,20 @@ func _test_building_stall() -> void:
 
 func _test_skill_gain() -> void:
 	_make_post()
-	ScriptSkillAPI.learn_skill("placeholder_skill_use_01", "tp_teacher",
+	ScriptSkillAPI.learn_skill("skill_herb", "tp_teacher",
 			ScriptSkillRecord.Source.BIRTH)
 	_add_army("tp_army_e", 2, ["tp_s_e"])
-	_runner.assert_false(ScriptSkillAPI.knows("tp_s_e", "placeholder_skill_use_01"),
+	_runner.assert_false(ScriptSkillAPI.knows("tp_s_e", "skill_herb"),
 			"受训者先不会")
-	_post.add_arrangement("tp_trainer", "训练", "tp_army_e", "skill", "placeholder_skill_use_01")
+	_post.add_arrangement("tp_trainer", "训练", "tp_army_e", "skill", "skill_herb")
 	var done: Array = _post.advance(200.0)
 	_runner.assert_true(done.size() >= 1, "满 100 落地")
-	_runner.assert_true(ScriptSkillAPI.knows("tp_s_e", "placeholder_skill_use_01"),
+	_runner.assert_true(ScriptSkillAPI.knows("tp_s_e", "skill_herb"),
 			"受训者习得（TRAINING 来源）")
 	var teacher := ""
 	for record in ScriptSkillAPI.get_records():
 		if record is ScriptSkillRecord and record.holder_id == "tp_s_e" \
-				and record.skill_id == "placeholder_skill_use_01":
+				and record.skill_id == "skill_herb":
 			teacher = record.teacher_holder_id
 	_runner.assert_equal(teacher, "tp_teacher", "习得记录的教学教官=施训教官")
 	_post.advance(200.0)  # 先满者留批：已会不再推进，安排不散
@@ -204,11 +204,11 @@ func _test_org_disband_cancel() -> void:
 
 func _test_roundtrip() -> void:
 	_make_post()
-	ScriptSkillAPI.learn_skill("placeholder_skill_use_01", "tp_teacher",
+	ScriptSkillAPI.learn_skill("skill_herb", "tp_teacher",
 			ScriptSkillRecord.Source.BIRTH)
 	_add_army("tp_army_h", 2, ["tp_s_h1", "tp_s_h2"])
 	_post.add_arrangement("tp_trainer", "训练", "tp_army_h", "attribute", "str")
-	_post.add_arrangement("tp_trainer", "训练", "tp_army_h", "skill", "placeholder_skill_use_01")
+	_post.add_arrangement("tp_trainer", "训练", "tp_army_h", "skill", "skill_herb")
 	_post.advance(3.0)
 	var kept1 := _progress_of("tp_army_h", "tp_s_h1")
 	_runner.assert_true(kept1 > 0.0, "roundtrip 前有进度")

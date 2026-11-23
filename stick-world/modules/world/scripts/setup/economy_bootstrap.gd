@@ -16,6 +16,10 @@ const VictoryServiceScript := preload("res://modules/world/scripts/world_victory
 const PublicLayerServiceScript := preload("res://modules/world/scripts/public_layer_service.gd")
 const UnitsApi := preload("res://modules/units/api.gd")
 const AchievementApi := preload("res://modules/achievement/api.gd")  # api.gd 契约（成就解锁服务装配）
+# 帝国功能面板（顶栏/K/O/L 真实面板；占位预设经 UIAPI 接管登记）
+const SkillLedgerPanelScript := preload("res://modules/skill/ui/skill_ledger_panel.gd")  # audit-exempt: 组合根装配面板工厂
+const LogisticsPanelScript := preload("res://modules/economy/ui/logistics_panel.gd")  # audit-exempt: 组合根装配面板工厂
+const OverviewReportPanelScript := preload("res://modules/world/ui/overview_report_panel.gd")
 
 
 static func assemble(root: Node) -> Node:
@@ -101,4 +105,24 @@ static func assemble(root: Node) -> Node:
 	public_layer.name = "PublicLayerService"
 	root.add_child(public_layer)
 	public_layer.setup(root)
+	_register_empire_panels(root)
 	return api
+
+
+## 占位预设 → 真实面板接管登记（UIAPI 运行时注入通道，L1 不反向依赖业务模块）：
+##   tech_tree(K) 技能台账 · logistics(L) 物流网络 · empire_overview(O) 总览报表
+## 未登记环境（主菜单模板预览）仍回退 ui_global 占位内容。
+static func _register_empire_panels(root: Node) -> void:
+	UIAPI.register_empire_panel_opener("tech_tree", func(layer: Control) -> Control:
+		var panel := UIKit.full_rect(SkillLedgerPanelScript, "SkillLedgerPanel")
+		var econ: Node = root.get_tree().get_first_node_in_group("economy_api")
+		panel.setup(Callable(econ, "get_people") if econ != null else Callable())
+		return UIAPI.present_empire_screen(layer, panel))
+	UIAPI.register_empire_panel_opener("logistics", func(layer: Control) -> Control:
+		var panel := UIKit.full_rect(LogisticsPanelScript, "LogisticsNetworkPanel")
+		panel.setup(root.get_tree().get_first_node_in_group("economy_api"))
+		return UIAPI.present_empire_screen(layer, panel))
+	UIAPI.register_empire_panel_opener("empire_overview", func(layer: Control) -> Control:
+		var panel := UIKit.full_rect(OverviewReportPanelScript, "OverviewReportPanel")
+		panel.setup(root)
+		return UIAPI.present_empire_screen(layer, panel))

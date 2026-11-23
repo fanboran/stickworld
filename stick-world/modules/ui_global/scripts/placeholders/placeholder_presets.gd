@@ -9,13 +9,13 @@ const PRESETS: Array[Dictionary] = [
 		"id": "tech_tree",
 		"title": "技能台账",
 		"desc": "技能本位：科技=长在具体角色身上的技能（制造/使用/组织三类，会/不会二元），知识随人走、无技能树。",
-		"note": "接入点：技能台账界面落地后，本面板移入 modules/skill/ui/",
+		"note": "已被技能台账接管：system_setup 经 UIAPI.register_empire_panel_opener 登记 modules/skill/ui/skill_ledger_panel.gd（K/顶栏）；未装配环境回退本占位",
 	},
 	{
 		"id": "logistics",
 		"title": "物流网络",
 		"desc": "运输层视图：商队/物流网络的可视化总览。",
-		"note": "接入点：阶段 2 运输层系统建立后，本面板移入对应模块",
+		"note": "已被物流网络接管：system_setup 登记 modules/economy/ui/logistics_panel.gd（L/顶栏）；未装配环境回退本占位",
 	},
 	{
 		"id": "collection",
@@ -27,7 +27,7 @@ const PRESETS: Array[Dictionary] = [
 		"id": "empire_overview",
 		"title": "总览报表",
 		"desc": "最高层级总览：部门报表摘要、统计指标、战略信息。界面不预设「帝国」称呼——头衔随游戏内其他组织的承认而变。",
-		"note": "接入点：资源/人口/组织数据完备后接入（现为演示骨架）",
+		"note": "已被总览报表接管：system_setup 登记 modules/world/ui/overview_report_panel.gd（O/顶栏）；未装配环境回退本占位",
 	},
 	{
 		"id": "new_game_wizard",

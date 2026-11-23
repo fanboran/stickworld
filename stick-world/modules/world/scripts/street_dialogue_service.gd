@@ -95,20 +95,6 @@ func _mount_panel(root: Node) -> void:
 
 # ─────────────────────────── 地图 / 人口同步 ────────────────────────────
 
-func _process(delta: float) -> void:
-	if _initial_sync_done:
-		set_process(false)
-		return
-	_initial_sync_accum += delta
-	if _initial_sync_accum < 0.2:
-		return
-	_initial_sync_accum = 0.0
-	if _is_home_map() and _current_map() != null:
-		_sync_anchors()
-	if not _anchors.is_empty():
-		_initial_sync_done = true
-
-
 func _is_home_map() -> bool:
 	if _root == null:
 		return false
@@ -348,6 +334,15 @@ func _wars() -> Dictionary:
 # ─────────────────────────── 运行时 ────────────────────────────
 
 func _process(delta: float) -> void:
+	# 首次锚点同步看门狗（装配早于地图就绪时 0.2s 轮询补落位，成功即停）
+	if not _initial_sync_done:
+		_initial_sync_accum += delta
+		if _initial_sync_accum >= 0.2:
+			_initial_sync_accum = 0.0
+			if _is_home_map() and _current_map() != null:
+				_sync_anchors()
+			if not _anchors.is_empty():
+				_initial_sync_done = true
 	if _panel == null or not _panel.is_open():
 		return
 	_check_accum += delta

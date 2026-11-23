@@ -86,10 +86,6 @@ var _strikes: Array = []
 var _free_slots: Array = []
 ## 空间网格：cell key → Array[int]（sid 列表，普通 Array 引用语义）
 var _grid: Dictionary = {}
-## 网格键编码：int 键替代 Vector2i（逐格构造+哈希是分离/阻挡扫描热环成本；
-## (cx+4096)*8192 + (cy+4096)，|格坐标|<4096 无碰撞）
-const _CELL_KEY_OFFSET: int = 4096
-const _CELL_KEY_STRIDE: int = 8192
 ## 边界（由 BattleInstance.setup_sim 从 map 注入；Y 语义与旧链一致：
 ## 实体 y ∈ [ground_y - foot_offset, ground_bottom - foot_offset]）
 var map_left: float = 0.0
@@ -201,13 +197,11 @@ func set_cooldown(sid: int, t: float) -> void:
 ## 死者不再参与推挤/感知）。AI 侧分离/威胁计数消费；无 Callable，一次分配。
 func query_neighbor_ids(pos: Vector2, radius: float) -> PackedInt32Array:
 	var out := PackedInt32Array()
-	var min_cx := floori((pos.x - radius) / GRID_CELL)
-	var max_cx := floori((pos.x + radius) / GRID_CELL)
-	var min_cy := floori((pos.y - radius) / GRID_CELL)
-	var max_cy := floori((pos.y + radius) / GRID_CELL)
-	for cy in range(min_cy, max_cy + 1):
-		for cx in range(min_cx, max_cx + 1):
-			var cell: Variant = _grid.get((cx + _CELL_KEY_OFFSET) * _CELL_KEY_STRIDE + cy + _CELL_KEY_OFFSET)
+	var min_c := Vector2i(floori((pos.x - radius) / GRID_CELL), floori((pos.y - radius) / GRID_CELL))
+	var max_c := Vector2i(floori((pos.x + radius) / GRID_CELL), floori((pos.y + radius) / GRID_CELL))
+	for cy in range(min_c.y, max_c.y + 1):
+		for cx in range(min_c.x, max_c.x + 1):
+			var cell: Variant = _grid.get(Vector2i(cx, cy))
 			if cell == null:
 				continue
 			for sid_v: int in cell:
@@ -241,7 +235,7 @@ func separation_push(sid: int, radius: float) -> Vector2:
 	var max_cy := floori((py + radius) / GRID_CELL)
 	for cy in range(min_cy, max_cy + 1):
 		for cx in range(min_cx, max_cx + 1):
-			var cell: Variant = _grid.get((cx + _CELL_KEY_OFFSET) * _CELL_KEY_STRIDE + cy + _CELL_KEY_OFFSET)
+			var cell: Variant = _grid.get(Vector2i(cx, cy))
 			if cell == null:
 				continue
 			for oid_v: int in cell:
@@ -262,34 +256,21 @@ func separation_push(sid: int, radius: float) -> Vector2:
 
 ## 椭圆分离推力查询（X/Y 双轴口径，实体链 _apply_separation 的 sim 消费端）：
 ## 邻域扫描用外接圆半径，逐对判定走椭圆归一距离（<1 过近，权重 1-ed）。
-## 规模化批行收窄：椭球横轴 56px ≪ 外接圆 220px——按行取椭圆在 x 轴的
-## 半宽 span_x = rx*sqrt(1-(dy/ry)^2)，整行完全落在椭球外的格直接跳过
-##（逐对判定条件不变 = 结果与全扫逐位一致；49 格探查压到 ~16 格）
 func separation_push_ellipse(sid: int) -> Vector2:
 	var px: float = pos_x[sid]
 	var py: float = pos_y[sid]
 	var total_x: float = 0.0
 	var total_y: float = 0.0
-	var rx: float = SEPARATION_RADIUS_X
-	var inv_rx: float = 1.0 / rx
+	var radius: float = SEPARATION_SCAN_RADIUS
+	var inv_rx: float = 1.0 / SEPARATION_RADIUS_X
 	var inv_ry: float = 1.0 / SEPARATION_RADIUS_Y
-	var min_cy := floori((py - SEPARATION_RADIUS_Y) / GRID_CELL)
-	var max_cy := floori((py + SEPARATION_RADIUS_Y) / GRID_CELL)
-	var row_half := GRID_CELL * 0.5
+	var min_cx := floori((px - radius) / GRID_CELL)
+	var max_cx := floori((px + radius) / GRID_CELL)
+	var min_cy := floori((py - radius) / GRID_CELL)
+	var max_cy := floori((py + radius) / GRID_CELL)
 	for cy in range(min_cy, max_cy + 1):
-		# 本行带到 py 的最近 |dy|（行带内可能出现的最小 |dy|）：椭球在该行
-		# 最远伸到 px ± rx*sqrt(1-(dy_near/ry)^2)——按最大伸展取格（保守
-		# 超集，不漏候选）；行带最近边已超椭球 → 整行无候选可过判定
-		var row_center := float(cy) * GRID_CELL + row_half
-		var dy_near: float = maxf(0.0, absf(row_center - py) - row_half)
-		if dy_near >= SEPARATION_RADIUS_Y:
-			continue
-		var q := 1.0 - (dy_near / SEPARATION_RADIUS_Y) * (dy_near / SEPARATION_RADIUS_Y)
-		var span_x: float = rx * sqrt(q)
-		var min_cx := floori((px - span_x) / GRID_CELL)
-		var max_cx := floori((px + span_x) / GRID_CELL)
 		for cx in range(min_cx, max_cx + 1):
-			var cell: Variant = _grid.get((cx + _CELL_KEY_OFFSET) * _CELL_KEY_STRIDE + cy + _CELL_KEY_OFFSET)
+			var cell: Variant = _grid.get(Vector2i(cx, cy))
 			if cell == null:
 				continue
 			for oid_v: int in cell:
@@ -395,7 +376,7 @@ func _rebuild_grid() -> void:
 	for sid in n:
 		if not _sid_alive(sid):
 			continue
-		var key := (floori(pos_x[sid] / GRID_CELL) + _CELL_KEY_OFFSET) * _CELL_KEY_STRIDE 				+ floori(pos_y[sid] / GRID_CELL) + _CELL_KEY_OFFSET
+		var key := Vector2i(floori(pos_x[sid] / GRID_CELL), floori(pos_y[sid] / GRID_CELL))
 		var cell: Variant = _grid.get(key)
 		if cell == null:
 			cell = []
@@ -422,7 +403,7 @@ func _clip_axis(sid: int, is_x: bool, delta: float, vx: float, vy: float) -> voi
 	var max_cy := floori((ny + SOLID_HALF_H * 2.0) / GRID_CELL)
 	for cy in range(min_cy, max_cy + 1):
 		for cx in range(min_cx, max_cx + 1):
-			var cell: Variant = _grid.get((cx + _CELL_KEY_OFFSET) * _CELL_KEY_STRIDE + cy + _CELL_KEY_OFFSET)
+			var cell: Variant = _grid.get(Vector2i(cx, cy))
 			if cell == null:
 				continue
 			for oid_v: int in cell:

@@ -40,6 +40,10 @@ var _ocean_backdrop: Control = null
 ## 地图层开关管理器（Content 子节点，B4：政治层开关转发渲染器）
 var _mode_manager: MapModeManager = null
 
+## 战争标记层（渲染器子节点，M3「哪里在打」；自管战争登记，目标城在当前
+## 地区包内才出标记，解析见 _war_row_to_marker）
+var _war_layer: WarMarkerLayer = null
+
 var _current_region_id: String = ""
 
 
@@ -58,6 +62,8 @@ func _ready() -> void:
 	# 地图层开关（B4）：政治层开关 → 渲染器换层（其余层 L2 无内容，忽略）
 	if _mode_manager != null and not _mode_manager.layer_toggled.is_connected(_on_layer_toggled):
 		_mode_manager.layer_toggled.connect(_on_layer_toggled)
+	# 战争情报（M3）：层自管登记（开战/收场即重解析，open 时按地区包重算）
+	_ensure_war_layer()
 
 
 ## 注入 L1 下钻视图（由接线方调用）
@@ -175,6 +181,8 @@ func open(region_id: String) -> void:
 					map_camera.set_offset(vp_size * 0.5 - Vector2(
 						float(msize.x) * default_zoom * 0.5, float(msize.y) * default_zoom * 0.5))
 	visible = true
+	_ensure_war_layer()
+	_war_layer.refresh()  # 战争标记按当前地区包重解析（M3）
 	if _ocean_backdrop != null:
 		_ocean_backdrop.visible = true
 	# 地图层开关（B4）：本视图关闭期间他视图可能切过政治层（全局静态），打开时同步渲染器
@@ -236,6 +244,32 @@ func set_view_visible(v: bool) -> void:
 
 func get_current_region_id() -> String:
 	return _current_region_id
+
+
+## 战争标记层挂渲染器（自管战争登记，行解析见 _war_row_to_marker）
+func _ensure_war_layer() -> void:
+	if _war_layer == null and map_renderer != null:
+		_war_layer = WarMarkerLayer.new()
+		_war_layer.name = "WarMarkerLayer"
+		map_renderer.add_child(_war_layer)
+		if map_camera != null:
+			_war_layer.zoom_fn = map_camera.get_zoom
+		_war_layer.row_resolver = _war_row_to_marker
+		_war_layer.subscribe()
+
+
+## 战争行 → 标记（WarMarkerLayer.row_resolver）：目标城聚落 id → 地区包
+## cities[].pos（context 坐标）+ 攻方图色；目标不在本地区包内返回空（静默跳过）
+func _war_row_to_marker(row: Dictionary) -> Dictionary:
+	var target := str(row.get("target", ""))
+	if data == null:
+		return {}
+	for c in data.cities:
+		if str((c as Dictionary).get("id", "")) == target:
+			return {"pos": (c as Dictionary).get("pos", Vector2.ZERO),
+					"color": WorldMapIntel.faction_color(str(row.get("attacker", ""))),
+					"target": target}
+	return {}
 
 
 ## 层开关变更（B4 广播）：转发渲染器（L2 只消费政治层）

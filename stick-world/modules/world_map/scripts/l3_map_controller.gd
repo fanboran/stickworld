@@ -31,6 +31,11 @@ var _ocean_background: Control = null
 ## 地图层开关管理器（Content 子节点，B4：政治层开关转发渲染器）
 var _mode_manager: MapModeManager = null
 
+## 战争标记层（渲染器子节点，M3「哪里在打」；自管战争登记 + 8192 锚点定位）
+var _war_layer: WarMarkerLayer = null
+## 城块归属覆染层（渲染器子节点，C4 易手城块按新主色重染）
+var _overlay: L3TerritoryOverlay = null
+
 ## 全屏初始视角的上下海洋边距（屏幕像素）：地图数据贴陆地裁切（边缘即陆地），
 ## 初始视野须"向外放出海洋"——完整地图可见 + 上下各留本边距的海岸带（同色背景延伸）
 const OCEAN_MARGIN := 64.0
@@ -63,6 +68,10 @@ func _ready() -> void:
 	# "新打开的视图 = 玩家看到的视图"；L3 收起连带 L2（close 内已处理）
 	if EventBus != null and not EventBus.strategic_map_opened.is_connected(_on_l1_opened):
 		EventBus.strategic_map_opened.connect(_on_l1_opened)
+	# 归属易手（C4）：大世界城块覆染层即时知情
+	if EventBus != null and not EventBus.territory_owner_changed.is_connected(_on_territory_owner_changed):
+		EventBus.territory_owner_changed.connect(_on_territory_owner_changed)
+	_ensure_layers()
 
 
 ## L1（Tab）打开：本视图（含下钻中的 L2）自动收起，避免被盖住的隐形视图
@@ -103,6 +112,44 @@ func _auto_find_components() -> void:
 		_ocean_background = MapControllerUtil.find_sibling(self, "OceanBackground")
 	if _mode_manager == null:
 		_mode_manager = MapControllerUtil.find_child(self, func(c: Node) -> bool: return c is MapModeManager) as MapModeManager
+
+
+## 战争标记层（自管战争登记，行解析见 _war_row_to_marker）+ 归属覆染层挂渲染器
+func _ensure_layers() -> void:
+	if map_renderer == null:
+		return
+	if _war_layer == null:
+		_war_layer = WarMarkerLayer.new()
+		_war_layer.name = "WarMarkerLayer"
+		map_renderer.add_child(_war_layer)
+		if map_camera != null:
+			_war_layer.zoom_fn = map_camera.get_zoom
+		_war_layer.row_resolver = _war_row_to_marker
+		_war_layer.subscribe()
+	if _overlay == null:
+		_overlay = L3TerritoryOverlay.new()
+		_overlay.name = "TerritoryOverlay"
+		map_renderer.add_child(_overlay)
+
+
+## 归属易手：覆染层按城块新主重染（C4；tile_key "city_%03d" 同键口径）
+func _on_territory_owner_changed(tile_key: String, _from_owner: String, to_owner: String) -> void:
+	if _overlay != null:
+		_overlay.set_override(tile_key, to_owner)
+
+
+## 战争行 → 标记（WarMarkerLayer.row_resolver）：目标城 → l3_city 锚点
+##（centroid [x,y] 8192 世界网格）+ 攻方图色；目标不在图内返回空（静默跳过）
+func _war_row_to_marker(row: Dictionary) -> Dictionary:
+	var data: L3WorldData = map_renderer.get_data() if map_renderer != null else null
+	var label := int(str(row.get("target", "")).trim_prefix("settlement_city_"))
+	var cen: Array = data.get_city_tile(label).get("centroid", []) \
+			if data != null and label > 0 else []
+	if cen.size() < 2:
+		return {}
+	return {"pos": Vector2(float(cen[0]), float(cen[1])),
+			"color": WorldMapIntel.faction_color(str(row.get("attacker", ""))),
+			"target": str(row.get("target", ""))}
 
 
 func _input(event: InputEvent) -> void:
@@ -236,6 +283,9 @@ func _on_l2_back() -> void:
 ## 保留上次状态：相机位置/缩放不变；若上次关闭时在 L2 视图内，恢复 L2 显示
 func open() -> void:
 	_set_ocean_background_visible(true)
+	# 战争标记按当前数据重解析（数据装配晚于 _ready；重开亦取最新战争表）
+	if _war_layer != null:
+		_war_layer.refresh()
 	# 地图层开关（B4）：本视图关闭期间他视图可能切过政治层（全局静态），打开时同步渲染器
 	if map_renderer != null and map_renderer.has_method("set_layer_on"):
 		map_renderer.set_layer_on(MapModeManager.Layer.POLITICAL,
@@ -334,7 +384,9 @@ func _set_ocean_background_visible(v: bool) -> void:
 		_ocean_background.visible = v
 
 
-## 层开关变更（B4 广播）：转发渲染器（L3 只消费政治层）
+## 层开关变更（B4 广播）：转发渲染器（L3 只消费政治层）；覆染层随政治层显隐重绘
 func _on_layer_toggled(layer: int, on: bool) -> void:
 	if map_renderer != null and map_renderer.has_method("set_layer_on"):
 		map_renderer.set_layer_on(layer, on)
+	if _overlay != null and layer == MapModeManager.Layer.POLITICAL:
+		_overlay.queue_redraw()

@@ -192,7 +192,8 @@ func _on_fast_pressed() -> void:
 
 
 ## 按目标城账面刷新出征区（open_confirm/open_for 共用）：
-## 情报钩子缺失/未命中敌城 → 隐藏；敌城 → 显示守军情报，按钮恒可点
+## 情报钩子缺失/未命中敌城 → 隐藏；敌城 → 显示守军情报（含人口/档位/距离——
+## WorldMapIntel.attack_info 供给），按钮恒可点
 ##（兵力/战斗互斥等完整校验在 ConquestLauncher.request，拒绝经通知反馈）
 func _refresh_attack_area() -> void:
 	if _attack_row == null:
@@ -205,9 +206,17 @@ func _refresh_attack_area() -> void:
 	if not bool(data.get("enemy", false)):
 		_attack_row.visible = false
 		return
-	_attack_label.text = "守军 %d · %s · 归 %s\n预计战利：%s" % [
+	var intel_line := "守军 %d · %s · 归 %s" % [
 		int(data.get("garrison", 0)), str(data.get("shape_label", "野战")),
-		str(data.get("faction_name", "无主政权")), str(data.get("loot", "战利品"))]
+		str(data.get("faction_name", "无主政权"))]
+	var pop := int(data.get("population", 0))
+	if pop > 0:
+		intel_line += "\n人口 %d · T%d %s" % [pop, int(data.get("level", 0)),
+				WorldStateView.level_name(int(data.get("level", 0)))]
+	var dist_px := float(data.get("dist_px", -1.0))
+	if dist_px > 0.0:
+		intel_line += " · 相距 %.0f" % dist_px
+	_attack_label.text = "%s\n预计战利：%s" % [intel_line, str(data.get("loot", "战利品"))]
 	_attack_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_attack_row.visible = true
 

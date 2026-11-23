@@ -41,6 +41,9 @@ modules/world_map/
 │   ├── flow_outline.gd              # FlowOutline：蓝光流动描边（"你在这里"标记统一视觉语言）
 │   ├── map_sketch.gd                # MapSketch：线条几何工具（无向边去重 edge_key/折线串闭合）
 │   ├── map_tokens.gd                # MapTokens：线条/语义色 token 唯一取值处（渲染器内禁止色值/线宽字面量）
+│   ├── world_map_intel.gd           # WorldMapIntel：战争/归属情报中枢（易手全消费端同步 + 战争登记/摘要/出征情报，api.get_intel）
+│   ├── war_marker_layer.gd          # WarMarkerLayer：战争标记层（交战叉 + 攻方色 + 脉冲环；L1/L2/L3 共用，可自管战争登记）
+│   ├── l3_territory_overlay.gd      # L3TerritoryOverlay：L3 城块归属覆染层（易手城块按新主色叠染，烘焙 mask 零重烘）
 │   └── l3_zoom_indicator.gd         # MapHUD：底部 HUD（地图模式条 + 缩放条 + L3 细分按钮，三视图共用组件）
 ├── ui/
 │   ├── granularity_indicator.gd     # GranularityIndicator：当前层级（L1/L2/L3）+ 按键操作提示
@@ -49,7 +52,10 @@ modules/world_map/
 │   ├── map_legend.gd                # MapLegend：右下角图例（数据驱动，切模式换整套条目）
 │   ├── settlement_tooltip.gd        # SettlementTooltip：聚落悬停提示（含归属行骨架，真值源接入前恒隐藏）
 │   ├── province_switch_arrows.gd     # ProvinceSwitchArrows：屏幕左中/右中扁等腰三角（点击切相邻 L1 省份）
-│   ├── travel_dialog.gd             # TravelDialog：双击聚落弹窗 [走过去 | 快速旅行 | 取消]
+│   ├── province_states_panel.gd     # ProvinceStatesPanel：政权列表侧栏（色块+政权名+都城+账面实力，行点击开详情）
+│   ├── faction_detail_panel.gd      # FactionDetailPanel：政权详情面板（都城/聚合实力/城市清单/定位都城，.gd+.tscn）
+│   ├── war_intel_panel.gd           # WarIntelPanel：战争情报侧栏（进行中战争 + 最近易手摘要，空态隐藏）
+│   ├── travel_dialog.gd             # TravelDialog：双击聚落弹窗 [走过去 | 快速旅行 | 取消]（敌城附带出征区）
 │   └── map_ocean_backdrop.gd        # MapOceanBackdrop：全屏海洋底（三视图共用，CanvasLayer 首子节点）
 ├── scenes/
 │   ├── strategic_map.tscn           # L1 视图（CanvasLayer layer = LayerOrder.STRATEGIC_L1 = 100）
@@ -77,9 +83,9 @@ modules/world_map/
 - 选中/相机/模式：`select` / `deselect` / `camera_focus` / `screen_to_map` / `map_to_screen` / `set_map_mode` / `get_map_mode`
 - 政治（只读）：`get_state_color` / `get_states`
 
-**消费的全局事件**：`battle_started/ended`（战斗中禁旅行）。归属染色与聚落规模刷新不经 EventBus——疆域染色走 api 直调入口 `set_tile_owner`（见下），聚落规模信号待建设系统落地时按当时 payload 重新声明。
+**消费的全局事件**：`battle_started/ended`（战斗中禁旅行）；`war_started/war_ended`（战争标记层与情报中枢登记，M3）；`territory_captured`（最近易手摘要）。归属易手的写作入口是 api 直调 `set_tile_owner`（见下），应用后 api 经 `EventBus.territory_owner_changed` 广播给 L3 覆染层与政权面板；聚落规模信号待建设系统落地时按当时 payload 重新声明。
 
-**疆域染色**：政治模式的地块填充按已占地块**逐格**覆盖（占多少染多少，不整国变色）——取色唯一出口 `MapRenderer.tile_fill_color`，玩家疆域色取自 `MapTokens.L1_PLAYER_TERRITORY_COLOR`（纯白，渲染器与政治图例同源）；已占集合来自本模块 api 的 `get_owned_tile_keys()`（内部归属累积表，玩家 id="player"，由 `set_tile_owner(tile_key, new_owner)` 直调驱动累积，征服机制落地时世界模型直调此入口或按当时契约重新声明信号）。
+**疆域染色（C4 全消费端同步）**：政治模式的地块填充按已占地块**逐格**覆盖（占多少染多少，不整国变色）——取色唯一出口 `MapRenderer.tile_fill_color`，玩家疆域色取自 `MapTokens.L1_PLAYER_TERRITORY_COLOR`（纯白，渲染器与政治图例同源）。归属写作入口 = api `set_tile_owner(tile_key, new_owner)`（战斗结算/离屏战争/成政权都汇于此）：情报中枢 `WorldMapIntel.apply_capture` 改写 L1 包数据（当前包+邻包+出生包）、重烘政治 mesh、广播 `EventBus.territory_owner_changed`；L3 城块由 `l3_territory_overlay.gd` 按新主色叠染；邻包懒装载/换包按归属累积表对齐防陈旧快照；读档/新开局 `sync_from_world` 按账面真值批量对账。详见战略图架构 §8.3。
 
 **政治模式观感（WorldBox 式）**：地形贴图（`l1_terrain.png`）打底 → 政权色**半透明**覆盖（`MapRenderer.POLITICAL_FILL_ALPHA`）→ 完。**无描边层**（创始人 2026-09-22 裁决删除——描边是语义强调不是修复手段，色块自身边界已可读），灰城界只留给地形模式。河流在贴图层（陆上线状水，城块归属穿河而过、色块盖不到水所以贴图河原样可见）；海/湖为面状水体（城块不进，贴图水原样透出）。L2/L3 世界图仍是烘焙 mask 的不透明政治填充 + 墨色界线。
 

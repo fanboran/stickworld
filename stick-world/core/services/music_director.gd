@@ -79,38 +79,27 @@ const AMBIENCE_LEVEL := 0.34
 ## 清点同拍广播双方存活数），档间 4s 淡化（复用环境音层那套写法）。
 ## 设计依据：docs/技术/音频/音效触发规范.md §C4。
 const BATTLE_AMBIENCE_NAME := "battle_crowd"
-## 规模（双方存活数）→ 线性音量档，自上而下取首个命中项。【提案/待定】：
-## 大会战 / 接战 / 小接触。资产就位前本层只记档不发声（加载处静默跳过）。
+## 规模（双方存活数）→ 线性音量档，自上而下取首个命中项。【提案/待定】
+## 大会战 / 接战 / 小接触。battle_crowd 归一到 -28 LUFS（立体声等效），本层三档
+## 约 -31/-34/-38.5 LUFS，压在战斗音乐（-18.8 再压 6dB）之下 5~14dB。
+## 原 0.34/0.24/0.15 实测只剩 -40dB 量级，实际上听不见。听感验收后按需收敛。
 const BATTLE_AMBIENCE_TIERS := [
-	{"min_units": 40, "level": 0.34},
-	{"min_units": 12, "level": 0.24},
-	{"min_units": 0, "level": 0.15},
+	{"min_units": 40, "level": 0.70},
+	{"min_units": 12, "level": 0.50},
+	{"min_units": 0, "level": 0.30},
 ]
 
-## 游戏状态 → 曲目的解析表。
-## 键是"情境"（由 set_context 维护），值优先匹配"最具体的键在前"。
-## 单独一个函数表达规则，比散在各处的事件回调可读、可测。
-const CUE_FOR_MAP_TYPE := {
-	0: "village",        # WorldAPI.MapType.VILLAGE
-	1: "battlefield",    # BATTLEFIELD：**地图本身**是荒原（交战由 battle 情境压过）
-	2: "field_day",      # ROAD
-	3: "interior",       # INDOOR（小房间：独奏钢琴）
-	4: "interior_hall",  # MEGA_INTERIOR（大建筑内部：加弦乐与钢片琴、大混响）
-}
+## 情境 → 曲目/环境音是纯规则，集中在 MusicContextRules（本类只做转发）。
+## 单独一个纯函数库表达规则，比散在各处的事件回调可读、可测。
+const Rules := preload("res://core/services/music_context_rules.gd")
 
 var _manifest: Dictionary = {}
 var _cue: String = ""
 var _players: Dictionary = {}          # layer_name -> AudioStreamPlayer
 var _layer_db: Dictionary = {}         # layer_name -> 当前目标 dB
 var _tier: int = 0
-var _context: Dictionary = {
-	"map_type": -1,
-	"strategic": false,
-	"interior": false,
-	"battle": false,
-	"night": false,
-	"started": false,
-}
+## 情境默认值的唯一真相源在 Rules.DEFAULT_CONTEXT（menu/rain 等键随那里扩展）
+var _context: Dictionary = Rules.DEFAULT_CONTEXT.duplicate()
 var _duck_db: float = 0.0
 ## 当前正在播的短句 id（""=没有）
 var _stinger_cue: String = ""
@@ -198,6 +187,7 @@ func _wire_event_bus() -> void:
 	_safe_connect("mega_interior_entered", _on_mega_interior_entered)
 	_safe_connect("battle_started", _on_battle_started)
 	_safe_connect("battle_ended", _on_battle_ended)
+	_safe_connect("territory_captured", _on_territory_captured)
 	_safe_connect("battle_engagement_changed", _on_battle_engagement)
 	_safe_connect("game_paused", _on_paused)
 	_safe_connect("game_resumed", _on_resumed)
@@ -235,7 +225,8 @@ func get_context() -> Dictionary:
 
 
 func _apply_context() -> void:
-	if not _context["started"]:
+	# 主菜单不经过 game_started：menu 情境自己拥有出声权（否则标题曲要等点"新开局"）
+	if not _context["started"] and not bool(_context["menu"]):
 		return
 	# 预览期间情境解析让位：原声带页点的是"这首"，任何状态变化都不该把它换掉
 	if _preview != "":
@@ -265,23 +256,7 @@ func _resolve_cue() -> String:
 
 
 func _resolve_base_cue() -> String:
-	if _context["battle"]:
-		return "battle"
-	if _context["interior"]:
-		return "interior"
-	if _context["strategic"]:
-		return "strategic"
-	var mt: int = int(_context["map_type"])
-	if mt >= 0 and CUE_FOR_MAP_TYPE.has(mt):
-		var cue: String = CUE_FOR_MAP_TYPE[mt]
-		# 聚落也有夜曲（与野外同一套昼夜手法：同主题级数、换调式）
-		if bool(_context["night"]):
-			if cue == "field_day":
-				return "field_night"
-			if cue == "village":
-				return "village_night"
-		return cue
-	return "field_night" if bool(_context["night"]) else "field_day"
+	return Rules.base_cue(_context)
 
 
 ## 变奏族轮换：**进入**某个场景时取族内的下一版。
@@ -310,7 +285,33 @@ func _pick_variant(base: String) -> String:
 
 func _on_game_started() -> void:
 	_context["started"] = true
+	_context["menu"] = false
 	_apply_context()
+
+
+## 进入主菜单（启动即主菜单 / 局内"退出到主菜单"）：切标题曲并清掉上一局残留情境。
+## autoload 跨场景常驻，不清 battle/interior/strategic 会把战斗曲带进菜单；
+## 压限请求一并撤销（暂停菜单退出时 pause 档可能还挂着）。
+func play_menu_music() -> void:
+	if _preview != "":
+		stop_preview()
+	_context["started"] = true
+	_context["menu"] = true
+	_context["battle"] = false
+	_context["interior"] = false
+	_context["strategic"] = false
+	_context["night"] = false
+	_context["rain"] = false
+	_context["map_type"] = -1
+	_last_base = ""
+	_rotation.clear()
+	stop_stinger()
+	release_duck(&"battle", 0.0)
+	release_duck(&"pause", 0.0)
+	release_duck(&"sting", 0.0)
+	_set_battle_ambience_active(false)
+	_apply_context()
+	context_changed.emit(_context.duplicate())
 
 
 func _on_map_loaded(_map_id: String, map_type: int) -> void:
@@ -353,11 +354,21 @@ func _on_battle_started(_battle_id: String) -> void:
 
 
 func _on_battle_ended(_battle_id: String, victory: bool) -> void:
-	# 先叠一句结算短句，再回到场景音乐（短句不打断主曲，主曲仍按情境解析）
-	play_stinger("sting_victory" if victory else "sting_defeat")
+	# 先叠结算短句再回场景曲。例外：据点易手时 battle_settled 先于本信号派发，
+	# `sting_conquest` 已在播——两小节的胜负手势不该把它整句掐断。
+	if _stinger_cue != "sting_conquest":
+		play_stinger("sting_victory" if victory else "sting_defeat")
 	set_context("battle", false)
 	# 战场声场退场（4s 淡出，与场景环境音的回归交叉）
 	_set_battle_ambience_active(false)
+
+
+## 据点易手：只有"玩家入主"才打标点（敌方互攻不替玩家庆祝），事件源见 EventBus。
+func _on_territory_captured(_settlement_id: String, _from_faction: String,
+		to_faction: String) -> void:
+	if to_faction != "player" or _preview != "":
+		return
+	play_stinger("sting_conquest")
 
 
 ## 战场规模推送（BattleInstance 随胜负清点同拍广播）：按存活总数刷新声场档位。
@@ -660,18 +671,7 @@ func _update_ambience() -> void:
 
 
 func _ambience_for_context() -> String:
-	if _context["battle"] or _context["interior"]:
-		return ""                     # 战斗与室内不要环境音抢戏
-	if _context["strategic"]:
-		return "wind_calm"
-	if bool(_context["night"]):
-		return "night_insects"
-	var mt: int = int(_context["map_type"])
-	if mt == 0:                       # VILLAGE
-		return "birds_day"
-	if mt == 3 or mt == 4:            # INDOOR / MEGA_INTERIOR
-		return ""
-	return "birds_day"
+	return Rules.ambience(_context)
 
 
 # ─────────────────────────────── 压限（duck）──────────────────────────────

@@ -52,6 +52,16 @@ func api_deferred(root: Node) -> void:
 		api.building_completed.connect(
 				func(_building_id: String, _region_id: String) -> void:
 					AudioManager.play_event("build_complete"))
+	# 建筑升级 → 音效事件（与完工分键：升级是"又上一层"的轻确认，不是落成）
+	# 位置取建筑节点；节点已不在场时退回非定位播放（ZERO 坐标 = 无位置信息）
+	if api.has_signal("building_upgraded") and AudioManager != null and mgr != null:
+		api.building_upgraded.connect(
+				func(building_id: String, _old_tier: int, _new_tier: int) -> void:
+					var b: Node = mgr.get_building_node(building_id)
+					var pos := Vector2.ZERO
+					if b is Node2D:
+						pos = (b as Node2D).global_position
+					AudioManager.play_event("build_upgraded", pos))
 	# 建造完工 → 尘土特效（经 FxPool 组查找，无池环境静默）
 	if api.has_signal("building_completed") and mgr != null:
 		api.building_completed.connect(

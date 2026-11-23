@@ -19,6 +19,18 @@ extends RefCounted
 # ─────────────────────────────── 一天的时间（小时） ────────────────────────────────
 const HOURS_PER_DAY: int = 24
 
+## 昼夜档位边界（小时）：与光照/天空关键帧的"入夜 21:00、早晨 7:00"同族，
+## 取 20:00/06:00 让音乐与环境音早于画面完全变黑进入夜景（听觉先于视觉半拍，
+## 避免"天已经黑了但鸟还在叫"）。18~20 的黄昏仍算白天（暖光未退）。
+const NIGHT_START_HOUR: float = 20.0
+const DAY_START_HOUR: float = 6.0
+
+
+## 是否夜景时段（音乐换夜曲、环境层换虫鸣的判据；跨 24 点回绕安全）。
+static func is_night(hour: float) -> bool:
+	var h: float = fposmod(hour, 24.0)
+	return h < DAY_START_HOUR or h >= NIGHT_START_HOUR
+
 # ─────────────────────────────── 光照关键帧 ────────────────────────────────
 ## 时间 [小时] -> CanvasModulate.color（环境光，染地表/角色/背景贴图）
 ## 夜晚段为 Terraria 量级：入夜 (35,35,35) 级 → 午夜 ≈月相 floor 中值 (14,14,19)

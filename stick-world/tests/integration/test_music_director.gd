@@ -42,10 +42,13 @@ func _ready() -> void:
 	_runner.add_test("清单: 层文件真实存在", _test_layer_files_exist, false)
 	_runner.add_test("清单: 循环体是整数小节", _test_loop_is_integer_bars, false)
 	_runner.add_test("解析: 情境 → 曲目", _test_resolve_cue, false)
-	_runner.add_test("解析: 优先级 战斗>室内>战略图>地图", _test_resolve_priority, false)
+	_runner.add_test("解析: 优先级 菜单>战斗>室内>战略图>地图", _test_resolve_priority, false)
+	_runner.add_test("菜单: 进入菜单清残留情境并切标题曲", _test_menu_music, false)
 	_runner.add_test("变奏: 族成员同调同速同长同层名", _test_variation_family_contract, false)
 	_runner.add_test("变奏: 再次进入同一场景换一版", _test_variation_rotation, false)
 	_runner.add_test("标点: 抵达打点、战斗结算不打点", _test_arrival_stinger, false)
+	_runner.add_test("标点: 玩家入主打 conquest、不被结算短句掐断",
+		_test_conquest_stinger, false)
 	_runner.add_test("标点: 压限按短句长度释放", _test_stinger_duck_hold, true)
 	_runner.add_test("分层: tier 控制层音量", _test_tier_gating, false)
 	_runner.add_test("曲目表: 与清单同源同序", _test_track_list, false)
@@ -156,6 +159,7 @@ func _test_loop_is_integer_bars() -> void:
 
 func _test_resolve_cue() -> void:
 	var cases := [
+		[{"menu": true}, "menu_title", "主菜单 → 标题曲"],
 		[{"map_type": 0}, "village", "聚落地图 → 小镇"],
 		[{"map_type": 0, "night": true}, "village_night", "聚落 夜晚 → 夜镇"],
 		[{"map_type": 3}, "interior", "室内地图 → 灯下"],
@@ -169,6 +173,7 @@ func _test_resolve_cue() -> void:
 	for case in cases:
 		var ctx: Dictionary = case[0]
 		# 重置到干净起点，再施加本用例的情境
+		MusicDirector.set_context("menu", false)
 		MusicDirector.set_context("battle", false)
 		MusicDirector.set_context("interior", false)
 		MusicDirector.set_context("strategic", false)
@@ -176,32 +181,62 @@ func _test_resolve_cue() -> void:
 		MusicDirector.set_context("map_type", -1)
 		for k in ctx.keys():
 			MusicDirector.set_context(str(k), ctx[k])
-		_runner.assert_equal(MusicDirector.get_cue(), str(case[1]),
-			"%s（实际：%s）" % [str(case[2]), MusicDirector.get_cue()])
+		_assert_cue_family(str(case[1]), "%s（实际：%s）"
+			% [str(case[2]), MusicDirector.get_cue()])
+	MusicDirector.set_context("menu", false)
+
+
+## 期望曲目可落在**变奏族**的任一成员上（field_day/field_day_b 同调同速同长，
+## 轮换是设计行为）：解析用例只验"进的是哪个场景"，不钉死轮换到第几版。
+func _assert_cue_family(want: String, msg: String) -> void:
+	var families: Dictionary = _load_manifest().get("variation_sets", {})
+	var members: Array = families.get(want, [want])
+	_runner.assert_true(members.has(MusicDirector.get_cue()), msg)
 
 
 func _test_resolve_priority() -> void:
-	# 同时满足多个条件时，按 战斗 > 室内 > 战略图 > 地图类型 取最具体者
+	# 同时满足多个条件时，按 菜单 > 战斗 > 室内 > 战略图 > 地图类型 取最具体者
 	MusicDirector.set_context("started", true)
 	MusicDirector.set_context("map_type", 0)
-	MusicDirector.set_context("strategic", true)
-	_runner.assert_equal(MusicDirector.get_cue(), "strategic",
-		"战略图应压过地图类型")
-	MusicDirector.set_context("interior", true)
-	_runner.assert_equal(MusicDirector.get_cue(), "interior",
-		"室内应压过战略图")
 	MusicDirector.set_context("battle", true)
-	_runner.assert_equal(MusicDirector.get_cue(), "battle",
-		"战斗应压过所有其他情境")
+	MusicDirector.set_context("menu", true)
+	_runner.assert_equal(MusicDirector.get_cue(), "menu_title",
+		"主菜单应压过一切局内情境（退出到菜单不能继续放战斗曲）")
+	MusicDirector.set_context("menu", false)
+	MusicDirector.set_context("strategic", true)
+	_assert_cue_family("battle", "战斗应压过战略图与地图类型（实际 %s）"
+		% MusicDirector.get_cue())
+	MusicDirector.set_context("battle", false)
+	_assert_cue_family("strategic", "战略图应压过地图类型（实际 %s）"
+		% MusicDirector.get_cue())
+	MusicDirector.set_context("interior", true)
+	_assert_cue_family("interior", "室内应压过战略图（实际 %s）"
+		% MusicDirector.get_cue())
 	# 收尾复位
 	MusicDirector.set_context("battle", false)
 	MusicDirector.set_context("interior", false)
 	MusicDirector.set_context("strategic", false)
 
 
-# ─────────────────────────────── 变奏族 ────────────────────────────────
+## 主菜单入口：autoload 常驻，上一局的 battle/interior/strategic 残留必须清掉，
+## 否则"退出到主菜单"会继续放战斗曲/室内钢琴。压限请求也一并撤销。
+func _test_menu_music() -> void:
+	MusicDirector.set_context("started", true)
+	MusicDirector.set_context("map_type", 0)
+	MusicDirector.set_context("battle", true)
+	MusicDirector.set_context("strategic", true)
+	MusicDirector.play_menu_music()
+	var ctx := MusicDirector.get_context()
+	_runner.assert_equal(MusicDirector.get_cue(), "menu_title",
+		"主菜单应切标题曲（实际 %s）" % MusicDirector.get_cue())
+	_runner.assert_false(bool(ctx.get("battle", true)), "菜单情境应清掉战斗残留")
+	_runner.assert_false(bool(ctx.get("strategic", true)), "菜单情境应清掉战略图残留")
+	_runner.assert_approx(AudioManager.get_music_duck_db(), 0.0, 0.001,
+		"菜单不应被上一局的暂停/战斗压限压低")
+	MusicDirector.set_context("menu", false)
 
-## 族成员必须**同调、同速、同长、层名一一对应**——运行时轮换的无缝前提。
+
+# ─────────────────────────────── 变奏族 ────────────────────────────────## 族成员必须**同调、同速、同长、层名一一对应**——运行时轮换的无缝前提。
 ## 这条守的是"作曲侧改了变奏却忘了对齐基础曲"（改完听着会发现，但没人天天听）。
 func _test_variation_family_contract() -> void:
 	var man := _load_manifest()
@@ -285,6 +320,28 @@ func _test_arrival_stinger() -> void:
 	_runner.assert_equal(MusicDirector.get_stinger_cue(), "sting_arrival",
 		"跨图抵达应打 sting_arrival（实际 %s）" % MusicDirector.get_stinger_cue())
 	MusicDirector.stop_stinger()
+	MusicDirector.set_enabled(false)
+
+
+## 玩家入主：据点易手打 8 小节"入主"标点；battle_settled 先于 battle_ended
+## 派发，结算短句不得把刚响的入主整句掐断；敌方互攻不替玩家庆祝。
+func _test_conquest_stinger() -> void:
+	MusicDirector.set_enabled(true)
+	MusicDirector.set_context("started", true)
+	MusicDirector.set_context("battle", true)
+	EventBus.territory_captured.emit("city_test", "east", "player")
+	_runner.assert_equal(MusicDirector.get_stinger_cue(), "sting_conquest",
+		"玩家入主应打 sting_conquest（实际 %s）" % MusicDirector.get_stinger_cue())
+	EventBus.battle_ended.emit("battle_test", true)
+	_runner.assert_equal(MusicDirector.get_stinger_cue(), "sting_conquest",
+		"战斗结算短句不应掐断入主标点")
+	# 敌方易手（to_faction 非 player）：不打点
+	MusicDirector.stop_stinger()
+	EventBus.territory_captured.emit("city_test2", "player", "east")
+	_runner.assert_equal(MusicDirector.get_stinger_cue(), "",
+		"敌方互攻不应替玩家打入主标点")
+	MusicDirector.stop_stinger()
+	MusicDirector.set_context("battle", false)
 	MusicDirector.set_enabled(false)
 
 

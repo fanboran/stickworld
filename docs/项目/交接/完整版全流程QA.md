@@ -75,7 +75,7 @@ bash stick-world/tools/dev/export_full_flow.sh
 
 ## 六、已知限制 / 后续余项
 
-- **导出包冒烟只覆盖最小链路**（主菜单→新游戏→地图/经济就绪）；完整六拍在编辑器/测试里跑。包内跑完整链路需把 `tests/integration/test_full_campaign` 编进导出（当前 `exclude_filter` 排除 `tests/*`），或另做包内 QA 驱动。
+- ~~导出包冒烟只覆盖最小链路~~：已补 `tools/dev/export_full_campaign.sh`（QA 专用包临时包含 tests，包内直接跑 `test_full_campaign`）。实测 release 二进制 5/5、111 断言；正式发行包仍用 `export_full_flow.sh` 的最小链路冒烟，两者分工见工具表。
 - **soak 未进 `run_all`**：单次 ~2.5 分钟且依赖 `seconds_per_day` 加速参数，走 `tools/dev/soak_campaign.sh`；需要长跑门禁时再决定是否入册。
 - **编辑器 headless `--smoke-campaign` 退出期段错误**：world 子树建成后 quit 偶发 exit 139（导出 release 包为 0；测试套件以 `TestRunner.finish_process` 的清理链退出为 0）。冒烟以结果文件为权威判据；导出脚本在结果 PASS 时正常 PASS（实测包 exit 0）。
 - ~~经济士兵跨图后 entity_id 失联~~（已修）：编队快照携带 `economy_person_id`，兵役桥 `map_loaded` 按实体 meta 反查新实例并 `bind_entity`；单测 `test_military_service_rebind` 3/3，全流程套件复跑 5/5。

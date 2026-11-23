@@ -58,6 +58,9 @@ var _tex: ImageTexture = null
 var _slots: Dictionary = {}
 var _free: Array[int] = []
 var _frame := 0
+## mip 工作线程任务（-1 = 空闲；_mip_img = 在途图像，仅在任务期持有）
+var _mip_task_id := -1
+var _mip_img: Image = null
 
 
 func _ready() -> void:
@@ -248,14 +251,33 @@ func _process(_delta: float) -> void:
 		var _pt := StickProf.t0()
 		var img := _vp.get_texture().get_image()
 		StickProf.t1("血条回读", _pt)
+		# mip 链生成转工作线程（4320×864 CPU mip ≈ 12ms/拍，96v96 实测
+		# 0.27 CPU-s/s——主线程同步做是回读拍的双倍成本）。读回即派发，
+		# 次拍轮询完成再 update（bars 滞后 ≤1 拍，15Hz 下不可见）；
+		# 上一任务未完则本拍跳过（不排队，防低帧堆积）
 		if img != null and not img.is_empty():
-			# 屏上 minification ~3×（槽位 2× 超采样 ÷ 屏 0.6px/原生px）：无 mip
-			# 双线性采样 = 细横条闪断/爬行。CPU 生成 mip 链随回读一次（15Hz）
-			var _ptm := StickProf.t0()
-			img.generate_mipmaps()
-			StickProf.t1("血条mip", _ptm)
-			if _tex == null:
-				_tex = ImageTexture.create_from_image(img)
-			else:
-				_tex.update(img)
-			_mat.set_shader_parameter("atlas_tex", _tex)
+			_poll_mip_task()
+			if _mip_task_id < 0:
+				_mip_task_id = WorkerThreadPool.add_task(_mip_worker.bind(img), false)
+				_mip_img = img
+
+
+## 工作线程 mip 生成（Image 独立副本，完成前无人读）
+func _mip_worker(img: Image) -> void:
+	img.generate_mipmaps()
+
+
+## 主线程轮询：mip 任务完成 → 建/更新纹理喂材质
+func _poll_mip_task() -> void:
+	if _mip_task_id < 0 or not WorkerThreadPool.is_task_completed(_mip_task_id):
+		return
+	WorkerThreadPool.wait_for_task_completion(_mip_task_id)
+	_mip_task_id = -1
+	if _mip_img == null:
+		return
+	if _tex == null:
+		_tex = ImageTexture.create_from_image(_mip_img)
+	else:
+		_tex.update(_mip_img)
+	_mat.set_shader_parameter("atlas_tex", _tex)
+	_mip_img = null

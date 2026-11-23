@@ -109,6 +109,10 @@ func _notify_objective_done(obj_id: String, title: String, desc: String) -> void
 		return
 	if not ws.grant_unlock("objective_done_" + obj_id):
 		return
+	# 阶段目标达成 = 玩法意义上的"任务完成"：quest_done 三音上行铃（一次性，
+	# 500ms 节流；与采集的 harvest_gain 微奖励音分属不同层级）。
+	if AudioManager != null:
+		AudioManager.play_event("quest_done")
 	var day := 0
 	if ws.get("game_time") != null:
 		day = int(float(ws.get("game_time")) / 24.0) + 1

@@ -7,6 +7,9 @@
   python gen_sfx.py [sfx输出目录 assets/audio/sfx] [环境音输出目录 assets/audio/ambience]
   （gen_all 生成鸟鸣/雨声等自研件；gen_battle 生成战斗批次——放弦/镐击/箭命中
    与战场人群声场 battle_crowd，见各生成函数头注。全部自研合成，零外部素材。）
+  注意：本脚本只保证"声音内容"，**不保证交付响度**。战斗批次（单声道空间化件）
+  跑完须执行 `python tools/sfx/normalize_delivery.py --apply`，把它们归一到
+  单声道 L_evt -21.0（= combat_fx 层立体声 -18.0 的等效声能）；判定用 --check。
 """
 import os
 import sys

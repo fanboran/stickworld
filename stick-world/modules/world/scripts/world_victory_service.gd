@@ -38,6 +38,10 @@ func _check() -> void:
 	_won = true
 	if ws.has_method("grant_unlock"):
 		ws.grant_unlock("world_unified")
+	# 通关礼炮（victory_fanfare）：与战斗结算的 battle_ended_win 分键——
+	# 这是"统合世界"的一次性仪式，不是某一场战斗的胜负。
+	if AudioManager != null:
+		AudioManager.play_event("victory_fanfare")
 	var ui_root: Variant = _root.get("ui_root")
 	if ui_root is CanvasLayer:
 		var panel: Control = UIAPI.create_world_victory_panel()

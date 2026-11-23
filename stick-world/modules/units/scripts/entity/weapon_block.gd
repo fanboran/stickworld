@@ -39,8 +39,12 @@ func is_shield_blocking(incoming_dir: Vector2 = Vector2.ZERO) -> bool:
 
 ## 标记一次成功格挡（由 DamagePipeline 调用）：启动 blockResetInterval 冷却，
 ## 防止高攻速单位被同一面盾连续无限吃掉伤害。
+## 格挡声在这里发：这是"真的挡住了"的唯一时机（idle 动画里的 clang 数据已移除，
+## 站姿循环响金属声是穿帮）；spatial 定位在持盾单位处。
 func notify_block_succeeded() -> void:
 	_mount._block_reset_timer = _mount.BLOCK_RESET_INTERVAL
+	if AudioManager != null:
+		AudioManager.play_event("weapon_clang", _mount.global_position)
 
 
 ## 正面判定：来袭方向（攻击者→自己）与自身朝向相反 ⇒ 从正面打来。

@@ -72,6 +72,10 @@ func _ready() -> void:
 	_version_label.add_theme_font_size_override("font_size", StickTokens.FONT_HINT)
 	# 亮天空上 TEXT_FAINT 不可见：改暖墨半透明（与描边同族）
 	_version_label.modulate = Color(0.08, 0.06, 0.05, 0.55)
+	# 标题曲（menu_title）：主菜单不经过 game_started，须显式请音乐总监进入菜单情境。
+	# 同时清掉上一局残留的 battle/interior 情境——autoload 常驻，不清会把战斗曲带进菜单。
+	if MusicDirector != null and MusicDirector.has_method("play_menu_music"):
+		MusicDirector.play_menu_music()
 	# QA 工装：显式 --qa-scene= 重定向 / --smoke-new-game 跳过菜单直接新开局
 	if not MainMenuDev.apply_qa_scene_if_requested(self):
 		MainMenuDev.apply_smoke_if_requested(self)

@@ -32,6 +32,10 @@ const MORNING_HOUR := 8.0
 	set(v):
 		time_of_day = fposmod(v, 24.0)
 
+## 上一次推给音乐总监的昼夜档（避免每帧 set_context；null = 尚未推过）。
+## None 用 Variant 表示而不是 false，否则首帧的 00:00 会被"与 false 相同"吞掉。
+var _music_night: Variant = null
+
 # ─────────────────────────────── 天气状态机 ────────────────────────────────
 ## 天气是跨场景保持的全局环境态（与时间同级）：状态只存本节点，消费方拉取
 ## ——HD-2D 雨层（hd2d_rain.gd）经 "environment_system" 组找到本节点逐帧轮询；
@@ -123,11 +127,14 @@ func _ready() -> void:
 		WorldState.new_run_started.connect(_on_new_run_started)
 	# 立即设置初始光照，避免首帧白屏
 	_update_lighting()
+	# 初始昼夜/雨天推给音乐总监（读档恢复的时刻也要让夜曲/虫鸣立刻对上）
+	_sync_music_context()
 
 
 func _on_new_run_started() -> void:
 	_seed_weather_rng()
 	_schedule_weather()
+	_sync_music_context()
 
 
 ## 读档时钟对齐。WorldState 在 autoload 阶段先连接 game_loaded（恢复 game_time），
@@ -136,6 +143,7 @@ func _on_new_run_started() -> void:
 func _on_game_loaded(_slot_index: int) -> void:
 	if WorldState and WorldState.game_time > 0.0:
 		time_of_day = WorldState.game_time
+	_sync_music_context()
 
 
 ## 新开局时钟重置（GameRoot 新游戏分支调用）。本节点 _ready 只在场景加载时跑一次，
@@ -149,6 +157,7 @@ func reset_to_new_run_clock() -> void:
 	set_weather(WEATHER_CLEAR)
 	_seed_weather_rng()
 	_schedule_weather()
+	_sync_music_context()
 
 
 func _process(delta: float) -> void:
@@ -172,6 +181,21 @@ func _process(delta: float) -> void:
 	# 更新光照
 	_update_lighting()
 	_update_camp_light()
+	# 昼夜跨档（白天↔夜晚）时推音乐总监：同主题换调式的夜曲 + 虫鸣环境层。
+	# 每帧只比较一个 bool，不做字符串/dB 计算。
+	var night: bool = EnvironmentAPI.is_night(time_of_day)
+	if _music_night == null or bool(_music_night) != night:
+		_sync_music_context()
+
+
+## 昼夜/雨天 → MusicDirector 情境（跨场景常驻的总监由世界侧推送，core 不反向依赖模块）。
+## 雨天只影响环境层：雨声循环已由本系统的天气通道负责，音乐总监把鸟/虫让位。
+func _sync_music_context() -> void:
+	if MusicDirector == null:
+		return
+	_music_night = EnvironmentAPI.is_night(time_of_day)
+	MusicDirector.set_time_of_day(bool(_music_night))
+	MusicDirector.set_context("rain", weather == WEATHER_RAIN)
 
 
 # ─────────────────────────────── 夜间光源（PLACEHOLDER）────────────────────────────────
@@ -297,6 +321,8 @@ func set_weather(name: String, intensity: Variant = "normal") -> void:
 	weather_intensity = inten
 	weather_changed.emit(weather, weather_intensity)
 	_apply_weather_audio()
+	# 雨/晴同步给音乐总监：雨天环境层让位（鸟叫不能出现在雨里），音乐本身不变
+	_sync_music_context()
 	# 手动设定同样占一个完整天气时段（晴 8~16h / 雨 3~7h），到点后自动轮换；
 	# 剧本要永久锁定某天气时调 set_weather_auto(false)。
 	_schedule_weather()

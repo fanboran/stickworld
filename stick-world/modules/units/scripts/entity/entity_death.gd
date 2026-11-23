@@ -72,6 +72,12 @@ func on_died() -> void:
 	var dead_anim: String = Anims.pick_dead_anim(
 			health != null and health.died_from_headshot)
 	_entity._visual.play(dead_anim)
+	# 倒地音补位：小兵代理档的 rig 不发动画事件（死亡动画里的 fall/Thump 永远不会响），
+	# 由死亡收口直接补一声。非代理单位由动画数据自带的 Sound 发声，这里不重复。
+	var rig: Node2D = _entity.rig
+	if AudioManager != null and rig != null and rig.has_method("is_crowd_proxied") \
+			and rig.is_crowd_proxied():
+		AudioManager.play_event("weapon_fall", _entity.global_position)
 	# 禁用 hitbox 避免继续被攻击
 	if _entity.hitbox != null:
 		_entity.hitbox.set_deferred("monitorable", false)

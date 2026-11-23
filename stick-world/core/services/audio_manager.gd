@@ -379,6 +379,9 @@ const SFX_EVENTS := {
 	"game_started":       "res://assets/audio/sfx/game_started.wav",
 	"game_saved":         "res://assets/audio/sfx/game_saved.wav",
 	"build_complete":     "res://assets/audio/sfx/build_complete.wav",
+	# 建筑升级：**无专属资产【提案/待定】**，暂复用 game_saved 的两音上行铃
+	#（轻快的"成了"，与 build_complete 的落定+五度铃区分开）。专属升级音就位后只改这行。
+	"build_upgraded":     "res://assets/audio/sfx/game_saved.wav",
 	"quest_done":         "res://assets/audio/sfx/quest_done.wav",
 	"victory_fanfare":    "res://assets/audio/sfx/victory_fanfare.wav",
 	"battle_started":     "res://assets/audio/sfx/battle_started.wav",
@@ -466,6 +469,7 @@ const SFX_POLICY := {
 	"game_started":      {"prio": 10, "min_ms": 1000, "merge_slots": 1, "jitter": 0.00, "spatial": false, "instant": true},
 	"game_saved":        {"prio": 10, "min_ms": 500,  "merge_slots": 1, "jitter": 0.00, "spatial": false, "instant": true},
 	"build_complete":    {"prio": 10, "min_ms": 400,  "merge_slots": 1, "jitter": 0.00, "spatial": true,  "instant": true},
+	"build_upgraded":    {"prio": 10, "min_ms": 400,  "merge_slots": 1, "jitter": 0.00, "spatial": true,  "instant": true},
 	"quest_done":        {"prio": 10, "min_ms": 500,  "merge_slots": 1, "jitter": 0.00, "spatial": false, "instant": true},
 	"victory_fanfare":   {"prio": 10, "min_ms": 3000, "merge_slots": 1, "jitter": 0.00, "spatial": false, "instant": true},
 	"battle_started":    {"prio": 10, "min_ms": 2000, "merge_slots": 1, "jitter": 0.00, "spatial": false, "instant": true},
@@ -478,7 +482,7 @@ const SFX_POLICY := {
 	"unit_hurt":         {"prio":  7, "min_ms": 90,   "merge_slots": 2, "jitter": 0.12, "spatial": true},
 	"weapon_swoosh":     {"prio":  4, "min_ms": 50,   "merge_slots": 2, "jitter": 0.12, "spatial": true},
 	"weapon_thump":      {"prio":  7, "min_ms": 120,  "merge_slots": 2, "jitter": 0.10, "spatial": true},
-	"weapon_clang":      {"prio":  4, "min_ms": 1500, "merge_slots": 2, "jitter": 0.08, "spatial": true},
+	"weapon_clang":      {"prio":  4, "min_ms": 400,  "merge_slots": 2, "jitter": 0.08, "spatial": true},
 	"weapon_fall":       {"prio":  7, "min_ms": 120,  "merge_slots": 1, "jitter": 0.08, "spatial": true},
 	"weapon_headbutt":   {"prio":  7, "min_ms": 120,  "merge_slots": 1, "jitter": 0.08, "spatial": true},
 	"weapon_blast":      {"prio":  7, "min_ms": 150,  "merge_slots": 2, "jitter": 0.08, "spatial": true},

@@ -109,6 +109,7 @@ INTEGRATION_SUITES=(
 	"tests/integration/test_town_life_worksite.tscn"
 	"tests/integration/test_music_director.tscn"
 	"tests/integration/test_sfx_policy.tscn"
+	"tests/integration/test_audio_coverage.tscn"
 	"tests/integration/test_weapon_sfx_bridge.tscn"
 	"tests/integration/test_battle_ambience.tscn"
 	"tests/integration/test_sim_tree_order.tscn"

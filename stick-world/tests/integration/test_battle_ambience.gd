@@ -135,15 +135,15 @@ func _test_tiering() -> void:
 	# 大会战档（≥40）
 	EventBus.battle_engagement_changed.emit("amb_test_tier", 60)
 	_runner.assert_approx(float(MusicDirector.get_battle_ambience_report()["level"]),
-		0.34, 0.001, "60 人应落大会战档 0.34")
+		0.70, 0.001, "60 人应落大会战档 0.70")
 	# 接战档（≥12）
 	EventBus.battle_engagement_changed.emit("amb_test_tier", 20)
 	_runner.assert_approx(float(MusicDirector.get_battle_ambience_report()["level"]),
-		0.24, 0.001, "20 人应落接战档 0.24")
+		0.50, 0.001, "20 人应落接战档 0.50")
 	# 小接触档（<12）
 	EventBus.battle_engagement_changed.emit("amb_test_tier", 5)
 	_runner.assert_approx(float(MusicDirector.get_battle_ambience_report()["level"]),
-		0.15, 0.001, "5 人应落小接触档 0.15")
+		0.30, 0.001, "5 人应落小接触档 0.30")
 	# 未激活时推送应被忽略（多场战斗结束后散落的迟到信号不抬声场）
 	EventBus.battle_ended.emit("amb_test_tier", true)
 	EventBus.battle_engagement_changed.emit("amb_test_tier", 99)

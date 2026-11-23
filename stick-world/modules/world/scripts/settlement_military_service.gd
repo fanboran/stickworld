@@ -60,15 +60,39 @@ func _on_soldiers_demobilized(person_ids: Array) -> void:
 
 
 ## 地图加载/读档后经济人口实体被重新 spawn：在役士兵重新换装（村民→士兵）。
+## 跨图/读档后 person.entity_id 指向旧实例：先按实体 meta economy_person_id
+## 反查新实体并回绑，否则经济账与场景实体永久失联（C6 余项）。
 func _reequip_soldiers() -> void:
 	if _api == null:
 		return
+	var by_pid := _map_person_entities()
 	for p in _api.get_people():
 		if not bool(p.get("soldier", false)):
 			continue
+		var pid := String(p.get("id", ""))
 		var entity: Node = _entity_of(p)
-		if entity != null:
-			_equip(entity, String(p.get("id", "")))
+		if entity == null:
+			entity = by_pid.get(pid)
+		if entity == null:
+			continue
+		if String(p.get("entity_id", "")) != str(entity.get_instance_id()):
+			_api.bind_entity(pid, str(entity.get_instance_id()))
+		_equip(entity, pid)
+
+
+## 当前地图上带经济人口锚的实体 {person_id: Node}（快照跨图恢复时写入 meta）
+func _map_person_entities() -> Dictionary:
+	var out: Dictionary = {}
+	var map: Node2D = _root.get_current_map() if _root.has_method("get_current_map") else null
+	if map == null or not map.has_method("get_entities"):
+		return out
+	for e in map.get_entities():
+		if e == null or not is_instance_valid(e) or not e.has_meta("economy_person_id"):
+			continue
+		var pid := String(e.get_meta("economy_person_id"))
+		if not pid.is_empty():
+			out[pid] = e
+	return out
 
 
 func _on_battle_settled(_battle_id: String, summary: Dictionary) -> void:

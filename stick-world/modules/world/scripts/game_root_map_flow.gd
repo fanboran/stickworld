@@ -156,6 +156,12 @@ func _spawn_travel_followers(map: Node2D, player: Node2D, spawn_y: float) -> Arr
 			var villager: Variant = m.get("is_villager")
 			if villager != null:
 				f.set("is_villager", bool(villager))
+			# 经济人口锚随行（C6）：兵役桥 map_loaded 后按 person_id 回绑新实体 id
+			var pid := String(m.get("person_id", ""))
+			if not pid.is_empty():
+				f.set_meta("economy_person_id", pid)
+			if bool(m.get("economy_soldier", false)):
+				f.set_meta("economy_soldier", true)
 			# 修正 Y：脚部对齐
 			if f.get("foot_offset") != null:
 				f.global_position.y = spawn_y - f.foot_offset

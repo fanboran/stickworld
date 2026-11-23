@@ -25,6 +25,7 @@ func _ready() -> void:
 	_runner.add_test("BalanceConfig: get_all_of_type 返回行数组", _test_get_all_of_type)
 	_runner.add_test("BalanceConfig: 空数据返回 null/空数组（精确警告）", _test_empty_data)
 	_runner.add_test("BalanceConfig: reload 幂等（重复调用数据稳定）", _test_reload_idempotent)
+	_runner.add_test("BalanceConfig: 导出包 .tres.remap 识别（发行包数据不回退默认）", _test_remap_scan)
 	_runner.run()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
@@ -40,6 +41,14 @@ func _test_autoload_loaded() -> void:
 	# 修复前此处 data 为空（只有 SystemSetup.setup() 才填充）
 	_runner.assert_false(bc.data.is_empty(), "autoload 阶段 data 不应为空")
 	_runner.assert_gt(bc._type_paths.size(), 0, "类型路径表不应为空")
+
+
+## 导出包资源转 .tres.remap 的识别（编辑期 .tres 同样通过；其它文件拒绝）
+func _test_remap_scan() -> void:
+	_runner.assert_true(ScriptBalanceConfig._is_table_file("stickmen.tres"), "编辑期 .tres 识别")
+	_runner.assert_true(ScriptBalanceConfig._is_table_file("stickmen.tres.remap"), "导出包 .tres.remap 识别")
+	_runner.assert_false(ScriptBalanceConfig._is_table_file("config.json"), "非平衡表不误收")
+	_runner.assert_false(ScriptBalanceConfig._is_table_file("stickmen.res"), ".res 不在平衡表约定内")
 
 
 func _test_get_value_real() -> void:

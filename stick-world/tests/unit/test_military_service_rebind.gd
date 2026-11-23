@@ -39,7 +39,7 @@ class FakeRoot extends Node:
 		return map
 
 
-class FakeAPI extends RefCounted:
+class FakeAPI extends Node:
 	var people: Array = []
 	var bound: Array = []
 
@@ -69,6 +69,14 @@ func _ready() -> void:
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
 
 
+## 真实"已释放实例 id"：先建后 free，取其 id（超范围假 id 会触发引擎 slot 越界错误）
+func _stale_id() -> String:
+	var tmp := Node.new()
+	var iid := tmp.get_instance_id()
+	tmp.free()
+	return str(iid)
+
+
 func _make_env(eid: Variant) -> Array:
 	var root := FakeRoot.new()
 	var map := FakeMap.new()
@@ -82,7 +90,7 @@ func _make_env(eid: Variant) -> Array:
 
 
 func _test_rebind_by_meta() -> void:
-	var env := _make_env("123456789")
+	var env := _make_env(_stale_id())
 	var svc = env[0]
 	var api: FakeAPI = env[1]
 	var map: FakeMap = env[2]
@@ -94,6 +102,7 @@ func _test_rebind_by_meta() -> void:
 	if api.bound.size() == 1:
 		_runner.assert_equal(String(api.bound[0][0]), "p1", "回绑人口 id")
 		_runner.assert_equal(String(api.bound[0][1]), str(unit.get_instance_id()), "回绑新实体 id")
+	(env[1] as Node).free()
 	(env[0] as Node).free()
 	env[3].free()
 	unit.free()
@@ -108,13 +117,14 @@ func _test_keep_valid() -> void:
 	map.ents = []
 	svc._reequip_soldiers()
 	_runner.assert_equal(api.bound.size(), 0, "entity_id 有效时不重复改绑")
+	(env[1] as Node).free()
 	(env[0] as Node).free()
 	env[3].free()
 	unit.free()
 
 
 func _test_equip_after_rebind() -> void:
-	var env := _make_env("42")
+	var env := _make_env(_stale_id())
 	var svc = env[0]
 	var map: FakeMap = env[2]
 	var unit := FakeUnit.new()
@@ -126,6 +136,7 @@ func _test_equip_after_rebind() -> void:
 	_runner.assert_true(unit.has_meta("economy_soldier"), "economy_soldier meta")
 	_runner.assert_true(unit.has_meta("economy_person_id"), "person 锚保留")
 	_runner.assert_equal(unit.weapon_mount.weapon_type, 1, "铁矛 → weapon_type 1")
+	(env[1] as Node).free()
 	(env[0] as Node).free()
 	env[3].free()
 	unit.free()

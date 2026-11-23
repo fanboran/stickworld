@@ -54,6 +54,10 @@ func export_squads() -> Array:
 				"weapon_type": weapon,
 				"faction_id": int(faction_id) if faction_id != null else 0,
 				"is_villager": bool(is_villager) if is_villager != null else false,
+				# 经济人口锚（C6）：士兵跨图后 economy person.entity_id 失效，
+				# 带 person_id 在新图实体上重建 meta，兵役桥据此回绑。
+				"person_id": String(u.get_meta("economy_person_id", "")),
+				"economy_soldier": u.has_meta("economy_soldier"),
 			})
 		var leader_iid: int = 0
 		if s["leader"] != null and is_instance_valid(s["leader"]):

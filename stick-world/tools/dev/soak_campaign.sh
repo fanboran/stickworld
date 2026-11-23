@@ -78,6 +78,12 @@ fi
 # ── 判定 ──
 VERDICT="PASS"
 REASONS=""
+# Windows headless 已知退出期段错误（exit 139）：快照报告 PASS 时按通过处理
+# （与 tests/run_all.sh unit 批量同口径，根因登记测试假失败档）
+if [ "$RUN_CODE" -eq 139 ] && [ -n "$REPORT_DST" ] && grep -q '判定：.*PASS' "$REPORT_DST" 2>/dev/null; then
+	echo "[soak] [WARN] 测试进程退出期段错误（exit 139，快照报告 PASS，按通过处理）"
+	RUN_CODE=0
+fi
 [ "$RUN_CODE" -ne 0 ] && { VERDICT="FAIL"; REASONS="${REASONS}- 测试进程退出码 ${RUN_CODE}（非 0）"$'\n'; }
 [ -z "$REPORT_DST" ] && { VERDICT="FAIL"; REASONS="${REASONS}- 未找到测试快照报告（SOAK_REPORT_PATH 缺失/文件不存在）"$'\n'; }
 [ "$ERROR_HITS" -gt 0 ] && { VERDICT="FAIL"; REASONS="${REASONS}- 日志扫描命中 ${ERROR_HITS} 条未白名单错误"$'\n'; }

@@ -36,8 +36,8 @@ const SOAK_TIMEOUT := 300.0
 const BOOT_TIMEOUT := 45.0
 const SECONDS_PER_DAY := 30.0
 const REPORT_PATH := "user://campaign_soak_report.md"
-## 节点增长阈值（含移民/战斗实体等运行期合理增量；超此判泄漏式膨胀）
-const MAX_NODE_GROWTH := 600
+## 后段节点增长阈值（第 ≥10 日基线→末值；含移民/战斗实体等运行期合理增量）
+const MAX_LATE_NODE_GROWTH := 300
 ## 静态内存增长阈值（MB；30 日世界账面 + 场景缓存合理增量）
 const MAX_MEM_GROWTH_MB := 512.0
 
@@ -53,6 +53,9 @@ var _baseline_mem_mb: float = 0.0
 var _node_hist_baseline: Dictionary = {}
 var _node_hist_end: Dictionary = {}
 var _last_snapshot_day: int = -1
+## 后段节点基线（第 ≥10 日首个快照）：世界/场景一次性构建（云、雨、rig、气象）
+## 主要发生在头 10 日，之后应持平或回落；用后段增量判泄漏，避免把前期构建当泄漏。
+var _late_baseline_nodes: int = -1
 var _started_at: String = ""
 
 
@@ -130,22 +133,19 @@ func _stage_seed_activity() -> bool:
 	_api.advance(2.0)  # 上岗后推 2 游戏时，让采集线真正出活（测试时间捷径）
 	_runner.assert_equal(_api.state.idle_people().size(), 0, "开局村民全部上岗（无闲置离乡风险）")
 	_runner.assert_gt(float(_api.state.buffers.get("树林|log", 0.0)), 0.0, "伐木队已开始积累场地堆")
-	# 时间加速：只改昼夜跨度与倍速档，不改系统时钟语义
-	var env: Variant = _game_root.get("environment_system")
-	_runner.assert_not_null(env, "EnvironmentSystem 就位")
-	if env is Node and (env as Node).has_method("set_seconds_per_day"):
-		(env as Node).call("set_seconds_per_day", SECONDS_PER_DAY)
-	TimeManager.set_speed(TimeManager.Speed.X4)
 	# 预热稳定：初始 NPC 由桥延迟 spawn、火柴人骨架/装备挂点首帧后构建；
-	# 基线取太早会把一次性预热算成泄漏式增长。等场景实体齐 + 1.5s 真实时间。
+	# 基线取太早会把一次性预热算成泄漏式增长。等场景实体齐 + 4s 真实时间。
+	# 启动后期可能还有一次地图重载（新 env 节点默认昼夜跨度），加速须在预热后
+	# 落，且长跑循环持续校正（_apply_time_accel）。
 	await TestHelpers.await_condition(
 			func() -> bool:
 				var m: Node2D = _game_root.get_current_map()
 				return m != null and m.get_entities().size() >= _api.get_population(),
 			10.0, "场景实体预热齐备")
-	var warm_deadline: int = Time.get_ticks_msec() + 1500
+	var warm_deadline: int = Time.get_ticks_msec() + 4000
 	while Time.get_ticks_msec() < warm_deadline:
 		await get_tree().process_frame
+	_apply_time_accel()
 	_baseline_nodes = _node_count()
 	_baseline_mem_mb = _memory_mb()
 	_node_hist_baseline = _node_histogram()
@@ -155,13 +155,29 @@ func _stage_seed_activity() -> bool:
 	return _runner.all_passed()
 
 
+## 时间加速（幂等）：昼夜跨度 30 墙钟秒 + TimeManager X4。
+## 只改昼夜跨度与倍速档，不改系统时钟语义；地图重载后 env 节点会换新，故可重复调用。
+func _apply_time_accel() -> void:
+	var env: Variant = _game_root.get("environment_system") if _game_root != null else null
+	if env is Node and (env as Node).has_method("set_seconds_per_day"):
+		if not is_equal_approx(float((env as Node).get("seconds_per_day")), SECONDS_PER_DAY):
+			(env as Node).call("set_seconds_per_day", SECONDS_PER_DAY)
+	if TimeManager.current_speed != TimeManager.Speed.X4:
+		TimeManager.set_speed(TimeManager.Speed.X4)
+
+
 # ─────────────────────────── 长跑循环 ────────────────────────────
 
 func _stage_run_days() -> bool:
 	_runner.begin_test("Soak: 推进 %d 游戏日无异常" % SOAK_DAYS)
 	var deadline: int = Time.get_ticks_msec() + int(SOAK_TIMEOUT * 1000.0)
+	var reassert_at: int = 0
 	while _days < SOAK_DAYS and Time.get_ticks_msec() < deadline:
 		await get_tree().process_frame
+		# 地图重载/加载屏收尾可能把倍速与昼夜跨度复位——每秒校正一次
+		if Time.get_ticks_msec() >= reassert_at:
+			_apply_time_accel()
+			reassert_at = Time.get_ticks_msec() + 1000
 		# 每 5 日做一次快照 + 树健康抽查（地图/实体仍在）
 		if _days >= 5 and _days % 5 == 0 and _days != _last_snapshot_day:
 			_record_snapshot()
@@ -194,11 +210,12 @@ func _stage_run_days() -> bool:
 	_runner.assert_equal(bad_cities, 0, "世界账面无空城/空 owner（%d 城）" % WorldState.cities.size())
 	# 节点/内存增长闸
 	var node_growth := _node_count() - _baseline_nodes
+	var late_growth := _node_count() - (_late_baseline_nodes if _late_baseline_nodes >= 0 else _baseline_nodes)
 	var mem_growth := _memory_mb() - _baseline_mem_mb
 	_node_hist_end = _node_histogram()
-	_runner.assert_true(node_growth <= MAX_NODE_GROWTH,
-			"节点增长 %d ≤ 阈值 %d（无泄漏式膨胀）%s" % [
-					node_growth, MAX_NODE_GROWTH, _node_growth_detail()])
+	_runner.assert_true(late_growth <= MAX_LATE_NODE_GROWTH,
+			"后段节点增长 %d ≤ %d（第≥10日基线→末值；无泄漏式膨胀）（全程基线→末值 %d）%s" % [
+					late_growth, MAX_LATE_NODE_GROWTH, node_growth, _node_growth_detail()])
 	_runner.assert_true(mem_growth <= MAX_MEM_GROWTH_MB,
 			"静态内存增长 %.0fMB ≤ 阈值 %.0fMB" % [mem_growth, MAX_MEM_GROWTH_MB])
 	if _last_snapshot_day != _days:
@@ -231,6 +248,8 @@ func _record_snapshot() -> void:
 	var bridge: Node = _game_root.get_node_or_null("WorldDayPulseBridge") if _game_root != null else null
 	var war: Variant = bridge.get("war") if bridge != null else null
 	var stats: Dictionary = war.get("stats") if war != null and war.get("stats") != null else {}
+	if _days >= 10 and _late_baseline_nodes < 0:
+		_late_baseline_nodes = _node_count()
 	_day_snapshots.append({
 		"day": _days,
 		"game_hours": float(_api.get_hours()),

@@ -35,6 +35,8 @@ extends RefCounted
 ##   rig.scale.x 翻转对 MMI 天然生效（父变换）。
 
 const Skel := preload("res://modules/stick_rig/scripts/stickman_skeleton.gd")
+## 护甲部件扫描子域（护甲几何不在 SKELETON_DATA 里，只能扫 rig 树）
+const ArmorScan := preload("res://modules/stick_rig/scripts/stickman_batch_armor.gd")
 
 # ===== 开关（BalanceConfig 是 Excel 导出行数据，无 bool 配置机制；ProjectSettings + 环境变量兜底）=====
 ## 工程设置键：project.godot [render] 段写 batch_rig=false 可关闭批渲染（默认开）。
@@ -416,6 +418,8 @@ static func _get_circle_mesh() -> ArrayMesh:
 var _rig: Skeleton2D
 ## 骨骼树先序数组（父必在子之前）——累乘基准
 var _bones_pre: Array = []  # Bone2D
+## Bone2D → 先序下标（部件扫描时把容器挂到所属骨）
+var _bone_idx: Dictionary = {}
 ## 每根骨骼的节点父在先序数组中的下标（-1 = rig 直属，acc 基准为单位阵）
 var _parent_idx: PackedInt32Array = PackedInt32Array()
 ## 先序累乘结果缓存（flush 复用，避免每帧分配）
@@ -479,6 +483,11 @@ func reconfigure(thickness_scale: float, colors: Dictionary) -> void:
 	_dirty = true
 
 
+## 装备皮肤变化（护甲件增减/换色）：重建实例表与 4 桶 MMI（换装低频）
+func rebuild_for_skin() -> void:
+	ArmorScan.rebuild_for_skin(self)
+
+
 ## 描边宽更新（画布缩放变化时由 StickmanRig._update_outline_zoom 调用，低频）：
 ## 重烘 4 桶预烘局部变换（描边件宽随 eff）并立即重写实例缓冲；骨骼树未变，
 ## 实例数/槽位不变，MMI 无需重建。
@@ -515,11 +524,12 @@ func flush() -> void:
 #  内部：构建与写入
 # ============================================================
 
-## 骨骼树先序遍历（含父下标记录）+ 按部件参数生成 4 桶实例表。
-## 先序 = 旧 canvas 绘制序（部件容器是骨骼子节点，树序即绘制序），
-## 复刻 reorder_render_order 整理后的腿→躯干→颈/头→内臂→外臂层次。
+## 骨骼树先序遍历（含父下标记录）+ 4 桶实例表。
+## 身体件按 SKELETON_DATA 烘（批路径 rig 不建肢体节点）；护甲件扫 rig 树
+## sprite_armor_* 可见容器（OverlayScan，身体前/后两遍保证覆盖序）。
 func _rebuild_instance_data() -> void:
 	_bones_pre.clear()
+	_bone_idx.clear()
 	_parent_idx = PackedInt32Array()
 	_bidx = []
 	_xform = []
@@ -542,81 +552,26 @@ func _rebuild_instance_data() -> void:
 			key = id
 		if not limb_by_parent.has(key):
 			limb_by_parent[key] = data
+	_parent_idx = ArmorScan.index_bones(_rig, _bones_pre, _bone_idx)
+	var sc: Color = _colors.get("outline", Skel.DEFAULT_OUTLINE)
+	ArmorScan.scan(_rig, _bone_idx, true, _ow, sc, _bidx, _xform, _color)
 	_walk_and_emit(_rig, -1, limb_by_parent)
+	ArmorScan.scan(_rig, _bone_idx, false, _ow, sc, _bidx, _xform, _color)
 	if _acc.size() != _bones_pre.size():
 		var acc: Array[Transform2D] = []
 		acc.resize(_bones_pre.size())
 		_acc = acc
 
 
-## 递归：先序收集 Bone2D 并对每根骨骼 emit 其挂载的部件（父骨骼 acc 基准 = 该骨骼先序下标）。
-func _walk_and_emit(node: Node, parent_idx: int, limb_by_parent: Dictionary) -> void:
+## 递归身体件：按已建好的骨先序下标 emit 参数表部件（父骨骼 acc 基准 = 该骨下标）。
+func _walk_and_emit(node: Node, _parent_idx_unused: int, limb_by_parent: Dictionary) -> void:
 	for child in node.get_children():
 		if child is Bone2D:
-			var bone := child as Bone2D
-			var idx := _bones_pre.size()
-			_bones_pre.append(bone)
-			_parent_idx.append(parent_idx)
-			var id: int = Skel.BONE_NAME_TO_ID.get(bone.name, -1)
+			var idx: int = int(_bone_idx.get(child, 0))
+			var id: int = Skel.BONE_NAME_TO_ID.get(child.name, -1)
 			if id >= 0 and limb_by_parent.has(id):
-				_emit_limb(limb_by_parent[id], idx)
-			_walk_and_emit(bone, idx, limb_by_parent)
-
-
-## 把一段肢体拆进 4 桶（中段矩形 + 两端圆头；CIRCLE 型只有单个圆）。
-## 局部变换预烘（容器变换 × 尺寸缩放），运行时只需再乘父骨骼 acc。
-## 尺寸语义与旧 _build_limb 逐位对齐：
-##   矩段 fill：Line2D 点距 length、宽 thickness*scale、圆头 → 总长 length+width；
-##   stroke：同点位宽 +2*OUTLINE。
-##   注意：quad 网格边长 1（scale=边长），圆网格半径 1（**scale=半径**，直径要 ÷2）——
-##   Line2D 圆头直径=线宽、旧头部 Polygon2D 半径 r，故圆实例 scale 取 w/2、(w+4)/2、
-##   r、r+ow（半径语义）。头部：r = max(length, width*2)/2，stroke 外扩 OUTLINE。
-## 桶下标：0=描边矩形 1=描边圆头 2=填充矩形 3=填充圆头。
-func _emit_limb(data: Dictionary, bone_pre_idx: int) -> void:
-	var node_type: int = int(data.get("type", -1))
-	var length := float(data.get("length", 1))
-	var w := maxf(float(data.get("thickness", 0)) * _thickness_scale, 1.0)
-	var fill_color: Color = Skel._color_for_type(node_type, _colors)
-	var stroke_color: Color = _colors.get("outline", Skel.DEFAULT_OUTLINE)
-	var ow := _ow
-	if node_type == Skel.TYPE_CIRCLE:
-		var r := maxf(length, w * 2.0) / 2.0
-		@warning_ignore("confusable_local_declaration")
-		# 圆心沿挂载骨（head）向上偏 HEAD_ORBIT：旋转绕颈根公转（旧 (x,y) 挂法圆心
-		# 钉在骨原点，旋转不可见）
-		var base := Transform2D(0.0, Vector2(0.0, -Skel.HEAD_ORBIT))
-		_push(1, bone_pre_idx, base * _scale2(r + ow, r + ow), stroke_color)
-		_push(3, bone_pre_idx, base * _scale2(r, r), fill_color)
-		return
-	# 矩段：容器 = 段中点、旋向对齐父子骨骼连线（与旧 _build_limb 同式）
-	var dir := Vector2(data["x"], data["y"])
-	var base := Transform2D(dir.angle(), dir / 2.0)
-	var half := length / 2.0
-	# stroke：加宽的三件（中段 + 两端圆头）；圆头直径 = 线宽 → 圆实例 scale = 半径
-	var sw := w + ow * 2.0
-	_push(0, bone_pre_idx, base * _scale2(length, sw), stroke_color)
-	_push(1, bone_pre_idx, base * _shift_scale(Vector2(-half, 0.0), sw / 2.0, sw / 2.0), stroke_color)
-	_push(1, bone_pre_idx, base * _shift_scale(Vector2(half, 0.0), sw / 2.0, sw / 2.0), stroke_color)
-	# fill：中段 + 两端圆头
-	_push(2, bone_pre_idx, base * _scale2(length, w), fill_color)
-	_push(3, bone_pre_idx, base * _shift_scale(Vector2(-half, 0.0), w / 2.0, w / 2.0), fill_color)
-	_push(3, bone_pre_idx, base * _shift_scale(Vector2(half, 0.0), w / 2.0, w / 2.0), fill_color)
-
-
-func _push(bucket: int, bone_pre_idx: int, xform: Transform2D, color: Color) -> void:
-	_bidx[bucket].append(bone_pre_idx)
-	_xform[bucket].append(xform)
-	_color[bucket].append(color)
-
-
-## 纯缩放阵（局部轴向缩放；Transform2D 无 (rot,pos,scale) 三参构造，用基向量直拼）
-func _scale2(sx: float, sy: float) -> Transform2D:
-	return Transform2D(Vector2(sx, 0.0), Vector2(0.0, sy), Vector2.ZERO)
-
-
-## 平移后再缩放：圆头中心在段端点、直径 = 宽
-func _shift_scale(off: Vector2, sx: float, sy: float) -> Transform2D:
-	return Transform2D(0.0, off) * _scale2(sx, sy)
+				ArmorScan.emit_limb(limb_by_parent[id], idx, _thickness_scale, _colors, _ow, _bidx, _xform, _color)
+			_walk_and_emit(child, idx, limb_by_parent)
 
 
 ## 创建 4 桶 MMI（rig 首位子节点：武器/盾 Sprite2D 在骨骼子树内，树序在后 = 盖住身体，

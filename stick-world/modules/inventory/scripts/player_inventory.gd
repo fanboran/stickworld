@@ -82,6 +82,25 @@ func armor_speed_factor() -> float:
 			* _stat_product(SlotType.LEGS, "speed_penalty", 1.0)
 
 
+## 装备皮肤 spec（护甲/头盔外观档；与数值同一份 ItemDef 数据源——
+## armor_tier 在 ItemDB 定义，视觉层不按 def_id 猜材质）。
+## head/chest/legs = ItemsAPI.armor_visual_tier；空槽 = 0。
+func equip_visual() -> Dictionary:
+	return {
+		"head": ItemsAPI.armor_visual_tier(_equipped_id(SlotType.HEAD)),
+		"chest": ItemsAPI.armor_visual_tier(_equipped_id(SlotType.CHEST)),
+		"legs": ItemsAPI.armor_visual_tier(_equipped_id(SlotType.LEGS)),
+		"shield": 1 if has_shield() else 0,
+		"weapon": 1,
+	}
+
+
+## 装备槽当前物品 def_id（空槽 = 空 StringName）
+func _equipped_id(slot: SlotType) -> StringName:
+	var s: ItemStack = get_equipped(slot)
+	return s.def_id if s != null and not s.is_empty() else &""
+
+
 # ─────────────────────────────── 背包存取 ────────────────────────────────
 
 ## 放入物品（列表制：合并进该类条目，超 max_stack 的部分返回余量）

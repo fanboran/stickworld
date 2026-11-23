@@ -22,10 +22,14 @@ const STARTER_EQUIP: Array[StringName] = [
 	&"arm_head_cloth", &"arm_chest_cloth", &"arm_legs_cloth",
 ]
 ## 开局背包（原型全武器开放原则：与玩家全能换装的自由度等价；
-## 弓耗弹——配一叠箭让远程从开局即可用，战场掉落是后续补箭来源）
+## 弓耗弹——配一叠箭让远程从开局即可用，战场掉落是后续补箭来源）。
+## 护甲皮/锁子两套随包（开局穿布甲）：原型期让三档外观都可试穿验证，
+## 数值增量与布甲同源（armor_tier + 减伤/移速字段），非并行状态。
 const STARTER_PACK: Array = [
 	[&"wpn_spear_001", 1], [&"wpn_bow_001", 1], [&"wpn_pickaxe_001", 1],
 	[&"wpn_staff_001", 1], [&"ammo_arrow_001", 50], [&"con_bandage", 5],
+	[&"arm_head_leather", 1], [&"arm_chest_leather", 1], [&"arm_legs_leather", 1],
+	[&"arm_head_mail", 1], [&"arm_chest_mail", 1], [&"arm_legs_mail", 1],
 ]
 ## 开局 Hotbar 预指派（1-6：五武器+绷带——滚轮/数字键即刻可切）
 const STARTER_HOTBAR: Array[StringName] = [
@@ -166,6 +170,9 @@ func _on_user_control_ended(entity: Node) -> void:
 	if entity != null and is_instance_valid(entity) and "armor_speed_factor" in entity:
 		entity.armor_speed_factor = 1.0
 		entity.armor_damage_reduction = 0.0
+	# 装备皮肤还原成实体自己的 loadout（玩家背包的护甲外观不留给 NPC）
+	if entity != null and is_instance_valid(entity) and entity.has_method("refresh_equip_skin"):
+		entity.refresh_equip_skin()
 	_entity = null
 
 
@@ -199,6 +206,10 @@ func _apply_equipment_to_entity() -> void:
 	if "armor_speed_factor" in _entity:
 		_entity.armor_speed_factor = inventory.armor_speed_factor()
 		_entity.armor_damage_reduction = inventory.armor_damage_reduction()
+	# 护甲外观：装备槽 → 皮肤 spec（2D rig 直接落地；HD-2D 宿主逐帧镜像
+	# get_equip_skin）。同一份背包数据驱动数值与外观，无并行状态。
+	if _entity.has_method("set_equip_skin"):
+		_entity.set_equip_skin(inventory.equip_visual())
 
 
 # ─────────────────────────────── 消耗品效果 ────────────────────────────────

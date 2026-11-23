@@ -66,5 +66,6 @@ godot --path stick-world res://tests/dev/dev_playtest.tscn
 | `probe_hud_bands.tscn` | 顶栏按钮群 / 右上时钟区实测矩形打印——`hud_zone_layout.gd` 顶部跨度常数的来源，**顶栏增删按钮后用它复测回填** | `godot --path stick-world res://tests/dev/probe_hud_bands.tscn` |
 | `probe_minimap_geom.tscn` | 小地图几何真值打印（横纵比例尺、各世界线落点、建筑真占地、实体落点）——**核对"位置/比例对不对"用** | `godot --path stick-world res://tests/dev/probe_minimap_geom.tscn` |
 | `probe_minimap_bake.tscn` | 小地图烘焙可行性（全宽取景整条街、隐藏天幕/背景排、关后处理 → 出"照片式"候选图）；结论与四条前提见脚本头注 | `godot --path stick-world res://tests/dev/probe_minimap_bake.tscn` |
+| `probe_armor_skin.tscn` | 装备皮肤 2D 画布四档对照（裸/布/皮/锁子并排；批渲染与矢量路径各出一张）；出图 `temp/armor_probe_{batch,vector}.png`；`STICK_BATCH_RIG=0` 切矢量路径 | `godot --path stick-world res://tests/dev/probe_armor_skin.tscn` |
 | `portfolio_shots.tscn` | 验收图集（主菜单/载入/街景/设置/建造/编制 + 顶部小地图区裁剪与放大版）；出图 `user://shots/` | `godot --path stick-world --resolution 1920x1080 res://tests/dev/portfolio_shots.tscn` |
 | `narrative_achievement_shot.tscn` | 叙事档案面板 + 图章墙验收出图（文本全来自真实事件管线：发射 EventBus 易手/战斗结算/接管 + economy 鸭型佳报 → 服务同码落档；图三走 collection 接管工厂真路径）；出图 `temp/验收截图/narrative_achievement/` | `godot --path stick-world --resolution 1920x1080 res://tests/dev/narrative_achievement_shot.tscn` |

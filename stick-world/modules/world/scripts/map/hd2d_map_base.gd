@@ -334,6 +334,7 @@ func _sync_character_render() -> void:
 			# 只服务格挡判定（隐藏实例），视觉由镜像按同一规则挂进 billboard 骨架
 			if ch.has_method("set_shield_visible") and mount.has_method("shield_visual_enabled"):
 				ch.set_shield_visible(mount.shield_visual_enabled())
+		if ch.has_method("set_equip_skin"): ch.set_equip_skin(body.get_equip_skin())   # 护甲皮肤镜像（幂等）
 		# 盾姿态镜像（盾姿态分层，计划 5）：2D 侧换装依赖 rig（billboard 图为 null
 		# 不生效），经 VisualController 观测口拿当前生效 walk/idle 动画名，镜像层
 		# 自行换装（举盾行军 block_walk / 举盾待命 block_crouch 在 billboard 可见）
@@ -358,7 +359,6 @@ func _sync_character_render() -> void:
 			if ch != null and is_instance_valid(ch):
 				ch.queue_free()
 			_char_map.erase(id)
-
 
 ## 纵深融入（HD-2D 最佳实践第一层）：行走带 y → 实体视觉近大远小 + 接地感。
 ## 只缩 RigHost（视觉骨架），不碰碰撞体；实体体型缩放（_apply_scale）是稀有

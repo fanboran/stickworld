@@ -12,6 +12,10 @@ extends Skeleton2D
 const Skeleton := preload("res://modules/stick_rig/scripts/stickman_skeleton.gd")
 const Anims := preload("res://modules/stick_rig/scripts/stickman_anims.gd")
 const Weapon := preload("res://modules/stick_rig/scripts/stickman_weapon.gd")
+## 装备皮肤（护甲/头盔分档外观；units 经实体 feed spec，本类只管按档落地）
+const Armor := preload("res://modules/stick_rig/scripts/stickman_armor.gd")
+## 装备皮肤子域（spec 归一化/幂等/批渲染重建触发；见 stickman_rig_skin.gd）
+const SkinDomain := preload("res://modules/stick_rig/scripts/stickman_rig_skin.gd")
 const OverlayScript := preload("res://modules/stick_rig/scripts/procedural_overlay.gd")
 const BatchRig := preload("res://modules/stick_rig/scripts/stickman_batch_rig.gd")
 ## 低帧率分桶子域（阈值/重估/叠加层同步；机制注释随码迁移）
@@ -66,6 +70,10 @@ enum WeaponType { SWORD, SPEAR, BOW, SHIELD, UNARMED }
 # ===== 运行时引用 =====
 var _bones: Dictionary = {}
 var _sprites: Dictionary = {}
+## 装备皮肤部件表（StickmanArmor.build 产物；键 = 部件名，值含 cont/fill/stroke）
+var _armor: Dictionary = {}
+## 装备皮肤子域（spec 状态在子域；宿主只留 apply/get 薄壳）
+var _skin = SkinDomain.new()
 ## 批渲染层（MultiMesh 桶；null = 旧矢量部件路径——编辑器/A-B 对照/回滚）
 var _batch: RefCounted = null
 var _anim_player: AnimationPlayer
@@ -383,6 +391,10 @@ func _init_bones() -> void:
 		var result := Skeleton.build_from_scratch(self, thickness_scale, colors, not batch_on)
 		_bones = result["bones"]
 		_sprites = result["sprites"]
+	# 护甲皮肤：身体部件压到骨最前（覆盖序），再挂全量护甲部件（隐藏起步）。
+	# 必须在 batch.setup 之前建好——批渲染 setup 扫描 rig 树里的可见部件。
+	Armor.reorder_limbs_before_bones(self)
+	_skin.install(self)
 	if batch != null:
 		if batch.setup(self, _bones, thickness_scale, colors):
 			_batch = batch
@@ -545,14 +557,16 @@ func _do_rebuild() -> void:
 	_outline_canvas_scale = -1.0
 
 
-## 描边屏幕像素恒定：画布缩放（Camera2D.zoom，含分辨率适配）变化时批量刷新
-## 描边宽。检测用"每帧取一次画布变换缩放 + 浮点比较"，写入只在变化帧发生
-## （百人同屏一帧 ~千次属性写，滚轮缩放低频，成本可忽略）。
-## 补偿公式须除掉 rig 自身 scale（BASE_SCALE × body_scale）：描边宽写在本地
-## 坐标、渲染时再乘节点 scale——0.65× 体型单位若只按画布缩放补偿，本地描边
-## 被灌到超粗（渲染后屏幕占比过大），深灰填充被白描边盖成"白色小人"
-## （视觉验收抓过，1× 机位小护卫）。批渲染路径同口径（StickmanBatchRig
-## 重烘预烘局部变换），矢量路径改 stroke 几何。
+## 应用装备皮肤 spec（{head/chest/legs: 0..3}，缺键 = 无护甲）——子域归一化+幂等
+func apply_equip_skin(spec: Dictionary) -> void:
+	_skin.apply(self, spec)
+
+
+## 当前装备皮肤 spec
+func get_equip_skin() -> Dictionary:
+	return _skin.get_spec()
+
+
 ## 外部驱动描边补偿开关（HD-2D SubViewport 内 rig 无相机：画布缩放恒 1，
 ## 本地自动补偿会把 zoom=1 的宽度烘进纹理，billboard 被世界变焦放大后描边
 ## 等比变粗）。宿主经 set_outline_canvas_scale 推世界 zoom 进来，本侧自动
@@ -573,6 +587,7 @@ func set_outline_canvas_scale(s: float) -> void:
 		_batch.set_outline_width(eff)
 	else:
 		Skeleton.apply_outline_zoom(_sprites, eff)
+		Armor.apply_outline_zoom(_armor, eff)
 
 
 func _update_outline_zoom() -> void:
@@ -592,6 +607,7 @@ func _update_outline_zoom() -> void:
 		_batch.set_outline_width(eff)
 	else:
 		Skeleton.apply_outline_zoom(_sprites, eff)
+		Armor.apply_outline_zoom(_armor, eff)
 
 
 # ============================================================

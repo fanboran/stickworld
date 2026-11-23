@@ -26,6 +26,9 @@ const HEALTH_BAR_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/hea
 const CROWD_RENDERER_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/crowd_renderer.gd")
 ## 骨架定义脚本（StickmanSkeleton：骨骼拓扑/部件参数/颜色与描边常量）
 const SKELETON_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/stickman_skeleton.gd")
+## 装备皮肤脚本（StickmanArmor：护甲/头盔分档程序化部件 + atlas 规格；units 喂 spec，
+## hd2d 关节烘焙链申报格位——跨模块消费一律经本常量）
+const ARMOR_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/stickman_armor.gd")
 ## crowd 预烘库（部件 4 桶表/骨骼拓扑——hd2d 直渲桶与 crowd 共用的部件数学）
 const CROWD_BAKE_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/crowd_renderer_bake.gd")
 ## 批渲染骨架脚本（StickmanBatchRig：wobble 网格/静态网格与常量，直渲血条桶消费）

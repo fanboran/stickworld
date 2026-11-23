@@ -17,6 +17,7 @@ const Catalog := preload("res://modules/hd2d/scripts/interiors/hd2d_interior_cat
 const InteriorState := preload("res://modules/hd2d/scripts/interiors/hd2d_interior_state.gd")
 const Layout := preload("res://modules/hd2d/scripts/interiors/hd2d_interior_layout.gd")
 const Interiors := preload("res://modules/hd2d/scripts/interiors/hd2d_interiors.gd")
+const WindowMask := preload("res://modules/hd2d/scripts/cards/hd2d_window_mask.gd")
 const CARD_SHADER := preload("res://modules/hd2d/shaders/card.gdshader")
 
 var _runner: TestRunner
@@ -25,8 +26,13 @@ var _runner: TestRunner
 ## 卡呈现域替身：只供内景域消费的窄接口（字段名与真 hd2d_cards 对齐）
 class FakeCards:
 	var _card_mats: Array[ShaderMaterial] = []
+	var _interior_mats: Array[ShaderMaterial] = []
+	var _interior_fill_mats: Array[ShaderMaterial] = []
+	var _window_mats: Array[ShaderMaterial] = []
 	func _card_visual_height(_card: String) -> float:
 		return 300.0
+	func _card_base_cut(_card: String) -> float:
+		return 0.0
 	func _cam_basis() -> Basis:
 		var t := deg_to_rad(26.0)
 		return Basis(Vector3(1, 0, 0), Vector3(0, cos(t), -sin(t)),
@@ -55,6 +61,7 @@ func _ready() -> void:
 	_runner.add_test("落位: 只缩不放与钉基线公式", _test_layout_place)
 	_runner.add_test("落位: 缩放下限与交互区矩形", _test_layout_zone)
 	_runner.add_test("组件: 单卡登记→换装→回装（真资产）", _test_component_lifecycle)
+	_runner.add_test("窗掩码: glow 亮块→白掩码，全黑→null", _test_window_mask)
 	_runner.run()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
@@ -198,7 +205,14 @@ func _test_component_lifecycle() -> void:
 	_runner.track_node(mi)
 	dom.register_front_card("smithy1_w8", -7.5, 0.45, 0.65, mi)
 	_runner.assert_equal(dom.entry_count(), 1, "登记一条")
-	_runner.assert_equal(fw.cards._card_mats.size(), 2, "内景材质+幽灵材质入昼夜表")
+	_runner.assert_equal(fw.cards._interior_mats.size(), 1, "内景材质单独登记夜档表")
+	_runner.assert_equal(fw.cards._card_mats.size(), 1, "幽灵材质入卡昼夜表")
+	_runner.assert_equal(fw.cards._interior_fill_mats.size(), 1, "补缝衬底登记夜档表")
+	# 补缝衬底与化开同开关：实体态不可见，进区后可见
+	var fill: MeshInstance3D = fw.get_node_or_null("Interiors/IntFill_smithy1_w8")
+	_runner.assert_not_null(fill, "补缝衬底建出")
+	if fill != null:
+		_runner.assert_false(fill.visible, "实体态衬底隐藏（不吃檐口透明区）")
 	dom.finish_build()
 	_runner.assert_not_null(fw.get_node_or_null("InteriorZones"), "交互区容器建出")
 	_runner.assert_equal(dom.get_states().size(), 1, "状态快照可得")
@@ -207,6 +221,8 @@ func _test_component_lifecycle() -> void:
 	_runner.assert_true(mi.material_override != nm, "进区换装幽灵材质")
 	_runner.assert_lt((mi.material_override as ShaderMaterial).get_shader_parameter("fade"), 1.0,
 		"fade 开始下降")
+	if fill != null:
+		_runner.assert_true(fill.visible, "进区衬底显示（补缝）")
 	for i in 10:
 		dom.tick(0.05)
 	_runner.assert_approx(dom.get_states()[0]["alpha"], 0.3, 0.0001, "tick 聚合落 0.3")
@@ -217,3 +233,30 @@ func _test_component_lifecycle() -> void:
 		dom.tick(0.05)
 	_runner.assert_approx(dom.get_states()[0]["alpha"], 1.0, 0.0001, "出区回 1.0")
 	_runner.assert_true(mi.material_override == nm, "回装常档材质")
+	if fill != null:
+		_runner.assert_false(fill.visible, "出区衬底收回")
+
+
+## ── 6. 窗玻璃掩码（glow 层派生）──
+func _test_window_mask() -> void:
+	# 全黑 glow（非自发光材质压黑层）→ 无玻璃 → null
+	var black := Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)
+	black.fill(Color(0.02, 0.02, 0.02, 1.0))
+	_runner.assert_true(WindowMask.build(black) == null, "全黑 glow 无窗格掩码")
+	# 一块白窗（> 阈值）；腐蚀/膨胀后中心仍白、四角仍黑
+	var glow := Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)
+	glow.fill(Color(0.02, 0.02, 0.02, 1.0))
+	for y in range(20, 44):
+		for x in range(20, 44):
+			glow.set_pixel(x, y, Color(1, 1, 1, 1))
+	var tex: ImageTexture = WindowMask.build(glow)
+	_runner.assert_not_null(tex, "白窗块应生成掩码")
+	if tex != null:
+		var img := tex.get_image()
+		var w := img.get_width()
+		var h := img.get_height()
+		_runner.assert_gt(w, 1, "掩码图非 1×1 黑图")
+		_runner.assert_gt(img.get_pixel(w / 2, h / 2).r, 0.9, "窗格中心为白")
+		_runner.assert_lt(img.get_pixel(1, 1).r, 0.1, "角落为黑")
+	# 空白输入安全回退
+	_runner.assert_true(WindowMask.build(null) == null, "null 输入返回 null")

@@ -10,6 +10,7 @@
 | 全流程集成套件 | `stick-world/tests/integration/test_full_campaign.gd/.tscn` | 真 GameRoot 走完「部落新开局 → 立国 → 招募换装 → 编队 → EventBus 出征 → 战斗结算 → 易手 → 反哺 → 80% 城终局」 | `tests/run_all.sh -Match full_campaign`（已登 integration 清单，超时 360s） |
 | 30 日 soak | `stick-world/tests/dev/test_campaign_soak.gd/.tscn` | 真 GameRoot 加速推进 30 游戏日，断言经济产出/人口/战争账本/节点/内存，输出 markdown 快照报告 | `stick-world/tools/dev/soak_campaign.sh`（包装器含日志错误扫描） |
 | 导出包全流程冒烟 | `stick-world/tools/dev/export_full_flow.sh` + `modules/world/scripts/setup/campaign_smoke.gd` | 导出 Windows release 包 → 包内 `--smoke-campaign` 主菜单新开局 → 地图/经济就绪 → PASS/FAIL 结果文件 + 退出码 | `stick-world/tools/dev/export_full_flow.sh` |
+| 包内完整六拍（QA 包） | `stick-world/tools/dev/export_full_campaign.sh` | 临时放开 `tests/*` 排除导出 QA 包，包内直接跑 `test_full_campaign`（5 用例/111 断言），按测试汇总判定，结束恢复预设 | `stick-world/tools/dev/export_full_campaign.sh` |
 
 ## 二、怎么跑
 

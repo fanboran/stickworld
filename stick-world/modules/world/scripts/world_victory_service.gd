@@ -43,6 +43,9 @@ func _check() -> void:
 		var panel: Control = UIAPI.create_world_victory_panel()
 		if (ui_root as CanvasLayer).add_to_slot("ModalOverlay", panel):
 			panel.setup("你已控制 %d / %d 座城市（%.0f%%）——世界在你的名下重新归一。" % [
-				owned, total, 100.0 * float(owned) / float(total)])
+				owned, total, 100.0 * float(owned) / float(total)],
+				{"owned": owned, "total": total,
+				"days": int(float(ws.game_time) / 24.0),
+				"factions": (ws.factions as Dictionary).size()})
 		else:
 			panel.queue_free()

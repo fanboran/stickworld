@@ -207,7 +207,7 @@ func _step_queues(tier: String, widths: Dictionary) -> Dictionary:
 
 func _test_step_background_rows() -> void:
 	var widths: Dictionary = _widths()
-	for tier: String in ["hamlet", "metropolis"]:
+	for tier: String in ["hamlet", "village", "city", "metropolis"]:
 		var conf: Dictionary = SeqPlan.resolve_profile(tier)
 		var out: Dictionary = _seq_out(tier, widths)
 		var front: Dictionary = StreetLayout._step_layout_front_row(conf["prof"],
@@ -217,14 +217,18 @@ func _test_step_background_rows() -> void:
 		var bg: Dictionary = StreetLayout._step_background_rows(conf["pools"], widths,
 				placements, _rng_at(7))
 		var rows: Dictionary = bg["rows"]
-		# 数量守恒：背景总数 = 2 × 前排分区建筑数（core/gate/clutter/gap 不产生背景）
+		# 数量：背景 ≤ 2×前排分区建筑数（core/gate/clutter/gap 不产生背景）。
+		# 适配装填在跨度过紧时预丢弃（先丢最宽非浮动卡），所以是 ≤ 不是 =
 		var zone_count := 0
 		for p: Dictionary in placements:
 			if not ["core", "gate", "clutter", "gap"].has(str(p["zone"])):
 				zone_count += 1
-		_runner.assert_equal(int(rows[1].size()) + int(rows[2].size()), 2 * zone_count,
-				"%s 背景总数 = 2×分区建筑数（%d 对 %d）" % [tier, int(rows[1].size()) + int(rows[2].size()), zone_count])
-		# 背景跨度契约：每排 ≥ 前排跨度 − 6（收 3 格/侧拉伸，推挤只增不减）
+		var n_bg: int = int(rows[1].size()) + int(rows[2].size())
+		_runner.assert_true(n_bg <= 2 * zone_count,
+				"%s 背景数 ≤ 2×分区建筑数（%d ≤ %d）" % [tier, n_bg, 2 * zone_count])
+		_runner.assert_gt(n_bg, 0, "%s 背景非空" % tier)
+		# 跨度契约 + 适配装填不变量：每排完全落在 [front_lo+3, front_hi-3]
+		# （零越墙线）、内部零重叠（间隙 ≥ MIN_GAP − 取整容差）、铺满后排跨度
 		var lo: float = INF
 		var hi: float = -INF
 		for p: Dictionary in placements:
@@ -238,6 +242,14 @@ func _test_step_background_rows() -> void:
 			var rhi: float = float(bs[bs.size() - 1]["x"]) + float(bs[bs.size() - 1]["w"]) * 0.5
 			_runner.assert_true(rhi - rlo >= (hi - lo) - 6.0 - 0.01,
 					"%s 第 %d 排跨度 %.1f ≥ 前排 %.1f − 6" % [tier, row, rhi - rlo, hi - lo])
+			_runner.assert_true(rlo >= lo + 3.0 - 0.02 and rhi <= hi - 3.0 + 0.02,
+					"%s 第 %d 排适配装填不出前端跨度 [%.2f, %.2f] ⊂ [%.2f, %.2f]" % [
+						tier, row, rlo, rhi, lo + 3.0, hi - 3.0])
+			for i: int in range(1, bs.size()):
+				var gap: float = float(bs[i]["x"]) - float(bs[i - 1]["x"]) \
+						- (float(bs[i]["w"]) + float(bs[i - 1]["w"])) * 0.5
+				_runner.assert_true(gap >= StreetLayout.MIN_GAP - 0.01,
+						"%s 第 %d 排相邻间隙 %.3f ≥ MIN_GAP" % [tier, row, gap])
 
 
 func _test_resolve_profile_fallback() -> void:

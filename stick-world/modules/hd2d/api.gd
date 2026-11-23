@@ -15,6 +15,18 @@ extends RefCounted
 ## 消费方经本契约取 PackedScene，不跨模块 preload 场景内部路径（audit_deps 口径）
 const WORLD_SCENE: PackedScene = preload("res://modules/hd2d/scenes/hd2d_world.tscn")
 
+
+## 烘卡元数据 JSON 检索链（相对 tex 根的路径，如 "proto25d/cards.json"）：
+## 烘焙工作区 temp/（烘卡机上的最新产物）优先 → 随包镜像 tex/ 兜底（新机器
+## clone 后不跑 Blender 也能玩）。hd2d_world._load_meta_json 与 CityGen 布局
+## 生成（卡宽/道具表）共用同一检索序——新机器没有 temp/ 时两者读同一份镜像。
+static func meta_json_paths(rel: String) -> PackedStringArray:
+	var root := ProjectSettings.globalize_path("res://")
+	return PackedStringArray([
+		root.path_join("temp/" + rel),
+		"res://modules/hd2d/assets/tex/" + rel,
+	])
+
 # ─────────────────────────────── 模式注入（add_child 前设属性）────────────────────────────────
 ## 布局驱动模式（算法村）：layout_name = tex 布局 JSON 名（hd2d_layouts/<名>.json）；
 ## 空 = 手摆主街。

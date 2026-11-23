@@ -26,6 +26,24 @@ extends RefCounted
 const SeqPlan := preload("res://modules/world/scripts/map/city_gen_seq.gd")
 const StreetLayout := preload("res://modules/world/scripts/map/city_gen_layout.gd")
 const StreetDress := preload("res://modules/world/scripts/map/city_gen_dress.gd")
+## 烘卡元数据检索链经 Hd2dAPI 契约（temp 优先 → 随包镜像兜底；audit_deps 口径
+## ——跨模块只认 api.gd，不写 hd2d 内部资源路径字符串）
+const _Hd2dAPI := preload("res://modules/hd2d/api.gd")
+
+
+## 读卡元数据 JSON 数组（Hd2dAPI.meta_json_paths 检索链，首个命中即返回；
+## 全缺返回空数组——调用侧各自兜底）。
+static func _read_meta(rel: String) -> Array:
+	for p: String in _Hd2dAPI.meta_json_paths(rel):
+		if not FileAccess.file_exists(p):
+			continue
+		var f := FileAccess.open(p, FileAccess.READ)
+		if f == null:
+			continue
+		var v: Variant = JSON.parse_string(f.get_as_text())
+		if v is Array:
+			return v
+	return []
 
 
 ## 道具卡宽表（格 = props.json units[0]/32；兼当"已烘卡名集合"用——
@@ -33,37 +51,18 @@ const StreetDress := preload("res://modules/world/scripts/map/city_gen_dress.gd"
 ## 街具节奏里的未烘卡由调用侧过滤。
 static func prop_names() -> Dictionary:
 	var out: Dictionary = {}
-	for base_path: String in ["res://temp/proto_hd2d/props.json",
-			"res://tests/dev/proto_hd2d/tex/proto_hd2d/props.json"]:
-		if not FileAccess.file_exists(base_path):
-			continue
-		var f := FileAccess.open(base_path, FileAccess.READ)
-		if f == null:
-			continue
-		var v: Variant = JSON.parse_string(f.get_as_text())
-		if v is Array:
-			for c: Variant in v:
-				out[str(c["card"])] = float(c["units"][0]) / 32.0
-			break
+	for c: Variant in _read_meta("proto_hd2d/props.json"):
+		out[str(c["card"])] = float(c["units"][0]) / 32.0
 	return out
 
 
-## 卡画面宽表（格）：temp/proto25d/cards.json，缺失回退 tex 入库副本
+## 卡画面宽表（格）：temp/proto25d/cards.json，缺失回退随包镜像，再缺失才落
+## 硬编码近似表（=旧 26 def × w+2.0，只够老池兜底——正常在库镜像必有 49 卡）
 static func card_widths() -> Dictionary:
 	var out: Dictionary = {}
-	for base_path: String in ["res://temp/proto25d/cards.json",
-			"res://tests/dev/proto_hd2d/tex/proto25d/cards.json"]:
-		if not FileAccess.file_exists(base_path):
-			continue
-		var f := FileAccess.open(base_path, FileAccess.READ)
-		if f == null:
-			continue
-		var v: Variant = JSON.parse_string(f.get_as_text())
-		if v is Array:
-			for c: Variant in v:
-				var name: String = str(c["card"])
-				out[name] = float(c["units"][0]) / 32.0
-			break
+	for c: Variant in _read_meta("proto25d/cards.json"):
+		var name: String = str(c["card"])
+		out[name] = float(c["units"][0]) / 32.0
 	if out.is_empty():   # 兜底：全按 8 格
 		for d: String in ["guildhall", "shop", "bakery", "tavern", "smithy1", "smithy2",
 				"smithy3", "smithy4", "house", "cottage", "hayloft", "rowhouse",
@@ -80,21 +79,11 @@ static func card_widths() -> Dictionary:
 ## 虚占格子），贴楼脚 z 落深按纵深分量（footprint[1]）推导。
 static func prop_footprints() -> Dictionary:
 	var out: Dictionary = {}
-	for base_path: String in ["res://temp/proto_hd2d/props.json",
-			"res://tests/dev/proto_hd2d/tex/proto_hd2d/props.json"]:
-		if not FileAccess.file_exists(base_path):
-			continue
-		var f := FileAccess.open(base_path, FileAccess.READ)
-		if f == null:
-			continue
-		var v: Variant = JSON.parse_string(f.get_as_text())
-		if v is Array:
-			for c: Variant in v:
-				var fp: Variant = c.get("footprint", [1.5, 1.5])
-				var fpa: Array = fp if fp is Array else [1.5, 1.5]
-				out[str(c["card"])] = [float(fpa[0]) if fpa.size() > 0 else 1.5,
-						float(fpa[1]) if fpa.size() > 1 else 1.5]
-			break
+	for c: Variant in _read_meta("proto_hd2d/props.json"):
+		var fp: Variant = c.get("footprint", [1.5, 1.5])
+		var fpa: Array = fp if fp is Array else [1.5, 1.5]
+		out[str(c["card"])] = [float(fpa[0]) if fpa.size() > 0 else 1.5,
+				float(fpa[1]) if fpa.size() > 1 else 1.5]
 	return out
 
 

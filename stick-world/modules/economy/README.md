@@ -47,7 +47,7 @@ economy/
 ## 当前边界
 
 - 焦点城 = 出生聚落 + 玩家所在城；离屏城仍走 `core/entities/world_ledger.gd` 账面 tick。
-- 场景村民 = 经济人口投影（`world/scripts/settlement_bridge.gd`）；岗位动画/建筑实体落位待下一批。
+- 场景村民 = 经济人口投影（`world/scripts/settlement_bridge.gd`）；在编岗位由 `world/scripts/settlement/` 投影到场景建筑工作点（`SettlementWorkPlanner` + `SettlementWorkforce` + `units` 的 `economy_work` 行为）：白天上班走到工作点播劳作动画、夜间归家，纯表现不推进产量；无场景实体的经济建筑走数值推进（口径见 `docs/技术/架构/场景与战斗/建筑与聚落.md` §4.3.5）。
 - 六厂数据/工序已齐；工序只由同名槽位的人推动，工厂默认库存目标 `满80` 且只停主产物工序（`sim_production.step_target_hit`）——样板 720h 木炭/铁锭/铁剑/药水稳定封顶、木材持续供燃料线（数值标定看 `tests/dev/economy_balance_probe.gd`）。
 - 建筑解锁门禁：smithy→`tech_smithing`、alchemy→`tech_medicine`、academy→`tech_education`、barracks/training_ground→`tech_military_1`；里程碑在 `world/scripts/settlement_objectives.gd` 发放，`SettlementState.unlock_checker` 由 API 绑 `WorldState.has_unlock`（单测未注入=全放行）。
 - 旧 `town_life` 三职业与工时建造仍保留作 legacy 链路，正片入口走本模块面板。

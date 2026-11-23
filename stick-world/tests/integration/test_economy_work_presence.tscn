@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://c0e7w0rkpr3s1"]
+
+[ext_resource type="Script" path="res://tests/integration/test_economy_work_presence.gd" id="1_test"]
+
+[node name="TestEconomyWorkPresence" type="Node"]
+script = ExtResource("1_test")

@@ -15,6 +15,16 @@ width = 16
 [node name="Exterior" type="Node2D" parent="."]
 position = Vector2(245, 0)
 
+[node name="Interior" type="Node2D" parent="."]
+
+[node name="WorkSlots" type="Node2D" parent="Interior"]
+
+[node name="DrillSlot" type="Marker2D" parent="Interior/WorkSlots"]
+position = Vector2(128, 0)
+
+[node name="TrainSlot" type="Marker2D" parent="Interior/WorkSlots"]
+position = Vector2(384, 0)
+
 [node name="PassageBarrier" type="StaticBody2D" parent="."]
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="PassageBarrier"]

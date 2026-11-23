@@ -85,7 +85,11 @@ const _PIPELINE_DEF_MAP := {
 	"grand_hall": {"defs": ["guildhall", "council_hall", "governor_palace",
 			"imperial_palace"], "width": 12},
 	"timber_cottage": {"defs": ["house", "townhouse", "rowhouse"], "width": 10},
-	"placeholder": {"defs": ["cottage", "hayloft", "shelter", "inn_post"], "width": 8},
+	# 草棚外壳兜底族：无专属运行时场景的卡（村舍/仓棚/驿站/药房/谷仓）共用
+	# 草棚壳物化——视觉仍由 3D 烘卡承担（视觉壳），实体只承载工作位/障碍/
+	# 交互（E7 生产可见性：药剂坊/锯木坊等经济建筑也要有可站的工作点）
+	"placeholder": {"defs": ["cottage", "hayloft", "shelter", "inn_post",
+			"alchemy", "barn"], "width": 8},
 }
 
 

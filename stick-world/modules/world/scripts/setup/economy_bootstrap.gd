@@ -7,6 +7,8 @@ extends RefCounted
 const EconomySetupScript := preload("res://modules/economy/setup.gd")  # audit-exempt: world 组合根装配 economy 自装配器
 const PanelScript := preload("res://modules/economy/ui/settlement_panel.gd")  # audit-exempt: world 组合根挂载经济面板
 const BridgeScript := preload("res://modules/world/scripts/settlement_bridge.gd")
+## 经济岗位 → 场景工作点投影（E7 生产可见性；只驱动上下班/动作，产量仍归 economy tick）
+const WorkforceScript := preload("res://modules/world/scripts/settlement/settlement_workforce.gd")
 const ObjectivesScript := preload("res://modules/world/scripts/settlement_objectives.gd")
 const ChronicleScript := preload("res://modules/world/scripts/world_chronicle.gd")
 const ConquestRewardsScript := preload("res://modules/world/scripts/settlement_conquest_rewards.gd")
@@ -28,6 +30,13 @@ static func assemble(root: Node) -> Node:
 	bridge.name = "SettlementBridge"
 	root.add_child(bridge)
 	bridge.setup(root)
+	# 经济岗位 → 场景工作点（E7）：在编工人上班走到建筑工作点干活、夜间归家；
+	# 纯视觉投影，经济离屏/无实体时数值照常推进（不双算）
+	var workforce := Node.new()
+	workforce.set_script(WorkforceScript)
+	workforce.name = "SettlementWorkforce"
+	root.add_child(workforce)
+	workforce.setup(root)
 	# 旧人口再生计时器退役：人口增长归经济内核（床位/移民），防双人口源。
 	var recruit_mgr: Node = root.get_node_or_null("RecruitManager")
 	if recruit_mgr != null:

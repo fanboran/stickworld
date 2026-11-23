@@ -331,10 +331,10 @@ func _exit_tree() -> void:
 
 # ------------------------------------------------------------------ 资源
 
-## 读卡元数据 JSON：优先烘焙工作区 temp/（烘卡机上的最新产物）；缺失回退
-## 工程内 tex/ 副本（随包入库——别的机器 clone 后没跑过烘焙也能出图）。
+## 读卡元数据 JSON：检索链走 Hd2dAPI.meta_json_paths（temp 优先 → 随包镜像，
+## 与 CityGen 布局生成同序——两处读同一份，防口径分叉）。
 func _load_meta_json(rel: String) -> Array:
-	for p: String in [_temp + rel, "res://modules/hd2d/assets/tex/" + rel]:
+	for p: String in Hd2dAPI.meta_json_paths(rel):
 		if FileAccess.file_exists(p):
 			var f := FileAccess.open(p, FileAccess.READ)
 			var arr: Variant = JSON.parse_string(f.get_as_text())
@@ -360,9 +360,9 @@ func _load_cards() -> void:
 		print("[hd2d] 自然物卡 %d 张" % _nature.size())
 
 
-## 读 JSON（Object）：优先烘焙工作区 temp/，缺失回退工程内 tex/ 入库副本。
+## 读 JSON（Object）：检索链同 _load_meta_json（temp 优先 → 随包镜像兜底）。
 func _read_json_rel(rel: String) -> Dictionary:
-	for p: String in [_temp + rel, "res://modules/hd2d/assets/tex/" + rel]:
+	for p: String in Hd2dAPI.meta_json_paths(rel):
 		if FileAccess.file_exists(p):
 			var f := FileAccess.open(p, FileAccess.READ)
 			var v: Variant = JSON.parse_string(f.get_as_text())

@@ -129,32 +129,81 @@ static func _step_background_rows(pools: Dictionary, widths: Dictionary,
 			bg_i += 1
 			var row: int = 1 if bg_i % 2 == 0 else 2
 			var anchor: float = float(zone_anchor.get(zn2, float(p["x"])))
+			# w 先按 0.01 取整：装填链与产物 cells 同口径，间隙承诺不被取整
+			# 缩水（raw 16.4375 直接进 cells 取整成 16.44，双侧 +0.0025 会把
+			# 0.60 的标称间隙读成 0.59）
 			bg_rows[row].append({"def": d, "x": anchor + rng.randf_range(-9.0, 9.0),
-				"w": float(widths.get(d, 8.0))})
-	# 背景跨度契约（创始人：后景只比前景短几格）——每排线性拉伸到
-	# 前排跨度各收 3 格，拉伸后再行内推挤（间隙只增不减）
+				"w": snappedf(float(widths.get(d, 8.0)), 0.01), "zone": zn2})
+	# 背景跨度契约（创始人：后景只比前景短几格）——每排**适配装填**进
+	# [front_lo+3, front_hi-3]，全程不出墙线：
+	#   ① 预丢弃：Σ宽 + MIN_GAP×(n−1) 超目标跨度时丢最宽的非浮动卡（浮动卡=
+	#     天际线地标，保唯一最高点）；② 中点缩放到目标跨度（天然更短则拉伸）；
+	#   ③ 从左到右保距装填（预算已收敛，全数落位零溢出）。
+	# 被丢的缝由渲染端 bg2/bg3 补缝兜底遮地平线。旧"拉伸+行内推挤"只会放大
+	# 不会收缩：天然跨度超目标时既不压缩也不回拉，推挤级联把背景排顶出墙线
+	# （实测 city 档背景右缘 +389 vs 墙线 +230）。
 	var front_lo: float = INF
 	var front_hi: float = -INF
 	for p: Dictionary in placements:
 		front_lo = minf(front_lo, float(p["x"]) - float(p["w"]) * 0.5)
 		front_hi = maxf(front_hi, float(p["x"]) + float(p["w"]) * 0.5)
-	var front_span: float = front_hi - front_lo
+	var target_lo: float = front_lo + 3.0
+	var target_hi: float = front_hi - 3.0
 	for row: int in [1, 2]:
 		var bs: Array = bg_rows[row]
 		bs.sort_custom(func(a, b): return float(a["x"]) < float(b["x"]))
-		if bs.is_empty():
+		if bs.is_empty() or target_hi - target_lo <= 1.0:
 			continue
 		var lo: float = float(bs[0]["x"]) - float(bs[0]["w"]) * 0.5
 		var hi: float = float(bs[bs.size() - 1]["x"]) + float(bs[bs.size() - 1]["w"]) * 0.5
-		var target_lo: float = front_lo + 3.0
-		var target_hi: float = front_hi - 3.0
-		if hi - lo > 1.0 and target_hi - target_lo > hi - lo:
+		# 预丢弃：Σ宽 + MIN_GAP×(n−1) 超目标跨度时丢最宽的**非浮动**卡
+		# （浮动卡=教堂/法师塔等天际线地标，§16 唯一最高点，降权保护）——
+		# 预算收敛后装填阶段零溢出，不再有二次丢弃
+		var need: float = MIN_GAP * float(bs.size() - 1)
+		for b: Dictionary in bs:
+			need += float(b["w"])
+		while need > target_hi - target_lo and bs.size() > 1:
+			var drop_i := 0
+			var drop_score := -INF
+			for i in bs.size():
+				var score: float = float(bs[i]["w"]) \
+						- (1000.0 if str(bs[i].get("zone", "")) == "float" else 0.0)
+				if score > drop_score:
+					drop_score = score
+					drop_i = i
+			need -= float(bs[drop_i]["w"]) + MIN_GAP
+			bs.remove_at(drop_i)
+			lo = float(bs[0]["x"]) - float(bs[0]["w"]) * 0.5
+			hi = float(bs[bs.size() - 1]["x"]) + float(bs[bs.size() - 1]["w"]) * 0.5
+		if hi - lo > 1.0:
 			var k: float = (target_hi - target_lo) / (hi - lo)
 			var mid: float = (lo + hi) * 0.5
 			for b: Dictionary in bs:
 				b["x"] = mid + (float(b["x"]) - mid) * k
-		for i in range(1, bs.size()):
-			var need: float = float(bs[i - 1]["x"]) + float(bs[i - 1]["w"]) * 0.5 + MIN_GAP + float(bs[i]["w"]) * 0.5
-			if float(bs[i]["x"]) < need:
-				bs[i]["x"] = need
+		# 期望位置快照（缩放后的分布意图，供剩余空间摊开比例用）
+		var want: Array = []
+		for b: Dictionary in bs:
+			want.append(float(b["x"]))
+		# 链式紧凑装填（从目标左界起，间隙恰 MIN_GAP）——预算已收敛，必然全落；
+		# 剩余空间按期望位置的归一化比例摊开（t 随 x 序单调 → 摊开量单调 →
+		# 间隙只增不减，零重叠），整排铺满 [target_lo, target_hi]
+		var xs: Array = []
+		var prev_right := -INF
+		for i in bs.size():
+			var bw: float = float(bs[i]["w"])
+			var x: float = target_lo + bw * 0.5 if i == 0 \
+					else prev_right + MIN_GAP + bw * 0.5
+			xs.append(x)
+			prev_right = x + bw * 0.5
+		var leftover: float = target_hi - prev_right
+		# 摊开比例归一化到**本排期望首尾**（不是目标区间）：末卡 t=1 → 剩余空间
+		# 全摊完，末卡右缘恰落 target_hi，整排铺满目标跨度（跨度契约达标）
+		var w0: float = float(want[0])
+		var wspan: float = float(want[want.size() - 1]) - w0
+		for i in bs.size():
+			if leftover > 0.0 and wspan > 0.001:
+				var t: float = clampf((float(want[i]) - w0) / wspan, 0.0, 1.0)
+				bs[i]["x"] = xs[i] + leftover * t
+			else:
+				bs[i]["x"] = xs[i]
 	return {"rows": bg_rows, "zone_anchor": zone_anchor}

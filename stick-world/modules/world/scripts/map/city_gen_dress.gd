@@ -171,8 +171,12 @@ static func _step_assemble(tier: String, seed_v: int, prop_fp: Dictionary,
 	for row: int in [1, 2]:
 		for b: Dictionary in bg_rows[row]:
 			var d2: String = str(b["def"])
+			# 背景 x 向上取 0.01（不用 snappedf）：装填链的标称间隙恰为 MIN_GAP，
+			# 向下取整会把间隙缩到 0.59（触发下游"零重叠保距"断言误报/修复级联）；
+			# 向上取整间隙只增不减，右缘最多 +0.01 格
 			buildings.append({"card": d2, "def": d2.rsplit("_w", true, 1)[0],
-				"x": snappedf(float(b["x"]), 0.01), "cells": snappedf(float(b["w"]), 0.01),
+				"x": ceilf(float(b["x"]) * 100.0) / 100.0,
+				"cells": snappedf(float(b["w"]), 0.01),
 				"row": row, "door": false})
 	var plan := {"cell_w": 32, "width_cells": width_cells, "tier": tier, "seed": seed_v,
 		"buildings": buildings, "props": props, "trees": []}
@@ -214,5 +218,8 @@ static func _repair_rows(plan: Dictionary) -> void:
 		bs.sort_custom(func(a, b): return float(a["x"]) < float(b["x"]))
 		for i in range(1, bs.size()):
 			var need: float = float(bs[i - 1]["x"]) + float(bs[i - 1]["cells"]) * 0.5 + StreetLayout.MIN_GAP + float(bs[i]["cells"]) * 0.5
-			if float(bs[i]["x"]) < need:
+			# 容差 0.02：只修真重叠——恰等于 MIN_GAP 的标称间隙经 snappedf(0.01)
+			# 双侧取整最多缩水 0.02 格（视觉零差），无容差会误触发逐级 ceilf
+			# 级联，把整排平移顶出目标跨度（实测 metropolis 档级联 +7.7 格越墙）
+			if float(bs[i]["x"]) < need - 0.02:
 				bs[i]["x"] = snappedf(ceilf(need), 0.01)

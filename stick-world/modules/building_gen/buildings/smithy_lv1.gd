@@ -7,6 +7,14 @@ extends BuildingExterior
 ##   L2_BackItems  烟囱（画在屋顶之前，下段被屋面遮挡、帽盖露出屋脊——参考图穿顶关系）
 ##   L3_FrontItems 石炉（拱口+三层火焰）、铁砧+木桶、木工作台
 ## 调色板换金茅草 + 暖木（smithy_palette.tres）；石件/铁件走 TextureGenAPI 现成 CPU 纹理。
+##
+## 等级变体（smithy_lv2~4.tscn，参考图 reference/smithy_lv2~4.png）：同一锻造棚
+## 结构换屋顶/木作调色——lv2 木瓦深棕、lv3 石板灰、lv4 红陶瓦；壳层只在
+## def_id/palette/roof_tint 三处不同（视觉壳路线，正式分档模型归管线批次）。
+
+## 屋顶坡面/后墙茅草笔触的整体染色（_post_build 的 self_modulate；lv1 金茅草
+## 默认值。lv2~4 变体经场景 export 覆盖成木瓦/石板/红瓦色）
+@export var roof_tint: Color = Color(1.25, 1.12, 0.82)
 
 ## 火焰节点引用（_post_build 里缓存，_process 闪烁）
 var _flames: Array[Polygon2D] = []
@@ -16,7 +24,7 @@ func _post_build(ext: Node2D) -> void:
 	# 屋顶/后墙茅草升级：层叠茅草笔触（替换基类 straw_thatch 平涂）。
 	# ⚠️ uv 必须收在 (0,1) 开区间内：uv 恰好压到 1.0 边界时 GPU 在 repeat 边界
 	# 产生梯度爆炸，采样塌缩到最高级 mipmap（整面平涂=纹理平均色，无任何笔触）。
-	var gold := Color(1.25, 1.12, 0.82)
+	var gold := roof_tint   # 屋顶整体染色（场景 export 覆盖点——lv2~4 变体入口）
 	var uv_rect := PackedVector2Array([
 		Vector2(0.005, 0.005), Vector2(0.995, 0.005),
 		Vector2(0.995, 0.995), Vector2(0.005, 0.995),

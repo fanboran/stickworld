@@ -203,10 +203,13 @@ func _place_rows() -> void:
 	# ── 三层背景（创始人 2026-09-14 定案，2026-09-17 恢复——此前被改成两层
 	# 扫铺、地面跟着第二层基线收，第三层整层消失+地面悬空 3.5 格＝「后景缩水/
 	# 没到最后一排根部」）：
-	#   · bg1 = 布局后排（plan.row>=1，x 由算法分配互不重叠）；手摆主街=主题段
-	#     自由铺（西段教堂天际线/中段市集街屋/东段田园作坊，缝 1.2~2.6 格）；
-	#   · bg2/bg3 吸附前层缝（从缝里透出楼身），末层补洞把地平线遮死；
-	#   · 末层（第三层）楼根 = 地平线基线，地面远端 far_z 与它同一常量（同源对齐）。
+	#   · bg1 = 布局后排第一排（plan.row==1）；手摆主街=主题段自由铺（西段教堂
+	#     天际线/中段市集街屋/东段田园作坊，缝 1.2~2.6 格）；
+	#   · bg2 = 布局后排第二排（plan.row==2 纵深错层到此层基线）+ 吸前层缝补件；
+	#     手摆=吸缝补洞。row1/row2 曾同压 bg1 一层——同 z 的两排卡平面互相
+	#     穿插（屋面切屋面），错层后读作纵深天际线第二层，遮挡关系归深度测试；
+	#   · bg3 吸附前层缝补洞，末层楼根 = 地平线基线，地面远端 far_z 与它同一
+	#     常量（同源对齐）。
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20260914
 	# 主题组合段（创始人 2026-09-14：背景种类要多、要有好看的组合，不要高重复轮转）：
@@ -234,30 +237,78 @@ func _place_rows() -> void:
 	var bg_lo: float = -93.0
 	var bg_hi: float = 93.0
 	w._bg_span_x = 0.0
+	var row2_src: Array = []   # 布局后排第二排（纵深错层到 bg2）
 	if not w._layout.is_empty():
 		# 布局驱动：背景跨度 = plan 后排实际跨度（主题段外边界随之伸展）
 		for b: Variant in w._layout.get("buildings", []):
+			if int(b.get("row", 0)) == 2:
+				row2_src.append(b)
+				continue
 			if int(b.get("row", 0)) >= 1:
 				bg_lo = minf(bg_lo, float(b["x"]) - float(b.get("cells", 8.0)) * 0.5)
 				bg_hi = maxf(bg_hi, float(b["x"]) + float(b.get("cells", 8.0)) * 0.5)
 		bands[0]["x0"] = bg_lo
 		bands[2]["x1"] = bg_hi
+	# 吸附前层缝补件（bg2 补缝/bg3 补洞共用）：先逐缝稀疏插楼（从缝里露出
+	# 楼身，本层自身保持 ≥1 格缝给再后一层插），再补大洞遮死地平线。
+	# gap_src = 计算缝的占用账本（调用方决定避开哪些已放楼）。
+	var _fill_layer := func(occ: Array, gap_src: Array, lz: float, tint: Color) -> void:
+		var last_x1 := -999.0
+		for g in _gaps(gap_src, bg_lo, bg_hi):
+			var g0: float = float(g[0])
+			var g1: float = float(g[1])
+			if g1 - g0 < 1.0:
+				continue
+			var cx: float = (g0 + g1) * 0.5
+			var room: float = cx - (last_x1 + 1.0)   # 左侧可用宽度
+			var card: String = _pick_in_band.call(cx, room)
+			if card == "":
+				continue
+			var cw: float = w.cards._cw(card)
+			if cw < 1.0:
+				cw = 8.0
+			_spawn_bg_card(card, cx, lz, tint)
+			occ.append([cx - cw * 0.5, cx + cw * 0.5])
+			last_x1 = cx + cw * 0.5
+		# 补大洞（近贴 0.6 格缝）。阈值 9.8 = 库里最小画面宽 cottage_w6(9.1)
+		# + 0.6 缝，更窄的洞放不下任何卡。
+		for g in _gaps(occ, bg_lo, bg_hi):
+			var h0: float = float(g[0])
+			var h1: float = float(g[1])
+			while h1 - h0 > 9.8:
+				var room: float = h1 - h0 - 0.6
+				var card: String = _pick_in_band.call((h0 + h1) * 0.5, room)
+				if card == "":
+					break
+				var cw: float = w.cards._cw(card)
+				_spawn_bg_card(card, h0 + cw * 0.5, lz, tint)
+				occ.append([h0, h0 + cw])
+				h0 += cw + 0.6
 	var prev_slots: Array = []      # 前一层楼的画面占用 [x0,x1]
 	for li in w.BG_LAYERS:
 		var lz: float = w.SKYLINE_Z - w.BG_LAYER_GAP * float(li)
 		var tint: Color = w.BG_TINTS[li]
 		var occ: Array = []
 		if li == 0 and not w._layout.is_empty():
-			# bg1 = 布局后排（city_layout row>=1，x 由算法分配互不重叠）
+			# bg1 = 布局后排第一排（plan row==1，x 由算法装填互不重叠）
 			for b: Variant in w._layout.get("buildings", []):
-				if int(b.get("row", 0)) < 1:
+				if int(b.get("row", 0)) != 1:
 					continue
 				var card2: String = str(b["card"])
 				var cx2: float = float(b["x"])
 				var w2: float = w.cards._cw(card2)
 				_spawn_bg_card(card2, cx2, lz, tint)
 				occ.append([cx2 - w2 * 0.5, cx2 + w2 * 0.5])
-				w._bg_span_x = maxf(w._bg_span_x, absf(cx2) + w2 * 0.5)
+		elif li == 1 and not row2_src.is_empty():
+			# bg2 = 布局后排第二排（纵深错层）先落位，再吸附前层剩余的缝补件
+			# （gap_src 并入本排占用——补件不压 row2 卡）
+			for b: Variant in row2_src:
+				var card2: String = str(b["card"])
+				var cx2: float = float(b["x"])
+				var w2: float = w.cards._cw(card2)
+				_spawn_bg_card(card2, cx2, lz, tint)
+				occ.append([cx2 - w2 * 0.5, cx2 + w2 * 0.5])
+			_fill_layer.call(occ, prev_slots + occ, lz, tint)
 		elif li == 0:
 			# bg1 自由铺：楼 + 1.2~2.6 格缝的节奏（根部被前排挡住）
 			var gx: float = bg_lo
@@ -272,39 +323,8 @@ func _place_rows() -> void:
 				occ.append([gx, gx + cw])
 				gx += cw + rng.randf_range(1.2, 2.6)
 		else:
-			# bg2/bg3 吸附前层缝：每条缝中心放一栋楼（从缝里露出楼身）。
-			# 本层自身保持 ≥1 格缝（给再后一层插）；放不下的缝放弃（末层补洞兜底）。
-			var last_x1 := -999.0
-			for g in _gaps(prev_slots, bg_lo, bg_hi):
-				var g0: float = float(g[0])
-				var g1: float = float(g[1])
-				if g1 - g0 < 1.0:
-					continue
-				var cx: float = (g0 + g1) * 0.5
-				var room: float = cx - (last_x1 + 1.0)   # 左侧可用宽度
-				var card: String = _pick_in_band.call(cx, room)
-				if card == "":
-					continue
-				var cw: float = w.cards._cw(card)
-				if cw < 1.0:
-					cw = 8.0
-				_spawn_bg_card(card, cx, lz, tint)
-				occ.append([cx - cw * 0.5, cx + cw * 0.5])
-				last_x1 = cx + cw * 0.5
-			# bg2/bg3 职责 = 遮死中景与地平线：吸附放不下的层再补大洞（近贴 0.6 格缝）。
-			# 阈值 9.8 = 库里最小画面宽 cottage_w6(9.1) + 0.6 缝，更窄的洞放不下任何卡。
-			for g in _gaps(occ, bg_lo, bg_hi):
-				var g0: float = float(g[0])
-				var g1: float = float(g[1])
-				while g1 - g0 > 9.8:
-					var room: float = g1 - g0 - 0.6
-					var card: String = _pick_in_band.call((g0 + g1) * 0.5, room)
-					if card == "":
-						break
-					var cw: float = w.cards._cw(card)
-					_spawn_bg_card(card, g0 + cw * 0.5, lz, tint)
-					occ.append([g0, g0 + cw])
-					g0 += cw + 0.6
+			# 手摆 bg2 / 布局 bg3：吸附前层缝 + 补洞
+			_fill_layer.call(occ, prev_slots, lz, tint)
 		prev_slots = occ
 		w._bg_base_z[li] = _median(_bg_base_samples)
 		_bg_base_samples.clear()
@@ -312,13 +332,16 @@ func _place_rows() -> void:
 
 ## 背景卡 = skyline 卡 + 按层距离染色；同时**实测卡底世界 z**（供层基线辅助线与
 ## 底衬远端对齐）。卡底贴地落位后底边 z = 层 z 本身；ground=台面标高——
-## 后景楼站在城内地面上（与建筑带同高，创始人 2026-09-15）
+## 后景楼站在城内地面上（与建筑带同高，创始人 2026-09-15）。
+## 背景横向跨度账（_bg_span_x：草地条远端覆盖依据）在此统一记账——三路
+## 供卡（布局 row1/row2、补缝、手摆自由铺）都经本函数，不再各分支自记。
 func _spawn_bg_card(card: String, x: float, lz: float, tint: Color) -> void:
 	var mi: MeshInstance3D = w.cards._spawn_card(card, x, lz, true, w.PLAT_H)
 	if mi == null:
 		return
 	(mi.material_override as ShaderMaterial).set_shader_parameter("tint", tint)
 	_bg_base_samples.append(lz)
+	w._bg_span_x = maxf(w._bg_span_x, absf(x) + w.cards._cw(card) * 0.5)
 
 
 ## 背景楼选卡：全卡池，排除前排本卡与附近已用卡（同屏避同卡）；max_h = 画面高

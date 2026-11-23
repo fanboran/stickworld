@@ -43,6 +43,9 @@ var _current_npc_id: String = ""
 var _current_entity: Node2D = null
 var _sync_queued := false
 var _check_accum := 0.0
+## 首次锚点同步看门狗（装配可能早于地图就绪；成功一次后停）
+var _initial_sync_done := false
+var _initial_sync_accum := 0.0
 
 
 func setup(root: Node) -> void:
@@ -52,6 +55,7 @@ func setup(root: Node) -> void:
 	_economy = get_tree().get_first_node_in_group("economy_api")
 	_mount_panel(root)
 	_connect_signals()
+	set_process(true)
 	call_deferred("_sync_anchors")
 
 
@@ -90,6 +94,29 @@ func _mount_panel(root: Node) -> void:
 
 
 # ─────────────────────────── 地图 / 人口同步 ────────────────────────────
+
+func _process(delta: float) -> void:
+	if _initial_sync_done:
+		set_process(false)
+		return
+	_initial_sync_accum += delta
+	if _initial_sync_accum < 0.2:
+		return
+	_initial_sync_accum = 0.0
+	if _is_home_map() and _current_map() != null:
+		_sync_anchors()
+	if not _anchors.is_empty():
+		_initial_sync_done = true
+
+
+func _is_home_map() -> bool:
+	if _root == null:
+		return false
+	var loader: Variant = _root.get("scene_loader")
+	if loader is Node and (loader as Node).has_method("get_current_map_id"):
+		return String((loader as Node).call("get_current_map_id")) == HOME_MAP_ID
+	return false
+
 
 func _on_map_loaded(map_id: String, _map_type: int) -> void:
 	# 旧图实体随场景释放：清登记，避免持有已释放引用
@@ -138,7 +165,7 @@ func _queue_sync() -> void:
 func _sync_anchors() -> void:
 	_sync_queued = false
 	var map: Node2D = _current_map()
-	if map == null:
+	if map == null or not _is_home_map():
 		return
 	for npc_v: Variant in _npcs:
 		var npc: Dictionary = npc_v

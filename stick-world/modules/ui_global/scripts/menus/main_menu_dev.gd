@@ -47,6 +47,21 @@ static func build_shortcuts(menu: Node) -> void:
 	hint.add_theme_color_override("font_color", Color(0.30, 0.20, 0.14, 0.60))
 
 
+## QA 场景重定向：`--qa-scene=res://...` 启动即切到指定场景。导出包模板
+## 不支持命令行直接指定场景路径，包内跑集成测试经此入口；仅显式传参时生效。
+static func apply_qa_scene_if_requested(menu: Node) -> bool:
+	for arg in OS.get_cmdline_user_args():
+		if not arg.begins_with("--qa-scene="):
+			continue
+		var path := arg.trim_prefix("--qa-scene=")
+		if path.is_empty() or not ResourceLoader.exists(path):
+			push_warning("[MainMenuDev] --qa-scene 路径不存在: %s" % path)
+			return false
+		menu.get_tree().change_scene_to_file.call_deferred(path)
+		return true
+	return false
+
+
 ## QA 冒烟：`--smoke-new-game`（或 `--smoke-campaign`）跳过菜单直接新开局
 ## （部落出身），配合导出包验证完整启动链。`--smoke-campaign` 另由
 ## modules/world/scripts/setup/campaign_smoke.gd 驱动：新游戏地图/经济就绪后

@@ -103,7 +103,7 @@ set -u
 if [ "$VERDICT" = "PASS" ] && [ "$SKIP_RUN" -eq 0 ]; then
 	echo "[export-campaign] 包内运行 test_full_campaign（最长 600s）…"
 	set +e
-	timeout 600 "$EXE" --headless res://tests/integration/test_full_campaign.tscn -- --fresh-start >"$RUN_LOG" 2>&1
+	timeout 600 "$EXE" --headless -- --qa-scene=res://tests/integration/test_full_campaign.tscn --fresh-start >"$RUN_LOG" 2>&1
 	RUN_CODE="$?"
 	set -u
 	SUMMARY="$(grep -aE '测试汇总' "$RUN_LOG" | tail -1)"
@@ -125,7 +125,7 @@ fi
 	echo ""
 	echo "- 判定：**$VERDICT**"
 	echo "- 导出预设：$EXPORT_PRESET（临时包含 tests/，QA 专用包）"
-	echo "- 包内命令：\`timeout 600 \"$(win_path "$EXE")\" --headless res://tests/integration/test_full_campaign.tscn -- --fresh-start\`"
+	echo "- 包内命令：\`timeout 600 \"$(win_path "$EXE")\" --headless -- --qa-scene=res://tests/integration/test_full_campaign.tscn --fresh-start\`"
 	echo "- 包内退出码：$RUN_CODE"
 	echo "- 测试汇总：${SUMMARY:-（未运行）}"
 	echo ""

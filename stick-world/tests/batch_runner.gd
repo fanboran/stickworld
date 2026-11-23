@@ -96,6 +96,7 @@ const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_requisition_exclusion.gd",
 	"res://tests/unit/test_townlife_save_persistence.gd",
 	"res://tests/unit/test_keymap_registry.gd",
+	"res://tests/unit/test_input_rebind.gd",
 	"res://tests/unit/test_formation_platoon.gd",
 	"res://tests/unit/test_formation_fireteam.gd",
 	"res://tests/unit/test_squad_cohesion.gd",

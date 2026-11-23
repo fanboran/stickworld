@@ -139,6 +139,11 @@ func _rebuild_content() -> void:
 	# 控制分类：键鼠说明图（键盘/鼠标布局 + 按键注册表标注 + 按下实时点亮）
 	if _active_category == "control":
 		_add_keymap_view()
+	# 按键分类：逐动作改绑（捕获态 + 冲突提示 + 重置；覆盖层持久化）
+	if _active_category == "keys":
+		var view := KeybindSettingsView.new()
+		view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_content_vbox.add_child(view)
 	# 调试分类：调试构建 + 游戏内时追加测试地图入口
 	if _active_category == "debug" and OS.is_debug_build() and _game_root != null:
 		_add_section_title("测试地图")
@@ -399,11 +404,17 @@ func _set_fps_counter_visible(v: bool) -> void:
 
 ## 恢复默认：_values 重置 + 重建内容
 func _on_reset_defaults() -> void:
-	StickKit.confirm(self, "恢复默认", "将把全部设置重置为默认值。确定吗？",
-			_confirm_reset, "重置")
+	var text := "将把全部按键恢复为默认绑定。确定吗？" if _active_category == "keys" \
+			else "将把全部设置重置为默认值。确定吗？"
+	StickKit.confirm(self, "恢复默认", text, _confirm_reset, "重置")
 
 
 func _confirm_reset() -> void:
+	if _active_category == "keys":
+		InputBindings.reset_all_bindings()
+		_rebuild_content()
+		StickKit.toast(self, "已恢复默认按键", "info")
+		return
 	_init_values()
 	_rebuild_content()
 	if ConfigManager and ConfigManager.has_method("reset_to_defaults"):
@@ -473,50 +484,5 @@ static func _to_stored_volume(value: Variant) -> float:
 ## 或关闭面板时才生效。其余字段全部即时生效（改动即写 ConfigManager + 实时接线）。
 const _APPLY_LATER_KEYS: Array[String] = ["video/window_mode", "video/ui_scale"]
 
-const SETTINGS_SCHEMA: Array[Dictionary] = [
-	{
-		"id": "game", "title": "游戏", "icon": &"罗盘",
-		"fields": [
-			{"key": "game/auto_save_interval_sec", "label": "自动存档间隔（秒）", "type": "slider", "min": 30, "max": 600, "step": 30, "default": 60},
-			{"key": "game/auto_pause_battle", "label": "战斗开始时自动暂停", "type": "toggle", "default": true},
-			{"key": "game/slow_on_user_control", "label": "接管微操时自动减速", "type": "toggle", "default": true},
-			{"key": "game/ui_fade_zoom", "label": "缩放时 UI 渐隐渐显", "type": "toggle", "default": true, "implemented": false},
-		],
-	},
-		{
-			"id": "video", "title": "画面", "icon": &"望远镜",
-			"fields": [
-				{"key": "video/window_mode", "label": "窗口模式", "type": "option", "options": ["窗口化", "无边框全屏", "独占全屏"], "default": 0},
-				{"key": "display/resolution", "label": "窗口分辨率", "type": "option", "options": ["1280×720", "1600×900", "1920×1080", "2560×1440"], "default": "1280×720"},
-				{"key": "display/vsync", "label": "垂直同步", "type": "toggle", "default": true},
-				{"key": "video/ui_scale", "label": "界面缩放", "type": "slider", "min": 75, "max": 150, "step": 5, "default": 100},
-				{"key": "video/show_fps", "label": "显示 FPS", "type": "toggle", "default": false},
-			],
-		},
-	{
-		"id": "audio", "title": "音频", "icon": &"哨子",
-		"fields": [
-			{"key": "audio/master_volume", "label": "主音量", "type": "slider", "min": 0, "max": 100, "step": 1, "default": 100},
-			{"key": "audio/bgm_volume", "label": "音乐", "type": "slider", "min": 0, "max": 100, "step": 1, "default": 70},
-			{"key": "audio/sfx_volume", "label": "音效", "type": "slider", "min": 0, "max": 100, "step": 1, "default": 90},
-			{"key": "audio/mute_when_unfocused", "label": "失焦时静音", "type": "toggle", "default": true},
-		],
-	},
-	{
-		"id": "control", "title": "控制", "icon": &"按按钮小手",
-		"fields": [
-			{"key": "control/edge_scroll", "label": "屏幕边缘滚动镜头", "type": "toggle", "default": true},
-			{"key": "control/edge_scroll_speed", "label": "边缘滚动速度", "type": "slider", "min": 1, "max": 10, "step": 1, "default": 5},
-			{"key": "control/zoom_speed", "label": "缩放速度", "type": "slider", "min": 1, "max": 10, "step": 1, "default": 5},
-			{"key": "control/middle_drag", "label": "中键拖拽平移", "type": "toggle", "default": true},
-		],
-	},
-	{
-		"id": "debug", "title": "调试", "icon": &"放大镜",
-		"fields": [
-			{"key": "debug/overlay", "label": "调试覆盖层（F3）", "type": "toggle", "default": false},
-			{"key": "debug/legend", "label": "常驻调试图例", "type": "toggle", "default": true},
-			{"key": "debug/log_level", "label": "日志级别", "type": "option", "options": ["ERROR", "WARN", "INFO", "DEBUG"], "default": 2, "implemented": false},
-		],
-	},
-]
+## 设置项数据表在 SettingsSchema（加设置项改那份表，不写 UI 代码）
+const SETTINGS_SCHEMA: Array[Dictionary] = SettingsSchema.CATEGORIES

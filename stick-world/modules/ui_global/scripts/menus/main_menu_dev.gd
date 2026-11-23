@@ -1,0 +1,57 @@
+class_name MainMenuDev
+extends RefCounted
+## 主菜单开发/QA 工装子域：调试构建的演示入口 + 导出包冒烟跳过菜单。
+##
+## 生产构建零行为：演示入口由 OS.is_debug_build() 门控；冒烟只在显式传
+## `--smoke-new-game` 自定义参数时触发（配合 `--quit-after` 验证完整启动链）。
+## 从主菜单拆出以保证 main_menu.gd 行数纪律（调试工装与主流程分离）。
+
+const DEV_SHORTCUTS: Array[Dictionary] = [
+	{"label": "组件一览（组件全族陈列）", "path": "res://modules/ui_global/scenes/templates/component_gallery.tscn"},
+	{"label": "12v12 大乱斗战场", "path": "res://tests/dev/battle_arena.tscn"},
+	{"label": "单位动作画廊", "path": "res://tests/dev/unit_action_gallery.tscn"},
+	{"label": "开发者试玩场", "path": "res://tests/dev/dev_playtest.tscn"},
+]
+
+
+## 调试构建：菜单列右侧竖排演示场景入口（贴邻菜单列，留 20px 呼吸）。
+static func build_shortcuts(menu: Node) -> void:
+	if not OS.is_debug_build():
+		return
+	var box := VBoxContainer.new()
+	box.name = "DevShortcuts"
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 6)
+	# 菜单列（锚点居中 ±160）右侧贴邻：+180 起步，留 20px 呼吸
+	box.anchor_left = 0.5
+	box.anchor_top = 0.5
+	box.anchor_right = 0.5
+	box.anchor_bottom = 0.5
+	box.offset_left = 180.0
+	box.offset_right = 440.0
+	box.offset_top = -120.0
+	box.offset_bottom = 120.0
+	menu.add_child(box)
+	# 组头/组脚：暖墨半透明（与版本角标同族，亮天空上可读），自述临时 + ESC 出口
+	var head := StickKit.label(box, "—— 临时演示入口（随时撤）——", StickKit.LabelKind.HINT)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	head.add_theme_color_override("font_color", Color(0.30, 0.20, 0.14, 0.80))
+	for item: Dictionary in DEV_SHORTCUTS:
+		var btn := StickKit.sketch_button(box, String(item["label"]),
+				func() -> void: menu.get_tree().change_scene_to_file(String(item["path"])),
+				StickKit.ButtonKind.PAPER, StickTokens.BTN_H)
+		btn.font_size = 15
+		btn.bg_alpha = 0.62
+	var hint := StickKit.label(box, "场景内按 ESC 可退回主页", StickKit.LabelKind.HINT)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.add_theme_color_override("font_color", Color(0.30, 0.20, 0.14, 0.60))
+
+
+## QA 冒烟：`--smoke-new-game` 跳过菜单直接新开局（部落出身），
+## 配合 `--quit-after` 验证导出包从主菜单到场景的完整启动链。
+static func apply_smoke_if_requested(menu: Node) -> bool:
+	if not OS.get_cmdline_user_args().has("--smoke-new-game"):
+		return false
+	WorldState.player_origin = "tribal"
+	menu.call_deferred("_start_new_game")
+	return true

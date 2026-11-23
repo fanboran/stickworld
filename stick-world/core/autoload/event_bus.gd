@@ -169,6 +169,11 @@ extends Node
 # ─────────────────────────────── UI 通用信号 ───────────────────────────────
 
 @warning_ignore("unused_signal") signal ui_notification(title: String, body: String, level: String)
+# 城街人物对话请求（units InteractionController -> world StreetDialogueService）：
+# npc_id = 实体 meta("dialogue_npc_id")，对应 config/dialogues/street_npcs.json。
+# 发射方只负责"玩家按交互键点了这个人"，对话内容/条件筛选归 world 侧服务。
+## 发射方：modules/units/scripts/entity/interaction_controller.gd try_interact
+@warning_ignore("unused_signal") signal dialogue_requested(npc_id: String)
 # 接管开始：UserControlInterface -> UI、Units、TimeManager
 @warning_ignore("unused_signal") signal user_control_started(entity)
 # 接管结束：UserControlInterface -> UI、Units、TimeManager

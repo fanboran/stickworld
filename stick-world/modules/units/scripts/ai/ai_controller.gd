@@ -605,7 +605,7 @@ func _is_villager() -> bool:
 		return false
 	if not _entity.has_method("get_profession"):
 		return false
-	if not bool(_entity.get("is_villager")):
+	if not bool(_entity.get("is_villager")) or _entity.has_meta("dialogue_anchor"):  # 城街对话人物站定，不闲逛
 		return false
 	# 编队中不闲逛（战斗待命语义；FormationSystem 未注入 = 未编队）
 	if _entity.has_method("get_formation_system"):

@@ -90,6 +90,7 @@ func handle_shortcuts(event: InputEvent) -> void:
 				sp.close()
 			else:
 				sp.open()
+				_notify_beginner_tip("settlement_panel")
 		_host.get_viewport().set_input_as_handled()
 	# E 开关背包（背包装备系统；其他模态打开时让位给 ESC 栈）
 	elif event.is_action_pressed("world/open_inventory"):
@@ -218,6 +219,13 @@ func _handle_escape() -> bool:
 		else:
 			_host._pause_menu_panel.open()
 	return true
+
+
+## 新手提示触发通知（提示服务按组挂载；未装配环境静默跳过，快捷键不因缺服务报错）
+func _notify_beginner_tip(trigger: String) -> void:
+	var tips: Node = _host.get_tree().get_first_node_in_group("beginner_tips_service")
+	if tips != null and tips.has_method("notify_trigger"):
+		tips.notify_trigger(trigger)
 
 
 ## 取 UIRoot 统一模态栈（无则 null）

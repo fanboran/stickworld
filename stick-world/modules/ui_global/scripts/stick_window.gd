@@ -24,6 +24,8 @@ enum Behavior { FLOATING, DOCK, POPOVER }
 
 # ─────────────────────────────── 内部节点 ────────────────────────────────
 var _panel: PanelContainer = null
+## 标题栏文字（子类可经 set_title 动态改，如对话窗显示当前人物名）
+var _title_label: Label = null
 ## 内容区（子类往这里加控件）
 var _body: VBoxContainer = null
 
@@ -55,6 +57,7 @@ func _build_window() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title_bar.add_child(title)
+	_title_label = title
 	if behavior == Behavior.FLOATING:
 		title_bar.gui_input.connect(_on_title_input)
 	var close_btn := StickKit.auto_button(title_bar, "✕", close,
@@ -127,6 +130,13 @@ func _on_title_input(event: InputEvent) -> void:
 
 
 # ─────────────────────────────── 开关 ────────────────────────────────
+
+## 动态改标题（标题栏在 _build_window 时已建好；未建时只更新字段，构建时生效）
+func set_title(text: String) -> void:
+	window_title = text
+	if _title_label != null and is_instance_valid(_title_label):
+		_title_label.text = text
+
 
 func open() -> void:
 	visible = true

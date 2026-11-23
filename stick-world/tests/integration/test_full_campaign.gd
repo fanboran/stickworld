@@ -294,6 +294,11 @@ func _stage_conquest() -> bool:
 	if not started:
 		_runner.end_test()
 		return false
+	# 跨图回绑（C6）：编队快照恢复的士兵与经济人口按 person 锚一一对应，
+	# 聚落桥不得再补生一份（双实体 = 账实不符）。
+	await get_tree().create_timer(0.4).timeout
+	var dup := _duplicate_person_entities()
+	_runner.assert_equal(dup, 0, "跨图后每名人口至多 1 个场景实体（重复 %d）" % dup)
 	# 测试时间捷径：给活动战斗设结算上限（BattleInstance 既有规则——相持超时
 	# 按剩余兵力多者胜），防 AI 追逃/地形阻挡导致长跑不收束；不改变胜负逻辑。
 	var combat_api: Variant = _game_root.get("_combat_api")
@@ -434,6 +439,25 @@ func _count_bound_idle_persons() -> int:
 		if _entity_of(p) != null:
 			n += 1
 	return n
+
+
+## 当前地图上同一 economy_person_id 出现多次的个数（跨图双实体回归锚）
+func _duplicate_person_entities() -> int:
+	var map: Node2D = _game_root.get_current_map()
+	if map == null or not map.has_method("get_entities"):
+		return 0
+	var seen: Dictionary = {}
+	var dup: int = 0
+	for e in map.get_entities():
+		if e == null or not is_instance_valid(e) or not e.has_meta("economy_person_id"):
+			continue
+		var pid := String(e.get_meta("economy_person_id"))
+		if pid.is_empty():
+			continue
+		if seen.has(pid):
+			dup += 1
+		seen[pid] = true
+	return dup
 
 
 ## 人口条目的活实体（entity_id = instance_id，生产同款）

@@ -47,6 +47,9 @@ func _sync() -> void:
 	var people: Array = _economy.get_people()
 	var live_persons: Dictionary = {}
 	var bound: Dictionary = {}
+	# 跨图携带实体先认领：编队快照恢复的士兵带 meta economy_person_id，但经济
+	# person.entity_id 仍指旧实例——先按锚回绑，避免本桥再补生一个村民（双实体）。
+	var by_pid := _person_entities_on_map(map)
 	for i in people.size():
 		var p: Dictionary = people[i]
 		var pid := String(p.get("id", ""))
@@ -58,6 +61,13 @@ func _sync() -> void:
 		if _entity_alive(eid):
 			bound[eid] = pid
 			_spawned[eid] = true
+			continue
+		var carried: Variant = by_pid.get(pid)
+		if carried is Node and is_instance_valid(carried):
+			var carried_eid := str((carried as Node).get_instance_id())
+			_economy.bind_entity(pid, carried_eid)
+			bound[carried_eid] = pid
+			_spawned[carried_eid] = true
 			continue
 		var npc := _spawn_person(map, pid, i)
 		if npc != null:
@@ -73,6 +83,20 @@ func _sync() -> void:
 		if inst != null and is_instance_valid(inst):
 			(inst as Node).queue_free()
 		_spawned.erase(eid)
+
+
+## 当前地图上的经济人口实体 {person_id: Node}（meta economy_person_id；跨图快照写入）
+func _person_entities_on_map(map: Node2D) -> Dictionary:
+	var out: Dictionary = {}
+	if map == null or not map.has_method("get_entities"):
+		return out
+	for e in map.get_entities():
+		if e == null or not is_instance_valid(e) or not e.has_meta("economy_person_id"):
+			continue
+		var pid := String(e.get_meta("economy_person_id"))
+		if not pid.is_empty():
+			out[pid] = e
+	return out
 
 
 func _is_home_map() -> bool:

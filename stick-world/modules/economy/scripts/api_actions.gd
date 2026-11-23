@@ -60,3 +60,16 @@ static func apply_conquest_rewards(api, pop_gain: int) -> void:
 	api._signals.snapshot(api)
 	api._flush_feed()
 	api.settlement_changed.emit()
+
+
+## 库存支出（玩家侧扣款/死亡惩罚等通用出口）：不足按现有量扣，返回实扣量。
+## 负值/未初始化 = 0；扣完发差分与 settlement_changed（UI 刷新）。
+static func spend_stock(api, goods_id: String, amount: float) -> float:
+	if not api._initialized or amount <= 0.0:
+		return 0.0
+	var take: float = minf(api.state.stock(goods_id), amount)
+	if take <= 0.0:
+		return 0.0
+	api.state.add_stock(goods_id, -take)
+	api._after_action()
+	return take

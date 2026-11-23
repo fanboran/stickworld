@@ -7,7 +7,7 @@ extends RefCounted
 ##   ESC 统一模态栈逐层退栈（接管让位/暂停菜单兜底；战略图已并入层键）→ _handle_escape
 ##   模态面板开关公共路径（背包/设置菜单）→ toggle_inventory /
 ##   toggle_settings_menu / _toggle_modal_panel
-##   Hotbar 物品格转发与占位面板 → _use_hotbar_slot / _open_placeholder_panel
+##   Hotbar 物品格转发与帝国面板 → _use_hotbar_slot / _open_placeholder_panel
 ##
 ## 设计：面板/服务引用（_inventory_screen / _settings_menu_panel /
 ## _pause_menu_panel / inventory_service 等）全部留在宿主 GameRoot，本助手只承载
@@ -190,8 +190,8 @@ func _use_hotbar_slot(index: int) -> void:
 		_host.inventory_service.use_hotbar_slot(index)
 
 
-## 打开功能空面板（经 ui_global/placeholders，系统落地后替换真实面板）。
-## 快捷键（K/O/J/L）与暂停菜单「功能」分区共用此入口。
+## 打开帝国功能面板（预设 id 经 UIAPI 接管路由到业务模块真面板；
+## 未登记环境回退 ui_global 占位内容）。快捷键（K/O/J/L）与顶栏共用此入口。
 func _open_placeholder_panel(preset_id: String) -> void:
 	if _host.ui_root == null:
 		return

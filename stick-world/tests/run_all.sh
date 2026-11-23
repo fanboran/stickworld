@@ -115,6 +115,7 @@ INTEGRATION_SUITES=(
 	"tests/integration/test_capture_pipeline.tscn"
 	"tests/integration/test_occupation_sync.tscn"
 	"tests/integration/test_full_campaign.tscn"
+	"tests/integration/test_focus_defense_flow.tscn"
 )
 SMOKE_SUITES=(
 	"tests/smoke/test_new_game_smoke.tscn"

@@ -25,6 +25,7 @@ const ATK := "fac_atk"
 const DEF := "fac_def"
 const SID := "settlement_city_001"
 const TILE := "city_001"
+const STAGING := "settlement_city_002"
 
 
 func _ready() -> void:
@@ -35,6 +36,7 @@ func _ready() -> void:
 	_runner.add_test("缺 CityState: 不崩不染色不发射", _test_missing_city_safe)
 	_runner.add_test("无 context: 静默跳过（旧战斗零回归）", _test_no_context_skipped)
 	_runner.add_test("等比摊派: 余数名额给最大小数", _test_proportional_deduction)
+	_runner.add_test("AI 攻方 staging: 阵亡按账面扣回（与守军扣减互不重复）", _test_attacker_staging_deduction)
 	_runner.run()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
@@ -183,3 +185,35 @@ func _test_proportional_deduction() -> void:
 	var g3: Dictionary = {}
 	_runner.assert_equal(ScriptSink._deduct_garrison(g3, 3), 0, "空守军账面返回 0")
 	_runner.assert_equal(ScriptSink._deduct_garrison({"spear": 4}, 0), 0, "零伤亡返回 0")
+
+
+## AI 守城攻势：攻方兵力来自 staging 城账面，阵亡必须扣回（否则凭空再生）；
+## 守方扣减仍按 target 城自身阵亡，两条扣减互不重复（防双算）。
+func _test_attacker_staging_deduction() -> void:
+	var fx := _make_fixture()
+	var staging: RefCounted = ScriptCity.new()
+	staging.settlement_id = STAGING
+	staging.tile_key = "city_002"
+	staging.owner_state_id = ATK
+	staging.garrison = {"stm_spear_001": 6, "stm_sword_001": 4}
+	fx["cities"][STAGING] = staging
+	var ctx := _make_context()
+	ctx.attacker_staging_ids = [STAGING]
+	# 攻方阵亡 4、守方阵亡 2：守方胜（target 归属不变）
+	var summary := _make_summary(ScriptInstance.State.DEFENDER_WIN, 2, ctx)
+	summary["casualties"] = {1: 4, 2: 2}
+	fx["sink"]._on_battle_settled("b6", summary)
+	_runner.assert_equal(staging.garrison,
+			{"stm_spear_001": 4, "stm_sword_001": 2}, "攻方 staging 按阵亡等比扣回")
+	_runner.assert_equal(fx["city"].garrison,
+			{"stm_spear_001": 5, "stm_sword_001": 2, "stm_bow_001": 1}, "守方只扣自身阵亡 2")
+	_runner.assert_equal(String(fx["city"].owner_state_id), DEF, "守方胜 → 归属不变")
+	# 空 staging（玩家出征旧口径）：攻方阵亡不扣任何账面
+	var fx2 := _make_fixture()
+	var ctx2 := _make_context()
+	ctx2.attacker_staging_ids = []
+	var s2 := _make_summary(ScriptInstance.State.DEFENDER_WIN, 1, ctx2)
+	s2["casualties"] = {1: 9, 2: 1}
+	fx2["sink"]._on_battle_settled("b7", s2)
+	_runner.assert_equal(fx2["city"].garrison,
+			{"stm_spear_001": 5, "stm_sword_001": 3, "stm_bow_001": 1}, "无 staging 不扣攻方账面")

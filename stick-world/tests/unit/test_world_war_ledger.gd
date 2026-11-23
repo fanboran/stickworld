@@ -39,7 +39,9 @@ func _ready() -> void:
 	_runner.add_test("world_war: progress 满易手——owner/染色/信号/灭国除名", _test_capture)
 	_runner.add_test("world_war: 劣势方回拉与放弃", _test_regress_abandon)
 	_runner.add_test("world_war: 记仇休战——冷却内不开战、期满复战", _test_truce)
-	_runner.add_test("world_war: 玩家/焦点城豁免 + reset 幂等 + war 字段契约", _test_protection_and_reset)
+	_runner.add_test("world_war: 玩家/非玩家焦点城豁免 + reset 幂等 + war 字段契约", _test_protection_and_reset)
+	_runner.add_test("world_war: 玩家在场 FOCUS → 真实守城登记/收场，账本不双算", _test_focus_real_war)
+	_runner.add_test("world_war: 玩家离屏 FOCUS → 退化为账面推进并可易手", _test_focus_ledger_degrade)
 	_runner.add_test("world_war: 确定性（同 seed 两次轨迹一致）", _test_determinism)
 	_runner.add_test("world_war: 千日真源集成（纯账本 193/1036 × 1000 日）", _test_real_world_1000d)
 	await _runner.run_async()
@@ -304,6 +306,125 @@ func _test_protection_and_reset() -> void:
 	_free_ws([ws])
 
 
+## 玩家在场 FOCUS：宣战即登记 status=real + focus_defense_requested（不日推进）；
+## 守方守住 → war_ended(defended) 且账本不写归属/不扣兵（sink 已结算）；
+## 攻方破城 → sink 已写 owner，账本只收场（不重复 territory_captured）。
+func _test_focus_real_war() -> void:
+	var atk := _city("settlement_city_090", "atk", Vector2(9000, 9000), 40, 400)
+	var focus := _city("settlement_city_091", "player", Vector2(9012, 9000), 6, 300,
+			CityState.SimTier.FOCUS)
+	var ws := _ws([atk, focus], ["atk", "player"])
+	var war: WorldWarLedger = ScriptWar.new()
+	war.set_player_present("settlement_city_091")
+	var requests: Array = []
+	var on_req := func(sid: String, attacker: String, defender: String, staging: Array) -> void:
+		requests.append({"sid": sid, "attacker": attacker, "defender": defender,
+				"staging": staging})
+	EventBus.focus_defense_requested.connect(on_req)
+	war.advance_day(ws)
+	_runner.assert_equal(war.active_war_count(), 1, "玩家在场 FOCUS 也会被宣战（不再账面免疫）")
+	var w: Dictionary = war.wars.values()[0]
+	_runner.assert_equal(str(w["status"]), "real", "登记为真实守城")
+	_runner.assert_equal(int(w["progress"]), 0, "真实登记无账面进度")
+	_runner.assert_equal(float(w["progress"]), 0.0, "真实登记进度为 0")
+	_runner.assert_equal(requests.size(), 1, "宣战同日发真实守城请求")
+	_runner.assert_equal(str(requests[0]["sid"]), "settlement_city_091", "请求目标城")
+	_runner.assert_equal(requests[0]["staging"], ["settlement_city_090"], "请求带上攻方 staging")
+	var pop0: int = focus.population
+	var wealth0: int = focus.wealth
+	var g0: Dictionary = atk.garrison.duplicate()
+	for i in range(5):
+		war.advance_day(ws)
+	_runner.assert_equal(focus.owner_state_id, "player", "真实登记期间不被账本易手")
+	_runner.assert_equal(float((war.wars.values()[0] as Dictionary)["progress"]), 0.0,
+			"真实登记期间账本零推进（防双算）")
+	_runner.assert_equal(focus.population, pop0, "真实登记期间不扣目标城人口")
+	_runner.assert_equal(focus.wealth, wealth0, "真实登记期间不扣目标城财富")
+	_runner.assert_equal(atk.garrison, g0, "真实登记期间不扣攻方兵力（阵亡归 sink）")
+	_runner.assert_true(requests.size() >= 2, "超时无收场会重发请求（不静默丢城）")
+	# 守方守住：账本只收场，不写归属/不广播 territory_captured
+	var captured: Array = []
+	var on_cap := func(sid: String, from: String, to: String) -> void:
+		captured.append([sid, from, to])
+	EventBus.territory_captured.connect(on_cap)
+	war.on_focus_defense_resolved("settlement_city_091", "atk", "defended")
+	_runner.assert_equal(war.active_war_count(), 0, "defended 收场")
+	_runner.assert_equal(int(war.stats["defended"]), 1, "defended 计数")
+	_runner.assert_equal(focus.owner_state_id, "player", "守住 → 归属不变")
+	_runner.assert_equal(captured, [], "账本不重复广播易手")
+	EventBus.territory_captured.disconnect(on_cap)
+	EventBus.focus_defense_requested.disconnect(on_req)
+	# 攻方破城：sink 已写 owner，账本收场不得二次写/二次广播
+	var atk2 := _city("settlement_city_092", "atk", Vector2(9100, 9100), 40, 400)
+	var focus2 := _city("settlement_city_093", "player", Vector2(9112, 9100), 6, 300,
+			CityState.SimTier.FOCUS)
+	var ws2 := _ws([atk2, focus2], ["atk", "player"])
+	var war2: WorldWarLedger = ScriptWar.new()
+	war2.set_player_present("settlement_city_093")
+	war2.advance_day(ws2)
+	focus2.owner_state_id = "atk"
+	focus2.garrison = {"stm_spear_001": 0}
+	var captured2: Array = []
+	var on_cap2 := func(sid: String, from: String, to: String) -> void:
+		captured2.append([sid, from, to])
+	EventBus.territory_captured.connect(on_cap2)
+	war2.on_focus_defense_resolved("settlement_city_093", "atk", "captured")
+	_runner.assert_equal(war2.active_war_count(), 0, "captured 收场")
+	_runner.assert_equal(int(war2.stats["captured"]), 1, "captured 计数")
+	_runner.assert_equal(focus2.owner_state_id, "atk", "归属保持 sink 已写结果")
+	_runner.assert_equal(captured2, [], "账本不重复广播易手（sink 已发）")
+	EventBus.territory_captured.disconnect(on_cap2)
+	_free_ws([ws, ws2])
+
+
+## 玩家离屏 FOCUS：账本按 normal 日推进，可被 AI 攻占（玩家不在该图退化为账本）；
+## 战斗中玩家回到该城 → 下一日就地升级真实守城（不重宣）；deferred 后离场恢复账面。
+func _test_focus_ledger_degrade() -> void:
+	var atk := _city("settlement_city_094", "atk", Vector2(9200, 9200), 40, 400)
+	var focus := _city("settlement_city_095", "player", Vector2(9212, 9200), 2, 100,
+			CityState.SimTier.FOCUS)
+	var ws := _ws([atk, focus], ["atk", "player"])
+	var war: WorldWarLedger = ScriptWar.new()
+	war.advance_day(ws)  # 玩家不在场：FOCUS 按账面宣战
+	_runner.assert_equal(war.active_war_count(), 1, "玩家离屏 FOCUS 可被账面宣战")
+	_runner.assert_equal(str((war.wars.values()[0] as Dictionary)["status"]), "active",
+			"离屏 = 账面推进模式")
+	var days := 1
+	while focus.owner_state_id == "player" and days < 200:
+		war.advance_day(ws)
+		days += 1
+	_runner.assert_equal(focus.owner_state_id, "atk", "玩家不在该图 → 账本结算可易手")
+	_free_ws([ws])
+	# 玩家回到目标城：账面战争就地升级（不重宣），登记转 real 并发请求
+	var atk2 := _city("settlement_city_096", "atk", Vector2(9300, 9300), 40, 400)
+	var focus2 := _city("settlement_city_097", "player", Vector2(9312, 9300), 2, 100,
+			CityState.SimTier.FOCUS)
+	var ws2 := _ws([atk2, focus2], ["atk", "player"])
+	var war2: WorldWarLedger = ScriptWar.new()
+	war2.advance_day(ws2)
+	var started := int(war2.stats["started"])
+	var requested: Array = []
+	var on_req := func(sid: String, _a: String, _d: String, _s: Array) -> void:
+		requested.append(sid)
+	EventBus.focus_defense_requested.connect(on_req)
+	war2.set_player_present("settlement_city_097")
+	war2.advance_day(ws2)
+	_runner.assert_equal(int(war2.stats["started"]), started, "升级不重宣战争")
+	_runner.assert_equal(str((war2.wars.values()[0] as Dictionary)["status"]), "real",
+			"玩家回城 → 转真实守城")
+	_runner.assert_equal(requested, ["settlement_city_097"], "升级发守城请求")
+	# 服务开战失败回 deferred → 降回账面；玩家离场后账面推进
+	war2.on_focus_defense_resolved("settlement_city_097", "atk", "deferred")
+	_runner.assert_equal(str((war2.wars.values()[0] as Dictionary)["status"]), "active",
+			"deferred 降回账面")
+	war2.set_player_present("")
+	war2.advance_day(ws2)
+	_runner.assert_true(float((war2.wars.values()[0] as Dictionary)["progress"]) > 0.0,
+			"离场后账面恢复推进")
+	EventBus.focus_defense_requested.disconnect(on_req)
+	_free_ws([ws2])
+
+
 ## 确定性：同 seed 同构世界两次推进，逐城归属/garrison + 战争账 + 计数全一致
 func _test_determinism() -> void:
 	var build := func() -> Array:
@@ -357,6 +478,8 @@ func _test_real_world_1000d() -> void:
 	if not spawn.is_empty():
 		spawn_owner = (ws.cities[spawn] as CityState).owner_state_id
 	var war: WorldWarLedger = ScriptWar.new()
+	# 玩家整局在出生城：FOCUS 目标只登记真实守城，不参与账面推进
+	war.set_player_present(spawn)
 	for i in range(1000):
 		war.advance_day(ws)
 	# 不变量：城数不变、无悬空 owner、FOCUS 城不被易手

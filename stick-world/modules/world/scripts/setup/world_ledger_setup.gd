@@ -29,6 +29,7 @@ class Bridge extends Node:
 	func _ready() -> void:
 		EventBus.world_day_advanced.connect(_on_day)
 		EventBus.game_loaded.connect(_on_reset)
+		EventBus.focus_defense_resolved.connect(_on_focus_defense_resolved)
 		WorldState.new_run_started.connect(_on_reset)
 		war = ScriptWarLedger.new()
 		war.host = self
@@ -42,6 +43,18 @@ class Bridge extends Node:
 	## 读档/新开局：战争账重置（runtime 不进存档，世界账面城数据不动）
 	func _on_reset(_arg: int = -1) -> void:
 		war.reset()
+		war.set_player_present("")
+
+
+	## FOCUS 真实守城收场（world FocusDefenseService → 账本收场/降级）
+	func _on_focus_defense_resolved(settlement_id: String, attacker_id: String,
+			outcome: String) -> void:
+		war.on_focus_defense_resolved(settlement_id, attacker_id, outcome)
+
+
+	## 玩家所在聚落下行注入（FocusDefenseService.map_loaded 调用；空 = 不在聚落）
+	func set_player_present(settlement_id: String) -> void:
+		war.set_player_present(settlement_id)
 
 
 ## 装配入口（幂等）。root 传 GameRoot；桥挂其下随树生灭。

@@ -54,7 +54,7 @@ script = ExtResource("8_sbtn")
 layout_mode = 2
 custom_minimum_size = Vector2(0, 30)
 size_flags_vertical = 4
-tooltip_text = "总览报表（占位）"
+tooltip_text = "总览报表（城市/政权/战事）"
 text = "总览"
 
 [node name="TechButton" type="Button" parent="MarginContainer/HBoxContainer"]
@@ -62,15 +62,15 @@ script = ExtResource("8_sbtn")
 layout_mode = 2
 custom_minimum_size = Vector2(0, 30)
 size_flags_vertical = 4
-tooltip_text = "科技树（占位）"
-text = "科技"
+tooltip_text = "技能台账（按人陈列的会/不会）"
+text = "技能"
 
 [node name="LogisticsButton" type="Button" parent="MarginContainer/HBoxContainer"]
 script = ExtResource("8_sbtn")
 layout_mode = 2
 custom_minimum_size = Vector2(0, 30)
 size_flags_vertical = 4
-tooltip_text = "物流网络（占位）"
+tooltip_text = "物流网络（收货政策/容量/停摆）"
 text = "物流"
 
 [node name="CollectionButton" type="Button" parent="MarginContainer/HBoxContainer"]

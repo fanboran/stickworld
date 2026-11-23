@@ -4,6 +4,9 @@ class_name BattleOutcomeSink extends Node
 ## 订阅 EventBus.battle_settled（BattleInstance._end 发射，battle_ended 之前），
 ## 读结算摘要与战斗账面语境（BattleContext），把战斗结果写回世界模型账面：
 ##   1. 守方城 garrison 按守方阵亡数等比扣减（下限 0；伤亡不看胜负——打赢也减员）；
+##   1b. 攻方兵力账面来源存在（BattleContext.attacker_staging_ids 非空 = AI 守城
+##      攻势）时，攻方阵亡数按 staging 城 garrison 等比扣回——AI 军队来自账面，
+##      不扣就是凭空再生；玩家出征 staging 空 = 旧口径攻方不扣账面；
 ##   2. 守方战败（攻方胜）= 打赢即易手：city.owner_state_id ← 攻方政权 id，
 ##      并同步 world_map api 归属染色表（set_tile_owner 直调——归属染色管道的
 ##      预定接线入口，见世界模型整合档「保留（管道）」节）；
@@ -28,6 +31,8 @@ class_name BattleOutcomeSink extends Node
 const ScriptBattleContext := preload("res://modules/combat/scripts/battle/battle_context.gd")
 ## 阵营槽位常量与 State 枚举真相源（FACTION_ATTACKER/DEFENDER、State.ATTACKER_WIN）
 const ScriptBattleInstance := preload("res://modules/combat/scripts/battle/battle_instance.gd")
+## 跨城 garrison 等比摊派（core 纯算法；AI 攻方 staging 阵亡扣回与离屏账本同口径）
+const ScriptWarCombat := preload("res://core/entities/world_war_ledger_combat.gd")
 
 ## 玩家政权 id 保留字（与 WorldState.PLAYER_FACTION_ID / world_map api
 ## PLAYER_OWNER_ID 同源三字面量；core 内不跨文件取 autoload 常量的既有约定）
@@ -73,6 +78,8 @@ func _on_battle_settled(battle_id: String, summary: Dictionary) -> void:
 	var defender_dead: int = int(casualties.get(ScriptBattleInstance.FACTION_DEFENDER, 0))
 	if defender_dead > 0:
 		_deduct_garrison(city.garrison, defender_dead)
+	# ── 1b) 攻方账面无来源 = 玩家出征/旧战斗（不扣）；有 staging = AI 军队，扣回 ──
+	_deduct_attacker_staging(ctx, int(casualties.get(ScriptBattleInstance.FACTION_ATTACKER, 0)))
 	# ── 2) 归属变更：守方战败（攻方胜）= 打赢即易手 ──
 	var result: int = int(summary.get("result", 0))
 	if result != ScriptBattleInstance.State.ATTACKER_WIN:
@@ -84,6 +91,23 @@ func _on_battle_settled(battle_id: String, summary: Dictionary) -> void:
 	city.owner_state_id = to_faction
 	_sync_territory_color(str(city.tile_key), to_faction)
 	EventBus.territory_captured.emit(str(city.settlement_id), from_faction, to_faction)
+
+
+## 攻方阵亡按 staging 城账面摊派（AI 守城攻势专用；staging 空 = 零动作）。
+## 只认攻方政权名下的 staging 城（防过期/易手后的错误扣减）；跨城摊派走
+## WorldWarLedgerCombat 同款 Hamilton 口径，与离屏账本损耗不叠加（真实战争
+## 期间账本 skip 日损耗——防双算）。
+func _deduct_attacker_staging(ctx: ScriptBattleContext, attacker_dead: int) -> void:
+	if attacker_dead <= 0 or ctx.attacker_staging_ids.is_empty():
+		return
+	var cities := _resolve_cities()
+	var staging: Array = []
+	for sid in ctx.attacker_staging_ids:
+		var c: Variant = cities.get(str(sid))
+		if c != null and str(c.owner_state_id) == ctx.attacker_faction_id:
+			staging.append(c)
+	if not staging.is_empty():
+		ScriptWarCombat.deduct_garrison_across(staging, attacker_dead)
 
 
 # ─────────────────────────────── 注入解析 ────────────────────────────────

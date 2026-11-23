@@ -78,10 +78,24 @@ extends Node
 ## 发射方：WorldWarLedger._declare_wars
 @warning_ignore("unused_signal") signal war_started(war_id: String, target_settlement_id: String, attacker_faction: String, defender_faction: String)
 # 战争收场（WorldWarLedger -> 战略图战争情报 M3）：outcome ∈ {captured 攻占易手,
-# abandoned 放弃/耗尽, void 一方灭国清算就地终结}。与 war_started 同键成对；
-# captured 时 territory_captured 已先行易手广播。
-## 发射方：WorldWarLedger._capture / _progress_wars / 灭国清算
+# defended 守城战守方胜, abandoned 放弃/耗尽, void 一方灭国清算就地终结}。
+# 与 war_started 同键成对；captured 时 territory_captured 已先行易手广播。
+## 发射方：WorldWarLedger._capture / _progress_wars / 灭国清算 / on_focus_defense_resolved
 @warning_ignore("unused_signal") signal war_ended(war_id: String, target_settlement_id: String, attacker_faction: String, defender_faction: String, outcome: String)
+# FOCUS 城真实守城战请求（WorldWarLedger -> world FocusDefenseService）：
+# 账本对玩家在场的 FOCUS 城宣战后，把「账面战争」升级为当前场景的真实战斗。
+# staging_ids = 攻方接壤城聚落 id（攻方兵力投影来源，结算时按阵亡扣账面）。
+# 发射前置：目标城 sim_tier=FOCUS ∧ owner=玩家 ∧ 玩家当前所在聚落 = 目标城；
+# 服务侧校验失败/战斗互斥时发 focus_defense_resolved(outcome="deferred")，
+# 账本把该战争降回账面推进（玩家不在该图时退化为账本结算）。
+## 发射方：WorldWarLedger._declare_wars / _progress_wars（账面转真实升级）
+@warning_ignore("unused_signal") signal focus_defense_requested(settlement_id: String, attacker_faction: String, defender_faction: String, staging_ids: Array)
+# FOCUS 守城战收场（world FocusDefenseService -> WorldWarLedger）：outcome ∈
+# {captured 攻方破城, defended 守方守住, deferred 未开战/降级账面, aborted 中途离图/读档取消}。
+# captured 时 BattleOutcomeSink 已先行写 owner 并广播 territory_captured；
+# 账本只按 outcome 收场自己的战争登记，不重复写归属（防双算）。
+## 发射方：FocusDefenseService
+@warning_ignore("unused_signal") signal focus_defense_resolved(settlement_id: String, attacker_faction: String, outcome: String)
 # 出征请求（战略图 UI -> ConquestLauncher，征服外壳 C2）：settlement_id = 目标城
 # 聚落 id（CityState.settlement_id 同键）。发射方（strategic_map_controller 转发
 # TravelDialog.attack_confirmed）先关战略图再发射；launcher 侧做完整校验
@@ -154,6 +168,17 @@ extends Node
 @warning_ignore("unused_signal") signal user_control_started(entity)
 # 接管结束：UserControlInterface -> UI、Units、TimeManager
 @warning_ignore("unused_signal") signal user_control_ended(entity)
+# 玩家真身阵亡（StickmanEntity -> world PlayerDeathService）：带
+# meta("player_avatar")=true 的实体死亡时发射。语义是"玩家本人倒下"——
+# 惩罚（掉落部分行囊/铜币、在本方聚落复活、短暂虚弱）与 UI 提示由消费端统一落地；
+# 真身可能在玩家接管他人时（非 user_controlled）死亡，所以本信号不看接管态。
+## 发射方：modules/units/scripts/entity/entity_death.gd on_died
+@warning_ignore("unused_signal") signal player_avatar_died(entity)
+# 玩家当前接管单位阵亡（StickmanEntity -> world PlayerDeathService）：
+# 仅非真身的 user_controlled 实体死亡时发射（真身走 player_avatar_died）。
+# 语义 = 退出接管、无惩罚（实体按常规战损掉落/尸体淡出）。
+## 发射方：modules/units/scripts/entity/entity_death.gd on_died
+@warning_ignore("unused_signal") signal user_controlled_unit_died(entity)
 
 # ─────────────────────────────── 调试可见性（debug_gui → 生产解耦）──────────────────────────────
 # 调试覆盖层显隐广播：生产代码（如 resource_node 调试标签）订阅此信号，

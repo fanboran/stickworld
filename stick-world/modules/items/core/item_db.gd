@@ -96,6 +96,11 @@ static func _build_defs() -> void:
 	_def("con_bandage", "绷带", ItemDef.Category.CONSUMABLE, 99, "绷带_64.png",
 			{"heal_amount": 30.0}, -1, false,
 			"简单包扎，回复 30 点生命。数字键或点击 Hotbar 使用。")
+	# ── 货币（玩家行囊里的现钱；经济账本 coin 是聚落公账，死亡惩罚等通道
+	#    把公账扣出的部分散落成可拾取铜币。图标复用金币管线成品）
+	_def("con_coin", "铜币", ItemDef.Category.MATERIAL, 9999, "金币_64.png",
+			{"weight": 0.01}, -1, false,
+			"通用货币。雇佣、交易与死亡散落都用它；聚落公账另有经济面板账本。")
 	# ── 弹药（"弹药进 items 域"首个样板，蓝图《武器装备与个人库存》§4.2：
 	#    箭为堆叠弹药物品，弓 def.ammo_id 指向本条；投矛/法术消耗沿同一通道。
 	#    图标 = 战斗箭矢贴图斜置转制（assets/icons 程序转档，不跨模块引用））

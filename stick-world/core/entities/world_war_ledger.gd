@@ -37,6 +37,16 @@ class_name WorldWarLedger extends RefCounted
 ##   （factions 移除，涉其战争就地终结）——政权数递减由此涌现（玩家政权
 ##   保留 id 豁免除名：个体/成政权语义归 M5 出身线，不归战争域）。
 ##
+## ── FOCUS 城真实守城（本账本只做判定与登记，战斗归 world/combat）──
+##   目标 = 玩家所有 FOCUS 城 ∧ player_present_settlement_id = 目标城时，战争
+##   status 置 "real" 并发 focus_defense_requested：不再走账面日推进/损耗（防
+##   与实体战斗双算同一场），由 world FocusDefenseService 在当前场景开真实守城战。
+##   收场经 focus_defense_resolved 回流：captured（sink 已写归属，账本只收场）/
+##   defended（守方守住，账本收场）/ deferred·aborted（未开战/中途取消 → 清 real
+##   登记：玩家仍在该城则次日重试；已离图则按账面推进，即离屏退化为账本结算）。真实登记超过
+##   REAL_WAR_TIMEOUT_DAYS 无收场：玩家仍在城重发请求（不静默丢城），已离开降回
+##   账面推进。玩家不在目标城：FOCUS 城与 LEDGER 城同样按账面推进（战争对称）。
+##
 ## ── 确定性 ──
 ##   同 run_seed 同轨迹：零 randi、遍历一律排序键、休战天数用
 ##   hash(pair+日序+seed) 抖动（Godot String hash 跨进程稳定）。
@@ -85,8 +95,12 @@ const PLAYER_FACTION_ID := "player"
 ## "active"——终局战争移出本表，历史经 stats 计数）。runtime 不进存档。
 var wars: Dictionary = {}
 
-## 计数账（观测/测试/千日报告）：started/captured/abandoned/eliminated
-var stats: Dictionary = {"started": 0, "captured": 0, "abandoned": 0, "eliminated": 0}
+## 计数账（观测/测试/千日报告）：started/captured/defended/abandoned/eliminated
+var stats: Dictionary = {"started": 0, "captured": 0, "defended": 0, "abandoned": 0, "eliminated": 0}
+
+## 玩家当前所在聚落（world 侧 map_loaded 经 Bridge.set_player_present 写入；
+## 空 = 不在任何聚落/不确定）。真实守城判定与玩家离屏降级的唯一依据，runtime 不存档。
+var player_present_settlement_id: String = ""
 
 ## 内部日序号（advance_day 次数；休战/开战日序基准。runtime，读档归零）
 var day: int = 0
@@ -115,8 +129,14 @@ var host: Node = null
 func reset() -> void:
 	wars.clear()
 	_truce_until.clear()
-	stats = {"started": 0, "captured": 0, "abandoned": 0, "eliminated": 0}
+	stats = {"started": 0, "captured": 0, "defended": 0, "abandoned": 0, "eliminated": 0}
 	day = 0
+
+
+## 玩家位置下行注入（world FocusDefenseService.map_loaded → Bridge 转发）。
+## 空串 = 不在任何聚落场景（战场/资源图/未装配），真实守城不触发。
+func set_player_present(settlement_id: String) -> void:
+	player_present_settlement_id = settlement_id
 
 
 ## 推进一个游戏日（生产入口：WorldLedgerSetup.Bridge 日脉冲调用；测试直驱）。
@@ -152,6 +172,24 @@ func _progress_wars(cities: Dictionary, factions: Dictionary) -> void:
 				or not factions.has(war["defender"]):
 			wars.erase(pair_key)
 			continue
+		# 真实守城登记：不参与账面日推进（防双算）。玩家离开目标图 → 降回账面；
+		# 玩家仍在场但收场信号缺席（服务未装配/场景异常）→ 重发请求，不静默丢城。
+		if str(war.get("status", WorldWarLedgerFocus.STATUS_LEDGER)) == WorldWarLedgerFocus.STATUS_REAL:
+			if not WorldWarLedgerFocus.player_present(target, player_present_settlement_id):
+				war["status"] = WorldWarLedgerFocus.STATUS_LEDGER
+				war["progress"] = 0.0
+			elif WorldWarLedgerFocus.real_timeout(war, day):
+				war["real_since_day"] = day
+				EventBus.focus_defense_requested.emit(str(target.settlement_id),
+						str(war["attacker"]), str(war["defender"]),
+						war.get("staging_ids", []))
+				continue
+			else:
+				continue
+		# 玩家回到目标 FOCUS 城：账面战争就地升级为真实守城战（不重宣、不重置日序）
+		elif WorldWarLedgerFocus.player_present(target, player_present_settlement_id):
+			_promote_to_real(cities, war, target)
+			continue
 		var staging := _staging_cities(cities, target, str(war["attacker"]))
 		var att := WorldWarLedgerCombat.side_strength(staging)
 		var def := WorldWarLedgerCombat.side_strength([target])
@@ -180,6 +218,46 @@ func _progress_wars(cities: Dictionary, factions: Dictionary) -> void:
 		elif progress <= -1.0:
 			_end_war(war, "abandoned")
 			stats["abandoned"] += 1
+
+
+## 账面战争升级为真实守城：登记 status/real_since_day/staging_ids 并发请求。
+## 账本不直接开战（world 组合根负责场景布阵）；请求失败会经
+## focus_defense_resolved("deferred") 回流，账本次日恢复账面推进。
+func _promote_to_real(cities: Dictionary, war: Dictionary, target: CityState) -> void:
+	var staging := _staging_cities(cities, target, str(war["attacker"]))
+	var ids := WorldWarLedgerFocus.staging_ids_of(staging)
+	war["status"] = WorldWarLedgerFocus.STATUS_REAL
+	war["real_since_day"] = day
+	war["staging_ids"] = ids
+	war["progress"] = 0.0
+	EventBus.focus_defense_requested.emit(str(target.settlement_id),
+			str(war["attacker"]), str(war["defender"]), ids)
+
+
+## FOCUS 守城收场（world FocusDefenseService → Bridge 转发）。只收场本账本的
+## 战争登记，不写归属/不扣兵力（归属由 BattleOutcomeSink 先行落地、攻方阵亡由
+## sink 按 staging 扣账面——本函数重复写即双算）。
+func on_focus_defense_resolved(settlement_id: String, attacker_id: String, outcome: String) -> void:
+	var action := WorldWarLedgerFocus.resolve_action(outcome)
+	if action == "ignore":
+		return
+	var keys := wars.keys()
+	keys.sort()
+	for pk in keys:
+		if not wars.has(pk):
+			continue
+		var war: Dictionary = wars[pk]
+		if str(war["target_city"]) != settlement_id or str(war["attacker"]) != attacker_id:
+			continue
+		if action == "degrade":
+			if str(war.get("status", "")) == WorldWarLedgerFocus.STATUS_REAL:
+				war["status"] = WorldWarLedgerFocus.STATUS_LEDGER
+				war["progress"] = 0.0
+			return
+		var captured := action == "end_captured"
+		_end_war(war, "captured" if captured else "defended")
+		stats["captured" if captured else "defended"] += 1
+		return
 
 
 ## 攻方占领：打赢即易手（蓝图 §3.2）——owner 改攻方、garrison 归零（WorldLedger
@@ -283,9 +361,9 @@ func _declare_wars(cities: Dictionary, factions: Dictionary) -> void:
 				var t := cities.get(tid) as CityState
 				if t == null:
 					continue
-				# 目标须是敌政权 LEDGER 城（FOCUS=玩家在场走真实战斗；
-				# 玩家离屏 LEDGER 城纳入火力——战争对称）
-				if t.sim_tier != CityState.SimTier.LEDGER:
+				# 目标资格：LEDGER 城恒可攻；玩家所有 FOCUS 城可攻（玩家在场则
+				# 升级真实守城、离屏则账面推进）；非玩家 FOCUS 城不进账面火力
+				if not WorldWarLedgerFocus.target_eligible(t):
 					continue
 				var defender_id := str(t.owner_state_id)
 				if defender_id == faction_id or defender_id.is_empty():
@@ -316,6 +394,11 @@ func _declare_wars(cities: Dictionary, factions: Dictionary) -> void:
 			continue
 		var target: CityState = cities[best_sid]
 		var pair := "%s>%s" % [faction_id, str(target.owner_state_id)]
+		var real := WorldWarLedgerFocus.player_present(target, player_present_settlement_id)
+		var staging_ids: Array = []
+		if real:
+			staging_ids = WorldWarLedgerFocus.staging_ids_of(
+					_staging_cities(cities, target, faction_id))
 		wars[pair] = {
 			"pair_key": pair,
 			"attacker": faction_id,
@@ -323,10 +406,16 @@ func _declare_wars(cities: Dictionary, factions: Dictionary) -> void:
 			"target_city": best_sid,
 			"start_day": day,
 			"progress": 0.0,
-			"status": "active",
+			"status": WorldWarLedgerFocus.STATUS_REAL if real else WorldWarLedgerFocus.STATUS_LEDGER,
+			"real_since_day": day,
+			"staging_ids": staging_ids,
 		}
 		# 战略图战争情报（M3）消费端经 EventBus 知情「哪里在打」（war_marker_layer 等）
 		EventBus.war_started.emit(pair, best_sid, faction_id, str(target.owner_state_id))
+		# 玩家在场 FOCUS 城：同日请 world 在当前场景开真实守城战（不等次日）
+		if real:
+			EventBus.focus_defense_requested.emit(best_sid, faction_id,
+					str(target.owner_state_id), staging_ids)
 		stats["started"] += 1
 
 

@@ -17,7 +17,7 @@ const _ResourceBarScript: GDScript = preload("res://modules/ui_global/scripts/hu
 @onready var settings_button: Button = get_node_or_null("MarginContainer/HBoxContainer/SettingsButton")
 ## 占位界面预览入口（开发用）：打开占位预览面板（大界面空面板陈列）
 @onready var placeholder_preview_button: Button = get_node_or_null("MarginContainer/HBoxContainer/PlaceholderPreviewButton")
-## 帝国功能入口（顶栏常驻，占位面板先行——系统落地后换真实面板）
+## 帝国功能入口（顶栏常驻；预设 id → UIAPI 接管路由到业务模块真面板）
 const EMPIRE_PRESETS: Dictionary = {
 	"OverviewButton": "empire_overview", "TechButton": "tech_tree",
 	"LogisticsButton": "logistics", "CollectionButton": "collection",
@@ -68,6 +68,7 @@ func _ready() -> void:
 	if settings_button != null:
 		settings_button.pressed.connect(_on_settings_button_pressed)
 	if placeholder_preview_button != null:
+		placeholder_preview_button.visible = OS.is_debug_build()  # 开发工装不进发行包界面
 		placeholder_preview_button.pressed.connect(_on_placeholder_preview_pressed)
 	for node_name: String in EMPIRE_PRESETS:
 		var btn: Button = get_node_or_null("MarginContainer/HBoxContainer/" + node_name)
@@ -176,7 +177,7 @@ func _update_centered_button_text() -> void:
 
 # ─────────────────────────────── 编制管理窗口 ────────────────────────────────
 
-## 帝国功能占位面板（总览/科技/物流/成就——顶栏常驻入口，系统落地前开空面板）
+## 帝国功能入口（总览/技能/物流/成就——顶栏常驻，经 UIAPI 路由到真面板）
 func _on_empire_panel_pressed(preset_id: String) -> void:
 	var gr := _game_root
 	if gr == null or not ("ui_root" in gr):

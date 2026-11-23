@@ -163,7 +163,9 @@ def read(path: str) -> str:
 # 1. 收集每个模块声明的 class_name
 class_name_owner = {}   # class_name -> (module, rel_path)
 for dirpath, _, files in os.walk(ROOT):
-    if ".godot" in dirpath or "node_modules" in dirpath:
+    # 跳过编辑器缓存与任务 worktree（.temp/<任务>/ 是独立分支的完整检出，
+    # 在主线工作区跑审计不应把并行分支算进依赖图/越界清单）
+    if ".godot" in dirpath or "node_modules" in dirpath or os.sep + ".temp" + os.sep in dirpath + os.sep:
         continue
     for f in files:
         if not f.endswith(".gd"):
@@ -184,7 +186,9 @@ preload_exempt = []     # 行内 audit-exempt 标记豁免的（rel_path, line, 
 assembler_preloads = 0
 runtime_hits = defaultdict(set)  # (src_mod, tgt_mod) -> {rel_path} 注入模式命中
 for dirpath, _, files in os.walk(ROOT):
-    if ".godot" in dirpath or "node_modules" in dirpath:
+    # 跳过编辑器缓存与任务 worktree（.temp/<任务>/ 是独立分支的完整检出，
+    # 在主线工作区跑审计不应把并行分支算进依赖图/越界清单）
+    if ".godot" in dirpath or "node_modules" in dirpath or os.sep + ".temp" + os.sep in dirpath + os.sep:
         continue
     for f in files:
         if not f.endswith(".gd"):

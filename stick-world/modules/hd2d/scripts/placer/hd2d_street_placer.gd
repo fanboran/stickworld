@@ -12,6 +12,8 @@ extends RefCounted
 ## 模块内部自由域，模块对外契约仍只有 modules/hd2d/api.gd 的 duck 面。
 
 var w: Node3D = null   # 门面回引（_ready 注入；禁循环 preload 故不标门面类型）
+const FrontRowScript := preload("res://modules/hd2d/scripts/placer/hd2d_front_row.gd")
+var _front_row_inst = null
 
 ## 道具（bake_props.py 从 props.py 库烘的卡，26° 与建筑卡同视角）。
 ## 摆位（2026-09-14 手工摆=村A主场景语义翻译，随建筑落位走绝对坐标）：
@@ -77,29 +79,6 @@ const BF_PROPS: Array = []
 ## 战痕自然物散布：同上清空（杂物反馈）
 const BF_NATURE_SPOTS: Array = []
 
-## 前排**摆位意图表**：人只声明 card + 语义锚点 x + 纵深（"大概在哪"），
-## 实际 x 由 _resolve_front_row 按**画面宽**（cards.json units 数据包围盒）
-## 推挤分配——重叠在求解阶段就不可能发生；中心吸附整格（创始人 2026-09-15：
-## 建筑位置必须整格摆放）。顺序 = 村A 语义翻译：
-## 西段居住/仓储（tower/hayloft/house_w16/warehouse）→ 中段市集/行政（smithy1/
-## guildhall/shop/house_w8）→ 东段作坊/田园（barn/windmill/stable/gatehouse）；
-## cottage 落墙外开阔带。未进前排的卡种全量参与背景层分带轮转。
-## `z` = 纵深错落（0.4~1.3 台面为主，谷仓/孤屋落地面）；`door` = 门前短径。
-const FRONT_ROW: Array = [
-	{"card": "cottage_w6", "x": -102.0, "z": 2.4, "door": false},
-	{"card": "tower_w6", "x": -90.0, "z": 0.9, "door": false},
-	{"card": "hayloft_w8", "x": -69.0, "z": 0.7, "door": false},
-	{"card": "house_w16", "x": -50.0, "z": 0.7, "door": true},
-	{"card": "warehouse_w16", "x": -26.0, "z": 1.25, "door": false},
-	{"card": "smithy1_w8", "x": -7.5, "z": 0.45, "door": true},
-	{"card": "guildhall_w12", "x": 8.0, "z": 0.85, "door": true},
-	{"card": "shop_w8", "x": 23.5, "z": 0.6, "door": false},
-	{"card": "house_w8", "x": 36.0, "z": 0.6, "door": true},
-	{"card": "barn_w12", "x": 51.5, "z": 2.4, "door": false},
-	{"card": "windmill_w6", "x": 67.0, "z": 0.7, "door": false},
-	{"card": "stable_w12", "x": 76.0, "z": 0.7, "door": false},
-	{"card": "gatehouse_w8", "x": 88.5, "z": 0.4, "door": true},
-]
 
 ## 背景楼选卡随机源与近卡防复读记忆（_pick_bg_card 专用）
 var _bg_rng := RandomNumberGenerator.new()
@@ -166,40 +145,16 @@ func _gaps(occ: Array, lo: float = -40.0, hi: float = 40.0) -> Array:
 	return out
 
 
+## 前排摆位子域懒初始化（组件持有宿主回引，_ready 前不构造）
+func _front_row():
+	if _front_row_inst == null:
+		_front_row_inst = FrontRowScript.new()
+		_front_row_inst.setup(self)
+	return _front_row_inst
+
+
 func _place_rows() -> void:
-	# 前排：**手工摆**（2026-09-14，村A主场景 InitialBuildingsList 的语义翻译，
-	# 街长铺到村A全域 -67~+67）——逐栋写死在 FRONT_ROW，不再随机轮转。
-	# z 错落/门前径也随清单写死；建筑格宽重叠由摆位表保证（相邻名义缝 ≥0.5 格）。
-	var occ_front := []
-	var rng_f := RandomNumberGenerator.new()
-	rng_f.seed = 20260914
-	# 前排来源：布局驱动（city_layout row0，算法村）或手摆主街 FRONT_ROW
-	# 布局 JSON 的 z 字段是定稿契约：0.45~1.3 = 台面、2.4 = 落地面，直接采用。
-	var front_list: Array = FRONT_ROW
-	if not w._layout.is_empty():
-		front_list = []
-		for b: Variant in w._layout.get("buildings", []):
-			if int(b["row"]) != 0:
-				continue
-			front_list.append({"card": str(b["card"]), "x": float(b["x"]),
-				"z": float(b.get("z", 0.6)), "door": bool(b.get("door", false))})
-	else:
-		# 手摆主街：意图表过摆位求解器（画面宽推挤 + 微抖动）
-		front_list = _resolve_front_row(front_list)
-	for e in front_list:
-		var card: String = str(e["card"])
-		var cx: float = float(e["x"])
-		var z_off: float = float(e.get("z", 0.6))
-		# 台面站位：卡底落在台面标高；谷仓 z>2 = 落地面（不上台面，路面标高）
-		var on_plat: bool = z_off < 2.0
-		var mi: MeshInstance3D = w.cards._spawn_card(card, cx, z_off, false, w.PLAT_H if on_plat else 0.0)
-		w.cards._spawn_building_shadow(card, cx, mi)
-		if bool(e.get("door", false)) or not on_plat:
-			w._door_path_xs.append(cx)   # 宏伟建筑/落地建筑：门前短径
-		var cw: float = w.cards._cw(card)
-		occ_front.append([cx - cw * 0.5, cx + cw * 0.5, card, z_off])
-	w._prop_slots = []
-	w._front_occ = occ_front
+	_front_row().place()  # 前排摆位子域（意图表/布局 row0 → 落卡 + 占用账）
 	# ── 三层背景（创始人 2026-09-14 定案，2026-09-17 恢复——此前被改成两层
 	# 扫铺、地面跟着第二层基线收，第三层整层消失+地面悬空 3.5 格＝「后景缩水/
 	# 没到最后一排根部」）：

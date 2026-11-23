@@ -82,6 +82,7 @@
 | `war_started` | war_id: String, target_settlement_id: String, attacker_faction: String, defender_faction: String | WorldWarLedger._declare_wars（离屏账面对推开战） | world_map 情报中枢（战争登记）、L1/L2/L3 战争标记层、测试断言 | 战争开始（M3 战争情报）：war_id = 账本 pair_key（"攻>守"），战场唯一键 |
 | `war_ended` | war_id: String, target_settlement_id: String, attacker_faction: String, defender_faction: String, outcome: String | WorldWarLedger._capture / _progress_wars / 灭国清算 | 同 `war_started` | 战争收场：outcome ∈ {captured 攻占易手, abandoned 放弃/耗尽, void 一方灭国清算就地终结}；captured 时 territory_captured 已先行广播 |
 | `battle_engagement_changed` | battle_id: String, alive_units: int | BattleInstance.start / _physics_tick | MusicDirector（战斗声场规模档）、测试 | 战场规模脉动：alive_units = 双方存活总数，随胜负清点同拍（0.5s）低频广播，start() 先发初值；battle_ended 即收声不发 0 |
+| `camera_shake_requested` | intensity: float | WeaponStrike.do_strike（接管单位出手命中后）/ DamagePipeline.apply（接管单位被命中后） | CameraRig（`_ready` 直连 `shake`） | 克制震屏：intensity = 世界 px 偏移（命中 2~3px / 受击 2.5px）；只服务玩家亲手打/被打，AI 互殴不震屏 |
 | `team_ai_stance_changed` | battle_id: String, faction: int, from_stance: int, to_stance: int, reason: String | TeamAi（宿主 _set_stance） | 调试 HUD（combat `team_ai_hud.gd`，DebugApi drawer F3 显隐）、测试断言 | 阵营 AI 姿态切换（0=GARRISON/1=DEFEND/2=ATTACK） |
 | `ai_behavior_switched` | entity, from_behavior: String, to_behavior: String, params: Dictionary | BehaviorStateMachine.travel（唯一入口埋点） | AI 决策观察窗（debug_gui `ai_viz_window.gd`）、测试断言 | 单位行为状态机切换（每次切换必发——号令/看门狗/决策层全路径；params 为诊断上下文只读） |
 

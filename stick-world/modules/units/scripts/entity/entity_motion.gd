@@ -54,8 +54,6 @@ const SEPARATION_RADIUS: float = preload("res://modules/formation/api.gd").SEPAR
 const _FormationAPI := preload("res://modules/formation/api.gd")
 const SEPARATION_RADIUS_X: float = _FormationAPI.SEPARATION_RADIUS_X
 const SEPARATION_RADIUS_Y: float = _FormationAPI.SEPARATION_RADIUS_Y
-## 椭圆外接圆扫描半径（=max 两轴）：邻域查询用圆盒不漏人，逐对判定再走椭圆
-const SEPARATION_SCAN_RADIUS: float = maxf(SEPARATION_RADIUS_X, SEPARATION_RADIUS_Y)
 ## 聚拢转向混入系数（班内一次性归队方向向量的混入权重；待实测校准）
 const COHESION_STEER_FORCE: float = 0.8
 ## 分离推力系数（叠加到 AI 移动方向）
@@ -319,8 +317,10 @@ func _apply_separation(dir: Vector2) -> Vector2:
 	return result
 
 
-## sim 链让路扫描（9k）：BattleSim 批数据直读（query_neighbor_ids/get_pos/get_faction，
-## 与 separation_push/set_intent 同一注入引用的既有公共面），免 Node 遍历。
+## sim 链让路扫描（9k）：BattleSim 批数据直读（query_neighbor_ids_ellipse/get_pos/
+## get_faction，与 separation_push/set_intent 同一注入引用的既有公共面），免 Node
+## 遍历。椭圆行收窄查询（yield 只吃椭圆内邻居——外接圆里椭圆外的候选本来就被
+## ed>=1 过滤，收窄不改变逐对判定结果）。
 ## 返回横向绕行分量（无友军挡路 = 零向量）。
 func _sim_ally_yield(dir_n: Vector2) -> Vector2:
 	var sim = _entity._sim
@@ -329,7 +329,7 @@ func _sim_ally_yield(dir_n: Vector2) -> Vector2:
 	var side: float = 0.0
 	var mag: float = 0.0
 	var radii: Vector2 = _sep_radii()
-	for oid in sim.query_neighbor_ids(my_pos, maxf(radii.x, radii.y)):
+	for oid in sim.query_neighbor_ids_ellipse(my_pos, radii.x, radii.y):
 		if sim.get_faction(oid) != my_faction:
 			continue
 		var to: Vector2 = sim.get_pos(oid) - my_pos

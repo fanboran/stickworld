@@ -156,6 +156,11 @@ static func apply(target: Node, p: Params) -> float:
 		var crit_look: bool = p.is_crit or p.is_head_shot
 		FxLibrary.spawn_damage_text(target.get_tree(), (target as Node2D).global_position, final_amount, crit_look, target)
 
+	# 接管单位被命中 → 克制震屏（2.5px；AI 站位不震，见 EventBus 信号注）
+	if final_amount > 0.0 and target.has_method("is_user_controlled") \
+			and target.is_user_controlled() and EventBus != null:
+		EventBus.camera_shake_requested.emit(2.5)
+
 	return final_amount
 
 

@@ -2,10 +2,11 @@ class_name FxLibrary
 extends RefCounted
 ## 粒子特效配置库 —— 效果 ID → GPUParticles2D 参数（纯代码构建，零外部资产）。
 ##
-## 只含非战斗粒子：建造尘土 / 采集飘屑 / 环境星光。**战斗不产粒子特效**——
-## 打击火花、法术爆炸一类命中反馈在混战里糊住火柴人剪影、且与俯角投影域
-## 互相错位，战斗表现改由命中帧动画与血条承担（战斗观感口径见
-## docs/技术/架构/建筑管线/HD-2D街景系统.md）。
+## 持续命中反馈不产粒子（打击火花/法术爆炸在混战里糊住火柴人剪影、且与俯角
+## 投影域互相错位，战斗观感口径见 docs/技术/架构/建筑管线/HD-2D街景系统.md）：
+## 逐击反馈由命中帧动画/红闪/血条/伤害飘字承担。**死亡瞬间**是低频高价值节点，
+## 补一层克制的血雾 + 落地尘土（池化 + 每效果硬上限 16；96v96 也只在阵亡拍
+## 发射，靠"低频 + 短命 + 淡出"同时保住反馈层次与混战剪影可读性）。
 ##
 ## ⚠️ PLACEHOLDER 素材（2026-08-22）：全部视觉参数为程序化占位实现，
 ## 替换清单见 docs/项目/待办事项.md「PLACEHOLDER 素材替换」——
@@ -15,6 +16,8 @@ extends RefCounted
 ## 一次性爆发生效 ID
 const BUILD_DUST := "build_dust"      ## 建造完工尘土
 const GATHER_DEBRIS := "gather_debris" ## 采集/收割飘屑
+const DEATH_BLOOD := "death_blood"    ## 阵亡血雾（低频；不逐击发射）
+const DEATH_DUST := "death_dust"      ## 阵亡落地尘土（脚点，贴地扩散）
 ## 环境闪光源 ID（AmbientSparkleSpawner 用，非 burst 语义）
 const AMBIENT_SPARKLE := "ambient_sparkle"
 
@@ -36,6 +39,10 @@ static func create_burst(effect_id: String) -> GPUParticles2D:
 			_config_dust(p)
 		GATHER_DEBRIS:
 			_config_debris(p)
+		DEATH_BLOOD:
+			_config_death_blood(p)
+		DEATH_DUST:
+			_config_death_dust(p)
 		AMBIENT_SPARKLE:
 			_config_sparkle(p)
 		_:
@@ -87,6 +94,50 @@ static func _config_debris(p: GPUParticles2D) -> void:
 	m.color = Color(0.45, 0.68, 0.32, 0.95)
 	var grad := Gradient.new()
 	grad.set_color(0, Color(1, 1, 1, 1.0))
+	grad.set_color(1, Color(1, 1, 1, 0.0))
+	m.color_ramp = _ramp_tex(grad)
+	p.process_material = m
+
+
+## ── 配置：阵亡血雾（暗红细点，短命下坠；只在死亡瞬间爆一次）──
+static func _config_death_blood(p: GPUParticles2D) -> void:
+	p.amount = 10
+	p.lifetime = 0.45
+	p.explosiveness = 1.0
+	p.texture = _dot(10)
+	var m := ParticleProcessMaterial.new()
+	m.direction = Vector3(0, -1, 0)
+	m.spread = 62.0
+	m.initial_velocity_min = 36.0
+	m.initial_velocity_max = 86.0
+	m.gravity = Vector3(0, 420, 0)
+	m.scale_min = 0.7
+	m.scale_max = 1.5
+	m.color = Color(0.42, 0.07, 0.07, 0.9)
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1, 1, 1, 0.95))
+	grad.set_color(1, Color(1, 1, 1, 0.0))
+	m.color_ramp = _ramp_tex(grad)
+	p.process_material = m
+
+
+## ── 配置：阵亡落地尘土（脚点向两侧低抛，压在地面上不遮挡剪影）──
+static func _config_death_dust(p: GPUParticles2D) -> void:
+	p.amount = 12
+	p.lifetime = 0.7
+	p.explosiveness = 1.0
+	p.texture = _dot(28)
+	var m := ParticleProcessMaterial.new()
+	m.direction = Vector3(0, -1, 0)
+	m.spread = 88.0
+	m.initial_velocity_min = 28.0
+	m.initial_velocity_max = 66.0
+	m.gravity = Vector3(0, 90, 0)
+	m.scale_min = 0.9
+	m.scale_max = 2.0
+	m.color = Color(0.56, 0.51, 0.42, 0.55)
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1, 1, 1, 0.7))
 	grad.set_color(1, Color(1, 1, 1, 0.0))
 	m.color_ramp = _ramp_tex(grad)
 	p.process_material = m

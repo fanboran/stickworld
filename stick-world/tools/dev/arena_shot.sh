@@ -19,7 +19,9 @@ mkdir -p "$OUT_DIR"
 rm -f "$USER_SHOTS"/"${TAG}"_p*.png 2>/dev/null
 # 注意：带窗口跑（不 --headless）——headless 渲染服务器无 viewport 纹理可采
 # （库内 diag_arena_shots 同口径"必须带显示"；截图走真实渲染帧）。
-"$GODOT" --path "$PROJ_ROOT" res://tools/dev/arena_shot_boot.tscn --resolution 1920x1080 -- \
+# 创始人口径：带窗运行一律静音 + 屏幕外（不抢焦点/不外放）。
+"$GODOT" --path "$PROJ_ROOT" res://tools/dev/arena_shot_boot.tscn --resolution 1920x1080 \
+	--audio-driver Dummy --position -3200,-2000 -- \
 	--preset "$PRESET" --secs "$SECS" --every "$EVERY" --tag "$TAG" || true
 cp "$USER_SHOTS"/"${TAG}"_p*.png "$OUT_DIR/" 2>/dev/null
 rm -f "$USER_SHOTS"/"${TAG}"_p*.png 2>/dev/null

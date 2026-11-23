@@ -15,8 +15,9 @@ STAMP="$(date +%Y%m%d_%H%M%S)"
 OUT_DIR="$OUT_BASE/${STAMP}_p${PRESET}"
 mkdir -p "$OUT_DIR"
 rm -f "$USER_METRICS"/metrics_*.json 2>/dev/null
-# 带窗口跑（指标采样走渲染帧，与镜像 feed 同拍）
-"$GODOT" --path "$PROJ_ROOT" res://tools/dev/arena_shot_boot.tscn --resolution 1920x1080 -- \
+# 带窗口跑（指标采样走渲染帧，与镜像 feed 同拍）；创始人口径：静音 + 屏幕外
+"$GODOT" --path "$PROJ_ROOT" res://tools/dev/arena_shot_boot.tscn --resolution 1920x1080 \
+	--audio-driver Dummy --position -3200,-2000 -- \
 	--preset "$PRESET" --secs "$SECS" --every 10 --metrics || true
 cp "$USER_METRICS"/metrics_*.json "$OUT_DIR/" 2>/dev/null
 COUNT=$(ls "$OUT_DIR" 2>/dev/null | wc -l)

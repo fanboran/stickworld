@@ -93,6 +93,20 @@ func on_died() -> void:
 	#（A1b：时长真相源归一 4/12s + 1.2s 淡出）
 	if not _entity.user_controlled:
 		_drop_loadout_items()
+	# 阵亡瞬间的克制反馈：血雾 + 落地尘土——低频高价值节点，池化发射
+	#（FxPool 每效果硬上限 16；逐击火花仍不做，口径见 FxLibrary 头注）
+	_spawn_death_fx()
+
+
+## 阵亡瞬间特效（血雾 + 落地尘土）。纯表现，无战斗逻辑依赖；无 FxPool
+## 环境（纯逻辑测试）由 FxPool.spawn_burst 静默跳过。
+func _spawn_death_fx() -> void:
+	var tree := _entity.get_tree()
+	if tree == null:
+		return
+	var foot: Vector2 = _entity.global_position
+	FxPool.spawn_burst(tree, FxLibrary.DEATH_BLOOD, foot)
+	FxPool.spawn_burst(tree, FxLibrary.DEATH_DUST, foot)
 
 
 ## 尸体物理帧（宿主 _physics_tick 死亡分支委托）：清零速度、Collider 禁用计时、

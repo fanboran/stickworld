@@ -159,6 +159,11 @@ func do_strike() -> void:
 			var battle: Node = owner_entity.get_battle_instance()
 			if battle != null and is_instance_valid(battle) and battle.has_method("register_attacker"):
 				battle.register_attacker(victim, owner_entity)
+	# 接管出手命中 → 克制震屏（AI 互殴不震；强度 2~3px，见 EventBus 信号注）
+	if not victims.is_empty() and EventBus != null \
+			and owner_entity.has_method("is_user_controlled") \
+			and owner_entity.is_user_controlled():
+		EventBus.camera_shake_requested.emit(3.0 if is_crit else 2.0)
 	_mount._hitstop()
 
 

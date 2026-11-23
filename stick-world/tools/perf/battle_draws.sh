@@ -41,7 +41,7 @@ echo "[battle-draws] 批 $BATCH_STAMP 矩阵 ${#MATRIX[@]} 组；环境负载:$(
 for combo in "${MATRIX[@]}"; do
   IFS=: read -r preset mode runs <<<"$combo"
   for i in $(seq 1 "$runs"); do
-    ARGS=(--path "$STICK_WORLD" --resolution 1920x1080 --audio-driver Dummy
+    ARGS=(--path "$STICK_WORLD" --resolution 1920x1080 --audio-driver Dummy --position -3200,-2000
           res://tests/dev/battle_perf.tscn -- "--preset=$preset")
     [[ "$mode" != "base" ]] && ARGS+=("--$mode")
     echo "--- preset=$preset mode=$mode run=$i ---"

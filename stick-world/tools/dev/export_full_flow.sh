@@ -114,6 +114,12 @@ if [ "$VERDICT" = "PASS" ] && [ "$SKIP_RUN" -eq 0 ]; then
 	timeout 300 "$EXE" --headless -- --smoke-campaign >"$RUN_LOG" 2>&1
 	RUN_CODE="$?"
 	set -u
+	# Windows 导出模板已知退出期段错误（exit 139）：结果文件 PASS 时按通过处理
+	# （根因登记测试假失败档；权威判据 = 结果文件 + 日志中的 PASS 行）。
+	if [ "$RUN_CODE" -eq 139 ] && [ -f "$SENTINEL" ] && grep -q '^PASS' "$SENTINEL"; then
+		echo "[export] [WARN] 包内冒烟退出期段错误（exit 139，结果文件 PASS，按通过处理）"
+		RUN_CODE=0
+	fi
 	[ "$RUN_CODE" -eq 0 ] || fail "包内冒烟进程退出码 ${RUN_CODE}（124=超时），见 $(win_path "$RUN_LOG")"
 	if [ -f "$SENTINEL" ]; then
 		SENTINEL_TEXT="$(cat "$SENTINEL" | tr -d '\r')"

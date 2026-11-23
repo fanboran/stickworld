@@ -54,6 +54,10 @@ func _spawn_card(card: String, x: float, z_off: float, skyline: bool = false,
 	mi.position = Vector3(x, ground + cos(t) * half, z_off - sin(t) * half)
 	mi.basis = _cam_basis()
 	var m := _card_material(card)
+	if m == null:
+		# 卡库元数据有、贴图缺失（未烘/未打包）：跳过该卡，避免无材质空片与
+		# skyline 分支对 null 材质 duplicate 报错。根因诊断见 _card_material。
+		return null
 	if skyline:
 		# 远景剪影层：① 不投真阴影 —— 卡片会按 alpha 剪影向地面投真影，一张 17 格高的
 		# 塔会在中部空地上拖出一大片斜影，而那片空地没有别的东西来"接住"它，读作脏斑；
@@ -102,6 +106,7 @@ func _card_material(card: String) -> ShaderMaterial:
 	var alb: Texture2D = w._tex_abs(base + card + ".png")
 	var glo: Texture2D = w._tex_abs(base + card + "_glow.png")
 	if alb == null:
+		push_warning("[hd2d] 卡贴图缺失（跳过）: %s → %s" % [card, base + card + ".png"])
 		return null
 	# 夜版卡（Blender 月夜灯位烘的 <卡>_night.png）：缺失回退日版不报错——
 	# 未重烘卡库的机器上夜间档安全退化为"日版卡+场景光压暗"的旧行为

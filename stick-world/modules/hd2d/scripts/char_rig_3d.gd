@@ -11,20 +11,14 @@ extends Node3D
 ##
 ## 部件来源（忠实搬运立项时的矢量渲染架构，stickman_skeleton.build_limbs）：
 ## rig 因 STICK_BATCH_RIG=0 真建了矢量部件节点（sprite_* 容器 + stroke/fill
-## 两层 Line2D/Polygon2D）——本宿主逐件读它们的变换/宽度/半径/颜色，一对一
-## 搬成 3D quad（形状 = char_joint_atlas 预烘的关节贴图，rig px 几何由
-## 引擎画布光栅化器烘出——观感与烘焙卡同源贴图直出）：
-##   - 挂靠：容器挂在哪根骨上就跟哪根骨（头圆挂 head 骨 −HEAD_ORBIT，
-##     build_limbs 的修复自动生效，不经 crowd 战场表的旧死码约定）；
-##   - 几何两遍（裁决#24，照抄画布「全局两遍」语义）：每部件一对行——
-##     描边行（加宽胶囊格位、白色实例色、ZB_STROKE 沿法线垫后）+ 填充行。
-##     depth_draw_always 下同角色填充恒比描边近 → 环带只在剪影外轮廓出线
-##     （#19 关节白线的元凶＝填充边 mip 软坡叠白，由填充桶 edge_cutoff=0.5
-##     硬切边治，见 char3d_body_opaque 头注）；填充遍内按画布树序（DFS 序）
-##     编号实例序（同色共面无缝融合）；
-##   - 部件宽度/半径只在构建期读一次（填充几何运行期不变）；描边宽 =
-##     填充宽 + 2×eff（eff 随相机缩放补偿，画布 outline_world_width 同款
-##     口径，量化 0.5 rig px 档变化才触发图集重烘）。
+## 两层 Line2D/Polygon2D）——逐件读它们的变换/宽度/半径/颜色，一对一搬成
+## 3D quad（形状 = char_joint_atlas 预烘的关节贴图）。
+##
+## 规模化批（本文件 + char_rig_3d_batch 子域）：身体行改**槽位制**（每宿主
+## 一块固定行段，跳写帧保持上帧姿态）+ **变化门控**（姿态/摆位/外观全不变
+## 的帧整段跳写零成本）+ 隐藏 rig 接 LOD 推进频率（set_perf_tier）——密度档
+## 下行写频率随姿态推进率自然下降。槽位簿记/门控/行写热环在子域文件
+## char_rig_3d_batch.gd（行数棘轮口径拆出），本文件只留装配/feed 薄壳。
 ##
 ## 尺寸契约（历史沿革出自整卡烘焙的视口契约，现由本路线独承）：
 ##   rig px → 世界单位 S = RIG_SCALE(0.35625) × PX(1/24) = 0.01484375；
@@ -46,6 +40,8 @@ const StickRigAPI := preload("res://modules/stick_rig/api.gd")
 const StickProf := preload("res://core/services/stick_prof.gd")
 const ANIMS := preload("res://modules/stick_rig/api.gd").ANIMS_SCRIPT
 const SHADOW_SHADER := preload("res://modules/hd2d/shaders/char_shadow.gdshader")
+## 槽位写入子域（RefCounted；宿主实例持有、随宿主释放——实例成员生命周期）
+const BATCH_SCRIPT := preload("res://modules/hd2d/scripts/char_stage/char_rig_3d_batch.gd")
 const RIG_SCENE_PATH: String = StickRigAPI.RIG_SCENE_PATH
 
 const RIG_SCALE := 0.35625   # rig px → SV px（SV px → 世界 = PX；比例锚见类头）
@@ -78,14 +74,20 @@ class Part:
 	var r_fill := 0.0              # 圆半径（构建期定格）
 	var col_fill := Color.WHITE
 	# 帧环静态量缓存（P0 帧成本治理）：描边键名/格位尺寸/UV 全是图集静态量，
-	# 图集版本变化时由 _refresh_part_statics 刷新——_write_body 每帧每部件
-	# 原要做的 1 次字符串拼接 + 4 次字典查找全部出环（102 单位 × ~19 部件 =
-	# 每帧 ~8k 次查找/拼接是 rig 行写 15ms/帧的可去部分）
+	# 图集版本变化时由子域 refresh_statics 刷新——每帧每部件的字符串拼接 +
+	# 字典查找全部出环。
 	var sk := ""                   # 描边格位键（name + "#s"）
 	var cs_s := Vector2.ZERO       # 描边格位尺寸
 	var uv_s := Rect2()            # 描边格位 UV
 	var cs := Vector2.ZERO         # 填充格位尺寸
 	var uv := Rect2()              # 填充格位 UV
+	# 槽位制静态量（规模化批）：容器局部变换（挂在骨上不随动画变）、
+	# custom 打包色（UV 子矩形→Color，逐帧等价重建是纯分配浪费）、
+	# 填充实例色（填充色×tint×alpha——tint/alpha 变化时重建）
+	var cont_xf := Transform2D()
+	var cus_s := Color.BLACK
+	var cus_b := Color.BLACK
+	var col_body := Color.WHITE
 
 var _parts: Array = []              # Array[Part]
 var _joint_atlas: Node = null       # char_joint_atlas（build 时取引）
@@ -93,18 +95,16 @@ var _joint_atlas: Node = null       # char_joint_atlas（build 时取引）
 var _parts_statics_ver := -1
 ## 描边单侧宽当前档（rig px，0.5 量化——档变才重报图集规格；裁决#24）
 var _eff_q := -1.0
+## 填充实例色随 tint/alpha 变脏（批量子域 _write_body 写行前重建各部件 col_body）
+var _body_cols_dirty := true
 ## 脚底接地垫（rig px）：FOOT_ANCHOR 量到脚**骨线**，但线肢圆头半径 + 描边
 ## 环会探出骨线之下（描边回归后白环压过地面线才显眼——创始人 2026-10-12
 ## 点正「脚底穿模到地面以下」）。垫 = 最宽线肢半宽 + 当前描边档，几何两遍
 ## 描边行同吃此垫（环外底贴地）。随 eff 档重算；不动 FOOT_ANCHOR 跨文件
 ## 契约（hd2d_map_base 50.23 同步值/test_hd2d_projection 断言不受影响）。
 var _foot_pad_rig := 0.0
-## 部件链路探针一次性哨兵（首写/早退各打一行）
-var _probed_once := false
-## 停写/恢复迁移探针：最后一次真写帧（-1=未写过）
-var _last_written_frame := -1
-## 停写段已打点标记（同一停写段只打一行，值=该段最后一次真写帧）
-var _stop_logged := -1
+## 槽位写入子域（RefCounted 实例成员，随宿主释放；簿记状态全在子域侧）
+var _batch = null
 ## rig 可见性探针：上次采样值
 var _last_rig_visible := true
 
@@ -157,7 +157,7 @@ var _pos_pf := -1
 var _pos_valid := false
 var _moved_this_tick := false
 
-# 折算参数（_write_body 帧首定格，_fold3d 共用——避免十参长传）
+# 折算参数（帧首定格，子域 _fold3d 共用——避免十参长传）
 var _f_ct := 1.0
 var _f_st := 0.0
 var _f_s := 0.0
@@ -170,6 +170,7 @@ func build(world: Node, buckets: Node, rig_parent: Node2D, anim: String, tilt_de
 	_rig_parent = rig_parent
 	_tilt_deg = tilt_deg
 	_pure_sim = DisplayServer.get_name() == "headless"
+	_batch = BATCH_SCRIPT.new()
 	OS.set_environment("STICK_BATCH_RIG", "0")  # 矢量部件真建（读节点搬运的唯一来源）
 	var inst: Node2D = load(RIG_SCENE_PATH).instantiate()
 	inst.set_script(null)  # 摘掉演示控制器
@@ -184,7 +185,11 @@ func build(world: Node, buckets: Node, rig_parent: Node2D, anim: String, tilt_de
 	if _joint_atlas != null:
 		_eff_q = roundf(float(buckets.get("outline_eff")) * 2.0) * 0.5
 		_foot_pad_rig = _line_pad()
-		_joint_atlas.ensure(_build_specs())
+		var specs := _build_specs()
+		if OS.get_environment("STICK_TRACE_ATLAS") == "1":
+			print("[AtlasTrace] f=%d iid=%d parts=%d specs=%d" % [
+					Engine.get_process_frames(), get_instance_id(), _parts.size(), specs.size()])
+		_joint_atlas.ensure(specs)
 	_build_shadow()
 
 
@@ -208,7 +213,7 @@ func _walk_bones_rec(node: Node, parent_idx: int) -> void:
 ## 收集 rig 实建矢量部件（sprite_* 容器）。DFS 按画布树序遍历——
 ## 骨先容器后（build_limbs 在建骨之后追加容器），子骨 subtree 先于本骨容器
 ## 的兄弟序天然保持。层序（描边底/填充顶）不在此编序——由写段的遍序 +
-## 实深度分离承担（见 _write_body）。
+## 实深度分离承担（见子域 _write_body）。
 func _collect_parts() -> void:
 	_parts.clear()
 	_walk_parts(_rig, -1)
@@ -272,17 +277,6 @@ static func _stroke_key(name: String) -> String:
 	return name + "#s"
 
 
-## 部件帧环静态量刷新（图集重烘发布后格位表可能整表变化——版本比对失效）
-func _refresh_part_statics() -> void:
-	_parts_statics_ver = _joint_atlas.version()
-	for p in _parts:
-		p.sk = _stroke_key(p.cont.name)
-		p.cs_s = _joint_atlas.cell_size(p.sk)
-		p.uv_s = _joint_atlas.uv_rect(p.sk)
-		p.cs = _joint_atlas.cell_size(p.cont.name)
-		p.uv = _joint_atlas.uv_rect(p.cont.name)
-
-
 func _build_shadow() -> void:
 	var sq := QuadMesh.new()
 	sq.size = Vector2(4.2, 2.6) * SIZE_K
@@ -301,6 +295,8 @@ func _build_shadow() -> void:
 func _exit_tree() -> void:
 	if _pure_sim:
 		return
+	if _batch != null:
+		_batch.release_slots(self)   # 身体行段还池（行写退化隐形，防幽灵残留）
 	if _buckets != null and is_instance_valid(_buckets):
 		if _buckets.get("bar_atlas") != null:
 			(_buckets.get("bar_atlas") as Node).release(get_instance_id())
@@ -330,17 +326,25 @@ func set_anim(anim: String, seq: int = -1, swap: String = "") -> void:
 				_rig.set_state_anim(anim, swap)
 			_swap_state = anim
 			_swap_anim = swap
+			if _batch != null:
+				_batch.force_dirty()   # 变体换装即时可见（越过写行帽）
 	elif _swap_state == anim:
 		if _rig.has_method("set_state_anim"):
 			_rig.set_state_anim(anim, anim)
 		_swap_state = ""
 		_swap_anim = ""
+		# 变体收场随下一姿态拍即可，不强制写
 	# seq 变更检测走 rig.play（同名重播恢复；无烘焙节拍差异）
 	if anim == _anim and seq == _anim_seq:
 		return
 	_anim = anim
+	var seq_bumped: bool = seq != _anim_seq
 	_anim_seq = seq
 	_rig.play(anim)
+	# 动画切换/同名重播（攻击/受击起手）越过写行帽即时可见——手感优先，
+	# 频率低（每次攻击一写），不构成成本
+	if _batch != null and seq_bumped:
+		_batch.force_dirty()
 
 
 func set_anim_speed(scale: float) -> void:
@@ -370,6 +374,8 @@ func set_weapon_type(wt: int) -> void:
 	if _pure_sim or _weapon_type_cached == wt:
 		return
 	_weapon_type_cached = wt
+	if _batch != null:
+		_batch.force_dirty()   # 武器行内容变了，下一帧强制全写（不等姿态拍）
 	if _rig != null and _rig.has_method("set_state_anim"):
 		_rig.set_state_anim("walk", ANIMS.walk_for_weapon(wt))
 		_rig.set_state_anim("run", ANIMS.run_for_weapon(wt))
@@ -383,6 +389,8 @@ func set_shield_visible(on: bool) -> void:
 	if _pure_sim or on == _shield_on:
 		return
 	_shield_on = on
+	if _batch != null:
+		_batch.force_dirty()   # 盾行增删，下一帧强制全写
 	_shield = {} if not on else _mount_weapon_scene(StickRigAPI.WEAPON_SHIELD_PATH,
 			"hip/spine_root/lower_torso/chest_mid/upper_torso/upper_arm_outer/forearm_outer/hand_outer/shield_hand")
 
@@ -452,9 +460,41 @@ func set_light(tint: Color, _add: Color) -> void:
 				Color(0.06, 0.05, 0.05, 0.50 * clampf(tint.get_luminance() + 0.25, 0.0, 1.0)))
 
 
-## 显示/隐藏全部角色部件（A/B 对照出图用）：隐藏 = 清段停写 + 释放血条槽
+## 显示/隐藏全部角色部件（A/B 对照出图用）：隐藏 = 还槽停写 + 释放血条槽
 func set_chars_visible(v: bool) -> void:
 	_hidden = not v
+	if _hidden:
+		if _batch != null:
+			_batch.release_slots(self)
+		_release_bar_slot()
+	elif _batch != null:
+		_batch.force_dirty()   # 重见后首帧强制全写（槽可能已换主）
+
+
+## LOD 档位下发（hd2d_map_base._sync_character_render 逐帧透传实体侧 LOD 状态）：
+## hz>0 时切隐藏 rig 到 LOD 驱动推进（AnimationTree 自动处理停用，按节流频率
+## 手动 advance——与 2D 链 UnitLodDirector 同一机制），程序化叠加同档节流。
+## 槽位制下行写频率随姿态推进率自然下降（变化门控），跳写帧保持上帧姿态。
+## hz<=0（未接入 LOD 的实体/桩）零动作，保持全速。档位（近/中/远）当前只承载
+## 频率策略（hz 单一真相源在 UnitLodDirector），远档隐藏语义留给后续批次。
+func set_perf_tier(_tier: int, anim_hz: float) -> void:
+	if _pure_sim or _rig == null:
+		return
+	if anim_hz <= 0.0 or is_equal_approx(anim_hz, _hz_lod_sent):
+		return
+	_hz_lod_sent = anim_hz
+	if _batch != null:
+		_batch.set_rate_hz(anim_hz)   # 写行频率帽 = 档位 hz（跳写帧保持上帧姿态）
+	if _rig.has_method("set_anim_update_hz"):
+		# 分桶关（第二参 false）：分桶会把推进率压到 fps/k，低帧下姿态率
+		# 不升反降；写行帽/槽位门控已把跳帧行写成本归零（见 stickman_rig 参数注）
+		_rig.set_anim_update_hz(anim_hz, false)
+
+
+## 最近一次下发的 LOD 动画频率（-1 = 未下发）
+var _hz_lod_sent: float = -1.0
+## parts 空自愈节流戳（msec；_process_inner 用）
+var _recollect_at: int = 0
 
 
 # ── 3D 头顶劳作进度条 + 接管四角框（quad 方案）──
@@ -619,44 +659,47 @@ func _process(_delta: float) -> void:
 func _process_inner(_delta: float) -> void:
 	if _pure_sim or _buckets == null or not is_instance_valid(_buckets) or _rig == null:
 		return
-	# rig 可见性边沿探针（无条件）：LOD 导演 T2 档会翻 rig.visible——vanish 类
-	# 报障与此的相关性一眼可判（每个宿主每次翻转一行）
+	# rig 可见性边沿探针（STICK_PROBE=1 才开）：LOD 导演 T2 档会翻 rig.visible
+	# ——vanish 类报障与此的相关性一眼可判（每个宿主每次翻转一行）
 	if _rig.visible != _last_rig_visible:
 		_last_rig_visible = _rig.visible
-		print("[RigVisProbe] f=%d iid=%d rig.visible=%s" % [
-				Engine.get_process_frames(), get_instance_id(), _rig.visible])
+		if StickProf._probe_on():
+			print("[RigVisProbe] f=%d iid=%d rig.visible=%s" % [
+					Engine.get_process_frames(), get_instance_id(), _rig.visible])
 	if _hidden:
 		_release_bar_slot()
 		return
-	# 先序累乘（batch_rig._write_transforms 同式：骨骼局部 → rig 局部）
-	var _pt1 := StickProf.t0()
-	for i in _bones.size():
-		var bone := _bones[i] as Bone2D
-		if bone == null:
-			continue
-		var local := bone.transform
-		var pi := _pidx[i]
-		_acc[i] = local if pi < 0 else _acc[pi] * local
-	var t := deg_to_rad(_tilt_deg)
-	_f_ct = cos(t)
-	_f_st = sin(t)
-	_f_s = S * _depth
-	_f_sfx = _f_s * (-1.0 if _flip else 1.0)
-	_f_p = _pos
-	StickProf.t1("rig骨骼", _pt1)
-	var _pt2 := StickProf.t0()
-	_watch_stroke_eff()   # 描边宽档监视（审计 A4 恢复：缩放换档→重报图集）
-	_write_body()
-	_write_weapons()
-	StickProf.t1("rig行写", _pt2)
+	# parts 空自愈（1s 节流）：build 期骨架部件尚未建好（加载竞态）时
+	# _collect_parts 得到空表 → 规格/槽块全空、整场隐形。重收集 + 重报图集 +
+	# 旧槽作废重领（行数从 0 变实数）
+	var now_ms := Time.get_ticks_msec()
+	if _parts.is_empty() and now_ms - _recollect_at > 1000:
+		_recollect_at = now_ms
+		_collect_parts()
+		if not _parts.is_empty():
+			_batch.release_slots(self)   # 0 行旧槽作废，重见后按实数重领
+			_batch.force_dirty()
+			if _joint_atlas != null:
+				_eff_q = roundf(float(_buckets.get("outline_eff")) * 2.0) * 0.5
+				_foot_pad_rig = _line_pad()
+				_joint_atlas.ensure(_build_specs())
+	# 槽位懒领（重见/首帧；领不到 = 桶侧异常，本帧静默）
+	if not _batch.ensure_slots(self):
+		return
+	# 变化门控（子域）：姿态/摆位/外观全不变的帧整段跳写——槽位行跨帧持久，
+	# 跳写帧显示上帧姿态（无闪断），零成本
+	var dirty: bool = _batch.gate(self)
+	# 血条喂条与门控无关（血条面片行有自己的逐帧游标制，锚点随插值摆位逐帧动）
 	var _pt3 := StickProf.t0()
 	_feed_bar()
 	StickProf.t1("rig喂条", _pt3)
+	if dirty:
+		_batch.solve_and_write(self)
 
 
 ## 描边宽档监视（裁决#24）：相机缩放改档（0.5 rig px 量化）时重报图集
 ## 规格——格位 4px 量化下多数缩放不换格位尺寸（零 UV 闪变），跨档才异步
-## 重烘（旧贴图原子换新前照常服务）。
+## 重烘（旧贴图原子换新前照常服务）。子域 gate() 每帧调（缩放换档入口）。
 func _watch_stroke_eff() -> void:
 	if _joint_atlas == null or _buckets == null:
 		return
@@ -681,97 +724,6 @@ func _release_bar_slot() -> void:
 	var atlas: Node = _buckets.get("bar_atlas")
 	if atlas != null:
 		atlas.release(get_instance_id())
-
-
-## 身体写入：逐部件读 rig 实建节点的变换，折 26° 平面写行。几何两遍
-##（裁决#24）：描边行（ZB_STROKE 垫后、白×tint）+ 填充行成对；填充遍内
-## 按画布树序（DFS 序：腿→躯干→颈/头→臂），同色共面重叠无缝融合。
-## 跨角色走真深度（前角色连描边整体压后角色＝画布 y-sort 等价）。
-## quad 尺寸 = 图集格位尺寸（量化恒定），实际宽度承运在贴图像素里。
-func _write_body() -> void:
-	# 停写/恢复迁移探针（无条件边沿打点，vanish 类报障取证口）：
-	# 本宿主 >10 帧没写过行 = 一次停写段；停写边沿与恢复边沿各打一行
-	var fr := Engine.get_process_frames()
-	if _joint_atlas == null or _buckets.body == null:
-		if _last_written_frame > 0 and fr - _last_written_frame > 10 \
-				and _stop_logged != _last_written_frame:
-			_stop_logged = _last_written_frame
-			print("[PartsProbe] f=%d iid=%d 停写中 gap>=%d帧 atlas=%s body桶=%s" % [
-					fr, get_instance_id(), fr - _last_written_frame,
-					_joint_atlas != null, _buckets != null and _buckets.body != null])
-		return
-	if _last_written_frame > 0 and fr - _last_written_frame > 10:
-		print("[PartsProbe] f=%d iid=%d 恢复 gap=%d帧" % [
-				fr, get_instance_id(), fr - _last_written_frame])
-	_last_written_frame = fr
-	if not _probed_once:
-		_probed_once = true
-		print("[PartsProbe] f=%d iid=%d 首写 parts=%d" % [
-				fr, get_instance_id(), _parts.size()])
-	var tr := _tint
-	var alpha := _master_alpha
-	var buckets: Node = _buckets
-	var stroke_col := Color(tr.r, tr.g, tr.b, alpha)
-	# 静态量失效检查（每帧一次版本比对；重烘发布才真刷）
-	if _joint_atlas.version() != _parts_statics_ver:
-		_refresh_part_statics()
-	if OS.get_environment("STICK_TRACE_PARTS") == "1" and Engine.get_process_frames() % 60 == 0:
-		var p0: Part = _parts[0] if _parts.size() > 0 else null
-		print("[PartsTrace] iid=%d f=%d atlas_ver=%s statics_ver=%d parts=%d p0.cs=%s p0.uv=%s bucket游标 s:%s/%s b:%s/%s stroke_col=%s tint=%s" % [
-				get_instance_id(), Engine.get_process_frames(), _joint_atlas.version(),
-				_parts_statics_ver, _parts.size(),
-				p0.cs if p0 != null else Vector2.ZERO, p0.uv if p0 != null else Rect2(),
-				_buckets.stroke.get("cursor"), _buckets.stroke.get("high_water"),
-				_buckets.body.get("cursor"), _buckets.body.get("high_water"),
-				stroke_col, tr])
-	for p in _parts:
-		var xf: Transform2D = _acc[p.pidx] * p.cont.transform
-		buckets.stroke_row(_fold3d(xf * _sc2(p.cs_s.x, p.cs_s.y), ZB_STROKE),
-				stroke_col, p.uv_s)
-		buckets.body_row(_fold3d(xf * _sc2(p.cs.x, p.cs.y), 0.0),
-				Color(p.col_fill.r * tr.r, p.col_fill.g * tr.g,
-						p.col_fill.b * tr.b, p.col_fill.a * alpha),
-				p.uv)
-
-
-## 2D 部件变换折 3D（官方 Transform3D 构造，零手打包）：
-## rig y-down 折 3D 取负；基列 = rig 列 (a,b)/(c,d) 折上仰平面，
-## 法列 = (0,sin t,cos t) 朝相机；zb 沿法线（描边垫后/武器置前）。
-## FOOT_ANCHOR+脚垫 钉角色世界脚点（垫补偿圆头+描边环探出量，见
-## _foot_pad_rig），depth 纵深缩放乘进 _f_s/_f_sfx。
-func _fold3d(inst: Transform2D, zb: float) -> Transform3D:
-	var a := _f_sfx * inst.x.x
-	var b := -_f_s * inst.x.y
-	var c := _f_sfx * inst.y.x
-	var d := -_f_s * inst.y.y
-	var dx := _f_sfx * (inst.origin.x - FOOT_ANCHOR.x)
-	var dy := -_f_s * (inst.origin.y - (FOOT_ANCHOR.y + _foot_pad_rig))
-	return Transform3D(
-			Basis(
-					Vector3(a, b * _f_ct, -b * _f_st),
-					Vector3(c, d * _f_ct, -d * _f_st),
-					Vector3(0.0, _f_st, _f_ct)),
-			Vector3(_f_p.x + dx, _f_p.y + dy * _f_ct + zb * _f_st,
-					_f_p.z - dy * _f_st + zb * _f_ct))
-
-
-static func _sc2(sx: float, sy: float) -> Transform2D:
-	return Transform2D(Vector2(sx, 0.0), Vector2(0.0, sy), Vector2.ZERO)
-
-
-## 武器/盾：手骨 acc × 挂点补偿 × Sprite 局部 → 3D quad（贴图分桶）
-func _write_weapons() -> void:
-	if _weapon.is_empty() and _shield.is_empty():
-		return
-	var col := _tint.srgb_to_linear()
-	col.a = _master_alpha
-	for w in [_weapon, _shield]:
-		if w.is_empty():
-			continue
-		var xf: Transform2D = _acc[w["hand"]] * w["attach"] * w["sprite_xf"]
-		var tsz: Vector2 = w["tex_size"]
-		_buckets.weapon_row(w["tex_path"], w["tex"],
-				_fold3d(xf * _sc2(tsz.x, tsz.y), ZB_WEAPON), col)
 
 
 ## 血条喂图集：锚点 = 脚点 + 上仰轴 ×(FOOT_ROW−8)×PX×depth（卡顶留白行中心）

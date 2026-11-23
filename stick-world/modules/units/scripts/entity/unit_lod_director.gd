@@ -46,12 +46,18 @@ const MID_DIST: float = 2600.0
 const HYSTERESIS: float = 0.15
 ## 重新分档节拍（s）：单位数 ≤128 时遍历成本可忽略
 const RETIER_INTERVAL: float = 0.1
-## 自适应物理刻率带（P0 帧成本治理）：刻率 = 当前实测帧率，钳 [20,30]——
+## 自适应物理刻率带（P0 帧成本治理）：刻率 = 当前实测帧率，钳 [FLOOR,30]——
 ## 恒「一帧至多一步」：低帧不下螺旋（帧时含多物理步 → 更低帧的正反馈），
-## 步进又永不低于 20Hz（旧 panic 阶梯 10Hz 底的 3 倍步进粗糙度是「移动
+## 步进又永不低于带底（旧 panic 阶梯 10Hz 底的 3 倍步进粗糙度是「移动
 ## 不自然」放大器；实测 30→10Hz 只省 ~0.8ms/帧，得不偿失——本机制取两者平
-## 衡：每 ~1s 收敛一次刻率，恢复工程档在 fps≥30 自然发生）
+## 衡：每 ~1s 收敛一次刻率，恢复工程档在 fps≥30 自然发生）。
+## 密度扩展带（规模化批）：N > DENSITY_MASS（96v96 大战场）带底降到
+## TICKS_FLOOR_MASS——低帧时每帧物理步数 = tps/fps 与 8 取小，2fps 下 20Hz
+## 意味着每帧 8 步 × 全场实体 tick，帧时被步数放大锁死在幻灯片区；带底降
+## 档换渲染帧率（12Hz 步进粗糙度由「位置写回逐帧 + 渲染插值」兜底平滑，
+## 游戏时间口径与既有自适应带同源）。
 const TICKS_FLOOR: int = 20
+const TICKS_FLOOR_MASS: int = 12
 
 ## T0 密度自适应分档（存活跟踪单位数 N → T0 动画频率，hz 策略唯一真相源）
 const HZ_T0_SPARSE: float = 60.0  ## N ≤ 24：全速（与未接入 LOD 等价）
@@ -98,6 +104,8 @@ var _rate_beat: int = 0
 var _tiers: Dictionary = {}
 ## 每单位当前下发频率（instance_id -> hz；T0 频率随密度 N 变化需重新下发）
 var _hzs: Dictionary = {}
+## 存活跟踪单位数（_retier 刷新；自适应刻率带的密度档判据）
+var _units_n: int = 0
 
 
 ## 注入宿主 GameRoot 与实体宿主路径（自动发现模式：地图/单位集/相机均由本节点每拍自取）。
@@ -161,7 +169,8 @@ func _exit_tree() -> void:
 ## 低帧收敛到「一帧一步」，帧时不再被多物理步放大（P0 实测：13fps×30Hz =
 ## 2.3 步/帧，物理 19ms/帧的螺旋源）。
 func _apply_tick_rate() -> void:
-	var target := clampi(int(Engine.get_frames_per_second()), TICKS_FLOOR, _ticks_default)
+	var floor_hz := TICKS_FLOOR_MASS if _units_n > DENSITY_MASS else TICKS_FLOOR
+	var target := clampi(int(Engine.get_frames_per_second()), floor_hz, _ticks_default)
 	if target != _ticks_applied:
 		Engine.physics_ticks_per_second = target
 		_ticks_applied = target
@@ -186,6 +195,7 @@ func _retier() -> void:
 	for u in _units:
 		if _is_trackable(u):
 			n += 1
+	_units_n = n
 	var t0_hz: float = _t0_hz(n)
 	var vp_size: Vector2 = cam.get_viewport().get_visible_rect().size
 	var center: Vector2 = cam.get_screen_center_position()
@@ -247,6 +257,10 @@ func _is_trackable(u) -> bool:
 # ─────────────────────────────── 频率策略（唯一真相源） ────────────────────────────────
 
 ## T0 密度分档：N ≤ 24 → 60Hz；25 ≤ N ≤ 48 → 30Hz；49 ≤ N ≤ 96 → 20Hz；N > 96 → 15Hz。
+## 规模化批注：密度档同时是 HD-2D 宿主链的**写行频率帽**（char_rig_3d_batch
+## 按档位限写行节拍，跳写帧槽位保持上帧姿态）——帽必须固定，不能随实测 fps
+## 上浮：hz≥fps 时推进器每帧都推进、姿态每帧变、写行帽失效（2026-11-22 实测
+## 回归），帧率回升后姿态步进率 = 密度档常量（错峰相位下群像观感可接受）。
 func _t0_hz(n: int) -> float:
 	if n <= DENSITY_SPARSE:
 		return HZ_T0_SPARSE

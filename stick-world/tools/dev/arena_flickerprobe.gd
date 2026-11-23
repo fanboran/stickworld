@@ -24,7 +24,7 @@ const STEP := 1
 func run(_tag: String, _preset: int, _secs: int, _every: int) -> void:
 	# 硬看门狗：任何协程死亡/卡住（战斗结束场景自毁后协程静默断流）兜底退出，
 	# 防 Godot 进程滞留挂死跑批通道
-	get_tree().create_timer(45.0).timeout.connect(func() -> void:
+	get_tree().create_timer(150.0).timeout.connect(func() -> void:
 		print("[FlickerProbe] 看门狗超时强制退出")
 		get_tree().quit())
 	var arena: Node = null

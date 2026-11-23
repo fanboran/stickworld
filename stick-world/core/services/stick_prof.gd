@@ -9,12 +9,23 @@ class_name StickProf
 static var _enabled := -1   # -1=未初始化（惰性读环境变量一次）
 static var _acc := {}       # name -> 累计 usec
 static var _hits := {}      # name -> 包段次数
+## vanish 类取证探针总闸（STICK_PROBE=1 开）：RowProbe/BucketsProbe/RigVisProbe
+## 等边沿打点平时全静默（原型转正门槛①：诊断一律环境变量门控——探针开着
+## 本身也有帧成本，逐帧 get_instance_* 回读不应在生产路径常开）
+static var _probe_enabled := -1
 
 
 static func _on() -> bool:
 	if _enabled < 0:
 		_enabled = 1 if OS.get_environment("STICK_PROF") == "1" else 0
 	return _enabled == 1
+
+
+## 取证探针开关（惰性读 STICK_PROBE 一次）
+static func _probe_on() -> bool:
+	if _probe_enabled < 0:
+		_probe_enabled = 1 if OS.get_environment("STICK_PROBE") == "1" else 0
+	return _probe_enabled == 1
 
 
 ## 包段起点（未启用返回 0，t1 据此跳过）

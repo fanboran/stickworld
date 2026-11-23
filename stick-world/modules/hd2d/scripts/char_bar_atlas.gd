@@ -226,6 +226,14 @@ func _process(_delta: float) -> void:
 	for i in range(_cursor, _high_water):
 		_mm.set_instance_transform(i,
 				Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3.ZERO))
+	# 无活跃槽（无单位在场/全部隐藏）：视口停更 + 跳过回读——空视口的
+	# 渲染+get_image+mip 链是纯固定开销（rig-hidden 差分实测 ~5ms/拍）
+	if _slots.is_empty():
+		if _vp.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+			_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return
+	if _vp.render_target_update_mode == SubViewport.UPDATE_DISABLED:
+		_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	# 隔帧回读：镜像条画进共享视口 → 一张 ImageTexture 喂全部面片。
 	# 纹理对象**复用**（ImageTexture.update 同 RID 原地换数据）——旧实现每读
 	# 一次 create_from_image 新建纹理换绑材质，换绑间隙 + 分配churn 是血条
@@ -243,7 +251,9 @@ func _process(_delta: float) -> void:
 		if img != null and not img.is_empty():
 			# 屏上 minification ~3×（槽位 2× 超采样 ÷ 屏 0.6px/原生px）：无 mip
 			# 双线性采样 = 细横条闪断/爬行。CPU 生成 mip 链随回读一次（15Hz）
+			var _ptm := StickProf.t0()
 			img.generate_mipmaps()
+			StickProf.t1("血条mip", _ptm)
 			if _tex == null:
 				_tex = ImageTexture.create_from_image(img)
 			else:

@@ -73,6 +73,7 @@ const _FacingScript: GDScript = preload("res://modules/units/scripts/entity/enti
 const _DeathScript: GDScript = preload("res://modules/units/scripts/entity/entity_death.gd")
 ## 个体装备记录生成器（spawn 按兵种建档；显式 preload 防 headless class_name 未注册）
 const _EntityLoadoutScript: GDScript = preload("res://modules/units/scripts/entity/entity_loadout.gd")
+const _SkinScript: GDScript = preload("res://modules/units/scripts/entity/entity_skin.gd")
 ## LOD 分档助手脚本（表现层性能分档，方法体所在）
 const _LodScript: GDScript = preload("res://modules/units/scripts/entity/entity_lod.gd")
 ## 数值校准助手脚本（BalanceConfig 兵种/移动调参，方法体所在）
@@ -418,6 +419,7 @@ func _ready() -> void:
 	_apply_scale()
 	# 播放 idle
 	_visual.play("idle")
+	_skin.replay(self)   # 建树前 set_loadout 的 spec 在 rig 就绪后补应用
 	# 战斗组件：死亡信号连接
 	if health_component != null:
 		health_component.died.connect(_on_died)
@@ -1019,35 +1021,33 @@ func get_map_reference() -> Node2D:
 ## 死亡掉落按本记录个体化生成（entity_death）。
 var _loadout: Dictionary = {}
 
+var _skin = _SkinScript.new()
 
-## 应用个体装备记录：main_hand 有值且是玩家可用武器 def 时覆盖 weapon_type
+
+## 个体装备记录薄壳（应用/生成逻辑在 entity_loadout.gd 子域）
 func set_loadout(d: Dictionary) -> void:
-	_loadout = d
-	var main_id: StringName = StringName(String(d.get("main_hand", "")))
-	if main_id == &"":
-		return
-	for wt in ItemsAPI.WEAPON_ITEM_BY_TYPE:
-		if ItemsAPI.WEAPON_ITEM_BY_TYPE[wt] == main_id:
-			if weapon_mount != null and is_instance_valid(weapon_mount):
-				weapon_mount.weapon_type = int(wt)
-			return
+	_EntityLoadoutScript.apply_to_entity(self, d)
 
 
 func get_loadout() -> Dictionary:
 	return _loadout
 
 
-## spawn 按兵种生成个体装备记录（掉落个体化第一步；weapon_type setter 单点
-## 驱动——外部 spawn 设武器即建档）。守卫：接管实体不建档（玩家装备不属于
-## NPC 个体）、已有记录不覆盖（读档 set_loadout 先写档再设武器）。
+func set_equip_skin(spec: Dictionary) -> void:
+	_skin.set_skin(self, spec)
+
+
+func get_equip_skin() -> Dictionary:
+	return _skin.get_spec()
+
+
+func refresh_equip_skin() -> void:
+	_skin.refresh(self)
+
+
+## spawn 按兵种生成个体装备记录（武器类型 setter 单点驱动）
 func note_spawn_weapon(weapon_type: int) -> void:
-	if user_controlled or not _loadout.is_empty():
-		return
-	var shield: bool = false
-	if weapon_mount != null and is_instance_valid(weapon_mount):
-		shield = bool(weapon_mount.equipped_shield) \
-				or (bool(weapon_mount.shield_enabled) and weapon_type == _EntityLoadoutScript.WEAPON_TYPE_SPEAR)
-	_loadout = _EntityLoadoutScript.for_spawn(weapon_type, shield)
+	_EntityLoadoutScript.note_spawn_weapon(self, weapon_type)
 
 
 ## 写入职业 id（initial_content spawn 时经 TownLifeAPI 分配；弱类型协议，

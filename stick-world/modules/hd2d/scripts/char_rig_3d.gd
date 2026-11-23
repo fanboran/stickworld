@@ -39,6 +39,8 @@ extends Node3D
 const StickRigAPI := preload("res://modules/stick_rig/api.gd")
 const StickProf := preload("res://core/services/stick_prof.gd")
 const ANIMS := preload("res://modules/stick_rig/api.gd").ANIMS_SCRIPT
+## 装备皮肤子域（spec 落地/重收集/图集护甲格位申报）
+const SkinDomain := preload("res://modules/hd2d/scripts/char_stage/char_rig_3d_skin.gd")
 const SHADOW_SHADER := preload("res://modules/hd2d/shaders/char_shadow.gdshader")
 ## 槽位写入子域（RefCounted；宿主实例持有、随宿主释放——实例成员生命周期）
 const BATCH_SCRIPT := preload("res://modules/hd2d/scripts/char_stage/char_rig_3d_batch.gd")
@@ -149,6 +151,8 @@ var _stance_walk := ""
 var _stance_idle := ""
 var _stable_idle_variant := ""
 var _shield_on := false
+## 装备皮肤子域（spec 状态在子域，feed 每帧幂等调用）
+var _skin = SkinDomain.new()
 
 # 渲染帧插值（#9：sim 30Hz 写位置 → 渲染帧插值）
 var _pos_prev := Vector3.ZERO
@@ -214,9 +218,26 @@ func _walk_bones_rec(node: Node, parent_idx: int) -> void:
 ## 骨先容器后（build_limbs 在建骨之后追加容器），子骨 subtree 先于本骨容器
 ## 的兄弟序天然保持。层序（描边底/填充顶）不在此编序——由写段的遍序 +
 ## 实深度分离承担（见子域 _write_body）。
+## 护甲部件（sprite_armor_*）：不可见/零缩放（未出场档位）不进表；可见件
+## 排到表尾——行写序即覆盖序，护甲恒压身体填充（与 2D 批渲染两遍扫描同语义）。
 func _collect_parts() -> void:
 	_parts.clear()
 	_walk_parts(_rig, -1)
+	# 覆盖序三组：behind 护甲（头盔壳，垫在身体之下）→ 身体 → 前层护甲。
+	# 填充行同 zb=0，写行序即绘制序（画布 z 层序的 3D 等价物）。
+	var behind: Array = []
+	var body: Array = []
+	var armor: Array = []
+	for p in _parts:
+		if not String(p.cont.name).begins_with("sprite_armor_"):
+			body.append(p)
+		elif p.cont.has_meta("armor_behind"):
+			behind.append(p)
+		else:
+			armor.append(p)
+	behind.append_array(body)
+	behind.append_array(armor)
+	_parts = behind
 
 
 func _walk_parts(node: Node, widx: int) -> void:
@@ -224,6 +245,12 @@ func _walk_parts(node: Node, widx: int) -> void:
 		if child is Bone2D:
 			_walk_parts(child, _bones.find(child))
 		elif child is Node2D and String(child.name).begins_with("sprite_"):
+			var ci := child as CanvasItem
+			if ci != null and not ci.visible:
+				continue   # 护甲未出场档位不收集（图集格位仍在，见 _build_specs）
+			var c2 := child as Node2D
+			if absf(c2.scale.x) < 0.001 or absf(c2.scale.y) < 0.001:
+				continue
 			_parse_part(child, widx)
 
 
@@ -259,9 +286,11 @@ func _parse_part(cont: Node2D, widx: int) -> void:
 ## 恒为 eff）。eff 用量化档（_eff_q），指纹随档稳定。
 func _build_specs() -> Array:
 	var specs := []
+	var seen := {}
 	var eff := maxf(_eff_q, 0.5)
 	for p in _parts:
 		var n: String = p.cont.name
+		seen[n] = true
 		if p.fill_p != null:
 			specs.append({"name": n, "circle": true, "r_fill": p.r_fill})
 			specs.append({"name": _stroke_key(n), "circle": true, "r_fill": p.r_fill + eff})
@@ -270,6 +299,7 @@ func _build_specs() -> Array:
 					"w_fill": p.fill_l.width})
 			specs.append({"name": _stroke_key(n), "circle": false, "length": p.length,
 					"w_fill": p.fill_l.width + eff * 2.0})
+	_skin.append_atlas_specs(specs, seen, eff)
 	return specs
 
 
@@ -393,6 +423,12 @@ func set_shield_visible(on: bool) -> void:
 		_batch.force_dirty()   # 盾行增删，下一帧强制全写
 	_shield = {} if not on else _mount_weapon_scene(StickRigAPI.WEAPON_SHIELD_PATH,
 			"hip/spine_root/lower_torso/chest_mid/upper_torso/upper_arm_outer/forearm_outer/hand_outer/shield_hand")
+
+
+## 装备皮肤镜像（护甲/头盔分档外观；feed 每帧轮询实体 get_equip_skin）。
+## 落到本宿主的隐藏 rig，换装后重收集可见件（图集全量护甲格位恒申报，零重烘）。
+func set_equip_skin(spec: Dictionary) -> void:
+	_skin.apply(self, spec)
 
 
 ## 装载武器场景数据（贴图/尺寸/挂点补偿/手骨走查下标）；空路径返回空字典
@@ -713,9 +749,10 @@ func _watch_stroke_eff() -> void:
 ## 脚底接地垫：最宽线肢半宽（圆头探出量）+ 当前描边档（环带外沿）——
 ## 视觉脚底（描边环外底）恰好落在世界脚点/地面上。
 func _line_pad() -> float:
+	# 只量身体件：护甲件（护胫/肩甲）比肢体宽，混进来会把脚底垫到悬空
 	var wmx := 0.0
 	for p in _parts:
-		if p.fill_l != null:
+		if p.fill_l != null and not String(p.cont.name).begins_with("sprite_armor_"):
 			wmx = maxf(wmx, p.fill_l.width)
 	return wmx * 0.5 + maxf(_eff_q, 0.5)
 

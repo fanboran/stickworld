@@ -12,8 +12,9 @@ extends RefCounted
 ##   "F:/SteamLibrary/steamapps/common/Godot Engine/godot.windows.opt.tools.64.exe" \
 ##     --path stick-world res://modules/hd2d/scenes/hd2d_world.tscn -- --shots=all
 ##
-##   # 只出某一张：--shots=a | b | c | d | e | s（s=主街巡览六机位）| i（内景验收
-##   # 三连：室外/smithy 化开/cottage 对照，1920×1080 → user://shots/）
+##   # 只出某一张：--shots=a | b | c | d | e | s（主街巡览六机位）| i（内景验收：
+##   # 主街/smithy 化开/guildhall 室外·化开·夜档·雨夜/house_w8 窄墙补缝，1920×1080）
+##   # | k（装备皮肤四档日/夜对照，1920×1080）——产物落 user://shots/
 ##   # 性能档（关 vsync + 可选放大分辨率压过刷新率上限）：--perf=1 [--res=2560x1440]
 ##   # 角色 quad 通道对照：--char=blend|scissor
 ##
@@ -25,7 +26,11 @@ extends RefCounted
 ## 约定：w = 宿主门面（hd2d_world）回引，_ready 时注入；组件间经 w 互访成员属
 ## 模块内部自由域，模块对外契约仍只有 modules/hd2d/api.gd 的 duck 面。
 
+const Hd2dShotsScenes := preload("res://modules/hd2d/scripts/diagnostics/hd2d_shots_scenes.gd")
+
 var w: Node3D = null   # 门面回引（_ready 注入；禁循环 preload 故不标门面类型）
+## 机位编排子域（a/c/r/e/s/i/k 序列，见 hd2d_shots_scenes.gd）
+var scenes := Hd2dShotsScenes.new()
 
 ## CLI 选项账（_parse_args 写；宿主 _ready 与光照域读 shots/flat/layout 等键）
 var _opts := {
@@ -252,12 +257,18 @@ func _last_frame_ms() -> float:
 
 
 ## 内景验收档机位：按管线 def 找已接内景前排卡的世界 x（px）；未接返回 0
-## （布局驱动图 def 可能不在前排，0 = 居中机位兜底，不崩）
+## （布局驱动图 def 可能不在前排，0 = 居中机位兜底，不崩）。
+## 同 def 多张卡时取**离街心最近**的一张——主街两端是城墙/野地，拍边缘卡
+## 会拍进墙外草地，验收图读不出街景语境。
 func _entry_x_px(def: String) -> float:
+	var best := NAN
 	for s: Dictionary in w.interiors.get_states():
-		if str(s["def"]) == def:
-			return float(s["x_px"])
-	return 0.0
+		if str(s["def"]) != def:
+			continue
+		var x := float(s["x_px"])
+		if is_nan(best) or absf(x) < absf(best):
+			best = x
+	return 0.0 if is_nan(best) else best
 
 
 ## 把窗口内容区钉到目标像素（验收图须精确 1920×1080）：先按目标设窗，再按
@@ -273,75 +284,6 @@ func _ensure_window_px(target: Vector2i) -> void:
 
 
 func _run_shots(which: String) -> void:
-	var t0 := Time.get_ticks_usec()
-	var do: Array = []
-	if which == "all" or which == "":
-		do = ["a", "c", "e"]
-	else:
-		do = [which]
-
-	for st in do:
-		match st:
-			"a":
-				w.light._apply_light("day")
-				w.light._apply_stage("a")
-				await _settle(1.4)
-				await _shot("hd2d_a_base")
-			"c":
-				w.light._apply_light("day")
-				w.light._apply_stage("c")
-				await _settle(1.4)
-				await _shot("hd2d_c_final")
-			"r":
-				# 雨天验收图（主街/战场皆可，随 battlefield 模式）：白昼全效档
-				# + 重雨——"一眼看出在下雨"的验收基线；--weather= 仍可覆盖强度
-				w.light._apply_light("day")
-				w.light._apply_stage("c")
-				w.rain.set_weather("rain", "heavy")
-				await _settle(1.6)
-				await _shot("hd2d_r_rain")
-				w.rain.set_weather("clear")
-			"e":
-				w.light._apply_light("night")
-				w.light._apply_stage("e")
-				await _settle(1.6)
-				await _shot("hd2d_e_night")
-			"s":
-				# 主街巡览（2026-09-14 手工摆+街长扩到村A全域的验收档）：
-				# 沿街机位横移（set_cam_x），含两端城墙/门洞与墙外野外带，
-				# 各出一张白天最终观感图
-				w.light._apply_light("day")
-				w.light._apply_stage("c")
-				for cam_x: float in [-115.0, -55.0, 0.0, 55.0, 100.0, 122.0]:
-					w.set_cam_x(cam_x)
-					await _settle(1.2)
-					await _shot("hd2d_s_street_x%d" % int(cam_x))
-				w.set_cam_x(0.0)
-			"i":
-				# 内景接线验收档（P2b 建筑差集）：三张 1920×1080 → user://shots/
-				#   i1 室外正常（内景层已在卡后常驻，开放棚卡正面可见内景）
-				#   i2 站 smithy 交互区：前墙化开 alpha 0.3、内景清晰
-				#   i3 对照类 cottage 同状态（不同 def 内景）
-				# 产物落 user://shots/（绝对路径随跑打印），状态直驱走
-				# interiors.set_inside_at（不依赖 Area2D 物理触发）
-				w.light._apply_light("day")
-				w.light._apply_stage("c")
-				w.set_cam_zoom(1.0)
-				await _ensure_window_px(Vector2i(1920, 1080))
-				var out_dir := ProjectSettings.globalize_path("user://shots/")
-				var smithy_x := _entry_x_px("smithy1")
-				var cottage_x := _entry_x_px("cottage")
-				w.set_cam_x(smithy_x / 24.0)
-				await _settle(1.2)
-				await _shot("hd2d_i1_street_outside", out_dir)
-				w.interiors.set_inside_at(smithy_x, true)
-				await _settle(0.6)
-				await _shot("hd2d_i2_smithy_inside", out_dir)
-				w.interiors.set_inside_at(smithy_x, false)
-				w.set_cam_x(cottage_x / 24.0)
-				w.interiors.set_inside_at(cottage_x, true)
-				await _settle(0.8)
-				await _shot("hd2d_i3_cottage_inside", out_dir)
-				w.interiors.set_inside_at(cottage_x, false)
-				w.set_cam_x(0.0)
-	print("[hd2d] 出图用时 %.1f s" % (float(Time.get_ticks_usec() - t0) / 1000000.0))
+	scenes.w = w
+	scenes.h = self
+	await scenes.run(which)

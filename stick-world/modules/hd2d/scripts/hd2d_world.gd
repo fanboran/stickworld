@@ -45,6 +45,7 @@ const POST_SHADER := preload("res://modules/hd2d/shaders/post_hd2d.gdshader")
 
 ## ── 职责组件（scripts/ 按域分子目录；模块内部自由域，回引 w 在 _ready 注入）──
 const Hd2dCards := preload("res://modules/hd2d/scripts/cards/hd2d_cards.gd")
+const Hd2dWindowMask := preload("res://modules/hd2d/scripts/cards/hd2d_window_mask.gd")
 const Hd2dStreetPlacer := preload("res://modules/hd2d/scripts/placer/hd2d_street_placer.gd")
 const Hd2dGround := preload("res://modules/hd2d/scripts/ground/hd2d_ground.gd")
 const Hd2dWalls := preload("res://modules/hd2d/scripts/walls/hd2d_walls.gd")
@@ -208,6 +209,10 @@ func set_bf_band_front_z(z: float) -> void:
 		set_cam_zoom(_last_user_zoom)
 var resource_field := false       # 城外资源图模式（同战场式开阔，但无战争遗物、无天空剪影）
 var _tex_cache: Dictionary = {}
+## 窗玻璃掩码缓存（卡名 → ImageTexture；无内景/无玻璃 = 共享黑图）
+var _window_mask_cache: Dictionary = {}
+## 1×1 黑掩码（无内景卡绑定：window_lit 乘 0 = 零效果，不依赖未绑定采样器行为）
+static var _black_mask_tex: ImageTexture = null
 
 var _env: Environment
 var _sun: DirectionalLight3D   # 主光（昼=太阳档/夜=月光档，方向按档位固定不随盘走）
@@ -371,6 +376,32 @@ func _read_json_rel(rel: String) -> Dictionary:
 			push_error("[hd2d] JSON 解析失败: " + p)
 			return {}
 	return {}
+
+
+## 窗玻璃掩码纹理（卡名 → 白=玻璃，取自 glow 层）：只对**有内景**的卡生成
+## （掩码扫描是每卡一次的非零成本，无内景卡不需要透窗）；无内景/无玻璃/
+## glow 缺失返回共享黑图。
+func _window_mask_tex(card: String, glow_tex: Texture2D) -> Texture2D:
+	if _window_mask_cache.has(card):
+		return _window_mask_cache[card]
+	var tex: Texture2D = _black_mask()
+	if interiors.has_interior_for_card(card) and glow_tex != null:
+		var img: Image = glow_tex.get_image()
+		if img != null:
+			var m: ImageTexture = Hd2dWindowMask.build(img)
+			if m != null:
+				tex = m
+	_window_mask_cache[card] = tex
+	return tex
+
+
+## 1×1 黑掩码（进程级静态共享：纯常量纹理，无生命周期归属问题）
+static func _black_mask() -> ImageTexture:
+	if _black_mask_tex == null or not is_instance_valid(_black_mask_tex):
+		var img := Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0, 0, 0, 1))
+		_black_mask_tex = ImageTexture.create_from_image(img)
+	return _black_mask_tex
 
 
 func _tex_abs(p: String) -> Texture2D:

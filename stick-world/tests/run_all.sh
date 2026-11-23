@@ -99,6 +99,7 @@ INTEGRATION_SUITES=(
 	"tests/integration/test_save_migration.tscn"
 	"tests/integration/test_economy_roundtrip.tscn"
 	"tests/integration/test_anim_finished.tscn"
+	"tests/integration/test_equip_skin.tscn"
 	"tests/integration/test_settings_apply.tscn"
 	"tests/integration/test_notification_feed.tscn"
 	"tests/integration/test_debug_api.tscn"

@@ -92,6 +92,7 @@ Blender 离线端（tools/blender_buildings/）        Godot 运行时端
 - 尸体：死亡动画播完停尾帧 + 插箭，实体淡出期 `set_master_alpha` 压实例色 alpha（透明混合单桶，不换桶）。
 - 接地影/劳作条/接管四角框为独立 3D quad，随宿主走；渲染帧插值（#9）：位置物理刻双缓冲 + 渲染帧分数插值。
 - feed API（set_world_pos/set_anim/set_weapon_type/set_stance_anims/apply_health_state…）由 `hd2d_map_base._sync_character_render` 逐帧驱动。
+- **装备皮肤**：实体 `get_equip_skin()` 的护甲档 spec 经 `char_rig_3d.set_equip_skin` 落到隐藏 rig 的 `sprite_armor_*` 部件（`stick_rig/scripts/stickman_armor.gd`），换装后重收集可见件并强制全写。关节图集**恒含全量护甲格位**（全场景共享指纹，档位间不重烘）；护甲行排在身体行之后（覆盖序），behind 件（头盔壳）排在身体之前只露外圈。
 - **引擎级约束（沿自整卡烘焙时代的实测，仍然有效）**：spatial 管线采样画布 RT 会在细亮线两侧逐通道色散（引擎/驱动层缺陷，不可修）——一切画布→3D 的纹路必须走「视口渲染→get_image 回读→ImageTexture」绕行（关节图集与血条图集同此口径）；画布视口 msaa_2d 必须关（同源色散，见下 msaa_2d 段）。
 
 ### 2.5 剪影描边口径（几何两遍）
@@ -566,5 +567,8 @@ offset/limits 变化时手搓漂、变换不会）。
 
 - **分层**：卡 = 前墙层（实体态 card.gdshader，alpha 预通道写深度）；`_back` 内景层 = 常驻 quad（同 cam basis、写深度、不写影），置于卡后 `SEP_CELLS`（0.12 格视轴退避防共面）。进交互区（Area2D，mask=实体层、`is_user_controlled` 鸭子判定，只认玩家——村民路过不化墙）→ 卡换装 `card_fade.gdshader`（零深度 + `fade` 0.3 幽灵混合；按 `eave_v` 檐口线只淡出前墙、屋顶/山墙保持不透明，近似“屋顶留着、前墙化开”的娃娃屋剖视；`hd2d_interior_state` 0.2s 线性推帧），内景经深度测试露出；出区回装。换装制而非只调 alpha：card.gdshader 的 scissor discard 吃最终 alpha，0.3 < alpha_cut 0.4 会整卡 discard 而非幽灵。交互区**只驱动视觉**，不发 `interior_entered/exited`、不改 InputDispatcher 模式（HD-2D 剖视不需要 INDOOR 场景态；否则站门口会抢掉战斗/接管模式）。`_front` PNG（前墙外皮）留管线侧对位用——HD-2D 组合里前墙由卡承担。
 - **落位公式**（零 per-def 魔法数字，资产无 pivot 元数据，由烘端帧式反推；细节在 `hd2d_interior_layout.gd` 文件头）：1 内景 px = 1/32 格（烘端 zoom=1）；画幅中心≈建筑中心（对齐台账 back_c_err ≤1.5px）；内容 bbox 底缘（=地板前沿）钉卡底贴地基线；`scale = min(1, 卡格宽×32÷内容宽, 卡可见高÷内容高)` 只缩不放。
-- **已知误差与管线修正点**：① 内景烘于 tilt 20°、卡 26°，竖向比例差 ~4.4% 含在近似里（正修 = 内景改 26° 重烘）；② 内景基准档（多数 12 格）≠ 卡实际格宽时按格宽缩入——宽檐窄墙卡（house 族/谷仓）缩后家具偏小，基准档宽卡（warehouse_w16 等）内景居中、两侧露化开前墙（规格 §2.2"居中+补缝"，补缝件未做）；③ 卡窗玻璃像素不透明（materials.py `glass_clear` 纯透射烘成 alpha=255，§建筑室内结构 §4.1）→ "窗外看内景"只在开放棚类（smithy/谷仓/门楼）成立，真窗透需卡侧烘 thin_glass 窗格；④ 发光物以烘焙亮部呈现，夜档经 glow 表驱动（`_back` 材质入 `_card_mats` 昼夜表，夜版内景缺失回退日版+场景光）。
-- **消费口**（api.gd）：`interiors.has_interior_for_card(card)` / `interiors.get_states()` 快照 / `interiors.set_inside_at(x_px, on)` 工装直驱；验收出图 `--shots=i`（室外 / smithy 化开 / cottage 对照，1920×1080 → `user://shots/`）。
+- **窗玻璃透明/发光（运行时掩码，不重烘卡）**：卡 PNG 的窗玻璃材质（`glass_win`）烘焙时 alpha=255，前墙整片挡住内景。运行时从**glow 卡**（自发光层留白/其余压黑，`GLOW_MATS` 含窗玻璃）派生白=玻璃的掩码（`scripts/cards/hd2d_window_mask.gd`：1/4 分辨率 + 3×3 腐蚀/膨胀去噪，glow 层是语义级的，不会把冷灰石材判成窗）。`card.gdshader` 的 `window_reveal` 在**日档**把掩码内**下段窗格** discard（UV.y > `window_reveal_v`，只透一层高——上段透出去是天空/背景穿帮），卡后内景经深度测试露出；夜档关 discard 改由 `window_lit` 给掩码内玻璃加暖白自发光（"屋里点着灯"）。掩码只对有内景的前排卡生成并绑定（无内景卡/背景卡/道具卡绑 1×1 黑图，`window_lit` 乘 0——未绑采样器在部分驱动返回白，绝不能全域写 `window_lit`）。幽灵材质（card_fade）抄掩码与夜光、不做窗格 discard（前墙整体在化开）。
+- **夜间内景光照（无烘夜版贴图）**：`_back` 材质走 `interior_night` 就地分色——冷色环境压暗、只保留亮暖像素（炉火/灯池）并加自发光、暗部再压一档读家具剪影；日档 `interior_comp` 补一点 EMISSION（内景在卡后吃不到直射光）。`_interior_mats` 单独登记（不吃卡的 `night_mix/night_comp` 整片压暗补亮），补缝衬底材质进 `_interior_fill_mats` 只吃 `interior_night`。
+- **宽檐窄墙补缝**：内景按格宽缩入后，两侧/顶部会露出卡口缝隙。运行时补一块**室内暗墙渐变**衬底（`shaders/interior_fill.gdshader`，上暗→中段暖→下暗 + 左右收边压暗），宽=占位格宽、高=可见高 62%（不铺屋顶），沿视轴在内景之后再退一层；**与化开同开关**——卡实体态的檐口/山墙外透明区若透出衬底会在楼体四周读成一圈暗框（衬底只在 ghost 期间 `visible=true`）。
+- **已知误差与管线修正点**：① 内景烘于 tilt 20°、卡 26°，竖向比例差 ~4.4% 含在近似里（正修 = 内景改 26° 重烘）；② 内景基准档（多数 12 格）≠ 卡实际格宽时按格宽缩入——宽檐窄墙卡（house 族/谷仓）缩后家具仍偏小（衬底补墙缝，不解决内容尺寸）；基准档宽卡内景居中、两侧由衬底补成室内暗墙；③ 卡窗真透明只对**有内景的前排卡**生效（无内景卡保持玻璃，避免透出天空）；彩窗不在 glow 名单，保持玻璃 + 夜光；④ 夜档窗/火仍以烘焙夜版卡与 glow 表为主，内景夜光是运行时近似（暖亮像素分色），非 Blender 夜版内景。
+- **消费口**（api.gd）：`interiors.has_interior_for_card(card)` / `interiors.get_states()` 快照 / `interiors.set_inside_at(x_px, on)` 工装直驱；验收出图 `--shots=i`（street / smithy 化开 / guildhall 室外·化开·夜档·雨夜 / house_w8 窄墙补缝，1920×1080 → `user://shots/`），角色装备对照 `--shots=k`（裸/布/皮/锁子四档，日/夜两张）。

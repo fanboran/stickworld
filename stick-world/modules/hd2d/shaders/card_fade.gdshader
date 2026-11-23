@@ -20,6 +20,10 @@ render_mode cull_disabled, depth_draw_never, diffuse_burley, specular_schlick_gg
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
 uniform sampler2D albedo_night_tex : source_color, filter_linear_mipmap;
 uniform sampler2D glow_tex : source_color, filter_linear_mipmap;
+// 窗玻璃掩码 + 夜窗暖光（与 card.gdshader 同名同义）。幽灵态不做窗格透光
+// discard——整面前墙本来就在化开；只有夜光继续透出来（屋里点着灯）。
+uniform sampler2D window_mask : filter_linear;
+uniform float window_lit : hint_range(0.0, 1.0) = 0.0;
 uniform vec2 tex_px = vec2(1024.0, 1024.0);
 uniform float relief : hint_range(0.0, 40.0) = 4.5;
 uniform float glow_energy : hint_range(0.0, 8.0) = 0.0;
@@ -73,4 +77,6 @@ void fragment() {
 	ROUGHNESS = rough;
 	SPECULAR = 0.15;
 	EMISSION = texture(glow_tex, UV).rgb * glow_energy * glow_tint + _samp(UV) * night_comp;
+	float wmask = texture(window_mask, UV).r;
+	EMISSION += vec3(1.0, 0.78, 0.52) * wmask * window_lit * 0.55;
 }

@@ -21,6 +21,10 @@ const WEAPON_TYPE_BOW: int = 2
 ## 出生弹药缺省（bow def.stats.spawn_ammo 缺省回落；数值取整十不膨胀）
 const SPAWN_AMMO_FALLBACK: int = 20
 
+## loadout 护甲键（个体装备记录的槽位名；PlayerInventory 用 head/chest/legs，
+## 个体记录沿用蓝图 §3.4 的 armor_* 前缀，读侧两套都认，写侧保持原风格）
+const ARMOR_KEYS: Array[String] = ["armor_head", "armor_chest", "armor_legs"]
+
 
 ## 按兵种武器类型生成 spawn loadout。
 ## shield = 该单位配盾（兵种默认盾或显式装备盾，由调用侧按 shield 规则给出）。
@@ -42,3 +46,53 @@ static func for_spawn(weapon_type: int, shield: bool) -> Dictionary:
 			if n > 0:
 				out["ammo"] = {String(aid): n}
 	return out
+
+
+## loadout → 装备皮肤 spec（护甲外观档由 ItemDef.stats["armor_tier"] 决定，
+## 不在视觉层按 def_id 猜材质）。缺键/def 不存在 = 0（无护甲），安全回退。
+## 护甲键两套都认：armor_head|head、armor_chest|chest、armor_legs|legs。
+static func skin_from_loadout(d: Dictionary) -> Dictionary:
+	return {
+		"head": ItemsAPI.armor_visual_tier(_armor_id(d, "armor_head", "head")),
+		"chest": ItemsAPI.armor_visual_tier(_armor_id(d, "armor_chest", "chest")),
+		"legs": ItemsAPI.armor_visual_tier(_armor_id(d, "armor_legs", "legs")),
+	}
+
+
+## 三槽护甲 def → 皮肤 spec（玩家背包/工装共用；空 id = 0）
+static func skin_from_armor(head: StringName, chest: StringName, legs: StringName) -> Dictionary:
+	return {
+		"head": ItemsAPI.armor_visual_tier(head),
+		"chest": ItemsAPI.armor_visual_tier(chest),
+		"legs": ItemsAPI.armor_visual_tier(legs),
+	}
+
+
+static func _armor_id(d: Dictionary, primary: String, fallback: String) -> StringName:
+	var v: Variant = d.get(primary, d.get(fallback, ""))
+	return StringName(str(v)) if v != null else &""
+
+## 应用个体装备记录（实体薄壳转发）：main_hand 覆盖兵种默认 weapon_type；
+## 护甲三槽 def → 皮肤 spec（视觉与数值同一份数据源）。
+static func apply_to_entity(e, d: Dictionary) -> void:
+	e._loadout = d
+	e.set_equip_skin(skin_from_loadout(d))
+	var main_id: StringName = StringName(String(d.get("main_hand", "")))
+	if main_id == &"":
+		return
+	for wt in ItemsAPI.WEAPON_ITEM_BY_TYPE:
+		if ItemsAPI.WEAPON_ITEM_BY_TYPE[wt] == main_id:
+			if e.weapon_mount != null and is_instance_valid(e.weapon_mount):
+				e.weapon_mount.weapon_type = int(wt)
+			return
+
+
+## spawn 按兵种建档（实体薄壳转发）：接管实体不建档、已有记录不覆盖
+## （读档 set_loadout 先写档再设武器）。
+static func note_spawn_weapon(e, weapon_type: int) -> void:
+	if e.user_controlled or not (e._loadout as Dictionary).is_empty():
+		return
+	var shield: bool = false
+	if e.weapon_mount != null and is_instance_valid(e.weapon_mount):
+		shield = bool(e.weapon_mount.equipped_shield) 				or (bool(e.weapon_mount.shield_enabled) and weapon_type == WEAPON_TYPE_SPEAR)
+	e._loadout = for_spawn(weapon_type, shield)

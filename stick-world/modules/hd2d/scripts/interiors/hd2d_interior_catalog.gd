@@ -5,8 +5,9 @@ extends RefCounted
 ## （34 套，Blender 管线 `tools/blender_buildings/interiors.py` 烘制、对齐门禁
 ## 34/34 通过，台账 `docs/技术/架构/建筑管线/images/interiors/pbr_int_alignment.json`）。
 ## `_back` = 内景层（后墙+地板+家具+暖光）；`_front` = 前墙外皮（窗格 thin_glass
-## 真透明）——HD-2D 卡组合里前墙由建筑卡承担（卡即前墙层），`_front` 留给
-## 管线侧对位与后续"卡窗格真透明"重烘（HD-2D街景系统 §6.7 已知偏差）。
+## 真透明）——HD-2D 卡组合里前墙由建筑卡承担（卡即前墙层），卡窗真透走
+## 运行时 glow 掩码（hd2d_window_mask：只对下段窗格 discard，见 HD-2D街景
+## 系统 §6.8），不依赖重烘；`_front` 留给管线侧对位。
 ##
 ## 覆盖：管线 34 def 全量（`_WIDTHS`，档位=内景基准宽度档）。查询不到的 def
 ## 一律回退空串/否——调用方据此安全跳过，不猜文件名（未知 def 回退是验收项）。

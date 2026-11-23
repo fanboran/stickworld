@@ -73,25 +73,27 @@ static func _build_defs() -> void:
 	_def("shd_wood_001", "木盾", ItemDef.Category.SHIELD, 1, "圆盾_64.png",
 			{"weight": 6}, -1, false,
 			"左手圆盾。按住右键举盾格挡正面来袭。")
-	# ── 护甲（damage_reduction 单件减伤率 / speed_penalty 移速乘子）──
+	# ── 护甲（damage_reduction 单件减伤率 / speed_penalty 移速乘子 /
+	#    armor_tier 外观材质档：1 布 / 2 皮 / 3 锁子——皮肤分档的单一真相源，
+	#    视觉层只读本字段（ItemsAPI.armor_visual_tier），不按 def_id 猜材质）──
 	_def("arm_head_cloth", "布头巾", ItemDef.Category.ARMOR_HEAD, 1, "布头巾_64.png",
-			{"damage_reduction": 0.04, "speed_penalty": 1.0, "weight": 1})
+			{"damage_reduction": 0.04, "speed_penalty": 1.0, "weight": 1, "armor_tier": 1})
 	_def("arm_chest_cloth", "布衣", ItemDef.Category.ARMOR_CHEST, 1, "布衣_64.png",
-			{"damage_reduction": 0.05, "speed_penalty": 1.0, "weight": 2})
+			{"damage_reduction": 0.05, "speed_penalty": 1.0, "weight": 2, "armor_tier": 1})
 	_def("arm_legs_cloth", "布腿带", ItemDef.Category.ARMOR_LEGS, 1, "布腿带_64.png",
-			{"damage_reduction": 0.04, "speed_penalty": 1.0, "weight": 1})
+			{"damage_reduction": 0.04, "speed_penalty": 1.0, "weight": 1, "armor_tier": 1})
 	_def("arm_head_leather", "皮盔", ItemDef.Category.ARMOR_HEAD, 1, "皮盔_64.png",
-			{"damage_reduction": 0.08, "speed_penalty": 0.99, "weight": 2})
+			{"damage_reduction": 0.08, "speed_penalty": 0.99, "weight": 2, "armor_tier": 2})
 	_def("arm_chest_leather", "皮甲", ItemDef.Category.ARMOR_CHEST, 1, "皮甲_64.png",
-			{"damage_reduction": 0.10, "speed_penalty": 0.98, "weight": 3})
+			{"damage_reduction": 0.10, "speed_penalty": 0.98, "weight": 3, "armor_tier": 2})
 	_def("arm_legs_leather", "皮护胫", ItemDef.Category.ARMOR_LEGS, 1, "皮护胫_64.png",
-			{"damage_reduction": 0.08, "speed_penalty": 0.99, "weight": 2})
+			{"damage_reduction": 0.08, "speed_penalty": 0.99, "weight": 2, "armor_tier": 2})
 	_def("arm_head_mail", "锁子头罩", ItemDef.Category.ARMOR_HEAD, 1, "锁子头罩_64.png",
-			{"damage_reduction": 0.14, "speed_penalty": 0.96, "weight": 4})
+			{"damage_reduction": 0.14, "speed_penalty": 0.96, "weight": 4, "armor_tier": 3})
 	_def("arm_chest_mail", "锁子甲", ItemDef.Category.ARMOR_CHEST, 1, "锁子甲_64.png",
-			{"damage_reduction": 0.18, "speed_penalty": 0.94, "weight": 6})
+			{"damage_reduction": 0.18, "speed_penalty": 0.94, "weight": 6, "armor_tier": 3})
 	_def("arm_legs_mail", "锁子护腿", ItemDef.Category.ARMOR_LEGS, 1, "锁子护腿_64.png",
-			{"damage_reduction": 0.14, "speed_penalty": 0.96, "weight": 4})
+			{"damage_reduction": 0.14, "speed_penalty": 0.96, "weight": 4, "armor_tier": 3})
 	# ── 消耗品 ──
 	_def("con_bandage", "绷带", ItemDef.Category.CONSUMABLE, 99, "绷带_64.png",
 			{"heal_amount": 30.0}, -1, false,

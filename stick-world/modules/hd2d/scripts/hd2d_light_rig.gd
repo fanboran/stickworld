@@ -86,6 +86,7 @@ func _apply_light(mode: String) -> void:
 			post["lift"] = Color(0.008, 0.010, 0.022)
 		_:
 			pass  # day
+	var night_on := 1.0 if mode == "night" else 0.0
 	for m in w.cards._card_mats:
 		m.set_shader_parameter("glow_energy", glow)
 		m.set_shader_parameter("night_mix", night_mix)
@@ -96,6 +97,29 @@ func _apply_light(mode: String) -> void:
 		m.set_shader_parameter("night_mix", night_mix)
 		m.set_shader_parameter("night_comp", night_comp)
 		m.set_shader_parameter("glow_tint", w.CARD_GLOW_TINT)
+	# 夜窗暖光只写进"真绑了窗掩码"的材质（道具/自然物共用 card.gdshader 但
+	# 未绑掩码，写 window_lit 会在部分驱动上把整张卡点成灯笼）
+	for m in w.cards._window_mats:
+		m.set_shader_parameter("window_lit", night_on)
+		# 白天窗格透光（看见内景）；夜里关窗格 discard → 玻璃按掩码发暖光
+		# （"屋里点着灯"）。夜间内景点灯后，透窗只会读成黑洞，故只在日档开透。
+		m.set_shader_parameter("window_reveal", 0.0 if night_on > 0.5 else 1.0)
+	for m in w.cards._bg_window_mats:
+		m.set_shader_parameter("window_lit", night_on * w.BG_GLOW_RATIO)
+	# 内景 _back：无烘夜版贴图 → 夜档走 interior_night 就地分色（冷色环境 +
+	# 暖亮像素提亮 + 暗部剪影），不吃 night_mix/night_comp 的整片压暗补亮。
+	for m in w.cards._interior_mats:
+		m.set_shader_parameter("interior_night", night_on)
+		m.set_shader_parameter("interior_warm", 0.9)
+		# 日档内景补光（卡后无直射光）；夜档交给 interior_night 的暖光分级
+		m.set_shader_parameter("interior_comp", 0.0 if night_on > 0.5 else 0.16)
+		m.set_shader_parameter("glow_energy", 0.0)
+		m.set_shader_parameter("night_mix", 0.0)
+		m.set_shader_parameter("night_comp", 0.0)
+		# 注意：内景材质**不绑窗掩码**，绝不能写 window_lit（未绑采样器在部分
+		# 驱动返回白 → 整间内景夜档被点成一片发白的板）
+	for m in w.cards._interior_fill_mats:
+		m.set_shader_parameter("interior_night", night_on)
 	for l in w._lamps:
 		l.visible = lamp > 0.0
 		l.light_energy = lamp

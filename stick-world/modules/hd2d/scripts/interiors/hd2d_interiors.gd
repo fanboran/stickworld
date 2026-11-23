@@ -20,15 +20,29 @@ const Catalog := preload("res://modules/hd2d/scripts/interiors/hd2d_interior_cat
 const Layout := preload("res://modules/hd2d/scripts/interiors/hd2d_interior_layout.gd")
 const InteriorState := preload("res://modules/hd2d/scripts/interiors/hd2d_interior_state.gd")
 const FADE_SHADER := preload("res://modules/hd2d/shaders/card_fade.gdshader")
+const FILL_SHADER := preload("res://modules/hd2d/shaders/interior_fill.gdshader")
 
 ## 实体所在物理层（building_exterior.ENTITY_LAYER 同款：StickmanEntity body=2）
 const ENTITY_LAYER := 2
 
 ## 幽灵材质要抄的卡材质参数名（card.gdshader ↔ card_fade.gdshader 同名子集）
+## 窗掩码/夜窗暖光也抄：幽灵态玻璃继续透暖光（屋里点着灯），不做窗格 discard
+## （整面前墙本来就在化开，玻璃跟着淡出即可）。
 const _COPY_PARAMS: Array[String] = [
 	"albedo_tex", "albedo_night_tex", "glow_tex", "tex_px", "relief",
 	"tint", "rough", "glow_energy", "night_mix", "night_comp", "base_cut",
+	"window_mask", "window_lit",
 ]
+
+## 宽檐窄墙补缝衬底（内景内容比卡口窄时，两侧/顶部露出的缝补成暗室内墙）：
+## 尺寸相对卡可见宽高的收边；沿视轴再退一层（在内景 quad 之后）
+const FILL_W_RATIO := 0.98
+const FILL_H_RATIO := 0.62
+const FILL_SEP_EXTRA := 0.10
+## 衬底渐变（上暗下暖，读作背光室内墙；unshaded 不受昼夜光二次压暗）
+const FILL_TOP := Color(0.145, 0.125, 0.115)
+const FILL_MID := Color(0.235, 0.185, 0.140)
+const FILL_BOTTOM := Color(0.105, 0.092, 0.085)
 
 var w: Node3D = null   # 门面回引（_ready 注入；禁循环 preload 故不标门面类型）
 
@@ -97,7 +111,14 @@ func register_front_card(card: String, x: float, z_off: float, ground: float,
 	bm.set_shader_parameter("base_cut", 0.0)           # 透明底由 alpha_cut 裁
 	back_mi.material_override = bm
 	_ensure_root().add_child(back_mi)
-	w.cards._card_mats.append(bm)
+	# 内景材质单独登记：夜档走 interior_night 就地调色（无烘夜版内景），
+	# 不吃卡的 night_mix/night_comp 整片压暗/补亮
+	w.cards._interior_mats.append(bm)
+	# —— 宽檐窄墙补缝衬底：内景按格宽缩入后两侧/顶部露缝，衬一块暗室内墙
+	# （室内暗部渐变），缝里不再透出天空/背景。放在内景 quad 之后沿视轴再退一层。
+	# 只在卡化开（ghost）期间显示：卡实体态的透明区（檐口/山墙外轮廓）若透出
+	# 衬底，会在楼体四周读成一圈暗框（实测），故与 fade 同开关。
+	var fill_mi: MeshInstance3D = _spawn_back_fill(card, meta, x, z_off, ground)
 	# —— 前墙幽灵材质：抄卡参数，换装制（域 tick 驱动 fade），常驻登记昼夜表
 	var ghost := ShaderMaterial.new()
 	ghost.shader = FADE_SHADER
@@ -106,9 +127,13 @@ func register_front_card(card: String, x: float, z_off: float, ground: float,
 		ghost.set_shader_parameter(pn, normal.get_shader_parameter(pn))
 	ghost.set_shader_parameter("fade", 1.0)
 	w.cards._card_mats.append(ghost)
+	# 幽灵态也要夜窗暖光（前墙化开后玻璃仍读作亮着的窗）
+	if bool(normal.get_meta("has_window_mask", false)):
+		w.cards._window_mats.append(ghost)
 	_entries.append({
 		"card": card, "def": def, "x": x, "z_off": z_off, "ground": ground,
 		"mi": mi, "mat_normal": normal, "mat_ghost": ghost, "back_mi": back_mi,
+		"fill_mi": fill_mi,
 		"state": InteriorState.new(), "applied": false, "zone_count": 0,
 	})
 
@@ -155,6 +180,10 @@ func tick(delta: float) -> void:
 			e["applied"] = ghost_on
 			var mi: MeshInstance3D = e["mi"]
 			mi.material_override = e["mat_ghost"] if ghost_on else e["mat_normal"]
+			# 补缝衬底跟着化开开关（实体态透明区不吃它，见登记处注释）
+			var fill: MeshInstance3D = e.get("fill_mi", null)
+			if fill != null:
+				fill.visible = ghost_on
 		if ghost_on:
 			(e["mat_ghost"] as ShaderMaterial).set_shader_parameter("fade", st.alpha())
 
@@ -200,6 +229,47 @@ func get_states() -> Array:
 
 func entry_count() -> int:
 	return _entries.size()
+
+
+## 宽檐窄墙补缝衬底：铺满卡口的暗室内墙渐变（内景内容缩入后两侧/顶部露缝，
+## 缝里读作室内暗部而不是天空/背景）。深度在内景 quad 之后、卡之前；卡实体态
+## 写深度会整片挡住它，只有前墙化开/窗格透光时才可见。
+func _spawn_back_fill(card: String, meta: Dictionary,
+		x: float, z_off: float, ground: float) -> MeshInstance3D:
+	var units: Array = meta.get("units", [0.0, 0.0])
+	if units.is_empty():
+		return null
+	var cells: float = float(meta.get("cells", 8.0))
+	var cut: float = w.cards._card_base_cut(card)
+	# 宽度吃**占位格宽**（真实墙体），不吃含出檐的 units 宽——否则衬底比楼体
+	# 宽一圈，卡实体态的檐下透明区会透出一圈暗框。
+	var w_world: float = cells * FILL_W_RATIO
+	# 高度只取可见高的 62%（前墙/门脸带），不铺到屋顶（屋顶由卡本体承担）
+	var h_world: float = float(units[1]) * (1.0 - cut) / 32.0 * FILL_H_RATIO
+	if w_world < 0.5 or h_world < 0.5:
+		return null
+	var q := QuadMesh.new()
+	q.size = Vector2(w_world, h_world)
+	var mi := MeshInstance3D.new()
+	mi.mesh = q
+	var t := deg_to_rad(w.TILT_DEG)
+	var pos := Vector3(x, ground + cos(t) * h_world * 0.5,
+			z_off - sin(t) * h_world * 0.5)
+	pos -= Vector3(0.0, sin(t), cos(t)) * (Layout.SEP_CELLS + FILL_SEP_EXTRA)
+	mi.position = pos
+	mi.basis = w.cards._cam_basis()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.name = "IntFill_" + card
+	mi.visible = false   # 与化开同开关（见 register_front_card 注释）
+	var mat := ShaderMaterial.new()
+	mat.shader = FILL_SHADER
+	mat.set_shader_parameter("top_color", FILL_TOP)
+	mat.set_shader_parameter("mid_color", FILL_MID)
+	mat.set_shader_parameter("bottom_color", FILL_BOTTOM)
+	mi.material_override = mat
+	w.cards._interior_fill_mats.append(mat)
+	_ensure_root().add_child(mi)
+	return mi
 
 
 ## 内景 quad 根容器（懒建，首个登记时入树）

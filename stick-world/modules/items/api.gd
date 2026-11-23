@@ -42,3 +42,21 @@ const WEAPON_ITEM_BY_TYPE: Dictionary = {
 	3: &"wpn_pickaxe_001",
 	4: &"wpn_staff_001",
 }
+
+
+## 护甲外观材质档（ItemDef.stats["armor_tier"] 的键与语义）：
+## 0 = 无护甲 / 1 布 / 2 皮 / 3 锁子。视觉层（火柴人皮肤）只读此档，
+## 不按 def_id 猜材质——新增护甲条目只需在 ItemDB 填同一键即自动接皮肤。
+const ARMOR_TIER_KEY := "armor_tier"
+## 无护甲档位
+const ARMOR_TIER_NONE := 0
+
+
+## 物品 def 的护甲外观档（非护甲/未填返回 0；def 不存在安全回退 0）
+static func armor_visual_tier(def_id: StringName) -> int:
+	if def_id == &"":
+		return ARMOR_TIER_NONE
+	var d: ItemDef = ItemDB.get_def(def_id)
+	if d == null:
+		return ARMOR_TIER_NONE
+	return clampi(int(d.stat(ARMOR_TIER_KEY, 0.0)), 0, 4)

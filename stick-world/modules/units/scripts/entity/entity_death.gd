@@ -102,6 +102,8 @@ func on_died() -> void:
 			EventBus.player_avatar_died.emit(_entity)
 		elif channel == "controlled":
 			EventBus.user_controlled_unit_died.emit(_entity)
+	# 阵亡瞬间的克制反馈：血雾 + 落地尘土（池化、低频；纯表现无逻辑依赖）
+	_spawn_death_fx()
 
 
 ## 死亡归属通道（纯判定，供 on_died 分发与单测直调）：
@@ -114,9 +116,6 @@ static func player_death_channel(entity: Node) -> String:
 	if entity.has_method("is_user_controlled") and entity.is_user_controlled():
 		return "controlled"
 	return ""
-	# 阵亡瞬间的克制反馈：血雾 + 落地尘土——低频高价值节点，池化发射
-	#（FxPool 每效果硬上限 16；逐击火花仍不做，口径见 FxLibrary 头注）
-	_spawn_death_fx()
 
 
 ## 阵亡瞬间特效（血雾 + 落地尘土）。纯表现，无战斗逻辑依赖；无 FxPool

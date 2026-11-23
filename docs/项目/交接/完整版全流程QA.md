@@ -77,7 +77,7 @@ bash stick-world/tools/dev/export_full_flow.sh
 - **导出包冒烟只覆盖最小链路**（主菜单→新游戏→地图/经济就绪）；完整六拍在编辑器/测试里跑。包内跑完整链路需把 `tests/integration/test_full_campaign` 编进导出（当前 `exclude_filter` 排除 `tests/*`），或另做包内 QA 驱动。
 - **soak 未进 `run_all`**：单次 ~2.5 分钟且依赖 `seconds_per_day` 加速参数，走 `tools/dev/soak_campaign.sh`；需要长跑门禁时再决定是否入册。
 - **编辑器 headless `--smoke-campaign` 退出期段错误**：world 子树建成后 quit 偶发 exit 139（导出 release 包为 0；测试套件以 `TestRunner.finish_process` 的清理链退出为 0）。冒烟以结果文件为权威判据；导出脚本在结果 PASS 时正常 PASS（实测包 exit 0）。
-- **经济士兵跨图后 entity_id 失联**：`SettlementMilitaryService._reequip_soldiers` 在 `map_loaded` 拿旧实体 id 反查会落空；当前靠编队快照携带装具保证战斗可用，回城后经济账与实体的重新绑定仍待补（属 C6/存档链）。
+- ~~经济士兵跨图后 entity_id 失联~~（已修）：编队快照携带 `economy_person_id`，兵役桥 `map_loaded` 按实体 meta 反查新实例并 `bind_entity`；单测 `test_military_service_rebind` 3/3，全流程套件复跑 5/5。
 - **攻城可选目标受已注册地图限制**：仅 8 张 `l1_settlement_00~07` 可进入；其余 1036 城只能走离屏战争账本（W7/W8）。
-- **导出包启动告警**：包内早期 `BalanceConfig` 查询（`units.stickmen.stm_plain_001.base_hp/base_attack`）报「平衡数据为空」WARNING，未影响启动与冒烟判定，待 BalanceConfig 装载时序复核。
+- ~~导出包启动告警~~（已修）：根因是导出包内 `.tres` 被改名为 `.tres.remap`、目录扫描只认 `.tres` 导致整表为空；扫描器已识别 `.remap` 并去后缀 load（单测覆盖），包内平衡数据恢复。
 - **终局**用例以脚本直接改城归属模拟 80% 控制（测试授权），非真实逐城征服；真实逐城链路已在第 4~5 步单城验证。

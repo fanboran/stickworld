@@ -115,6 +115,7 @@ func _ready() -> void:
 	make_current()
 	_recompute_base_zoom()
 	_apply_zoom()
+	EventBus.camera_shake_requested.connect(shake)
 	# 设置面板持久化项（control/*，应用后实时 setter 生效，启动时读存量）
 	if ConfigManager:
 		if ConfigManager.has_key("control/edge_scroll"):
@@ -596,7 +597,6 @@ func get_base_zoom() -> float:
 	return base_zoom
 
 
-## 震屏
 func shake(intensity: float) -> void:
 	_shake_intensity = intensity
 	_shake_time = 0.3

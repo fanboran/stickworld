@@ -138,7 +138,6 @@ func gate(h) -> bool:
 			return false
 	_last_write_msec = Time.get_ticks_msec()
 	return dirty
-	return dirty
 
 
 # ─────────────────────────── 写行（骨骼累乘 + 身体 + 武器） ───────────────────────────

@@ -80,7 +80,7 @@ echo "[probe] 环境负载: $(tasklist //FI "IMAGENAME eq godot.windows.opt.tool
 
 # ── 启动世界场景（真渲染 + Dummy 音频 + 固定分辨率 + 后置底不抢焦点）──
 STICK_DEV_QUIET=1 "$GODOT" --path "$STICK_WORLD" --resolution 1920x1080 \
-    --audio-driver Dummy res://tests/dev/world_perf.tscn -- "--hold=200" \
+    --audio-driver Dummy --position -3200,-2000 res://tests/dev/world_perf.tscn -- "--hold=200" \
     > "$OUT_DIR/probe_console_$BATCH_STAMP.log" 2>&1 &
 GAME_PID=$!
 

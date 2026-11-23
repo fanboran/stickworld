@@ -24,6 +24,11 @@ extends BehaviorBase
 const ScriptBehaviorProfiles := preload("res://modules/units/scripts/ai/behavior_profiles.gd")
 ## 找目标系统（SW3 FindTargetAiSystem 直译 P1：增量换靶/滞回/驻留时长/分层阈值）
 const ScriptTargetAcquire := preload("res://modules/units/scripts/ai/target_acquire.gd")
+## 子域助手：y 纵深对齐 6 函数（SWL 直译）/ 召唤护卫（MagikillAi 直译）
+const ScriptYAlign := preload("res://modules/units/scripts/ai/behavior_attack_yalign.gd")
+const ScriptSummon := preload("res://modules/units/scripts/ai/behavior_attack_summon.gd")
+## 帧成本分账探针（STICK_PROF=1 才计时；关=零字典访问）
+const StickProf := preload("res://core/services/stick_prof.gd")
 
 # ─────────────────────────────── 常量
 
@@ -78,10 +83,9 @@ var _profile: Dictionary = {}
 var _aiming: bool = false
 var _aim_timer: float = 0.0
 var _aim_target: Node = null
-## y 纵深个性漂移（SWL personalityControlledY 直译）：相对目标 y 的个性偏移与重掷计时
-## （11a 改造：漂移从"独立随机游走"并入 y 对齐 6 函数的 goal_y，见 _adjust_goal_y）
-var _drift_offset: float = 0.0
-var _drift_timer: float = 0.0
+## y 纵深对齐 / 召唤护卫子域助手（懒装配；状态随助手，宿主只留薄壳转发）
+var _ya: ScriptYAlign = null
+var _summon: ScriptSummon = null
 ## 攻击后举盾截止时刻（s；SWL Ai.cooldownAfterAttackForBlock 直译——
 ## 矛兵攻击完举盾瞬间防反打，"盾墙"手感来源）
 var _post_block_until: float = 0.0
@@ -109,6 +113,49 @@ var _cap_get_facing: bool = false
 var _cap_get_faction: bool = false
 var _cap_get_map: bool = false
 var _cap_get_battle: bool = false
+## 表现/朝向类能力位（原逐拍 has_method：set_combat_face_lock / set_aim_pitch /
+## is_attack_anim_active / arrow_threat_time 属性）——方法表与属性同实例固定
+var _cap_face_lock: bool = false
+var _cap_set_aim_pitch: bool = false
+var _cap_attack_anim_active: bool = false
+var _cap_arrow_threat_time: bool = false
+
+# ── 武器能力位缓存（战斗性能优化）──
+## 武器节点在行为存续期基本不变（主手装备可换，故按「节点身份 + weapon_type」
+## 双重校验；换武器/换型当场重探）。原实现逐拍 has_method(can_attack/perform_attack/
+## set_blocking/get_aim_pitch) + 逐拍读 attack_range/attack_range_second_line。
+var _wcap_checked: bool = false
+var _wcap_weapon: Node = null
+var _wcap_type: int = -1
+var _w_type: int = 0
+var _w_attack_range: float = 100.0
+var _w_second_line: float = 0.0
+var _w_is_ranged: bool = false
+var _w_set_blocking: bool = false
+var _w_get_aim_pitch: bool = false
+var _w_can_attack: bool = false
+var _w_perform_attack: bool = false
+
+# ── 兵种档案热值快照（enter 解析档案时拷入；档案字典 get 从逐拍降到逐行为）──
+var _pv_push_apart: float = 0.0
+var _pv_kite_range: float = 0.0
+var _pv_kite_run: bool = false
+var _pv_summon_count: int = 0
+var _pv_y_drift_band: float = 0.0
+var _pv_y_drift_interval: Vector2 = Vector2(0.5, 1.2)
+var _pv_y_align_strength: float = 0.22
+var _pv_y_align_x_range: float = 300.0
+var _pv_y_align_early: bool = false
+var _pv_aim_hold: Vector2 = Vector2.ZERO
+var _pv_arrow_threat_block: bool = false
+var _pv_arrow_block_hold: float = 0.8
+var _pv_block_after_attack: float = 0.0
+var _pv_missing_arrows_tolerance: float = 0.0
+
+## 本拍位置快照（update 开头一次读取，内部助手同拍共用）：global_position 是
+## 属性 getter（Transform2D 取变换），原实现逐处重复读取十余次/拍
+var _self_pos: Vector2 = Vector2.ZERO
+var _tpos: Vector2 = Vector2.ZERO
 
 
 func _check_caps() -> void:
@@ -124,6 +171,42 @@ func _check_caps() -> void:
 	_cap_get_faction = entity.has_method("get_faction")
 	_cap_get_map = entity.has_method("get_map")
 	_cap_get_battle = entity.has_method("get_battle_instance")
+	_cap_face_lock = entity.has_method("set_combat_face_lock")
+	_cap_set_aim_pitch = entity.has_method("set_aim_pitch")
+	_cap_attack_anim_active = entity.has_method("is_attack_anim_active")
+	_cap_arrow_threat_time = "arrow_threat_time" in entity
+
+
+## 武器能力位解析（身份 + 类型双键；换武器/换型当场重探——见字段注释）
+func _ensure_weapon_caps(weapon: Node) -> void:
+	var wt: int = -1
+	if weapon != null and "weapon_type" in weapon:
+		wt = int(weapon.weapon_type)
+	if _wcap_checked and weapon == _wcap_weapon and wt == _wcap_type \
+			and (weapon == null or is_instance_valid(weapon)):
+		return
+	_wcap_checked = true
+	_wcap_weapon = weapon
+	_wcap_type = wt
+	if weapon == null:
+		_w_type = 0
+		_w_attack_range = 100.0
+		_w_second_line = 0.0
+		_w_is_ranged = false
+		_w_set_blocking = false
+		_w_get_aim_pitch = false
+		_w_can_attack = false
+		_w_perform_attack = false
+		return
+	_w_type = wt
+	_w_attack_range = float(weapon.attack_range) if "attack_range" in weapon else 100.0
+	_w_second_line = float(weapon.attack_range_second_line) \
+			if "attack_range_second_line" in weapon else 0.0
+	_w_is_ranged = wt == ScriptBehaviorProfiles.BOW or wt == ScriptBehaviorProfiles.STAFF
+	_w_set_blocking = weapon.has_method("set_blocking")
+	_w_get_aim_pitch = weapon.has_method("get_aim_pitch")
+	_w_can_attack = weapon.has_method("can_attack")
+	_w_perform_attack = weapon.has_method("perform_attack")
 
 
 func _ready() -> void:
@@ -132,6 +215,7 @@ func _ready() -> void:
 
 func enter(previous: String, params: Dictionary) -> void:
 	super.enter(previous, params)
+	_ensure_helpers()
 	_battle = params.get("battle", null)
 	if _battle == null and entity != null and entity.has_method("get_battle_instance"):
 		_battle = entity.get_battle_instance()
@@ -141,6 +225,9 @@ func enter(previous: String, params: Dictionary) -> void:
 		var w: Node = entity.get_weapon()
 		if w != null and "weapon_type" in w:
 			_profile = ScriptBehaviorProfiles.get_profile(int(w.weapon_type))
+	_snapshot_profile()
+	# 武器能力位在行为重入时失效重探（换行为期间可能已换装）
+	_wcap_checked = false
 	_target = null
 	_ensure_acq()
 	# 强制目标（遇阻接战"打通"态）：params 注入的拦路者——路径敌人未必是最近敌，
@@ -149,9 +236,17 @@ func enter(previous: String, params: Dictionary) -> void:
 	_aiming = false
 	_aim_target = null
 	_aim_timer = 0.0
-	_drift_timer = 0.0
-	_drift_offset = 0.0
+	_ya.reset()
 	_melee_swing_lock = false
+
+
+## 子域助手懒装配（enter 显式 + update 兜底——测试直构不进 enter 也能跑；
+## 与 _ensure_acq 同惯例）
+func _ensure_helpers() -> void:
+	if _ya == null:
+		_ya = ScriptYAlign.new(self)
+	if _summon == null:
+		_summon = ScriptSummon.new(self)
 
 
 func update(delta: float) -> void:
@@ -165,7 +260,7 @@ func update(delta: float) -> void:
 		return
 	# 战斗朝向锁（AttackWhileRunning 语义）：有活跃攻击目标即锁——朝向归开火
 	# 瞄准管，移动翻面让位（边退边射倒退跑）；行为退出在 exit 解锁
-	if entity.has_method("set_combat_face_lock"):
+	if _cap_face_lock:
 		entity.set_combat_face_lock(_target != null and is_instance_valid(_target))
 	# 行为累积钟（时基声明见字段注释）——先于一切早退路径累加：硬直/
 	# 停滞期窗口照常流逝（停滞的是单位不是时间）
@@ -188,7 +283,9 @@ func update(delta: float) -> void:
 	# 守位出界才重选；选举/强制目标/守位守卫全在 target_acquire.gd）。
 	# null = 无目标可打交还决策层
 	_ensure_acq()
+	var _pt_tgt := StickProf.t0()
 	_target = _acq.advance(delta)
+	StickProf.t1("攻击·目标", _pt_tgt)
 	if _target == null:
 		if _cap_ai_stop:
 			entity.ai_stop()
@@ -203,19 +300,34 @@ func update(delta: float) -> void:
 	# 随机站停是"接敌不打法"观感来源之一）
 
 	# 攻击 / 接近逻辑
+	# 本拍位置/距离快照（见 _self_pos/_tpos 字段注）：一次 global_position 读取，
+	# 内部助手同拍共用——平方距离用于近战出手门（免 sqrt），需真实距离的分支
+	# （远程站位/召唤/持瞄）再开方
+	_self_pos = entity.global_position
+	_tpos = _target.global_position
+	var dx: float = _tpos.x - _self_pos.x
+	var dy: float = _tpos.y - _self_pos.y
+	var dist_sq: float = dx * dx + dy * dy
 	var weapon: Node = entity.get_weapon() if _cap_get_weapon else null
-	var attack_range: float = weapon.attack_range if weapon != null and "attack_range" in weapon else 100.0
-	var dist: float = entity.global_position.distance_to(_target.global_position)
+	_ensure_weapon_caps(weapon)
+	var attack_range: float = _w_attack_range
+	var dist: float = -1.0
 	# 拉弓瞄准俯仰（SWL Archer.UpdateAim：弓手逐拍把弹道仰角推给表现层；
 	# 非弓/无武器自然归零——风筝/锚定/接近各分支同享这一次推送）
-	if entity.has_method("set_aim_pitch"):
+	if _cap_set_aim_pitch:
 		entity.set_aim_pitch(
-				weapon.get_aim_pitch(_target) if weapon != null and weapon.has_method("get_aim_pitch") else 0.0)
+				weapon.get_aim_pitch(_target) if _w_is_ranged and _w_get_aim_pitch else 0.0)
 	# 召唤护卫（SWL MagikillAi.ShouldCastSummon 直译）：敌人逼近施法距离且冷却
 	# 就绪时召唤脆皮护卫（minidon）挡脸——原版法师的生存方案，替代自创风筝
-	_update_summon(dist, delta)
+	if _pv_summon_count > 0:
+		if _summon == null:
+			_ensure_helpers()
+		dist = sqrt(dist_sq)
+		_summon.tick(dist, delta)
 	# 姿态举盾聚合（SWL 直译）：推进/接敌/风筝全程生效
+	var _pt_block := StickProf.t0()
 	_update_arrow_threat_block(weapon)
+	StickProf.t1("攻击·举盾", _pt_block)
 	# 挥砍锁足（米拉奇口径 × SWL 可打断窗合取）：出手后挥砍动画没播完就全模
 	# 停止——目标走出射程也不追、新目标也不追，这一剑挥完再说（动画期带着走位
 	# = 「边走边挥砍」滑行感）。移动闸跟动画走；出手闸照常：命中帧已过进可打断
@@ -223,12 +335,12 @@ func update(delta: float) -> void:
 	# 真货，DPS 不掉）。受击硬直在上方早退，优先级更高
 	if _melee_swing_lock:
 		if _clock >= _melee_lock_until or (
-				entity.has_method("is_attack_anim_active")
+				_cap_attack_anim_active
 				and not entity.is_attack_anim_active()):
 			_melee_swing_lock = false
 		else:
 			# 站桩中可打断窗开了且目标仍在出手门内 → 原地出手（不挪步）
-			if dist <= _melee_gate_dist(weapon) and weapon != null 					and weapon.has_method("can_attack") and weapon.can_attack() 					and not _arrows_wasted(_target, weapon):
+			if _in_melee_gate(dist_sq) and weapon != null 					and _w_can_attack and weapon.can_attack() 					and not _arrows_wasted(_target, weapon):
 				weapon.perform_attack(_target)
 				_melee_lock_until = _clock + _swing_lock_duration(weapon)
 				if _cap_play_attack:
@@ -237,30 +349,31 @@ func update(delta: float) -> void:
 				entity.ai_stop()
 			_face_target()
 			# 站桩间距照常（SWL PushApartTolerance：锁足不当墙，人群仍自然松开）
-			if _p("push_apart", 0.0) > 0.0:
-				_apply_push_apart(_p("push_apart", 0.0), delta)
+			if _pv_push_apart > 0.0:
+				_apply_push_apart(_pv_push_apart, delta)
 			return
 	# 风筝分支（机制保留、数据全关）：SWL 真值——**AI 弓手不风筝**，
 	# ShouldKite 整段门在 IsBeingUserControlledByPro（Pro 玩家操控专属，
 	# 翻译档 §7.1.2）；AI 弓手被贴脸由站位 spot 的 3u 保距线应对（见
 	# _ranged_update）。三档兵种 kite_range 已归零，本分支为死路兜底。
-	var kite_range: float = _p("kite_range", 0.0)
-	if kite_range > 0.0 and dist < kite_range:
-		var away: Vector2 = (entity.global_position - _target.global_position).normalized()
+	if _pv_kite_range > 0.0 and dist < _pv_kite_range:
+		var away: Vector2 = (_self_pos - _tpos).normalized()
 		if _cap_ai_move:
-			entity.ai_move(away, _p("kite_run", 0.0) > 0.5)
+			entity.ai_move(away, _pv_kite_run)
 		# 风筝还击（SWL 弓手边撤边射）：前摇/弹道与移动解耦（延迟结算计时独立），
 		# 冷却好就边跑边放——不再被追着跑还不还手（远程弹道解算自带目标预判，
 		# 不做 9s 出手预测门槛——那道门只拦近战空挥）
-		if dist <= attack_range and weapon != null and weapon.has_method("can_attack") \
+		if dist <= attack_range and weapon != null and _w_can_attack \
 				and weapon.can_attack() and not _arrows_wasted(_target, weapon):
 			_face_target()  # 回头面向目标开火（否则背身拉弓）
 			weapon.perform_attack(_target)
 			_aiming = false
-	elif _is_ranged_weapon(weapon):
+	elif _w_is_ranged:
 		# 远程二线驻射（SWL 停驻语义）：停驻线/槽位锚定/开火全在此分支
+		if dist < 0.0:
+			dist = sqrt(dist_sq)
 		_ranged_update(dist, delta, weapon, attack_range)
-	elif dist <= _melee_gate_dist(weapon):
+	elif _in_melee_gate(dist_sq):
 		# 近战出手门内（SWL CanAttack：0.8×range，矛兵前排有友军遮挡时放宽到
 		# 0.8×二线 130=104 隔排刺击）：站定出手。SWL 出手链 = 冷却好即打，命中帧
 		# 自检射程（SW3 MeleeAttackSystem.HitUpdate→InRangeForHit），出手端无任何
@@ -272,7 +385,7 @@ func update(delta: float) -> void:
 		# 持瞄节奏（SWL ArcherAi.isAiming/ShouldAim）：近战无档案直接放行；
 		# 脱靶容忍拦"箭已够杀还射"（远程专属门）
 		var aim_ready: bool = _update_aim_rhythm(delta)
-		if aim_ready and weapon != null and weapon.has_method("can_attack") \
+		if aim_ready and weapon != null and _w_can_attack \
 				and weapon.can_attack() and not _arrows_wasted(_target, weapon):
 			weapon.perform_attack(_target)
 			_aiming = false
@@ -280,14 +393,14 @@ func update(delta: float) -> void:
 			_melee_swing_lock = true
 			_melee_lock_until = _clock + _swing_lock_duration(weapon)
 			# 攻击后举盾（cooldownAfterAttackForBlock）：矛兵攻击完一拍盾防反打
-			if _p("block_after_attack", 0.0) > 0.0:
-				_post_block_until = _clock + _p("block_after_attack", 0.0)
+			if _pv_block_after_attack > 0.0:
+				_post_block_until = _clock + _pv_block_after_attack
 			# 攻击命中帧触发攻击动画（反编译参考实装 C）：播完由 rig.animation_finished 回切
 			if _cap_play_attack:
 				entity.play_attack()
 		# 射手容错间距（SWL PushApartTolerance）：站桩输出时与友军保持间距
-		if _p("push_apart", 0.0) > 0.0:
-			_apply_push_apart(_p("push_apart", 0.0), delta)
+		if _pv_push_apart > 0.0:
+			_apply_push_apart(_pv_push_apart, delta)
 	else:
 		# 近战接敌推进 = 追最近敌（裁决#32 创始人口径）：直奔目标攻击槽位，远跑近走
 		#（DetermineXRunPower）。围攻名额外圈等位/包抄侧向/冲锋掷骰已删——
@@ -295,16 +408,16 @@ func update(delta: float) -> void:
 		# 只做纵深错位不做名队排队）。槽位锚定仅产线战线在役时生效（观察场无战线）。
 		if _approach_via_slot():
 			return
-		var to_target: Vector2 = _target.global_position - entity.global_position
+		var to_target: Vector2 = _tpos - _self_pos
 		# IsTargetReallyClose（SWL 直译，翻译档 §7.1.2）：|Δx| < 2.5u（130px）——
 		# 贴身目标绕开攻击槽位外圈，直接压上
-		var really_close: bool = _is_target_really_close()
+		var really_close: bool = absf(dx) <= REALLY_CLOSE_DX
 		# 攻击槽位（SWL GetTargetAttackSpot）：停在 0.7×射程的攻击位
 		#（AttackFromRange = 0.7 × attackRange 全局系数直译）
 		var attack_radius: float = maxf(attack_range * ATTACK_SLOT_FRAC, 24.0)
-		var desired_pos: Vector2 = _target.global_position if really_close \
-				else _target.global_position + to_target.normalized() * attack_radius
-		var dir: Vector2 = (desired_pos - entity.global_position).normalized()
+		var desired_pos: Vector2 = _tpos if really_close \
+				else _tpos + to_target.normalized() * attack_radius
+		var dir: Vector2 = (desired_pos - _self_pos).normalized()
 		# y 轴纵深走位（SWL y 对齐 6 函数直译）：接敌途中朝目标 y（带个性漂移带）对齐，
 		# 人群自然铺开不挤一条横线
 		dir = _apply_y_walk(dir, delta)
@@ -326,19 +439,19 @@ func _ranged_update(dist: float, delta: float, weapon: Node, attack_range: float
 	# 槽位锚定优先（产线：接战后按班槽原地成排齐射 / 射程外走槽不压敌）
 	if _hold_formation_slot(dist) or _approach_via_slot():
 		_ranged_fire(delta, weapon, attack_range)
-		if _p("push_apart", 0.0) > 0.0:
-			_apply_push_apart(_p("push_apart", 0.0), delta)
+		if _pv_push_apart > 0.0:
+			_apply_push_apart(_pv_push_apart, delta)
 		return
-	var dx: float = absf(_target.global_position.x - entity.global_position.x)
+	var dx: float = absf(_tpos.x - _self_pos.x)
 	var moved: bool = false
 	if dx >= attack_range:
 		# 射程外：奔向距目标 0.9×range 的停步线（GetTargetAttackSpot 射程外分支
 		# DAT_016c55a4=0.9 直读）
-		var to_t: float = signf(_target.global_position.x - entity.global_position.x)
+		var to_t: float = signf(_tpos.x - _self_pos.x)
 		if to_t == 0.0:
 			to_t = 1.0
-		var hold_x: float = _target.global_position.x - to_t * attack_range * ARCHER_RANGE_FRAC
-		var step: float = hold_x - entity.global_position.x
+		var hold_x: float = _tpos.x - to_t * attack_range * ARCHER_RANGE_FRAC
+		var step: float = hold_x - _self_pos.x
 		if absf(step) > RANGED_LINE_DEADZONE:
 			var dir: Vector2 = _apply_y_walk(Vector2(signf(step), 0.0), delta)
 			if _cap_ai_move:
@@ -346,7 +459,7 @@ func _ranged_update(dist: float, delta: float, weapon: Node, attack_range: float
 			moved = true
 	elif dx < ARCHER_HOLD_DIST:
 		# 射程内但贴太近（<3u）：退开到保距线（spot 的 target±3u 语义，非风筝）
-		var away: float = signf(entity.global_position.x - _target.global_position.x)
+		var away: float = signf(_self_pos.x - _tpos.x)
 		if away == 0.0:
 			away = 1.0
 		if _cap_ai_move:
@@ -357,16 +470,16 @@ func _ranged_update(dist: float, delta: float, weapon: Node, attack_range: float
 		if _cap_ai_stop:
 			entity.ai_stop()
 	_ranged_fire(delta, weapon, attack_range)
-	if _p("push_apart", 0.0) > 0.0:
-		_apply_push_apart(_p("push_apart", 0.0), delta)
+	if _pv_push_apart > 0.0:
+		_apply_push_apart(_pv_push_apart, delta)
 
 
 ## 远程开火门（ArcherAi.CanAttack 真值直译）：**|Δx|** < 全射程 且 |Δx| > 0.8u
 ## （42px，DAT_015c1cb8 直读——贴脸不射）；持瞄节奏/脱靶容忍同构，无挥砍锁足。
 func _ranged_fire(delta: float, weapon: Node, attack_range: float) -> void:
-	var dx: float = absf(_target.global_position.x - entity.global_position.x)
+	var dx: float = absf(_tpos.x - _self_pos.x)
 	if dx > attack_range or dx <= ARCHER_MIN_FIRE_DX or weapon == null \
-			or not weapon.has_method("can_attack") or not weapon.can_attack() \
+			or not _w_can_attack or not weapon.can_attack() \
 			or _arrows_wasted(_target, weapon):
 		return
 	if not _update_aim_rhythm(delta):
@@ -382,11 +495,14 @@ func _ranged_fire(delta: float, weapon: Node, attack_range: float) -> void:
 
 ## 无线可守时的常态接近（压向目标攻击环，y 对齐照旧）——近战 approach 的
 ## 远程精简版（远程免 IsTargetReallyClose 压上：压上 = 脱离二线钻人堆）
+## 注：当前无调用方（远程接近统一走 _ranged_update），保留为接口占位。
 func _approach_target(delta: float, attack_range: float) -> void:
-	var to_target: Vector2 = _target.global_position - entity.global_position
+	_self_pos = entity.global_position
+	_tpos = _target.global_position
+	var to_target: Vector2 = _tpos - _self_pos
 	var attack_radius: float = maxf(attack_range * ATTACK_SLOT_FRAC, 24.0)
-	var desired_pos: Vector2 = _target.global_position + to_target.normalized() * attack_radius
-	var dir: Vector2 = _apply_y_walk((desired_pos - entity.global_position).normalized(), delta)
+	var desired_pos: Vector2 = _tpos + to_target.normalized() * attack_radius
+	var dir: Vector2 = _apply_y_walk((desired_pos - _self_pos).normalized(), delta)
 	if _cap_ai_move:
 		entity.ai_move(dir, _determine_x_run_power(desired_pos, attack_range) >= 1.0)
 
@@ -435,17 +551,17 @@ func _hold_formation_slot(dist: float) -> bool:
 	# 后撤方向的槽位永远合法 → 方阵整体有序后撤）；保距带内站定还击。
 	#（旧 kite×1.5 危险带随风筝退役——AI 弓手不风筝，保距线就是 spot 的 3u）
 	if dist < ARCHER_HOLD_DIST:
-		var slot_farther: bool = _target.global_position.distance_to(slot) > dist + 20.0
+		var slot_farther: bool = _tpos.distance_to(slot) > dist + 20.0
 		if not slot_farther:
 			if _cap_ai_stop:
 				entity.ai_stop()
 			return true
-	var d_slot: float = entity.global_position.distance_to(slot)
+	var d_slot: float = _self_pos.distance_to(slot)
 	if d_slot <= SLOT_HOLD_DEADZONE:
 		if _cap_ai_stop:
 			entity.ai_stop()
 		return true
-	var dir: Vector2 = (slot - entity.global_position).normalized()
+	var dir: Vector2 = (slot - _self_pos).normalized()
 	if _cap_ai_move:
 		entity.ai_move(dir, d_slot > SLOT_RUN_DIST)
 	return true
@@ -458,24 +574,28 @@ func _hold_formation_slot(dist: float) -> bool:
 func _approach_via_slot() -> bool:
 	if entity == null or not is_instance_valid(entity) or not entity.has_method("get_formation_system"):
 		return false
+	var _pt := StickProf.t0()
 	var fs: Node = entity.get_formation_system()
 	if fs == null or not is_instance_valid(fs):
+		StickProf.t1("攻击·槽位", _pt)
 		return false
 	var slot: Vector2 = Vector2.INF
-	if _is_ranged_weapon(entity.get_weapon() if _cap_get_weapon else null) \
-			and fs.has_method("get_unit_combat_slot"):
+	if _w_is_ranged and fs.has_method("get_unit_combat_slot"):
 		slot = fs.get_unit_combat_slot(entity)
 	elif fs.has_method("get_unit_line_slot"):
 		slot = fs.get_unit_line_slot(entity)
 	if is_inf(slot.x):
+		StickProf.t1("攻击·槽位", _pt)
 		return false
-	var d_slot: float = entity.global_position.distance_to(slot)
+	var d_slot: float = _self_pos.distance_to(slot)
 	if d_slot <= SLOT_HOLD_DEADZONE:
 		if _cap_ai_stop:
 			entity.ai_stop()
+		StickProf.t1("攻击·槽位", _pt)
 		return true
 	if _cap_ai_move:
-		entity.ai_move((slot - entity.global_position).normalized(), d_slot > SLOT_RUN_DIST)
+		entity.ai_move((slot - _self_pos).normalized(), d_slot > SLOT_RUN_DIST)
+	StickProf.t1("攻击·槽位", _pt)
 	return true
 
 
@@ -486,7 +606,7 @@ func _approach_via_slot() -> bool:
 ## 重置只发生在行为重入（enter）与出手后（_aiming=false）。
 ## 返回 true = 持瞄结束可放箭（无瞄准档案的兵种直接放行）。
 func _update_aim_rhythm(delta: float) -> bool:
-	var hold: Vector2 = _profile.get("aim_hold", Vector2.ZERO)
+	var hold: Vector2 = _pv_aim_hold
 	if hold.y <= 0.0:
 		return true
 	if _aim_target != _target:
@@ -508,7 +628,7 @@ func _update_aim_rhythm(delta: float) -> bool:
 ## 在飞伤害由 WeaponMount 发射时登记、箭矢终态扣减（arrow_projectile）。
 ## 容忍度取档案 missing_arrows_tolerance（0=关，近战不受此门禁）。
 func _arrows_wasted(target: Node, weapon: Node) -> bool:
-	var tol: float = _p("missing_arrows_tolerance", 0.0)
+	var tol: float = _pv_missing_arrows_tolerance
 	if tol <= 0.0 or target == null or not is_instance_valid(target):
 		return false
 	if not "incoming_arrow_damage" in target:
@@ -529,98 +649,28 @@ func _arrows_wasted(target: Node, weapon: Node) -> bool:
 ## ② 攻击后格挡（Ai.cooldownAfterAttackForBlock）——刚攻击完举盾一拍防反打。
 ## 两来源任一命中即举盾，窗口全过收盾。
 func _update_arrow_threat_block(weapon: Node) -> void:
-	if weapon == null or not weapon.has_method("set_blocking"):
+	if not _w_set_blocking:
 		return
 	var want: bool = false
-	if bool(_profile.get("arrow_threat_block", false)):
+	if _pv_arrow_threat_block:
 		# 威胁账本时基 = 物理帧钟（weapon_ranged 写入侧同源，暂停冻结、回放确定）
 		var now: float = _frame_now()
-		var last: float = float(entity.get("arrow_threat_time")) if "arrow_threat_time" in entity else -999.0
-		want = now - last < _p("arrow_block_hold", 0.8)
-	if not want and _p("block_after_attack", 0.0) > 0.0:
+		var last: float = float(entity.get("arrow_threat_time")) if _cap_arrow_threat_time else -999.0
+		want = now - last < _pv_arrow_block_hold
+	if not want and _pv_block_after_attack > 0.0:
 		want = _clock < _post_block_until
 	weapon.set_blocking(want)
 
 
-## ─── y 对齐 6 函数（SWL Ai 基类直译，dump legacy_AI_classes.cs L156-184）───
-## 接敌 y 走位不是纯随机漂移：ShouldAdjustYPositionTowardsTarget 判定（门槛 =
-## IsCloseEnoughToAdjustYTowardsTarget / adjustYEarly）→ DetermineYComponentWhenRunningToTarget
-## 出 y 分量 → AdjustGoalYToMoveTowardsTarget 把"目标 y + 个性漂移带"夹进可走带。
-## CanAdjustYPositionOnly = x 已到位只调 y（9p 射程内分支消费者）。
-## CanWalkTowardsTarget = 可直走（绕障/城墙玩法未复刻，挂 11e 总账，恒真）。
+## ─── y 对齐薄壳（6 函数实现迁 behavior_attack_yalign.gd，SWL 直译口径见其头注）───
+## 位置快照 _self_pos/_tpos 在 update 开头刷新，助手同拍共用。
 
 ## 接敌 y 走位合成：ShouldAdjust 判定通过时把 y 对齐分量叠加进移动方向。
 func _apply_y_walk(dir: Vector2, delta: float) -> Vector2:
-	if dir == Vector2.ZERO or not _should_adjust_y_towards_target():
-		return dir
-	# 接敌方向不以水平为主（绕后/背身包抄）时不调 y——纯 y 走位在侧视里
-	# 观感是"背对敌人朝队友走"（2026-08-31 四轮审计）
-	if absf(dir.x) < 0.4:
-		return dir
-	var y_comp: float = _determine_y_component(delta)
-	if absf(y_comp) <= 0.0:
-		return dir
-	return (dir + Vector2(0.0, y_comp)).normalized()
-
-
-## ShouldAdjustYPositionTowardsTarget（dump L181）：目标 y 未对齐（超死区）且
-## 可朝目标走，且（提前对齐 || 水平已足够近）→ true。
-func _should_adjust_y_towards_target() -> bool:
-	if not _can_walk_towards_target():
-		return false
-	var band: float = _p("y_drift_band", 0.0)
-	if band <= 0.0:
-		return false
-	if absf(_target.global_position.y - entity.global_position.y) <= Y_ALIGN_DY_THRESHOLD:
-		return false
-	# adjustYEarly（远程兵种提前对齐）跳过"足够近"门槛（dump RunToPosition 参数）
-	if _p("y_align_early", 0.0) <= 0.5 and not _is_close_enough_to_adjust_y():
-		return false
-	return true
-
-
-## IsCloseEnoughToAdjustYTowardsTarget（dump L184；ArcherAi L245 override 收紧 →
-## 档案 y_align_x_range 分型）：|Δx| 足够近才调 y，远处浪费走位、弓手靠抛物线覆盖。
-func _is_close_enough_to_adjust_y() -> bool:
-	var dx: float = absf(_target.global_position.x - entity.global_position.x)
-	return dx <= _p("y_align_x_range", 300.0)
-
-
-## CanWalkTowardsTarget（dump L178）：目标存活可直走。城墙/雕像绕障未复刻
-## （RestrictTargetSpotWhenBehindWall 系挂 11e 总账），恒真直译。
-func _can_walk_towards_target() -> bool:
-	return _target != null and is_instance_valid(_target) \
-			and not (_target.has_method("is_dead") and _target.is_dead())
-
-
-## CanAdjustYPositionOnly（dump L175）已随裁决#32 失去消费者（射程内 y 对齐
-## 拦射门删除——弹道解算吸收 y 差，y 对齐只在接敌途中生效）
-
-
-## DetermineYComponentWhenRunningToTarget（dump L157）：跑向目标时的 y 分量
-## （±y_align_strength，goal_y 死区内不出分量）。
-func _determine_y_component(delta: float) -> float:
-	# 个性漂移偏移重掷（DIRECTION_CHANGE_FREQUENCY=0.5s 节奏对齐）
-	_drift_timer -= delta
-	if _drift_timer <= 0.0:
-		var iv: Vector2 = _profile.get("y_drift_interval", Vector2(0.5, 1.2))
-		_drift_timer = _roll_range(iv.x, iv.y)
-		_drift_offset = _roll_range(-_p("y_drift_band", 0.0), _p("y_drift_band", 0.0))
-	var dy: float = _adjust_goal_y() - entity.global_position.y
-	if absf(dy) < 10.0:
-		return 0.0
-	return signf(dy) * _p("y_align_strength", 0.22)
-
-
-## AdjustGoalYToMoveTowardsTarget（dump L169）：goal_y = 目标 y + 个性漂移偏移
-## （personalityControlledY 语义），夹紧可走带（MapInstance 注入的 ground_y~ground_bottom）。
-func _adjust_goal_y() -> float:
-	var ty: float = _target.global_position.y + _drift_offset
-	var gy: float = float(entity.get("ground_y")) if "ground_y" in entity else 0.0
-	var gb: float = float(entity.get("ground_bottom")) if "ground_bottom" in entity else 0.0
-	if gb > gy:
-		return clampf(ty, gy + 20.0, gb - 20.0)
-	return ty
+	var _pt := StickProf.t0()
+	var out: Vector2 = _ya.apply_y_walk(dir, delta)
+	StickProf.t1("攻击·y对齐", _pt)
+	return out
 
 
 ## Box-Muller 高斯采样（SWL NextGaussian 对齐；单位种子 RNG 驱动）
@@ -629,15 +679,10 @@ func _gauss(mean: float, sigma: float) -> float:
 	return mean + sqrt(-2.0 * log(u1)) * cos(TAU * _roll()) * sigma
 
 
-# ─────────────────────────────── 召唤护卫（SWL MagikillAi 直译）────────────────────────────────
+# ─────────────────────────────── 站桩间距（SWL PushApartTolerance）────────────────────────────────
 
-## 召唤冷却剩余（s）
-var _summon_cd: float = 0.0
 ## 间距避让节流计时（s）
 var _spacing_timer: float = 0.0
-## 本施法者召唤的护卫（存活跟踪：召唤封顶用——无上限时 12s 一轮人口爆炸，
-## 2026-09-01 观察场反馈"运行一段时间人越来越多"根因）
-var _summons_alive: Array = []
 
 ## PushApartTolerance（SWL 直译）：站桩输出时若友军贴得太近，向反方向微移
 ## 拉开（节流 0.4s，只调 y 向优先——不打断对敌朝向）。
@@ -648,7 +693,7 @@ func _apply_push_apart(spacing: float, delta: float) -> void:
 		return
 	_spacing_timer = 0.4
 	var faction: int = entity.get_faction() if _cap_get_faction else 0
-	var pos: Vector2 = entity.global_position
+	var pos: Vector2 = _self_pos
 	var map: Node = entity.get_map() if _cap_get_map else null
 	if faction != 0 and map != null and is_instance_valid(map) and map.has_method("query_neighbors"):
 		for a in map.query_neighbors(pos, spacing + 8.0):
@@ -684,94 +729,31 @@ func _apply_push_apart(spacing: float, delta: float) -> void:
 			return
 
 
-## ShouldCastSummon：档案 summon_count>0 且冷却就绪且敌人进入施法距离时，
-## 在自身两侧召唤脆皮护卫（minidon）——原版法师的生存方案：护卫挡脸，
-## 法师站后排持续施法。**同时存活数封顶 summon_count**：护卫阵亡后才补召
-## （仍受冷却），否则一场长仗每 12s 无限拉人，场上人口爆炸。
-func _update_summon(dist: float, delta: float) -> void:
-	var count: int = int(_p("summon_count", 0.0))
-	if count <= 0:
-		return
-	# 清理失效/死亡引用，统计存活（参数不注解 Node：数组里存有已释放对象时
-	# 类型转换直接报错"Cannot convert Object to Object"，靠 is_instance_valid 短路兜底）
-	_summons_alive = _summons_alive.filter(func(s) -> bool:
-		return is_instance_valid(s) and not (s.has_method("is_dead") and s.is_dead()))
-	if _summons_alive.size() >= count:
-		return
-	_summon_cd -= delta
-	if _summon_cd > 0.0:
-		return
-	if dist > _summon_trigger_range():
-		return
-	_summon_cd = _p("summon_cooldown", 12.0)
-	var spawned: Array = _spawn_minidons(mini(count - _summons_alive.size(), count))
-	_summons_alive.append_array(spawned)
-	if not spawned.is_empty() and _cap_play_attack:
-		entity.play_attack()  # 施法动画（Magikill-Spell1）
-
-
-## 召唤触发距离：施法距离内（贴太远召了也白召）
-func _summon_trigger_range() -> float:
-	var weapon: Node = entity.get_weapon() if _cap_get_weapon else null
-	return weapon.attack_range if weapon != null and "attack_range" in weapon else 280.0
-
-
-## 生成 count 个护卫：复用 stickman_entity 场景，同阵营参战、持剑、脆皮
-func _spawn_minidons(count: int) -> Array:
-	var scene: PackedScene = load("res://modules/units/scenes/stickman_entity.tscn")
-	if scene == null:
-		push_warning("[BehaviorAttack] 护卫场景加载失败，取消召唤")
-		return []
-	var host: Node = entity.get_parent()
-	if host == null:
-		push_warning("[BehaviorAttack] 施法者无宿主节点，取消召唤")
-		return []
-	# SWL SpawnMinion 协程 + SummonGroundScorch 地面焦痕语义：护卫从施法者
-	# **面朝方向的正前方**冒出（横版语义"前"= facing ±x，2026-09-01 反馈修正——
-	# 此前用指向目标的二维向量，目标 y 漂移时出生点跑纵深处 = "正上方"观感），
-	# 沿纵深 y 排开；地面焦痕 FX 待素材批次补
-	var facing: float = 1.0
-	if entity != null and entity.has_method("get_facing"):
-		facing = float(entity.get_facing())
-	var spawned: Array = []
-	# 9q：出生 y 以施法者**脚部** y 为基准（root 参考系不随 body_scale 对齐，
-	# 缩放单位的脚部必须按 foot_offset 换算——foot_offset 已随 body_scale 缩放）
-	var caster_foot: float = float(entity.get("foot_offset")) if "foot_offset" in entity else 0.0
-	var feet_y: float = entity.global_position.y + caster_foot
-	for i in count:
-		var e: Node2D = scene.instantiate()
-		host.add_child(e)
-		# SWL minidon 体型：比常规兵种小一圈（原版为 Minion prefab 配置，
-		# 本项目经 body_scale 数据字段等价实现；渲染+判定+血条同步缩放）
-		if e.has_method("set_body_scale"):
-			e.set_body_scale(_p("summon_body_scale", 0.65))
-		var lateral_y: float = (float(i) - (count - 1) * 0.5) * 44.0
-		# 9q：护卫脚落在"法师脚部 y + 纵深排开"上，root 反推（护卫自身 foot_offset 已随缩放）
-		var e_foot: float = float(e.get("foot_offset")) if "foot_offset" in e else 0.0
-		e.global_position = Vector2(entity.global_position.x + facing * 72.0,
-				feet_y + lateral_y - e_foot)
-		if e.has_method("set_user_controlled"):
-			e.set_user_controlled(false)
-		if e.has_method("set_faction") and entity.has_method("get_faction"):
-			e.set_faction(entity.get_faction())
-		# 参战注册（BattleInstance.add_unit：内部会回填 battle_instance 引用）
-		if entity.has_method("get_battle_instance"):
-			var bi: Node = entity.get_battle_instance()
-			if bi != null and is_instance_valid(bi) and bi.has_method("add_unit"):
-				bi.add_unit(e, entity.get_faction())
-		var wm: Node = e.get_node_or_null("WeaponMount")
-		if wm != null:
-			wm.weapon_type = 0  # SWORD
-		var hc = e.get("health_component")
-		if hc != null:
-			var hp: float = _p("summon_hp", 40.0)
-			hc.set("max_hp", hp)
-			hc.set("hp", hp)
-		spawned.append(e)
-	return spawned
+## 召唤护卫（SWL MagikillAi.ShouldCastSummon 直译）：实现迁
+## behavior_attack_summon.gd（summon_count 封顶/冷却/距离门/护卫生成全在助手）；
+## update 分支经 `_summon.tick(dist, delta)` 调用，宿主不再持召唤状态。
 
 
 # ─────────────────────────────── 内部 ────────────────────────────────
+
+
+## 档案热值快照（enter 解析档案后调用一次；update 热路径不再逐拍查字典）。
+## 键名与 behavior_profiles 基线一致，缺省值 = 原 _p(key, fallback) 的 fallback。
+func _snapshot_profile() -> void:
+	_pv_push_apart = _p("push_apart", 0.0)
+	_pv_kite_range = _p("kite_range", 0.0)
+	_pv_kite_run = _p("kite_run", 0.0) > 0.5
+	_pv_summon_count = int(_p("summon_count", 0.0))
+	_pv_y_drift_band = _p("y_drift_band", 0.0)
+	_pv_y_drift_interval = _profile.get("y_drift_interval", Vector2(0.5, 1.2))
+	_pv_y_align_strength = _p("y_align_strength", 0.22)
+	_pv_y_align_x_range = _p("y_align_x_range", 300.0)
+	_pv_y_align_early = _p("y_align_early", 0.0) > 0.5
+	_pv_aim_hold = _profile.get("aim_hold", Vector2.ZERO)
+	_pv_arrow_threat_block = _p("arrow_threat_block", 0.0) > 0.5
+	_pv_arrow_block_hold = _p("arrow_block_hold", 0.8)
+	_pv_block_after_attack = _p("block_after_attack", 0.0)
+	_pv_missing_arrows_tolerance = _p("missing_arrows_tolerance", 0.0)
 
 
 ## 读取兵种档案参数（缺省回落 fallback——对应原硬编码常量）。
@@ -786,43 +768,56 @@ func _face_target() -> void:
 	face_target(_target)
 
 
-## IsTargetReallyClose（SWL 直译，翻译档 §7.1.2）：目标贴身 = **|Δx| < 2.5u**
-## （130px 真值；非"半射程"近似）——绕开攻击槽位外圈等位直接压上。
-func _is_target_really_close() -> bool:
-	return absf(_target.global_position.x - entity.global_position.x) <= REALLY_CLOSE_DX
-
-
 ## 近战出手门（SWL Ai.CanAttack 直译）：默认 0.8 × attackRange（目标静止档；
 ## 追击动目标 SWL 收 0.5——本仓锁足后目标动时走槽位接近，不复刻该档）。
 ## 矛兵（有二线射程）且**前排有友军遮挡**时放宽到 0.8 × attackRangeSecondLine
 ## = 104px 隔排刺击——SWL colInFormation==1 用 2.5u 的编队列位语义在无战线
 ## 场景下的等价物：自己与目标 x 之间（同纵深带 |Δy| < 48）有存活友军。
-func _melee_gate_dist(weapon: Node) -> float:
-	var attack_range: float = weapon.attack_range if weapon != null and "attack_range" in weapon else 100.0
-	var gate: float = attack_range * ATTACK_GATE_FRAC
-	var second_line: float = float(weapon.attack_range_second_line) if weapon != null and "attack_range_second_line" in weapon else 0.0
-	if second_line > 0.0 and _ally_blocks_front():
-		gate = maxf(gate, second_line * ATTACK_GATE_FRAC)
-	return gate
+## 批处理优化：入口先按平方距离分档——只看基础门/二线门都覆盖不到的距离直接
+## 拒绝，**全友军遮挡扫描只在两门之间的窄带里跑**（原实现每近战帧全扫）。
+func _in_melee_gate(dist_sq: float) -> bool:
+	var base_gate: float = _w_attack_range * ATTACK_GATE_FRAC
+	if dist_sq <= base_gate * base_gate:
+		return true
+	if _w_second_line <= 0.0:
+		return false
+	var wide: float = _w_second_line * ATTACK_GATE_FRAC
+	if dist_sq > wide * wide:
+		return false
+	return _ally_blocks_front()
 
 
 ## 前排遮挡判定（二线刺击前提）：任一同阵营存活友军落在我与目标的 x 区间内、
 ## 且纵深带相近（|Δy| < 48 = 固体箱深，同排语义）。
+## 用战斗侧按物理帧缓存的存活友军列表（get_alive_allies_of）——跳过死者反射，
+## 数组本身每物理帧只重建一次（多单位共享）。
 func _ally_blocks_front() -> bool:
 	if not _cap_get_faction or not _cap_get_battle:
 		return false
+	var _pt := StickProf.t0()
 	var bi: Node = entity.get_battle_instance()
-	if bi == null or not is_instance_valid(bi) or not bi.has_method("get_allies_of"):
+	if bi == null or not is_instance_valid(bi):
+		StickProf.t1("攻击·友军遮挡", _pt)
 		return false
-	var sx: float = entity.global_position.x
-	var sy: float = entity.global_position.y
-	var tx: float = _target.global_position.x
+	var allies: Array = []
+	if bi.has_method("get_alive_allies_of"):
+		allies = bi.get_alive_allies_of(entity.get_faction())
+	elif bi.has_method("get_allies_of"):
+		allies = bi.get_allies_of(entity.get_faction())
+	else:
+		StickProf.t1("攻击·友军遮挡", _pt)
+		return false
+	var sx: float = _self_pos.x
+	var sy: float = _self_pos.y
+	var tx: float = _tpos.x
 	var toward: float = signf(tx - sx)
 	if toward == 0.0:
+		StickProf.t1("攻击·友军遮挡", _pt)
 		return false
-	for a in bi.get_allies_of(entity.get_faction()):
+	for a in allies:
 		if a == null or not is_instance_valid(a) or a == entity:
 			continue
+		# 二线门只在窄带里查询：活着由调用方列表保证时免逐敌 is_dead 反射
 		if a.has_method("is_dead") and a.is_dead():
 			continue
 		var ax: float = (a as Node2D).global_position.x
@@ -830,21 +825,19 @@ func _ally_blocks_front() -> bool:
 		if signf(ax - sx) != toward or absf(ax - tx) < 1.0:
 			continue
 		if absf((a as Node2D).global_position.y - sy) < 48.0:
+			StickProf.t1("攻击·友军遮挡", _pt)
 			return true
+	StickProf.t1("攻击·友军遮挡", _pt)
 	return false
 
 
 ## DetermineXRunPower（SWL Ai 直译）：水平推进强度 0~1——远处全速逼近（run），
 ## 近处收步（walk）。阈值 = 1.5×射程（dump 无真值 → 待实测校准）。
 func _determine_x_run_power(desired_pos: Vector2, attack_range: float) -> float:
-	var dx: float = absf(desired_pos.x - entity.global_position.x)
+	var dx: float = absf(desired_pos.x - _self_pos.x)
 	return clampf(dx / maxf(attack_range * 1.5, 1.0), 0.0, 1.0)
 
 
-## 是否远程武器（弓/杖——弹道延迟结算且解算自带移动目标预判）。
-func _is_ranged_weapon(weapon: Node) -> bool:
-	var wt: int = int(weapon.weapon_type) if weapon != null and "weapon_type" in weapon else 0
-	return wt == ScriptBehaviorProfiles.BOW or wt == ScriptBehaviorProfiles.STAFF
 ## 近战出手预判门（9s _strike_will_land/_hit_frame_seconds）已随裁决#32 删：
 ## SWL/SW3 出手只有冷却门，命中帧自检射程（weapon_mount._do_strike 的
 ## 结算帧检查即 SW3 HitUpdate.InRangeForHit 等价物），出手不做移动预判——
@@ -867,10 +860,15 @@ func get_target() -> Node:
 # ─────────────────────────────── 时钟与命运骰 ────────────────────────────────
 
 ## 找目标系统装配（enter 显式 + update 懒兜底；幂等——重入重绑宿主引用）
+## 逐拍调用优化：原实现每 AI 拍都 setup(entity, battle, profile) 重赋三字段；
+## 只在 helper 缺失/宿主引用变化（直构测试改 entity 等）时重绑。
 func _ensure_acq() -> void:
 	if _acq == null:
 		_acq = ScriptTargetAcquire.new()
-	_acq.setup(entity, _battle, _profile)
+		_acq.setup(entity, _battle, _profile)
+		return
+	if _acq.entity != entity or _acq.battle != _battle:
+		_acq.setup(entity, _battle, _profile)
 	# 班级集火接线已删（裁决#31：排长不指定具体目标——个体各自最近敌）
 
 

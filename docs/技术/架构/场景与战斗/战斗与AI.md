@@ -283,6 +283,29 @@ modules/units/scripts/ai/（✅=已实现注册，📋=设计未实现）
   寻路归 P1 AStarGrid2D（触发条件：城墙门洞防线 / 常驻单位 >100 / 搬运穿越建筑群
   成常态）；主街城墙穿越当前由 gate_router 门洞引导承担（behavior_harvest 消费）。
 
+#### 7.2.5 行为热路径批处理（规模化）
+
+行为库逐 AI 拍（`AIController.physics_update` → `BehaviorStateMachine.update`）是 96v96 的
+最大单项 CPU 之一，落地纪律（实现分布：`behavior_attack.gd` 编排根 + `behavior_attack_caps`
+类能力位缓存就地 + `behavior_attack_yalign.gd` / `behavior_attack_summon.gd` 子域助手，
+`battle_sim_grid.gd` 网格助手，`ai_stuck_watchdog.gd` 看门狗助手）：
+
+- **能力位/档案缓存**：实体方法表、武器方法表（按「节点身份 + weapon_type」双键，换装即重探）、
+  兵种档案（`weapon_type + BehaviorProfiles.cache_generation`，配置重合并自动失效）在行为
+  重入/首次 update 解析一次，热环不再逐拍 `has_method` 与查档案；档案热值另快照成字段。
+- **距离/位置快照**：每拍一次 `global_position` 读取（`_self_pos/_tpos`），助手同拍共用；
+  近战出手门用平方距离分档——**全友军遮挡扫描只在基础门/二线门之间的窄带里跑**（原实现
+  每近战帧全扫存活友军），远程/召唤/锚定等需要真实距离的分支才开方。
+- **战斗侧按帧存活表**：遮挡判定吃 `get_alive_allies_of`（每物理帧重建一次、多单位共享）。
+- **sim 网格助手**（`battle_sim_grid.gd`）：网格重建/邻域查询/椭圆分离推力/固体钳边从
+  `battle_sim` 下沉；椭圆查询按格行取最近 |dy| 的 x 半宽收窄探查格（外接圆 7×7≈49 →
+  ~15-20，保守超集，逐对判定不变）；存活位图每物理帧一次 `is_dead` 快照，逐邻居检查降为
+  数组索引。
+- **看门狗**：判定/处置/状态整体下沉 `ai_stuck_watchdog.gd`（宿主一行壳转发），行为语义
+  见 §7.4 不变。
+- 探针：`StickProf` 分段「AI行为更新 / AI决策钟 / AI看门狗 / 分离转向 / 攻击·目标 /
+  攻击·举盾 / 攻击·友军遮挡 / 攻击·槽位 / 攻击·y对齐」（`STICK_PROF=1` 门控，关=零开销）。
+
 ### 7.3 三层命令系统（决策来源）
 
 ```

@@ -107,6 +107,11 @@ extends Node
 # start() 时先发一次初值；battle_ended 即战场消亡，不发 0（订阅方按 ended 收声）。
 ## 发射方：BattleInstance.start / _physics_tick
 @warning_ignore("unused_signal") signal battle_engagement_changed(battle_id: String, alive_units: int)
+# 镜头震屏请求（克制口径）：接管单位出手命中 / 接管单位被命中 → CameraRig。
+# intensity = 世界 px 偏移（1~3 量级）。AI 互殴不震屏——观战视角震屏只会晕，
+# 震屏只服务"玩家亲手打/被打"的临场感。
+## 发射方：WeaponStrike.do_strike（命中结算后）/ DamagePipeline.apply（接管目标受击后）
+@warning_ignore("unused_signal") signal camera_shake_requested(intensity: float)
 # 阵营 AI 姿态变更（TeamAi -> 调试 HUD/测试断言）：from/to_stance 值序
 # 0=GARRISON/1=DEFEND/2=ATTACK（对齐 dump Team.Stance 枚举序）
 @warning_ignore("unused_signal") signal team_ai_stance_changed(battle_id: String, faction: int, from_stance: int, to_stance: int, reason: String)

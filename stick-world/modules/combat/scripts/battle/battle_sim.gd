@@ -34,10 +34,11 @@ extends RefCounted
 ## 批模拟只在战斗里跑 → 直接取**战斗域超级大档**（2026-10-14 创始人裁决
 ## 「垂直碰撞开到超级大」，口径见 formation_spacing.gd 战斗域段）
 const _FormationAPI := preload("res://modules/formation/api.gd")
-const SEPARATION_RADIUS: float = _FormationAPI.SEPARATION_RADIUS_X_BATTLE
+## 空间网格/存活位图子域助手（网格重建、邻域查询、椭圆分离推力、固体钳边——
+## 状态在宿主 SoA，探查与判定归助手；见 battle_sim_grid.gd 头注）
+const ScriptSimGrid := preload("res://modules/combat/scripts/battle/battle_sim_grid.gd")
 const SEPARATION_RADIUS_X: float = _FormationAPI.SEPARATION_RADIUS_X_BATTLE
 const SEPARATION_RADIUS_Y: float = _FormationAPI.SEPARATION_RADIUS_Y_BATTLE
-const SEPARATION_SCAN_RADIUS: float = maxf(SEPARATION_RADIUS_X, SEPARATION_RADIUS_Y)
 ## 固体碰撞箱半宽/半深（px，SWL 真值直译，翻译档 §7.1.2）：x 半宽 20 = 身体箱
 ## 0.75u×52/2（序列化 boxCollider2d 宽 0.675~0.747u，取整十）；y 半深 24 = 机动
 ## 间隙口径——SWL 战斗本质一维（x 接敌纵深，ROW_GAP 0.9u 是行间 x 距），y 无
@@ -51,8 +52,6 @@ const SOLID_HALF_H: float = 24.0
 ## 击退衰减（与 stickman_entity.KNOCKBACK_DECAY 成对同值，2026-10-05 统一为
 ## sim 链标定值 700；批1 双链契约测试落地后退役成对常量）
 const KNOCKBACK_DECAY: float = 700.0
-## 空间网格 cell（与 map_base.GRID_CELL 同值）
-const GRID_CELL: float = 64.0
 
 # ─────────────────────────────── SoA 数据 ────────────────────────────────
 ## 位置（权威；每刻积分后写回实体）
@@ -84,8 +83,8 @@ var entities: Array = []
 ## 元素：null（空槽）或 Dictionary（见 register_strike / register_ranged）
 var _strikes: Array = []
 var _free_slots: Array = []
-## 空间网格：cell key → Array[int]（sid 列表，普通 Array 引用语义）
-var _grid: Dictionary = {}
+## 空间网格/存活位图子域助手（tick 首建快照，运动/武器/分离查询共用）
+var grid: ScriptSimGrid = null
 ## 边界（由 BattleInstance.setup_sim 从 map 注入；Y 语义与旧链一致：
 ## 实体 y ∈ [ground_y - foot_offset, ground_bottom - foot_offset]）
 var map_left: float = 0.0
@@ -94,6 +93,10 @@ var ground_y: float = 450.0
 var ground_bottom: float = 882.0
 ## 是否启用（A/B 开关；BattleInstance 构造时决定，运行期不变）
 var enabled: bool = true
+
+
+func _init() -> void:
+	grid = ScriptSimGrid.new(self)
 
 
 ## A/B 开关唯一裁决点：环境变量 STICK_BATTLE_SIM 优先（"0"=关/其余=开），
@@ -193,105 +196,21 @@ func set_cooldown(sid: int, t: float) -> void:
 	cooldown[sid] = t
 
 
-## 邻域查询：返回半径内存活邻居 sid（PackedInt32Array，含死者过滤——
-## 死者不再参与推挤/感知）。AI 侧分离/威胁计数消费；无 Callable，一次分配。
+## 邻域查询薄壳（实现见 battle_sim_grid.gd）：半径内存活邻居 sid。
+## AI 侧分离/威胁计数消费；无 Callable，一次分配。
 func query_neighbor_ids(pos: Vector2, radius: float) -> PackedInt32Array:
-	var out := PackedInt32Array()
-	var min_c := Vector2i(floori((pos.x - radius) / GRID_CELL), floori((pos.y - radius) / GRID_CELL))
-	var max_c := Vector2i(floori((pos.x + radius) / GRID_CELL), floori((pos.y + radius) / GRID_CELL))
-	for cy in range(min_c.y, max_c.y + 1):
-		for cx in range(min_c.x, max_c.x + 1):
-			var cell: Variant = _grid.get(Vector2i(cx, cy))
-			if cell == null:
-				continue
-			for sid_v: int in cell:
-				var sid: int = sid_v
-				if not _sid_alive(sid):
-					continue
-				var dx: float = pos_x[sid] - pos.x
-				if dx > radius or dx < -radius:
-					continue
-				var dy: float = pos_y[sid] - pos.y
-				if dy > radius or dy < -radius:
-					continue
-				if dx * dx + dy * dy > radius * radius:
-					continue
-				out.append(sid)
-	return out
+	return grid.query_neighbor_ids(pos, radius)
 
 
-## 分离软引导推力（旧链 entity_motion.gd _apply_separation 的 sim 版）：
-## 半径内存活邻居的归一化反向权重和（1 - dist/radius 线性），循环内联在本方法——
-## 替代旧链逐邻居 Node 遍历与中间数组分配。
-func separation_push(sid: int, radius: float) -> Vector2:
-	var px: float = pos_x[sid]
-	var py: float = pos_y[sid]
-	var total_x: float = 0.0
-	var total_y: float = 0.0
-	var radius_sq: float = radius * radius
-	var min_cx := floori((px - radius) / GRID_CELL)
-	var max_cx := floori((px + radius) / GRID_CELL)
-	var min_cy := floori((py - radius) / GRID_CELL)
-	var max_cy := floori((py + radius) / GRID_CELL)
-	for cy in range(min_cy, max_cy + 1):
-		for cx in range(min_cx, max_cx + 1):
-			var cell: Variant = _grid.get(Vector2i(cx, cy))
-			if cell == null:
-				continue
-			for oid_v: int in cell:
-				var oid: int = oid_v
-				if oid == sid or not _sid_alive(oid):
-					continue
-				var dx: float = px - pos_x[oid]
-				var dy: float = py - pos_y[oid]
-				var d_sq: float = dx * dx + dy * dy
-				if d_sq >= radius_sq or d_sq <= 0.0:
-					continue
-				var dist: float = sqrt(d_sq)
-				var w: float = 1.0 - dist / radius
-				total_x += dx / dist * w
-				total_y += dy / dist * w
-	return Vector2(total_x, total_y)
+## 椭圆邻域查询薄壳（行收窄探查；让路扫描专用——实现见 battle_sim_grid.gd）
+func query_neighbor_ids_ellipse(pos: Vector2, rx: float, ry: float) -> PackedInt32Array:
+	return grid.query_neighbor_ids_ellipse(pos, rx, ry)
 
 
-## 椭圆分离推力查询（X/Y 双轴口径，实体链 _apply_separation 的 sim 消费端）：
-## 邻域扫描用外接圆半径，逐对判定走椭圆归一距离（<1 过近，权重 1-ed）。
+## 椭圆分离推力薄壳（实体链 _apply_separation 的 sim 消费端；
+## 行收窄探查 + 逐对椭圆归一距离判定见 battle_sim_grid.gd）
 func separation_push_ellipse(sid: int) -> Vector2:
-	var px: float = pos_x[sid]
-	var py: float = pos_y[sid]
-	var total_x: float = 0.0
-	var total_y: float = 0.0
-	var radius: float = SEPARATION_SCAN_RADIUS
-	var inv_rx: float = 1.0 / SEPARATION_RADIUS_X
-	var inv_ry: float = 1.0 / SEPARATION_RADIUS_Y
-	var min_cx := floori((px - radius) / GRID_CELL)
-	var max_cx := floori((px + radius) / GRID_CELL)
-	var min_cy := floori((py - radius) / GRID_CELL)
-	var max_cy := floori((py + radius) / GRID_CELL)
-	for cy in range(min_cy, max_cy + 1):
-		for cx in range(min_cx, max_cx + 1):
-			var cell: Variant = _grid.get(Vector2i(cx, cy))
-			if cell == null:
-				continue
-			for oid_v: int in cell:
-				var oid: int = oid_v
-				if oid == sid or not _sid_alive(oid):
-					continue
-				var dx: float = px - pos_x[oid]
-				var dy: float = py - pos_y[oid]
-				var d_sq: float = dx * dx + dy * dy
-				if d_sq <= 0.0:
-					continue
-				var ex: float = dx * inv_rx
-				var ey: float = dy * inv_ry
-				var e_sq: float = ex * ex + ey * ey
-				if e_sq >= 1.0:
-					continue
-				var dist: float = sqrt(d_sq)
-				var w: float = 1.0 - sqrt(e_sq)
-				total_x += dx / dist * w
-				total_y += dy / dist * w
-	return Vector2(total_x, total_y)
+	return grid.separation_push_ellipse(sid)
 
 
 ## 读邻居阵营（批量感知用）
@@ -299,12 +218,19 @@ func get_faction(sid: int) -> int:
 	return faction[sid]
 
 
-## sid 活性检查（引用存在且有效且未死；异常释放路径的防御）
+## sid 活性薄壳（按物理帧存活位图，见 battle_sim_grid.gd）
 func _sid_alive(sid: int) -> bool:
-	var e: Node = entities[sid]
-	if e == null or not is_instance_valid(e):
-		return false
-	return not e.is_dead()
+	return grid.sid_alive(sid)
+
+
+## 存活位图刷新薄壳
+func _refresh_alive() -> void:
+	grid.refresh_alive()
+
+
+## 位图惰性对齐物理帧薄壳
+func _ensure_alive() -> void:
+	grid.ensure_alive()
 
 
 # ─────────────────────────────── 攻击登记 ────────────────────────────────
@@ -362,72 +288,23 @@ func tick(delta: float) -> void:
 	var n: int = entities.size()
 	if n == 0:
 		return
+	_refresh_alive()
 	_rebuild_grid()
 	_tick_motion(delta)
 	_tick_weapon(delta)
 	_write_back(n)
 
 
-## 空间网格重建（每刻，O(n) 分桶）：固体阻挡与 separation_push_ellipse 转向力
-## 共用同一快照——同刻内位置一致，回放确定性不受遍历序影响（桶内 sid 升序）。
+## 空间网格重建薄壳（每刻 O(n) 分桶，见 battle_sim_grid.gd）：
+## 固体阻挡与分离推力共用同一快照（同刻位置一致，回放确定性不受遍历序影响）
 func _rebuild_grid() -> void:
-	_grid.clear()
-	var n: int = entities.size()
-	for sid in n:
-		if not _sid_alive(sid):
-			continue
-		var key := Vector2i(floori(pos_x[sid] / GRID_CELL), floori(pos_y[sid] / GRID_CELL))
-		var cell: Variant = _grid.get(key)
-		if cell == null:
-			cell = []
-			_grid[key] = cell
-		cell.append(sid)
+	grid.rebuild()
 
 
-## 固体阻挡（裁决#40b，SWL 真值语义翻译档 §7.1.2）：移动方 x 轴试走后查网格
-## 邻居，与任一存活邻居的固体箱重叠即钳回箱边界（贴边停）；y 轴独立同法——
-## 两轴分别钳 = 沿箱边自然滑动。被挡者零位移（没有对称互推：SWL PushApart
-## 基类为空，站定单位从不被他人搬运）。网格快照是本刻重建值，帧内位移由
-## 扫描半径 ±2 cell 覆盖（箱 40×48 ≪ GRID_CELL 64）。
+## 固体阻挡薄壳（逐轴 AABB 钳边，实现见 battle_sim_grid.gd）：
+## 移动方与存活邻居的固体箱重叠即钳回箱边界（贴边停）；两轴分别钳 = 沿箱边滑动。
 func _clip_axis(sid: int, is_x: bool, delta: float, vx: float, vy: float) -> void:
-	var move: float = (vx if is_x else vy) * delta
-	if move == 0.0:
-		return
-	var px: float = pos_x[sid]
-	var py: float = pos_y[sid]
-	var nx: float = px + (move if is_x else 0.0)
-	var ny: float = py + (0.0 if is_x else move)
-	var min_cx := floori((nx - SOLID_HALF_W * 2.0) / GRID_CELL)
-	var max_cx := floori((nx + SOLID_HALF_W * 2.0) / GRID_CELL)
-	var min_cy := floori((ny - SOLID_HALF_H * 2.0) / GRID_CELL)
-	var max_cy := floori((ny + SOLID_HALF_H * 2.0) / GRID_CELL)
-	for cy in range(min_cy, max_cy + 1):
-		for cx in range(min_cx, max_cx + 1):
-			var cell: Variant = _grid.get(Vector2i(cx, cy))
-			if cell == null:
-				continue
-			for oid_v: int in cell:
-				var oid: int = oid_v
-				if oid == sid or not _sid_alive(oid):
-					continue
-				var ox: float = pos_x[oid]
-				var oy: float = pos_y[oid]
-				# AABB 对 AABB（全员同尺寸箱，半和 = 2×半宽/半深）
-				if absf(nx - ox) >= SOLID_HALF_W * 2.0 or absf(ny - oy) >= SOLID_HALF_H * 2.0:
-					continue
-				if is_x:
-					# 钳到对方箱边界（贴边停）；已在边界内侧时零位移防抖动
-					if move > 0.0:
-						nx = minf(nx, ox - SOLID_HALF_W * 2.0)
-					else:
-						nx = maxf(nx, ox + SOLID_HALF_W * 2.0)
-				else:
-					if move > 0.0:
-						ny = minf(ny, oy - SOLID_HALF_H * 2.0)
-					else:
-						ny = maxf(ny, oy + SOLID_HALF_H * 2.0)
-	pos_x[sid] = nx
-	pos_y[sid] = ny
+	grid.clip_axis(sid, is_x, delta, vx, vy)
 
 
 ## 运动：意图+击退积分（逐轴固体阻挡）、击退衰减、边界 clamp。

@@ -123,6 +123,7 @@
 | 信号 | 参数 | 发射方 | 接收方 |
 |------|------|--------|--------|
 | `ui_notification` | title, body, level | 任意 | GlobalHUD |
+| `dialogue_requested` | npc_id: String | units InteractionController（玩家按交互键对 `dialogue_npc` 组实体） | world StreetDialogueService（构建只读对话 view → NpcDialoguePanel） |
 | `user_control_started` | entity | UserControlInterface | UI、Units、TimeManager |
 | `user_control_ended` | entity | UserControlInterface | UI、Units、TimeManager |
 | `player_avatar_died` | entity | StickmanEntity 死亡收口（entity_death，meta player_avatar=true 时） | world PlayerDeathService（真身死亡惩罚/复活/UI 提示） |

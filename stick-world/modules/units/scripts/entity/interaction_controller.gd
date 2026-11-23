@@ -1,15 +1,26 @@
 extends Node
-## 火柴人交互控制器 —— 玩家按 F 交互 + 交互提示弹窗。
+## 火柴人交互控制器 —— 玩家按交互键交互 + 交互提示弹窗。
 ##
 ## 职责：
-## - 查找当前可交互目标（工地 / 仓库 / 兵营 / 资源点）并返回提示文字
-## - 玩家按 F 执行交互（交付材料 / 敲击建造 / 取放材料 / 招兵 / 采集）
-## - 交互提示弹窗（挂到地图前景层，跟随目标建筑显示）
+## - 查找当前可交互目标（工地 / 仓库 / 兵营 / 资源点 / 城街人物）并返回提示文字
+## - 玩家按交互键执行交互（交付材料 / 敲击建造 / 取放材料 / 招兵 / 采集 / 交谈）
+## - 交互提示弹窗（挂到地图前景层，跟随目标显示；实现下沉 interaction_hint.gd）
+##
+## 子域助手（本文件只留目标优先级编排与动作分派）：
+##   - interaction_hint.gd    世界空间提示弹窗（节点懒建/定位/文案）
+##   - interaction_dialogue.gd 城街人物探测/对话请求/交互键展示名
 ##
 ## 由 StickmanEntity._ready 挂载为 InteractionController 子节点并调用 setup(entity)，
 ## 由实体 _unhandled_input / _physics_process 驱动。
 
+const ScriptDialogue := preload("res://modules/units/scripts/entity/interaction_dialogue.gd")
+const ScriptHint := preload("res://modules/units/scripts/entity/interaction_hint.gd")
+
 var _entity: Node2D = null
+## 城街人物探测/对话（子域助手）
+var _dialogue: RefCounted = null
+## 交互提示弹窗（子域助手）
+var _hint: RefCounted = null
 
 ## 交互 X 范围：建筑左右各内缩 1 格（16 格建筑 → 角色需在中间 14 格内）
 const INTERACT_CELL_INSET: float = PlacementMetrics.CELL_PX
@@ -32,12 +43,14 @@ var _resources_api_cache: Node = null
 
 func setup(entity: Node2D) -> void:
 	_entity = entity
+	_dialogue = ScriptDialogue.new(entity)
+	_hint = ScriptHint.new(entity)
 
 
-# ─────────────────────────────── 玩家交互（按F）────────────────────────────────
+# ─────────────────────────────── 玩家交互（按交互键）────────────────────────────────
 
-## 玩家 User Control 时按F：仓库取放材料、工地交付/建造、资源点采集。
-## （原为 E 键，E 让位背包装备系统）
+## 玩家 User Control 时按交互键：仓库取放材料、工地交付/建造、资源点采集、
+## 城街人物交谈（键位 = InputMap 动作 user_control/interact，InputBindings 单一真相源）。
 func try_interact() -> void:
 	var info: Dictionary = _find_interact_target()
 	if info.is_empty():
@@ -73,6 +86,8 @@ func try_interact() -> void:
 				AudioManager.play_event("ui_confirm" if ok else "ui_denied")
 		"resource":
 			_try_harvest_resource_node(target as Node2D)
+		"dialogue_npc":
+			_dialogue.open(target as Node2D)
 		"ground_item":
 			_pickup_ground_item(target as Node2D)
 		"loot":
@@ -135,6 +150,11 @@ func _open_region_storage() -> void:
 ## 键位走 InputMap action（user_control/interact，InputBindings 单一真相源）。
 func try_hold_interact() -> void:
 	if not Input.is_action_pressed("user_control/interact"):
+		return
+	# 城街人物不在"按住连发"语义内：按住交互键对着人不应每物理帧重开对话窗
+	# （单击进入对话，走开/ESC 关闭；连发只服务采集/敲击类持续动作）
+	var target: Dictionary = _find_interact_target()
+	if String(target.get("kind", "")) == "dialogue_npc":
 		return
 	# 敲击动作锁期间不重复触发（1.8s 一拍，与单次交互同节奏）
 	if float(_entity.get("_player_build_timer")) > 0.0:
@@ -203,7 +223,7 @@ func _find_nearest_resource_node() -> Node2D:
 	return best
 
 
-## 附近带遗物的尸体（翻包探测；判定口径与资源点同款矩形，走地图实体表）
+## 邻近带遗物的尸体（翻包探测；判定口径与资源点同款矩形，走地图实体表）
 func _find_nearest_lootable_corpse() -> Node2D:
 	var map_ref: Node2D = _entity.get_map_reference() if _entity.has_method("get_map_reference") else null
 	if map_ref == null or not is_instance_valid(map_ref) or not map_ref.has_method("get_entities"):
@@ -323,8 +343,10 @@ func _is_near_building(building: Node2D) -> bool:
 
 
 ## 查找当前可交互目标及提示文字。返回 {target, kind, hint, center_x, hint_y} 或空。
-## 优先级：工地 > 仓库 > 资源点（工地/仓库依赖 ConstructionApi，资源点独立可用）
+## 优先级：工地 > 仓库 > 兵营 > 城街人物 > 地面掉落物 > 尸体遗物 > 资源点
+##（建设/招兵是主动操作；人物优先于捡拾/采集，避免贴脸时误捡脚边物）。
 func _find_interact_target() -> Dictionary:
+	var key := ScriptDialogue.interact_key()
 	if _entity.get_construction_manager() != null:
 		# 优先：工地
 		var project: RefCounted = _entity.get_construction_manager().get_nearest_project(_entity.global_position)
@@ -334,11 +356,11 @@ func _find_interact_target() -> Dictionary:
 			var cx: float = (left_x + right_x) * 0.5
 			var hint: String = ""
 			if _entity.is_carrying():
-				hint = "按F交付材料"
+				hint = "按%s交付材料" % key
 			elif project.needs_material():
 				hint = "材料不足，等待搬运"
 			else:
-				hint = "按F敲击建造"
+				hint = "按%s敲击建造" % key
 			return {"target": project, "kind": "project", "hint": hint, "center_x": cx, "hint_y": -1.0}
 		# 仓库
 		var warehouse: Node2D = _entity.get_construction_manager().get_nearest_warehouse(_entity.global_position)
@@ -346,9 +368,9 @@ func _find_interact_target() -> Dictionary:
 			var bounds: Dictionary = _get_building_barrier_bounds(warehouse)
 			var hint: String = ""
 			if _entity.is_carrying():
-				hint = "按F放回材料"
+				hint = "按%s放回材料" % key
 			else:
-				hint = "按F拿起建材"
+				hint = "按%s拿起建材" % key
 			return {"target": warehouse, "kind": "warehouse", "hint": hint, "center_x": float(bounds.center), "hint_y": -1.0}
 	# 兵营（招兵，游戏循环深化批次 1）：经 OrganizationApi 转发 RecruitManager
 	var org_api: Node = _entity.get_organization_api()
@@ -358,23 +380,28 @@ func _find_interact_target() -> Dictionary:
 			var bar_bounds: Dictionary = _get_building_barrier_bounds(barracks)
 			return {"target": barracks, "kind": "barracks", "hint": String(org_api.get_recruit_hint()),
 					"center_x": float(bar_bounds.center), "hint_y": -1.0}
+	# 城街人物（有名字的聚落人物）：优先于掉落物/资源点——玩家走近一个站着的人，
+	# 意图通常是说话而不是捡他脚边的东西
+	var npc_info: Dictionary = _dialogue.find_target() if _dialogue != null else {}
+	if not npc_info.is_empty():
+		return npc_info
 	# 地面掉落物（死亡物品直接落地，按 F 拾取进背包）——就近优先于尸体遗物/资源点
 	var drop := _find_nearest_ground_item()
 	if drop != null:
 		var drop_count: int = int(drop.get("count")) if "count" in drop else 1
 		var drop_name: String = String(drop.call("get_display_name")) if drop.has_method("get_display_name") else "掉落物"
 		return {"target": drop, "kind": "ground_item",
-				"hint": "按F拾取 %s×%d" % [drop_name, drop_count],
+				"hint": "按%s拾取 %s×%d" % [key, drop_name, drop_count],
 				"center_x": drop.global_position.x, "hint_y": drop.global_position.y - 72.0}
 	# 尸体遗物（翻包，items 域容器交互）：附近有带遗物的尸体优先于资源点
 	var corpse: Node2D = _find_nearest_lootable_corpse()
 	if corpse != null:
-		return {"target": corpse, "kind": "loot", "hint": "按F翻检遗物",
+		return {"target": corpse, "kind": "loot", "hint": "按%s翻检遗物" % key,
 				"center_x": corpse.global_position.x, "hint_y": corpse.global_position.y - 92.0}
 	# 资源点（采集）
 	var rn: Node2D = _find_nearest_resource_node()
 	if rn != null:
-		var hint: String = "按F采集%s（剩 %d）" % [rn.get_display_name(), rn.amount]
+		var hint: String = "按%s采集%s（剩 %d）" % [key, rn.get_display_name(), rn.amount]
 		return {"target": rn, "kind": "resource", "hint": hint,
 				"center_x": rn.global_position.x, "hint_y": rn.global_position.y - 72.0}
 	return {}
@@ -382,81 +409,12 @@ func _find_interact_target() -> Dictionary:
 
 # ─────────────────────────────── 交互提示弹窗 ────────────────────────────────
 
-## 交互提示节点（Node2D 容器，挂到地图前景层，跟随目标建筑显示）
-var _interact_hint_node: Node2D = null
-var _interact_hint_label: Label = null
-
-## 确保交互提示节点存在，挂到地图前景层（z_index=10，在建筑之上）。
-func _ensure_interact_hint() -> void:
-	if _interact_hint_node != null and is_instance_valid(_interact_hint_node):
-		return
-	var map: Node2D = _entity.get_map()
-	if map == null:
-		return
-	_interact_hint_node = Node2D.new()
-	_interact_hint_node.name = "InteractHint"
-	_interact_hint_node.visible = false
-	_interact_hint_node.z_index = WorldZ.OVERLAY_HINT
-	# 挂到 foreground_layer（z_index=10），确保在建筑之上
-	var layer: Node2D = map.get("foreground_layer") if "foreground_layer" in map else null
-	if layer != null:
-		layer.add_child(_interact_hint_node)
-	else:
-		map.add_child(_interact_hint_node)
-	_interact_hint_label = Label.new()
-	_interact_hint_label.add_theme_font_size_override("font_size", 14)
-	_interact_hint_label.position = Vector2(-100, -20)
-	_interact_hint_label.size = Vector2(200, 24)
-	_interact_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_interact_hint_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	# 暗色圆角背景
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0, 0, 0, 0.8)
-	style.corner_radius_top_left = 4
-	style.corner_radius_top_right = 4
-	style.corner_radius_bottom_left = 4
-	style.corner_radius_bottom_right = 4
-	style.content_margin_left = 8
-	style.content_margin_right = 8
-	style.content_margin_top = 4
-	style.content_margin_bottom = 4
-	style.border_width_bottom = 1
-	style.border_width_top = 1
-	style.border_width_left = 1
-	style.border_width_right = 1
-	style.border_color = Color(1, 1, 1, 0.25)
-	_interact_hint_label.add_theme_stylebox_override("normal", style)
-	_interact_hint_node.add_child(_interact_hint_label)
-
-
-## 隐藏交互提示。
-func _hide_interact_hint() -> void:
-	if _interact_hint_node != null and is_instance_valid(_interact_hint_node):
-		_interact_hint_node.visible = false
-
-
-## 更新交互提示（玩家 User Control 时，靠近仓库/工地/资源点在目标上方显示弹窗）。
-## 由实体 _physics_process 每帧调用。
+## 更新交互提示（玩家 User Control 时，靠近目标在目标上方显示弹窗）。
+## 由实体 _physics_process 每帧调用；节点/样式/定位全在 interaction_hint.gd。
 func update_hint() -> void:
-	if not _entity.is_user_controlled() or _entity.get_map() == null:
-		_hide_interact_hint()
+	if _hint == null:
 		return
-	_ensure_interact_hint()
-	if _interact_hint_node == null:
-		return
-	var info: Dictionary = _find_interact_target()
-	if info.is_empty():
-		_hide_interact_hint()
-		return
-	# 弹窗位置：资源点在节点上方（hint_y），建筑沿用地面线上方固定高度
-	var hint_y: float = float(info.get("hint_y", -1.0))
-	if hint_y < 0.0:
-		var map: Node2D = _entity.get_map()
-		var ground_y: float = PlacementMetrics.ground_y_of(map)
-		hint_y = ground_y - 280.0
-	_interact_hint_node.global_position = Vector2(float(info.center_x), hint_y)
-	# text setter 每次赋值都触发 Label 重排：文案没变不写（本函数每物理帧被调）
-	var hint_text := String(info.hint)
-	if _interact_hint_label.text != hint_text:
-		_interact_hint_label.text = hint_text
-	_interact_hint_node.visible = true
+	var info: Dictionary = {}
+	if _entity.is_user_controlled() and _entity.get_map() != null:
+		info = _find_interact_target()
+	_hint.update(info)

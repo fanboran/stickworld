@@ -441,7 +441,7 @@ hide_legend()
 > `narrative_store` / `mount_narrative_service`）；条目为运行时环形缓冲
 > （world_chronicle 同口径：不落档、读档重开、新开局 `narrative_reset` 清档）。
 
-三类版式同一档案库（`NarrativeStore`：队列/已读/历史），第四类「对话」待剧情人物机制位（完整版蓝图 §3.6）：
+三类版式同一档案库（`NarrativeStore`：队列/已读/历史）；人物对话不走档案库——它是一扇只读的城街对话窗（见 §10.9）：
 
 | 版式 | 消费端 | 数据来源（真实事件） |
 |------|--------|---------------------|
@@ -487,3 +487,18 @@ open_modal(node) / close_all_modals()
 #### 10.7.4 事故复盘（为何立此规）
 
 `_setup_build_menu` 曾"优先用 ui_root.tscn 的 BuildMenu 节点、找不到则 `Control.new()` 回退"。回退创建丢失 .tscn 的 FULL_RECT anchor，`PRESET_BOTTOM_RIGHT` 的"建造"按钮被摆到 0 尺寸容器原点（负坐标），静默不可见。修复 = 代码创建全屏 UI 根一律 `UIKit.full_rect()` + 挂 HudOverlay 槽。规则已写入 `AGENTS.md` 核心行为指令 #5，防后续再踩。
+
+### 10.9 城街人物对话窗
+
+> **实现**：`modules/world/ui/npc_dialogue_panel.gd`（`NpcDialoguePanel extends StickWindow`），
+> 服务 `world/scripts/street_dialogue_service.gd`；数据与状态旗标见
+> [城街人物与新手提示.md](城街人物与新手提示.md)。
+
+- **形态**：StickWindow FLOATING（与聚落管理面板同族：非模态、无全屏遮罩、可拖、ESC 关）。
+  内容 = 一句身份介绍 + 抬头状态行 + 2~4 行状态台词（引文块自动换行）+ 只读声明与关闭按钮。
+- **入口**：玩家靠近组 `dialogue_npc` 的实体按交互键 → `EventBus.dialogue_requested(npc_id)`
+  → world 服务构建 view → 面板 `show_dialogue(view)`。同一窗口换人只换内容，不重建骨架。
+- **生命周期**：挂 `ModalOverlay` 槽（组 `npc_dialogue_panel`）；玩家走开超过 260px 自动关窗；
+  离开主街/读档关窗。对话不暂停游戏、不写任何账面。
+- **可发现性**：有名人物在头顶挂小名牌（黑色描边白字），走近时交互提示报出称呼；
+  站定在语义落点（铁砧/市集/城门），不参与普通村民闲逛。

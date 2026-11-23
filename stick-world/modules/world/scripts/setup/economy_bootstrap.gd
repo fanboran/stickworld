@@ -16,6 +16,9 @@ const PlayerDeathServiceScript := preload("res://modules/world/scripts/player_de
 const PolityServiceScript := preload("res://modules/world/scripts/player_polity_service.gd")
 const VictoryServiceScript := preload("res://modules/world/scripts/world_victory_service.gd")
 const PublicLayerServiceScript := preload("res://modules/world/scripts/public_layer_service.gd")
+## 城街人物对话（主街有名人物 + 只读对话窗）与一次性新手提示
+const StreetDialogueServiceScript := preload("res://modules/world/scripts/street_dialogue_service.gd")
+const BeginnerTipsServiceScript := preload("res://modules/world/scripts/beginner_tips_service.gd")
 ## 导出包全流程冒烟驱动（--smoke-campaign；无参数时零行为）
 const CampaignSmokeScript := preload("res://modules/world/scripts/setup/campaign_smoke.gd")
 const UnitsApi := preload("res://modules/units/api.gd")
@@ -121,6 +124,18 @@ static func assemble(root: Node) -> Node:
 	public_layer.name = "PublicLayerService"
 	root.add_child(public_layer)
 	public_layer.setup(root)
+	# 城街人物对话：主街常驻有名人物（复用独特追随者/既有角色），F 开只读对话窗
+	var street_dialogue := Node.new()
+	street_dialogue.set_script(StreetDialogueServiceScript)
+	street_dialogue.name = "StreetDialogueService"
+	root.add_child(street_dialogue)
+	street_dialogue.setup(root)
+	# 新手提示分层：关键节点只提示一次，读档不重弹（模块自有 beginner_tips 存档行）
+	var beginner_tips := Node.new()
+	beginner_tips.set_script(BeginnerTipsServiceScript)
+	beginner_tips.name = "BeginnerTipsService"
+	root.add_child(beginner_tips)
+	beginner_tips.setup(root)
 	_register_empire_panels(root)
 	# 导出包冒烟：--smoke-campaign 时挂驱动，等新游戏经济就绪后以退出码判 PASS/FAIL
 	CampaignSmokeScript.attach_if_requested(root)

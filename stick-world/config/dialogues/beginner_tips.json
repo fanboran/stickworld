@@ -1,0 +1,38 @@
+{
+  "_status": "提案/待定——提示文案为 AI 撰写，待创始人定稿",
+  "_doc": {
+    "用途": "新手提示分层：只在触发节点出现一次，存档记已读；不设强制教程步骤。",
+    "字段": {
+      "id": "提示 id（存进 WorldState.seen_tips）",
+      "trigger": "street_enter / settlement_panel / hire_candidate / expedition",
+      "title": "通知标题（实际显示为「新手提示 · <title>」）",
+      "text": "正文；{key:动作名} 由 InputBindings 当前绑定替换，不硬编码键位"
+    }
+  },
+  "tips": [
+    {
+      "id": "street_first_enter",
+      "trigger": "street_enter",
+      "title": "主街",
+      "text": "这是你的聚落主街。走到有名字的人旁边按 {key:user_control/interact} 交谈；按 {key:world/panel_settlement} 打开聚落管理。"
+    },
+    {
+      "id": "settlement_panel_first",
+      "trigger": "settlement_panel",
+      "title": "聚落管理",
+      "text": "组织页给人派岗，建筑页排施工，仓库页看账面。闲置太久的人会离乡——让每个人都有活干。"
+    },
+    {
+      "id": "hire_first_available",
+      "trigger": "hire_candidate",
+      "title": "有人求见",
+      "text": "聚落门口有人求见。按 {key:world/panel_settlement} 打开聚落管理，在总览页的「追随者」一栏收留或雇佣。"
+    },
+    {
+      "id": "first_expedition",
+      "trigger": "expedition",
+      "title": "出征",
+      "text": "按 {key:common/toggle_world_map} 打开战略图，选一座敌城确认出征；抵达后会直接接敌。出发前先看兵员和铁剑。"
+    }
+  ]
+}

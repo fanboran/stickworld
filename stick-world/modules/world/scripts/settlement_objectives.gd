@@ -39,6 +39,10 @@ var _api: Node = null
 var _panel: Control = null
 var _next: int = 0
 var _done: Dictionary = {}
+## 评估重入门（settlement_changed 是本函数的上游信号，目标完成时又会经
+## followers.add_renown 再发一次——无门会同步递归到栈溢出，实机载入完全体
+## 样板必现；重入时直接返回，待本轮推进完 _next/_done 后的下一拍再评估）
+var _evaluating: bool = false
 
 
 func setup(root: Node) -> void:
@@ -66,8 +70,16 @@ func _mount_panel(root: Node) -> void:
 
 
 func _evaluate() -> void:
+	if _evaluating:
+		return
 	if _api == null or not _api.is_initialized() or _panel == null:
 		return
+	_evaluating = true
+	_evaluate_inner()
+	_evaluating = false
+
+
+func _evaluate_inner() -> void:
 	# 无聚落出身（该溜子/城邦平民）：第一个目标不是生产，是建立聚落
 	if _api.state.building("town_hall", 0).is_empty():
 		_panel.show_quest("建立聚落", "按 B 打开聚落管理 → 点「建立聚落」拿到市政厅/仓库，再从组织页搭生产线")
@@ -77,13 +89,15 @@ func _evaluate() -> void:
 		if not _is_done(String(obj["id"])):
 			_panel.show_quest(String(obj["title"]), String(obj["desc"]))
 			return
+		# 先记账再发侧效应：renown 会同步触发 settlement_changed → _evaluate；
+		# 重入门已挡住，但即使未来去掉门，先推进 _next 也不会对同一目标循环
 		_panel.mark_done(String(obj["title"]))
 		_grant_unlocks(String(obj["id"]))
+		_done[String(obj["id"])] = true
+		_next += 1
 		if _api.followers != null:
 			_api.followers.add_renown(2)
 		_notify_objective_done(String(obj["id"]), String(obj["title"]), String(obj["desc"]))
-		_done[String(obj["id"])] = true
-		_next += 1
 	_panel.show_all_done()
 
 

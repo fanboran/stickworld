@@ -15,69 +15,14 @@ var w: Node3D = null   # 门面回引（_ready 注入；禁循环 preload 故不
 const FrontRowScript := preload("res://modules/hd2d/scripts/placer/hd2d_front_row.gd")
 var _front_row_inst = null
 
-## 道具（bake_props.py 从 props.py 库烘的卡，26° 与建筑卡同视角）。
-## 摆位（2026-09-14 手工摆=村A主场景语义翻译，随建筑落位走绝对坐标）：
-## `x` = 街格坐标；`z` = 纵深（台面带 ≈1.2~1.8 / 路面 ≈4.5~7.0）；
-## `plat=true` → 台面（y+PLAT_H）；false → 路面（y=0）。
-## 路肩台面带=建筑脚下细带（BAND_SIDEWALK z 0.42~1.95；楼后地面已抬至
-## 同标高连片到地平线）——z≥2 是路面，带 plat 即悬空 0.65 格。
-const PROPS: Array = [
-	# 铁匠铺（smithy@-7.5）门前工位
-	{"card": "anvil", "x": -9.5, "z": 4.5, "plat": true},
-	{"card": "grindstone", "x": -5.0, "z": 4.3, "plat": true},
-	# 宅邸（guildhall@+8）前市集面（路面上，井居中）
-	{"card": "market_stall", "x": 14.5, "z": 4.6, "plat": false},
-	{"card": "market_table", "x": 18.0, "z": 5.6, "plat": false},
-	{"card": "produce_baskets", "x": 21.0, "z": 4.6, "plat": false},
-	{"card": "well", "x": 3.0, "z": 5.2, "plat": false},
-	{"card": "banner", "x": 12.5, "z": 4.5, "plat": true},
-	{"card": "lantern", "x": 28.0, "z": 4.6, "plat": true},
-	{"card": "bench", "x": 7.0, "z": 5.4, "plat": false},
-	# 西村口民居（house_w16@-50）与石造仓库（warehouse@-26）前
-	{"card": "basket", "x": -50.0, "z": 4.4, "plat": true},
-	{"card": "cart", "x": -32.0, "z": 6.0, "plat": false},
-	{"card": "crate", "x": -20.5, "z": 4.4, "plat": true},
-	{"card": "barrel", "x": -17.0, "z": 4.2, "plat": true},
-	{"card": "sack_stack", "x": -24.0, "z": 5.8, "plat": false},
-	# 西城门塔（tower@-90）前
-	{"card": "lantern", "x": -87.0, "z": 4.6, "plat": true},
-	# 东民居（house_w8@+36）前
-	{"card": "barrel_stand", "x": 30.5, "z": 4.3, "plat": true},
-	{"card": "pot", "x": 33.5, "z": 4.4, "plat": true},
-	# 谷仓（barn@+51.5 落地面）、风车（windmill@+67）与马厩（stable@+76）前
-	{"card": "haystack", "x": 47.0, "z": 5.6, "plat": false},
-	{"card": "log_pile", "x": 44.0, "z": 6.0, "plat": false},
-	{"card": "trough", "x": 70.0, "z": 5.0, "plat": false},
-	{"card": "bench", "x": 62.0, "z": 5.0, "plat": false},
-	# 东城门塔（gatehouse@+88.5）前
-	{"card": "flower_box", "x": 84.0, "z": 4.4, "plat": true},
-	{"card": "wheelbarrow", "x": 90.5, "z": 5.4, "plat": false},
-]
-
-## 自然物（bake_nature.py 从 nature.py 16 类库烘的卡）——手摆**纯景**散布。
-## 资源点不在此表：野外资源分布走 resource_gen 程序化算法（群落散布+林区
-## 梯度，创始人：算法就在那），宿主生成 ResourceNode 后经 spawn_nature_card_at
-## 让 PBR 卡随点落。`z` ≥ 5 前景带。
-const NATURE_SPOTS: Array = [
-	# 西墙外开阔带纯景（创始人 2026-09-15：就一两棵树和木头，别摆密）
-	{"card": "dead_tree", "x": -118.0, "z": 9.0},
-	{"card": "grass_clump", "x": -108.0, "z": 5.0},
-	# 东墙外东路开阔带纯景
-	{"card": "bush", "x": 101.0, "z": 5.5},
-	{"card": "dead_tree", "x": 116.0, "z": 9.5},
-]
-
-## 战场遗物（battlefield 模式手摆）：旧 12V12 战场旧址的残营读法——残旗/破车/
-## 桶箱散在开阔地，全落地面（无台面）。活树/矿不在此表：野地资源走 resource_gen
-## 算法全域撒布（宿主 Hd2dBattlefieldMap 消费），战场只做战痕。
-## 战场摆件表：创始人 2026-09-15 反馈"还有一堆杂物"——清空，战场=开阔可列阵
-## （资源点走 resource_gen 算法的树，玩法保留）
-const BF_PROPS: Array = []
-
-## 战场野地纯景（battlefield 模式手摆）：枯木/断桩/碎石堆 = 战痕，草丛灌木 =
-## 荒野回生。`z` ≥ 5 前景带，x 铺满 ±94 格战场全域（中心留稀疏便于列阵读法）。
-## 战痕自然物散布：同上清空（杂物反馈）
-const BF_NATURE_SPOTS: Array = []
+## 手摆主街/战场卡表与摆位意图表（纯数据域，随 hd2d_street_tables.gd；
+## 本文件只留求解/摆放逻辑；别名保持既有引用名不变）
+const Tables := preload("res://modules/hd2d/scripts/placer/hd2d_street_tables.gd")
+const PROPS: Array = Tables.PROPS
+const NATURE_SPOTS: Array = Tables.NATURE_SPOTS
+const BF_PROPS: Array = Tables.BF_PROPS
+const BF_NATURE_SPOTS: Array = Tables.BF_NATURE_SPOTS
+const FRONT_ROW: Array = Tables.FRONT_ROW
 
 
 ## 背景楼选卡随机源与近卡防复读记忆（_pick_bg_card 专用）

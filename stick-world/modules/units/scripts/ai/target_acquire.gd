@@ -122,10 +122,14 @@ func _accept(t: Node) -> void:
 
 
 ## 目标当前是否有效（活着）
-func _target_ok(t: Node) -> bool:
+## 参数取 Variant 而非 Node：目标实体被 free 后仍留在 _target/_forced_target，
+## 传 freed 实例给 Node 形参会先触发「previously freed 不是 Node 子类」类型错误，
+## 根本进不了函数体（2026-11 全流程 QA 战斗结算后每物理帧刷屏）；Variant 让
+## is_instance_valid 正常接管。
+func _target_ok(t: Variant) -> bool:
 	if t == null or not is_instance_valid(t):
 		return false
-	if t.has_method("is_dead") and t.is_dead():
+	if t is Node and (t as Node).has_method("is_dead") and (t as Node).is_dead():
 		return false
 	return true
 

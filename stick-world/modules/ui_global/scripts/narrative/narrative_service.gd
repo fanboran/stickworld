@@ -91,8 +91,16 @@ func _on_capture(settlement_id: String, from_faction: String, to_faction: String
 
 
 ## 战斗结算 → 战报（只记玩家阵营参战的战斗；AI 互战由易手战报承载）
+## 玩家是否参战看 BattleContext（slot 枚举不是政权 id；player_faction 是
+## FACTION_ATTACKER/DEFENDER 的 int 槽位，不能当政权 id 比较——2026-11 全流程
+## QA 在此触发 String(int) 构造错误，故改读 ctx 的账面字段）。
 func _on_battle_settled(battle_id: String, summary: Dictionary) -> void:
-	if String(summary.get("player_faction", "")) != "player":
+	var ctx: Variant = summary.get("context", null)
+	var player_involved: bool = false
+	if ctx != null:
+		player_involved = bool(ctx.get("is_player_attacker")) \
+				or str(ctx.get("defender_faction_id")) == "player"
+	if not player_involved:
 		return
 	var day := _current_day()
 	var wins: bool = bool(summary.get("player_wins", false))

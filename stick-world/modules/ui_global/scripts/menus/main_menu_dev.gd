@@ -47,10 +47,13 @@ static func build_shortcuts(menu: Node) -> void:
 	hint.add_theme_color_override("font_color", Color(0.30, 0.20, 0.14, 0.60))
 
 
-## QA 冒烟：`--smoke-new-game` 跳过菜单直接新开局（部落出身），
-## 配合 `--quit-after` 验证导出包从主菜单到场景的完整启动链。
+## QA 冒烟：`--smoke-new-game`（或 `--smoke-campaign`）跳过菜单直接新开局
+## （部落出身），配合导出包验证完整启动链。`--smoke-campaign` 另由
+## modules/world/scripts/setup/campaign_smoke.gd 驱动：新游戏地图/经济就绪后
+## 自写 PASS/FAIL 结果文件并以对应退出码结束（tools/dev/export_full_flow.sh 消费）。
 static func apply_smoke_if_requested(menu: Node) -> bool:
-	if not OS.get_cmdline_user_args().has("--smoke-new-game"):
+	var args := OS.get_cmdline_user_args()
+	if not args.has("--smoke-new-game") and not args.has("--smoke-campaign"):
 		return false
 	WorldState.player_origin = "tribal"
 	menu.call_deferred("_start_new_game")

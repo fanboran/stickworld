@@ -14,6 +14,8 @@ const MilitaryServiceScript := preload("res://modules/world/scripts/settlement_m
 const PolityServiceScript := preload("res://modules/world/scripts/player_polity_service.gd")
 const VictoryServiceScript := preload("res://modules/world/scripts/world_victory_service.gd")
 const PublicLayerServiceScript := preload("res://modules/world/scripts/public_layer_service.gd")
+## 导出包全流程冒烟驱动（--smoke-campaign；无参数时零行为）
+const CampaignSmokeScript := preload("res://modules/world/scripts/setup/campaign_smoke.gd")
 const UnitsApi := preload("res://modules/units/api.gd")
 const AchievementApi := preload("res://modules/achievement/api.gd")  # api.gd 契约（成就解锁服务装配）
 # 帝国功能面板（顶栏/K/O/L 真实面板；占位预设经 UIAPI 接管登记）
@@ -106,6 +108,8 @@ static func assemble(root: Node) -> Node:
 	root.add_child(public_layer)
 	public_layer.setup(root)
 	_register_empire_panels(root)
+	# 导出包冒烟：--smoke-campaign 时挂驱动，等新游戏经济就绪后以退出码判 PASS/FAIL
+	CampaignSmokeScript.attach_if_requested(root)
 	return api
 
 

@@ -140,9 +140,22 @@ func _spawn_travel_followers(map: Node2D, player: Node2D, spawn_y: float) -> Arr
 			if old_iid == 0 or entity_map.has(old_iid):
 				continue
 			var x: float = player.global_position.x + 52.5 * idx  # 24px 换轨（旧 70）
-			var f: Node2D = map.spawn_entity(_host._STICKMAN_ENTITY_SCENE, Vector2(x, spawn_y))
+			# 装具随行（2026-11 全流程 QA）：兵种档案与武器挂载经快照还原，
+			# 否则招募的士兵过图即赤手空拳，出征链被打断。
+			var def_id := String(m.get("def_id", ""))
+			var f: Node2D = map.spawn_entity(_host._STICKMAN_ENTITY_SCENE, Vector2(x, spawn_y), def_id)
 			if f == null:
 				continue
+			var wt: Variant = m.get("weapon_type")
+			var mount: Variant = f.get("weapon_mount")
+			if wt != null and int(wt) >= 0 and mount != null and is_instance_valid(mount):
+				mount.set("weapon_type", int(wt))
+			var fid: Variant = m.get("faction_id")
+			if fid != null:
+				f.set("faction_id", int(fid))
+			var villager: Variant = m.get("is_villager")
+			if villager != null:
+				f.set("is_villager", bool(villager))
 			# 修正 Y：脚部对齐
 			if f.get("foot_offset") != null:
 				f.global_position.y = spawn_y - f.foot_offset

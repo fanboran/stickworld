@@ -113,6 +113,7 @@ INTEGRATION_SUITES=(
 	"tests/integration/test_conquest_entry.tscn"
 	"tests/integration/test_capture_pipeline.tscn"
 	"tests/integration/test_occupation_sync.tscn"
+	"tests/integration/test_full_campaign.tscn"
 )
 SMOKE_SUITES=(
 	"tests/smoke/test_new_game_smoke.tscn"
@@ -154,6 +155,9 @@ declare -A SUITE_TIMEOUT=(
 	["tests/integration/test_save_completeness.tscn"]=240
 	# 存储层专项（无 GameRoot boot）：迁移链 + fixture 全量回归，数秒完成
 	["tests/integration/test_save_migration.tscn"]=90
+	# 全流程通关：真 GameRoot boot + 招募 + 旅行 + 战斗收敛 + 终局（最长套件）
+	# 预算 = boot 45 + 抵达 60 + 战斗 150 + 终局 30，另留并行争用余量
+	["tests/integration/test_full_campaign.tscn"]=360
 )
 DEFAULT_TIMEOUT=90
 

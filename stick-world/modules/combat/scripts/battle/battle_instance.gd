@@ -321,9 +321,10 @@ func get_attacker_count(target: Node) -> int:
 
 # ─────────────────────────────── 查询 API ────────────────────────────────
 
-## 获取某阵营的所有敌人（含已死亡，调用方需自行过滤）
+## 获取某阵营的所有敌人（含已死亡与敌结构，调用方需自行过滤）
 func get_enemies_of(faction: int) -> Array:
-	return _units_defender if faction == FACTION_ATTACKER else _units_attacker
+	var base: Array = _units_defender if faction == FACTION_ATTACKER else _units_attacker
+	return base + (_siege.enemies_for(faction) if _siege != null else [])
 
 
 ## 获取某阵营的所有盟友

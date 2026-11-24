@@ -79,7 +79,7 @@ func _on_territory_captured(_settlement_id: String, _from: String, to: String) -
 
 
 func _on_battle_settled(_battle_id: String, summary: Dictionary) -> void:
-	if String(summary.get("player_faction", "")) != "player":
+	if str(summary.get("player_faction", "")) != "player":
 		return
 	if bool(summary.get("player_wins", false)):
 		AchievementAPI.increment_counter("battle_wins")

@@ -74,11 +74,16 @@ static func deploy(map: Node2D, battle: Node, form: Dictionary, line_x: float,
 		entries.append([e[0], e[1], defender_faction])
 	for e in form.get("engines", []):
 		entries.append([e[0], e[1], attacker_faction])
+	# 落位宿主：地图的 BuildingHost（2D 建筑宿主层 z=2，管线预期位置；
+	# 挂 map 根/EntityHost 会破坏 hd2d billboard 合成——实测所有角色失影）
+	var host: Node = map.get_node_or_null("BuildingHost")
+	if host == null:
+		host = map
 	for entry in entries:
 		var kind: String = entry[0]
 		var x: float = line_x + float(entry[1]) * 32.0
 		var s: Node = ScriptStructure.make(kind, entry[2], x, band_top, band_bottom, battle)
-		map.add_child(s)
+		host.add_child(s)
 		if battle != null and battle.has_method("register_siege_structure"):
 			battle.register_siege_structure(s)
 		out.append(s)
@@ -87,7 +92,7 @@ static func deploy(map: Node2D, battle: Node, form: Dictionary, line_x: float,
 		var x2: float = line_x + float(off) * 32.0
 		var h: Node = ScriptStructure.make("house", defender_faction, x2,
 				band_top, band_bottom, battle)
-		map.add_child(h)
+		host.add_child(h)
 		if battle != null and battle.has_method("register_siege_structure"):
 			battle.register_siege_structure(h)
 		out.append(h)

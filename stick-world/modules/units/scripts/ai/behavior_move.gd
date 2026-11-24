@@ -383,14 +383,6 @@ func _enemy_candidates(pos: Vector2, radius: float) -> Array:
 				if _is_alive_enemy(e, faction) \
 						and pos.distance_to(e.global_position) <= radius:
 					out.append(e)
-		# 攻城结构并入拦路候选（地图实体网格不含结构——墙/门挡路即被打通：
-		# 士兵被墙拦住会攻击墙，而不是原地顶墙抖动）
-		if bi != null and is_instance_valid(bi) and bi.has_method("get_siege"):
-			var siege: Variant = bi.get_siege()
-			if siege != null and siege.has_method("enemies_for"):
-				for st in siege.enemies_for(faction):
-					if is_instance_valid(st) 							and not (st.has_method("is_dead") and st.is_dead()) 							and pos.distance_to((st as Node2D).global_position) <= radius:
-						out.append(st)
 	return out
 
 

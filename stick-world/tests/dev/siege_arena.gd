@@ -53,11 +53,14 @@ func _ready() -> void:
 func _run() -> void:
 	_game_root = _GameRootScene.instantiate()
 	add_child(_game_root)
+
 	# 等 boot 完成（battle_arena 同款口径）
 	for i in 1800:
 		if _game_root.get("_boot_world_phase") == false and _game_root.get_current_map() != null:
 			break
 		await get_tree().process_frame
+	if _game_root.has_method("set_observer_view"):
+		_game_root.set_observer_view(true)
 	var loader: Node = _game_root.get("scene_loader")
 	if loader != null and loader.has_method("load_map"):
 		loader.load_map("battlefield")
@@ -79,9 +82,24 @@ func _run() -> void:
 	_mid_x = (map.map_left + map.map_right) * 0.5
 	_wall_x = _mid_x + WALL_LINE_OFFSET
 	_spawn_y = map.ground_y + 32.0 * 24.0
-	# 战场边界放宽（墙线+城内要装得下）：中线 ±1600
-	map.map_left = _mid_x - 1600.0
-	map.map_right = _mid_x + 1600.0
+	# 半屏地面构图（duel/battle_arena 同款：3D 地面钉屏下 1/2——缺这锚，
+	# 3D 相机竖直契约回默认档，地平线飘高、单位带压出画）
+	var hd: Node = map.get("_hd") if map.get("_hd") != null else null
+	if hd != null and is_instance_valid(hd) and hd.has_method("set_bf_ground_ratio"):
+		hd.set_bf_ground_ratio(0.5)
+	# 相机取景走廊（围攻战线：攻方出生线 → 城内纵深；地图本体不放宽——
+	# sim 边界随地图默认，rig 钳到走廊内推镜）
+	var rig0: Node = _game_root.get("camera_rig")
+	if rig0 != null:
+		if rig0.has_method("set_map_bounds"):
+			rig0.set_map_bounds(_wall_x - 1500.0, _wall_x + 900.0)
+		if rig0.has_method("set_ground_y"):
+			rig0.set_ground_y(map.ground_y)
+		if rig0.has_method("set_ground_ratio"):
+			rig0.set_ground_ratio(float(map.ground_ratio))
+	var minimap0: Node = _game_root.get("_minimap")
+	if minimap0 != null and is_instance_valid(minimap0) and minimap0.has_method("set_map_info"):
+		minimap0.set_map_info(map.map_left, map.map_right, map.ground_y, map.ground_ratio)
 
 	# ── 出生（无号令，自主接战）──
 	# 攻方强攻队：八武器同场（剑斧锤戟弩索 + 矛压阵）——武器差异化同场可辨
@@ -111,7 +129,8 @@ func _run() -> void:
 				_defender.append(u2)
 			drow += 1
 
-	# ── 开战 + 落攻城战形（结构登记进战斗实例）──
+	# ── 开战 + 落攻城战形（结构登记进战斗实例；落位宿主 = BuildingHost——
+	# 挂 map 根/EntityHost 会破坏 hd2d billboard 合成，实测角色全数失影）──
 	_battle = _game_root.start_test_battle(_attacker, _defender)
 	var structures: Array = _StrongholdForm.deploy(map, _battle,
 			_StrongholdForm.form_of("fortress"), _wall_x,
@@ -152,29 +171,40 @@ func _spawn_unit(map: Node2D, pos: Vector2, wtype: int) -> Node2D:
 	return e
 
 
-## 相机推到墙线（分镜取景：攻击发起线与城墙同框）
+## 分镜相机（rig 直驱：走廊边界 + 1.5 倍用户缩放 + 纵向锁行动带——
+## battle_arena 同款装配；视口 720p 下有效缩放 ≈1.0，兵/unit 可读）
 func _aim_camera(map: Node2D, at_x: float) -> void:
 	var rig: Node = _game_root.get("camera_rig")
 	if rig == null:
 		return
+	if _cam_proxy == null:
+		_cam_proxy = Marker2D.new()
+		_cam_proxy.name = "SiegeCamProxy"
+		add_child(_cam_proxy)
+	_cam_proxy.global_position = Vector2(at_x, _spawn_y)
+	if rig.has_method("set_vertical_lock"):
+		rig.set_vertical_lock(_spawn_y)
+	if rig.has_method("set_centered_mode"):
+		rig.set_centered_mode(true)
+	if rig.has_method("set_follow_target_y"):
+		rig.set_follow_target_y(true)
 	if rig.has_method("set_user_zoom"):
-		rig.set_user_zoom(0.6)
-	var proxy: Node2D = _game_root.get("ArenaCamProxy")
-	if proxy == null:
-		proxy = Marker2D.new()
-		proxy.name = "ArenaCamProxy"
-		add_child(proxy)
-	proxy.global_position = Vector2(at_x, _spawn_y)
+		rig.set_user_zoom(1.25)
 	if rig.has_method("set_follow_target"):
-		rig.set_follow_target(proxy)
+		rig.set_follow_target(_cam_proxy)
 	if rig.has_method("snap_to_follow_target"):
 		rig.snap_to_follow_target()
 
 
+## 分镜跟随代理（懒建）
+var _cam_proxy: Marker2D = null
+
+
 ## 分镜 1：列阵（攻击发起线 vs 城墙同框）
 func _shot_lineup(map: Node2D) -> void:
-	await get_tree().create_timer(1.5).timeout
-	_aim_camera(map, _wall_x - 300.0)
+	# 4.2s 起拍（billboard 装配启动期后——1.5s 起拍会赶上角色卡未上屏的空窗）
+	await get_tree().create_timer(4.2).timeout
+	_aim_camera(map, _wall_x - 420.0)
 	print("[SiegeArena] 阶段=列阵 t=%.1f 攻%d/守%d" % [_battle.get_duration(),
 			_battle.get_alive_count(1), _battle.get_alive_count(2)])
 	await _save_shot("siege_1_lineup.png")
@@ -230,6 +260,11 @@ func _save_shot(file_name: String) -> void:
 	if _headless:
 		print("[SiegeArena] 无头跳过截图: %s" % file_name)
 		return
+	# 存盘前再断言竖直锁（异步装配可能在 aim 后清锁——相机 y 漂到 ground_bottom
+	# 锚位会把 canvas 与 3D billboard 错开，units 出画）
+	var rig_r: Node = _game_root.get("camera_rig")
+	if rig_r != null and rig_r.has_method("set_vertical_lock"):
+		rig_r.set_vertical_lock(_spawn_y)
 	var out_dir: String = OS.get_environment("STICK_SIEGE_SHOT_DIR")
 	if out_dir.is_empty():
 		out_dir = OUT_DIR

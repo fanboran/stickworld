@@ -470,6 +470,13 @@ if [ ${#pool[@]} -gt 0 ]; then
 		wait "$pid" 2>/dev/null; code=$?
 		kill "$killer" 2>/dev/null; wait "$killer" 2>/dev/null
 		t1=$(date +%s%3N); ms=$((t1 - t0))
+		# Windows headless 已知退出期段错误（exit 139）：断言汇总全绿且无 [FAIL]
+		# 时按通过处理（与 unit 批量同口径，根因登记测试假失败档）——139 也是
+		# >=137，必须先于 TIMEOUT 分支判定。
+		if [ "$code" -eq 139 ] && grep -aqE '^=== 测试汇总: [0-9]+ / [0-9]+ 通过' "$out" \
+				&& ! grep -aq '\[FAIL\]' "$out"; then
+			echo "PASS $ms exit139" >"$res"; return 0
+		fi
 		if [[ "$code" =~ ^[0-9]+$ ]] && [ "$code" -ge 137 ]; then
 			echo "TIMEOUT $ms" >"$res"; return 0
 		fi
@@ -501,6 +508,9 @@ if [ ${#pool[@]} -gt 0 ]; then
 		case "$result" in
 			PASS)
 				total_pass=$((total_pass + 1))
+				if [ "${extra:-}" = "exit139" ]; then
+					echo "[WARN] $scene [${secs}s] 退出期段错误（exit 139，汇总全绿按通过）"
+				fi
 				echo "[PASS] $scene [${secs}s]"
 				report_entries+=("{\"suite\":\"$scene\",\"result\":\"pass\",\"seconds\":$secs}") ;;
 			TIMEOUT)

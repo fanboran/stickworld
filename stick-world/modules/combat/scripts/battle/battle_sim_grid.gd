@@ -15,6 +15,8 @@ extends RefCounted
 const GRID_CELL: float = 64.0
 ## 宿主 BattleSim 回引（SoA/实体表读取；禁类型标注防循环 preload）
 var s = null
+## 攻城障碍宿主（BattleInstance；null = 野战零开销——clip_axis 的 x 钳边查它）
+var siege_host: Node = null
 
 ## cell key(Vector2i) → Array[int]（sid 列表，普通 Array 引用语义）
 var _grid: Dictionary = {}
@@ -191,6 +193,12 @@ func clip_axis(sid: int, is_x: bool, delta: float, vx: float, vy: float) -> void
 						ny = minf(ny, oy - half_h * 2.0)
 					else:
 						ny = maxf(ny, oy + half_h * 2.0)
+	# 攻城障碍钳边（攻城战：墙/门/房/行进中塔在 x 跨度上挡通行；云梯/
+	# 攻城塔开攀登通道放行——城门/墙段破坏后天然通道，判定在宿主子域）
+	if is_x and siege_host != null and siege_host.has_method("get_siege"):
+		var siege: Variant = siege_host.get_siege()
+		if siege != null and siege.has_method("clamp_x"):
+			nx = siege.clamp_x(px, nx, half_w)
 	s.pos_x[sid] = nx
 	s.pos_y[sid] = ny
 

@@ -199,15 +199,19 @@ export function activeMembers(s: GameState, org: Org): number[] {
   return out;
 }
 
-/** 机构是否开工：所有"必须"岗都有人（直接派的人或入驻的机构都算） */
+/** 槽是否有人履职：直接派的人，或入驻的机构已开工 */
+export function slotStaffed(s: GameState, org: Org, slotId: string): boolean {
+  const slot = org.slots[slotId];
+  if (!slot) return false;
+  if (onDuty(s, org, slotId).length) return true;
+  return slot.inst !== 0 && s.orgs[slot.inst] !== undefined && orgActive(s, s.orgs[slot.inst]);
+}
+
+/** 机构是否开工：所有"必须"岗都有人履职 */
 export function orgActive(s: GameState, org: Org): boolean {
   for (const sl of ORGS[org.tpl]?.slots ?? []) {
     if (sl.pos !== 'must') continue;
-    const slot = org.slots[sl.id];
-    if (!slot) continue;
-    if (slot.inst !== 0 && s.orgs[slot.inst]) continue;
-    if (onDuty(s, org, sl.id).length) continue;
-    return false;
+    if (org.slots[sl.id] && !slotStaffed(s, org, sl.id)) return false;
   }
   return true;
 }

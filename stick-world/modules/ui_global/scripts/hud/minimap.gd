@@ -23,8 +23,10 @@ extends Control
 ## 由 GameRoot 在装配时创建并 add_child 到 UIRoot，随后调用 setup(game_root)。
 
 # ─────────────────────────────── 常量 ────────────────────────────────
-## 小地图高度（屏幕像素；地面带比例由地图 ground_ratio 决定）
+## 小地图期望高度（屏幕像素；地面带比例由地图 ground_ratio 决定）
 const MAP_HEIGHT: float = 120.0
+## 高度下限：可用空档极窄时宁可轻微失真，不让小地图缩成一条缝
+const MIN_HEIGHT: float = 64.0
 ## 宽度可读下限（px）：比这更窄就退回固定宽度，宁可比例失真也不越走越小
 const BASE_WIDTH: float = 360.0
 ## 实体点/视野框更新频率（Hz，节流避免每帧重算）
@@ -44,8 +46,9 @@ var _camera_rig: Node = null
 ## 地图投影参数 [left, right, ground_y, ground_ratio]（set_map_info 注入）
 var _map_info: Array = [0.0, 8192.0, 720.0, 0.334]
 var _has_map_info: bool = false
-## 当前宽度（随地图/画布自适应；高度恒 MAP_HEIGHT）
+## 当前体量（随地图/画布自适应；宽度触顶时高度按同一比例尺压缩）
 var _width: float = BASE_WIDTH
+var _height: float = MAP_HEIGHT
 var _update_accum: float = 0.0
 var _dragging: bool = false
 var _hover: bool = false
@@ -93,7 +96,7 @@ func get_map_info() -> Array:
 
 ## 小地图高度（px）——烘焙底图尺寸按它算（外部读体量的出口）
 func get_map_height_px() -> float:
-	return MAP_HEIGHT
+	return _height
 
 
 ## 期望宽度：**等比例尺**——画面构图决定地面带像素高（`高 × ground_ratio`），
@@ -128,12 +131,21 @@ func _max_width() -> float:
 ## 不把地图缩到看不清（口径见待办"窄跨度/超宽地图时钳回 360"）。
 func _refresh_size() -> void:
 	var cap: float = _max_width()
-	var w: float = clampf(_desired_width(), BASE_WIDTH, cap)
+	var desired: float = _desired_width()
+	var w: float = clampf(desired, BASE_WIDTH, cap)
 	w = maxf(w, BASE_WIDTH)
-	if is_equal_approx(w, _width):
+	# 等比例尺合同：宽度被顶部空档截断时，按同一比例尺压缩高度——只压宽度会把
+	# 地图横向拉伸（房屋/地块画成扁的），verify_hud_zones 的横纵比例尺断言即此。
+	var h: float = MAP_HEIGHT
+	if desired > cap:
+		var map_w: float = maxf(float(_map_info[1]) - float(_map_info[0]), 1.0)
+		var gr: float = maxf(float(_map_info[3]), 0.001)
+		h = clampf(w * _ground_depth() / (map_w * gr), MIN_HEIGHT, MAP_HEIGHT)
+	if is_equal_approx(w, _width) and is_equal_approx(h, _height):
 		return
 	_width = w
-	custom_minimum_size = Vector2(_width, MAP_HEIGHT)
+	_height = h
+	custom_minimum_size = Vector2(_width, _height)
 	queue_redraw()
 
 

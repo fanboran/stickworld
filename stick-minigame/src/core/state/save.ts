@@ -1,0 +1,219 @@
+/* 存档——JSON 序列化＋版本迁移链＋读档对齐目录。
+   目录（物品/建筑/组织模板）会随版本长，旧档读进来先对齐：缺的槽、缺的默认设置、缺的状态字段补齐。 */
+
+import { BUILDING_IDS } from '../catalog/buildings';
+import { ITEM_IDS } from '../catalog/items';
+import { ORGS, ORG_TPL_IDS, orgPanelsOf } from '../catalog/orgs';
+import { ATTR_KEYS, DEFAULT_KNOBS, type GameState, type Knobs } from './types';
+import { reindexPeople } from '../org/people';
+
+export const SAVE_VERSION = 1;
+
+/** 存档里保留的最近呈报条数（完整流水只活在内存里） */
+export const FEED_IN_SAVE = 60;
+
+type Raw = Record<string, unknown>;
+type Migration = (raw: Raw) => void;
+
+/** 迁移链：键＝旧版本号，值＝把该版本升到下一版的函数。
+    加新迁移：MIGRATIONS[SAVE_VERSION] = raw => {...}，再把 SAVE_VERSION 加一——旧档逐级升上来。 */
+export const MIGRATIONS: Record<number, Migration> = {};
+
+export function serialize(s: GameState): string {
+  const copy = { ...s, feed: s.feed.slice(-FEED_IN_SAVE) };
+  return JSON.stringify(copy);
+}
+
+const isObj = (v: unknown): v is Raw => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** 把（可能来自旧版本的）状态对齐到当前目录——只补缺、不改动已有数值 */
+export function alignToCatalog(s: GameState): void {
+  const raw = s as unknown as Raw;
+  // 旋钮：新旋钮取默认值
+  const knobs = isObj(raw.knobs) ? raw.knobs : {};
+  s.knobs = { ...DEFAULT_KNOBS };
+  for (const k of Object.keys(DEFAULT_KNOBS) as (keyof Knobs)[]) {
+    if (typeof knobs[k] === 'number' && Number.isFinite(knobs[k] as number)) s.knobs[k] = knobs[k] as number;
+  }
+  if (!isObj(raw.res)) raw.res = {};
+  for (const id of ITEM_IDS) {
+    const v = s.res[id];
+    if (typeof v !== 'number' || !Number.isFinite(v)) s.res[id] = 0;
+  }
+  if (!isObj(raw.piles)) raw.piles = {};
+  for (const [k, v] of Object.entries(s.piles)) {
+    if (typeof v !== 'number' || !Number.isFinite(v)) delete s.piles[k];
+  }
+  if (!isObj(raw.wip)) raw.wip = {};
+  if (!isObj(raw.rates)) raw.rates = {};
+  if (!isObj(raw.intake)) raw.intake = {};
+  for (const key of ['cityLeft', 'cityRight', 'citySat', 'buildOrders', 'orgTasks', 'feed'] as const) {
+    if (!Array.isArray(raw[key])) raw[key] = [];
+  }
+  if (!isObj(raw.buildings)) raw.buildings = {};
+  for (const id of BUILDING_IDS) {
+    if (!Array.isArray(s.buildings[id])) s.buildings[id] = [];
+    for (const inst of s.buildings[id]) {
+      if (!isObj(inst.interior)) inst.interior = {};
+      if (typeof inst.org !== 'number') inst.org = 0;
+      if (!(inst.storeys >= 1)) inst.storeys = 1;
+    }
+  }
+  if (!isObj(raw.wear)) raw.wear = {};
+  s.wear.cart = typeof s.wear.cart === 'number' ? s.wear.cart : 0;
+  s.wear.sword = typeof s.wear.sword === 'number' ? s.wear.sword : 0;
+  if (!isObj(raw.timers)) raw.timers = {};
+  for (const key of ['hr', 'pop', 'satHint'] as const) {
+    if (typeof s.timers[key] !== 'number' || !Number.isFinite(s.timers[key])) s.timers[key] = 0;
+  }
+  s.upgraded = s.upgraded === true;
+  if (!isObj(raw.army) || !Array.isArray(s.army.mobilized)) s.army = { mobilized: [] };
+  if (!isObj(raw.world)) s.world = {};
+  if (!isObj(raw.meta)) s.meta = { stats: {}, stamps: {}, tutorial: { step: 0, done: false } };
+  if (!isObj(s.meta.stats as unknown)) s.meta.stats = {};
+  if (!isObj(s.meta.stamps as unknown)) s.meta.stamps = {};
+  if (!isObj(s.meta.tutorial as unknown)) s.meta.tutorial = { step: 0, done: false };
+  if (!Array.isArray(s.orgOrder)) s.orgOrder = [];
+  s.hours = typeof s.hours === 'number' && Number.isFinite(s.hours) && s.hours >= 0 ? s.hours : 0;
+  s.seed = typeof s.seed === 'number' && Number.isFinite(s.seed) ? s.seed : 1;
+  if (!isObj(raw.seq)) raw.seq = { person: 1, org: 1 };
+
+  // 组织：模板已删的连人带组织清掉；在册的补齐模板新槽与默认设置
+  for (const [key, org] of Object.entries(s.orgs)) {
+    const def = ORGS[org?.tpl as keyof typeof ORGS];
+    if (!def || !isObj(org.slots)) {
+      delete s.orgs[Number(key)];
+      continue;
+    }
+    for (const sl of def.slots) {
+      const slot = org.slots[sl.id];
+      if (!isObj(slot)) org.slots[sl.id] = { persons: [], inst: 0 };
+      else if (!Array.isArray(slot.persons)) slot.persons = [];
+    }
+    if (!isObj(org.settings)) org.settings = {};
+    for (const opt of orgPanelsOf(def.id)) {
+      if (opt.def !== undefined && org.settings[opt.key] === undefined) org.settings[opt.key] = opt.choices[opt.def].name;
+    }
+    if (typeof org.trainLv !== 'number') org.trainLv = 0;
+    if (typeof org.trainProg !== 'number') org.trainProg = 0;
+  }
+  s.orgOrder = s.orgOrder.filter(id => s.orgs[id] !== undefined);
+  for (const id of Object.keys(s.orgs).map(Number)) {
+    if (!s.orgOrder.includes(id)) s.orgOrder.push(id);
+  }
+  // 人的悬空引用归位：属性补全、指向已不存在的组织/槽的回待业
+  for (const p of Object.values(s.people)) {
+    if (!isObj(p.attr)) p.attr = { str: 5, int: 5, agi: 5, cft: 5, cmd: 5 };
+    for (const k of ATTR_KEYS) {
+      if (typeof p.attr[k] !== 'number' || !Number.isFinite(p.attr[k])) p.attr[k] = 5;
+    }
+    if (!Array.isArray(p.skills)) p.skills = [];
+    if (!isObj(p.gear)) p.gear = { weapon: null, shield: false, armor: null, helm: false, ammo: 0 };
+    if (typeof p.injured !== 'number' || p.injured < 0) p.injured = 0;
+    if (typeof p.idleT !== 'number' || p.idleT < 0) p.idleT = 0;
+    const org = p.org !== 0 ? s.orgs[p.org] : undefined;
+    if (p.org !== 0 && (!org || !org.slots[p.slot])) {
+      p.org = 0;
+      p.slot = '';
+    }
+  }
+}
+
+/** 读档：坏档/缺关键字段/版本超前一律返回 null（调用方按"没有存档"处理） */
+export function deserialize(json: string): GameState | null {
+  if (typeof json !== 'string' || !json) return null;
+  let raw: Raw;
+  try {
+    raw = JSON.parse(json) as Raw;
+  } catch {
+    return null;
+  }
+  if (!isObj(raw) || !isObj(raw.people) || !isObj(raw.orgs)) return null;
+  const ver = raw.ver;
+  if (typeof ver !== 'number' || !Number.isInteger(ver) || ver < 1) return null;
+  if (ver > SAVE_VERSION) return null;
+  let v = ver;
+  while (v < SAVE_VERSION) {
+    const m = MIGRATIONS[v];
+    if (!m) return null;
+    m(raw);
+    v += 1;
+  }
+  const s = raw as unknown as GameState;
+  alignToCatalog(s);
+  s.ver = SAVE_VERSION;
+  reindexPeople(s);
+  return s;
+}
+
+/** 结构自检：引用悬空、库存为负、进度越界——测试与开发期每拍抽查用。返回问题描述，空数组即健康 */
+export function sanityCheck(s: GameState): string[] {
+  const bad: string[] = [];
+  for (const p of Object.values(s.people)) {
+    if (p.org !== 0) {
+      const org = s.orgs[p.org];
+      const slot = org?.slots[p.slot];
+      if (!org) bad.push(`person ${p.id} → missing org ${p.org}`);
+      else if (!slot) bad.push(`person ${p.id} → missing slot ${p.slot} in org ${p.org}`);
+      else if (!slot.persons.includes(p.id)) bad.push(`person ${p.id} not listed in ${p.org}/${p.slot}`);
+    } else if (p.slot !== '') {
+      bad.push(`person ${p.id} idle but slot=${p.slot}`);
+    }
+    if (typeof p.idleT !== 'number' || p.idleT < 0) bad.push(`person ${p.id} idleT=${p.idleT}`);
+    if (typeof p.injured !== 'number' || p.injured < 0) bad.push(`person ${p.id} injured=${p.injured}`);
+    for (const k of ATTR_KEYS) {
+      if (!(p.attr[k] >= 1 && p.attr[k] <= 10)) bad.push(`person ${p.id} attr ${k}=${p.attr[k]}`);
+    }
+  }
+  for (const org of Object.values(s.orgs)) {
+    for (const [sid, slot] of Object.entries(org.slots)) {
+      for (const pid of slot.persons) {
+        const p = s.people[pid];
+        if (!p) bad.push(`org ${org.id} slot ${sid} → missing person ${pid}`);
+        else if (p.org !== org.id || p.slot !== sid) bad.push(`person ${pid} listed in ${org.id}/${sid} but is at ${p.org}/${p.slot}`);
+      }
+      if (slot.inst !== 0) {
+        const sub = s.orgs[slot.inst];
+        if (!sub) bad.push(`org ${org.id} slot ${sid} → missing inst ${slot.inst}`);
+        else if (sub.hostOrg !== org.id || sub.hostSlot !== sid) bad.push(`org ${sub.id} inst at ${org.id}/${sid} but host is ${sub.hostOrg}/${sub.hostSlot}`);
+      }
+    }
+    if (!ORG_TPL_IDS.includes(org.tpl)) bad.push(`org ${org.id} has unknown tpl ${org.tpl}`);
+    if (org.hostOrg !== 0 && !s.orgs[org.hostOrg]) bad.push(`org ${org.id} → missing host ${org.hostOrg}`);
+    if (org.hostOrg !== 0 && !s.orgs[org.hostOrg]?.slots[org.hostSlot]) bad.push(`org ${org.id} → missing host slot ${org.hostSlot}`);
+    if (org.bldg) {
+      const inst = s.buildings[org.bldg.b]?.[org.bldg.idx];
+      if (!inst) bad.push(`org ${org.id} → missing building ${org.bldg.b}[${org.bldg.idx}]`);
+      else if (inst.org !== org.id) bad.push(`building ${org.bldg.b}[${org.bldg.idx}].org=${inst.org} but claimed by ${org.id}`);
+    }
+  }
+  for (const [id, n] of Object.entries(s.res)) {
+    if (typeof n !== 'number' || !Number.isFinite(n) || n < -1e-6) bad.push(`res ${id}=${n}`);
+  }
+  for (const [k, n] of Object.entries(s.piles)) {
+    if (typeof n !== 'number' || !Number.isFinite(n) || n < -1e-6) bad.push(`pile ${k}=${n}`);
+  }
+  for (const [k, wips] of Object.entries(s.wip)) {
+    if (!s.orgs[Number(k)]) bad.push(`wip of missing org ${k}`);
+    for (const [id, n] of Object.entries(wips)) {
+      if (typeof n !== 'number' || !Number.isFinite(n) || n < -1e-6) bad.push(`wip ${id}=${n}`);
+    }
+  }
+  for (const [b, list] of Object.entries(s.buildings)) {
+    list.forEach((inst, i) => {
+      if (inst.storeys < 1) bad.push(`building ${b}[${i}] storeys=${inst.storeys}`);
+      if (inst.org !== 0) {
+        const org = s.orgs[inst.org];
+        if (!org) bad.push(`building ${b}[${i}] → missing org ${inst.org}`);
+        else if (org.bldg?.b !== b || org.bldg.idx !== i) bad.push(`building ${b}[${i}].org=${inst.org} not pointing back`);
+      }
+    });
+  }
+  for (const [name, cells] of [['left', s.cityLeft], ['right', s.cityRight], ['sat', s.citySat]] as const) {
+    for (const c of cells) {
+      if (!s.buildings[c.b]?.[c.idx]) bad.push(`city ${name} → missing building ${c.b}[${c.idx}]`);
+    }
+  }
+  if (!Number.isFinite(s.hours) || s.hours < 0) bad.push(`hours=${s.hours}`);
+  return bad;
+}

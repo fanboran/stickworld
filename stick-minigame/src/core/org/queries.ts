@@ -1,0 +1,271 @@
+/* 派生查询——带判断的只读视图：工序能不能转、组织为什么停摆、页面开没开。
+   UI 的置灰与提示文案直接取这里的字符串，保证"为什么不行"全游戏一个口径。 */
+
+import type { ItemId, WipId } from '../catalog/items';
+import { BUILDINGS, CITY_W, type BuildingId } from '../catalog/buildings';
+import { SKILLS } from '../catalog/skills';
+import { TERRAIN, TERRAIN_IDS, pileKey, type TerrainId } from '../catalog/terrain';
+import { HELPER_STEP, ORGS, type OrgTplId, type SlotDef, type StepDef } from '../catalog/orgs';
+import type { BuildingInst, CityCell, GameState, Org, Person } from '../state/types';
+import { EPS } from '../util/math';
+import { personById } from './people';
+import {
+  canPay, catRoom, itemCat, liveOrgs, mineCap, onDuty, orgEquip, orgsOfTpl, resOf,
+} from './base';
+
+export * from './base';
+
+/* ── 场地 ── */
+
+export const cityCells = (s: GameState, side: 'left' | 'right' | 'sat'): CityCell[] =>
+  side === 'left' ? s.cityLeft : side === 'right' ? s.cityRight : s.citySat;
+
+/** 室内格宽：每层按占格宽的两倍算（半格放得下一件小家具） */
+export const interiorCap = (b: BuildingId, storeys: number): number => CITY_W[b] * 2 * storeys;
+
+export function interiorUsed(b: BuildingId, inst: BuildingInst): number {
+  let n = 0;
+  for (const d of BUILDINGS[b].interior) {
+    if (inst.interior[d.id]) n += d.w;
+  }
+  return n;
+}
+
+export const interiorRoom = (b: BuildingId, inst: BuildingInst): number =>
+  Math.max(0, interiorCap(b, inst.storeys) - interiorUsed(b, inst));
+
+export interface InteriorCell {
+  id: string;
+  name: string;
+  w: number;
+  on: boolean;
+}
+
+export const interiorLayout = (b: BuildingId, inst: BuildingInst): InteriorCell[] =>
+  BUILDINGS[b].interior.map(d => ({ id: d.id, name: d.name, w: d.w, on: !!inst.interior[d.id] }));
+
+export const interiorName = (b: BuildingId, id: string): string =>
+  BUILDINGS[b].interior.find(i => i.id === id)?.name ?? id;
+
+/** 全部场地堆键（三类产地货＋耕地副产茅草），顺序稳定 */
+export const ALL_PILES: readonly string[] = (() => {
+  const keys: string[] = [];
+  for (const t of TERRAIN_IDS) {
+    for (const item of TERRAIN[t].products) keys.push(pileKey(t, item));
+  }
+  keys.push(pileKey('field', 'thatch'));
+  return keys;
+})();
+
+/** 场地堆里某地形下正在采的货（耕地另有副产茅草，与农作物同堆同运） */
+export const pileItemsOf = (t: TerrainId): ItemId[] => (t === 'field' ? ['crop', 'thatch'] : [...TERRAIN[t].products]);
+
+/* ── 厂内半成品 ── */
+
+/** 每种半成品的厂内容量——堆满了上游就该歇 */
+export const WIP_CAP = 20;
+
+export const wipOf = (s: GameState, org: Org, id: WipId): number => s.wip[org.id]?.[id] ?? 0;
+
+/* ── 工序 ── */
+
+/** 第 index 道工序对应的槽 id */
+export const stepSlotId = (org: Org, index: number): string =>
+  ORGS[org.tpl].slots.find(sl => sl.step === index)?.id ?? '';
+
+/** 并入这道工序的增益岗在岗人数 */
+export function helperCount(s: GameState, org: Org, stepId: string): number {
+  let n = 0;
+  for (const sl of ORGS[org.tpl].slots) {
+    if (sl.step !== undefined || sl.terrain) continue;
+    if (HELPER_STEP[sl.id] !== stepId) continue;
+    n += onDuty(s, org, sl.id).length;
+  }
+  return n;
+}
+
+/** 库存目标：'不限' → 无穷；'满N' → N */
+export function stockTargetOf(org: Org): number {
+  const v = org.settings.stockTarget;
+  if (typeof v !== 'string' || v === '不限') return Infinity;
+  const n = Number(v.slice(1));
+  return Number.isFinite(n) ? n : Infinity;
+}
+
+/** 产物全部压到库存线——这道工序该歇 */
+export function stepAtTarget(s: GameState, org: Org, st: StepDef): boolean {
+  if (!st.outCity) return false;
+  const target = stockTargetOf(org);
+  for (const id of Object.keys(st.outCity)) {
+    if (resOf(s, id as ItemId) + EPS < target) return false;
+  }
+  return true;
+}
+
+/** 这道工序眼下拿得到料：厂内半成品有货，或仓库付得起（锻打可吃铁水也可吃铁锭） */
+export function hasInputs(s: GameState, org: Org, st: StepDef): boolean {
+  if (st.inCity && !canPay(s, st.inCity)) return false;
+  if (st.wipIn) {
+    const wip = wipOf(s, org, st.wipIn) >= 1 - EPS;
+    const alt = st.altCity ? canPay(s, st.altCity) : false;
+    if (!wip && !alt) return false;
+  }
+  return true;
+}
+
+/** 设备、料、库容都到位，产物没压库（手艺单列——提示语不同） */
+export function stepReady(s: GameState, org: Org, st: StepDef, equip?: Set<string>): boolean {
+  const eq = equip ?? orgEquip(s, org);
+  if (st.equip && !eq.has(st.equip)) return false;
+  if (!hasInputs(s, org, st)) return false;
+  if (st.wip && wipOf(s, org, st.wip) >= WIP_CAP - EPS) return false;
+  if (st.outCity) {
+    if (stepAtTarget(s, org, st)) return false;
+    for (const id of Object.keys(st.outCity)) {
+      if (catRoom(s, itemCat(id as ItemId)) <= EPS) return false;
+    }
+  }
+  return true;
+}
+
+/** 有人会这道工序的手艺（工序岗在编的人，外加并入进来的增益岗） */
+export function artCovered(s: GameState, org: Org, st: StepDef): boolean {
+  if (!st.art) return true;
+  const idx = ORGS[org.tpl].steps?.indexOf(st) ?? -1;
+  const slotId = stepSlotId(org, idx);
+  const crew: Person[] = [...onDuty(s, org, slotId)];
+  for (const sl of ORGS[org.tpl].slots) {
+    if (sl.step !== undefined || sl.terrain || HELPER_STEP[sl.id] !== st.id) continue;
+    crew.push(...onDuty(s, org, sl.id));
+  }
+  return crew.some(p => p.skills.includes(st.art as NonNullable<typeof st.art>));
+}
+
+export const stepCanRun = (s: GameState, org: Org, st: StepDef): boolean => stepReady(s, org, st) && artCovered(s, org, st);
+
+/** 这个组织眼下为什么不产出——一句话一条，直接显示在组织卡上 */
+export function stallInfo(s: GameState, org: Org): string[] {
+  const def = ORGS[org.tpl];
+  if (def.bldg && !org.bldg) return ['未驻建筑'];
+  const equip = orgEquip(s, org);
+  const steps = def.steps ?? [];
+  const out: string[] = [];
+  if (steps.length) {
+    const on = steps.filter((st, i) => onDuty(s, org, stepSlotId(org, i)).length > 0 || helperCount(s, org, st.id) > 0);
+    if (!on.length) {
+      out.push('没人上工');
+    } else if (on.every(st => !equip.has(st.equip))) {
+      const names = on.map(st => interiorName(def.bldg ?? org.bldg?.b ?? 'forge', st.equip));
+      out.push(`缺设备：${[...new Set(names)].join('、')}`);
+    } else if (!on.some(st => stepReady(s, org, st, equip))) {
+      const noArt = on.filter(st => st.art && !artCovered(s, org, st));
+      if (noArt.length === on.length) {
+        const arts = noArt.map(st => SKILLS[st.art as keyof typeof SKILLS].name);
+        out.push(`缺手艺：无人在编会${[...new Set(arts)].join('、')}`);
+      } else if (on.every(st => st.outCity && stepAtTarget(s, org, st))) {
+        out.push('库存达标·歇线');
+      } else {
+        out.push('缺原料——工序停摆');
+      }
+    }
+  }
+  for (const sl of def.slots) {
+    if (!sl.terrain || !TERRAIN[sl.terrain].capped) continue;
+    for (const item of TERRAIN[sl.terrain].products) {
+      if ((s.piles[pileKey(sl.terrain, item)] ?? 0) >= mineCap(s) - EPS) out.push('卫星堆满·停采');
+    }
+  }
+  return out;
+}
+
+/* ── 页面解锁 ── */
+
+export type TabId = 'town' | 'org' | 'warehouse' | 'army' | 'map' | 'overview';
+
+/** 军事岗有人在（直接派的动员官，或入驻的常备军） */
+export function militaryStaffed(s: GameState): boolean {
+  for (const org of liveOrgs(s)) {
+    if (org.tpl === 'army') return true;
+    if (org.hall && onDuty(s, org, 'military').length) return true;
+  }
+  return false;
+}
+
+export const hasArmy = (s: GameState): boolean => orgsOfTpl(s, 'army').length > 0;
+
+/** 大匠在编——才看得懂建筑的内部结构 */
+export const hasDesigner = (s: GameState): boolean =>
+  orgsOfTpl(s, 'engineers').some(o => onDuty(s, o, 'master').length > 0);
+
+/** 页面解锁——信息有主人：谁替你管这件事，那页才开 */
+export function tabUnlocked(s: GameState, tab: TabId): boolean {
+  switch (tab) {
+    case 'town':
+    case 'org':
+      return true;
+    case 'warehouse':
+      return orgsOfTpl(s, 'transport').length > 0;
+    case 'army':
+    case 'map':
+      return militaryStaffed(s);
+    case 'overview':
+      return orgsOfTpl(s, 'intel').length > 0;
+  }
+}
+
+/* ── 施工队 ── */
+
+export interface Crews {
+  carpenter: Person[];
+  roofer: Person[];
+  laborer: Person[];
+}
+
+/** 工程队各槽对应的工种 */
+export const TRADE_OF_SLOT: Readonly<Record<string, 'carpenter' | 'roofer' | 'laborer'>> = {
+  carpentry: 'carpenter',
+  masonry: 'roofer',
+  labor: 'laborer',
+};
+
+/** 全城施工人手：工程队各槽直派的匠人，＋入驻的木作班/泥瓦班（班组长与匠人算本行，配属小工算小工） */
+export function collectCrews(s: GameState): Crews {
+  const crews: Crews = { carpenter: [], roofer: [], laborer: [] };
+  const add = (p: Person | undefined, trade: 'carpenter' | 'roofer' | 'laborer'): void => {
+    if (p && p.injured <= 0) crews[trade].push(p);
+  };
+  for (const org of orgsOfTpl(s, 'engineers')) {
+    for (const sl of ORGS.engineers.slots) {
+      const trade = TRADE_OF_SLOT[sl.id];
+      if (!trade) continue;
+      const slot = org.slots[sl.id];
+      if (!slot) continue;
+      for (const pid of slot.persons) add(personById(s, pid), trade);
+      const sub = slot.inst !== 0 ? s.orgs[slot.inst] : undefined;
+      if (!sub) continue;
+      for (const [sid, subSlot] of Object.entries(sub.slots)) {
+        const t = sid === 'laborer' ? 'laborer' : trade;
+        for (const pid of subSlot.persons) add(personById(s, pid), t);
+      }
+    }
+  }
+  return crews;
+}
+
+/* ── 情报 ── */
+
+/** 总览刷新间隔（时）：每名在岗采编把一天的工作摊薄 */
+export function intelInterval(s: GameState): number {
+  let editors = 0;
+  for (const org of orgsOfTpl(s, 'intel')) editors += onDuty(s, org, 'editor').length;
+  return editors ? Math.max(4, 24 / editors) : Infinity;
+}
+
+/** 各模板现有几株 */
+export function staffingByTpl(s: GameState): Partial<Record<OrgTplId, number>> {
+  const out: Partial<Record<OrgTplId, number>> = {};
+  for (const org of liveOrgs(s)) out[org.tpl] = (out[org.tpl] ?? 0) + 1;
+  return out;
+}
+
+export type { SlotDef };

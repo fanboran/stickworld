@@ -1,0 +1,218 @@
+/* 游戏状态类型——可 JSON 序列化的纯数据，逻辑层只读写这里。
+   口径：id 一律数字，0 表示"无"；对象用 id 做键、另备一张顺序表保证遍历稳定（确定性）。 */
+
+import type { ItemId, WipId } from '../catalog/items';
+import type { SkillId } from '../catalog/skills';
+import type { BuildingId } from '../catalog/buildings';
+import type { OrgTplId } from '../catalog/orgs';
+
+export type AttrKey = 'str' | 'int' | 'agi' | 'cft' | 'cmd';
+export const ATTR_KEYS: readonly AttrKey[] = ['str', 'int', 'agi', 'cft', 'cmd'];
+export const ATTR_NAMES: Record<AttrKey, string> = { str: '力量', int: '智力', agi: '敏捷', cft: '工艺', cmd: '指挥' };
+
+export interface Gear {
+  weapon: ItemId | null;
+  shield: boolean;
+  armor: ItemId | null;
+  helm: boolean;
+  /** 携带弹药（箭矢） */
+  ammo: number;
+}
+
+export interface Person {
+  id: number;
+  name: string;
+  /** 所在组织（0＝待业） */
+  org: number;
+  slot: string;
+  attr: Record<AttrKey, number>;
+  /** 会的手艺——知识长在人身上 */
+  skills: SkillId[];
+  gear: Gear;
+  /** 伤病：剩余恢复时数 */
+  injured: number;
+  /** 待业累计时数（离城判定用） */
+  idleT: number;
+  /** 开创班底：不会因待业离城 */
+  founder?: boolean;
+  /** 天赋名（有名有姓的人才） */
+  talent?: string;
+  /** 动员前的原岗（复员时归建） */
+  prev?: { org: number; slot: string };
+}
+
+/** 槽：直接派的人 ＋ 入驻的机构（机构占一个坑位） */
+export interface Slot {
+  persons: number[];
+  inst: number;
+}
+
+export interface Org {
+  id: number;
+  tpl: OrgTplId;
+  /** 城市根组织（市政厅）——不可解散 */
+  hall: boolean;
+  name: string;
+  /** 上级组织与所在的槽（根组织为 0/''） */
+  hostOrg: number;
+  hostSlot: string;
+  slots: Record<string, Slot>;
+  /** 所驻建筑实例（无建筑的组织为 null） */
+  bldg: { b: BuildingId; idx: number } | null;
+  /** 指令面板当前选项（选项名）与训练/科研设置 */
+  settings: Record<string, string | number>;
+  trainLv: number;
+  trainProg: number;
+}
+
+export interface BuildingInst {
+  /** 已装软装 */
+  interior: Record<string, boolean>;
+  /** 入驻的组织（0＝空座） */
+  org: number;
+  /** 已建层数 */
+  storeys: number;
+  /** 专收某类货（预留） */
+  accepts?: string;
+}
+
+export interface CityCell {
+  b: BuildingId;
+  idx: number;
+}
+
+export type OrderKind = 'shell' | 'floor' | 'interior';
+
+export interface OrderPhase {
+  id: string;
+  name: string;
+  trade: 'laborer' | 'carpenter' | 'roofer';
+  /** 工作量（结构量） */
+  vol: number;
+  cost: Partial<Record<ItemId, number>>;
+  deps: string[];
+  /** 已完成的工作量 */
+  done: number;
+  finished: boolean;
+  /** 料款已付 */
+  paid: boolean;
+  /** 上拍因缺料停工 */
+  waiting: boolean;
+}
+
+export interface BuildOrder {
+  kind: OrderKind;
+  b: BuildingId;
+  /** 加装/在建的软装 id（其余单为空串） */
+  item: string;
+  /** 目标建筑实例下标（新建单为 -1） */
+  idx: number;
+  side: 'left' | 'right' | 'sat';
+  vol: number;
+  /** 软装安装进度 */
+  done: number;
+  phases: OrderPhase[];
+}
+
+/** 筹建单：经办人坐在上级槽里跑腿，跑满 need 时组织成立 */
+export interface OrgTask {
+  hostOrg: number;
+  slot: string;
+  tpl: OrgTplId;
+  pid: number;
+  prog: number;
+  need: number;
+}
+
+export type FeedCls = '' | 'good' | 'warn' | 'bad';
+export interface FeedItem {
+  t: number;
+  text: string;
+  cls: FeedCls;
+}
+
+export interface ArmyState {
+  /** 已动员的人员 */
+  mobilized: number[];
+}
+
+/** 世界层（势力版图/节点/远征）自由结构——由 world 模块自己解释 */
+export interface WorldState {
+  [k: string]: unknown;
+}
+
+export interface MetaState {
+  stats: Record<string, number>;
+  stamps: Record<string, number>;
+  tutorial: { step: number; done: boolean };
+}
+
+/** 旋钮：节奏与容量的集中调节处（调参只改这里） */
+export interface Knobs {
+  /** 采集：人时产量 */
+  gather: number;
+  /** 生产局泛采集（没专门队时的兜底） */
+  deptGather: number;
+  /** 搬运：人时运量 */
+  haul: number;
+  /** 制造：人时批次 */
+  craft: number;
+  /** 未通报场地的搬运折损（调度在岗免） */
+  uninfo: number;
+  /** 通报线：场地堆过线才派信使 */
+  notify: number;
+  /** 仓库每类容量（按座数叠乘） */
+  cap: number;
+  /** 研究进度：人时 */
+  research: number;
+  /** 场地货单品入库上限 */
+  rawCap: number;
+}
+
+export const DEFAULT_KNOBS: Knobs = {
+  gather: 0.8,
+  deptGather: 0.4,
+  haul: 1.2,
+  craft: 0.6,
+  uninfo: 0.5,
+  notify: 40,
+  cap: 600,
+  research: 0.5,
+  rawCap: 200,
+};
+
+export interface GameState {
+  ver: number;
+  seed: number;
+  /** 游戏内经过的时数（1 时 = 1 秒 ×1 速） */
+  hours: number;
+  seq: { person: number; org: number };
+  knobs: Knobs;
+  /** 仓库库存 */
+  res: Partial<Record<ItemId, number>>;
+  /** 场地堆："地形|物品" → 数量 */
+  piles: Record<string, number>;
+  /** 厂内半成品：orgId → 各半成品数量 */
+  wip: Record<number, Partial<Record<WipId, number>>>;
+  /** 各路流速（每时），表现层画 +/- 用 */
+  rates: Record<string, number>;
+  people: Record<number, Person>;
+  orgs: Record<number, Org>;
+  orgOrder: number[];
+  buildings: Record<BuildingId, BuildingInst[]>;
+  cityLeft: CityCell[];
+  cityRight: CityCell[];
+  citySat: CityCell[];
+  buildOrders: BuildOrder[];
+  orgTasks: OrgTask[];
+  /** 收货开关：某场地货是否搬回仓 */
+  intake: Partial<Record<ItemId, boolean>>;
+  /** 军械损耗累计（手推车/铁剑） */
+  wear: { cart: number; sword: number };
+  timers: { hr: number; pop: number; satHint: number };
+  upgraded: boolean;
+  feed: FeedItem[];
+  army: ArmyState;
+  world: WorldState;
+  meta: MetaState;
+}

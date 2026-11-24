@@ -1,0 +1,22 @@
+{
+  "name": "stick-minigame",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "火柴人放置小城——由组织模拟台长出的独立放置小游戏（核心模拟层无渲染/平台依赖）",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "shots": "node scripts/shots.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0",
+    "vite": "^5.4.0",
+    "vitest": "^2.1.0"
+  }
+}

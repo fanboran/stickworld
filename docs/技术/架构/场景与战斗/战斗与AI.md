@@ -501,3 +501,57 @@ modules/combat/
 - **分离不反转意图**（`_sep_no_reverse`，sim/节点双链同口径）：SWL PushApart 推的是刚体位置、从不反转移动意图——旧归一混合下逆意图推力压过意图即倒走（朝向翻转源头之一）。现反向推力压过走力 = **零速顶住**（velocity=0 自动落进卡死看门狗的无意图豁免，压阵单位不再被误判卡死吃随机推力），否则按横向分量偏航全速前进。前向/顶住二值，硬重叠归位置修正。
 - **分离错峰**：节点链扫描按实例奇偶相位错开（`_sep_phase`）；sim 链配对半交替（每对重叠偶轮低 sid 侧吃全额修正、奇轮高 sid 侧——两轮合计仍推完整重叠量，全场不再 15Hz 同刻同拍弹开成波浪）。
 - **换档斜坡**（`_speed_mult_chain` 单点维护倍率链）：run 档进/退/强制跑全部加速度限幅逼近不瞬跳（SWL walkPower/Run 力模型的连续速度观感等价物），退档减速带内维持跑步步态（步频随速度联动），掉进走速带自然换 walk。
+
+
+### 8.9 武器身份数值与群体割韭菜（weapon_stats 单一真相源）
+
+八类武器（剑/斧/锤/矛/戟/弓/弩/投石索；镐/杖/祭司为生产/施法/治疗位）的
+战斗身份——伤害乘子/冷却基准/射程/二线/破甲/横扫/穿透/击退倍率/眩晕/拒马/
+弹道——全部在 `modules/units/scripts/entity/weapon_stats.gd`（代码表）。
+分层：本表 = 武器类型身份（斧就是慢而重，无论谁拿）；`config/units/stickmen.tres`
+行 = 兵种数值锚（HP/单发/冷却档，重挂时经 `weapon_balance.apply` 覆盖挂载点，
+兵种档优先）。兵种映射 `WEAPON_DEF_ID`（weapon_balance.gd）；WeaponType 枚举
+真相源 = `stick_rig/api.gd`（0~6 既有段 + 7~11 战斗线追加段，NONE=6 序列化值
+不移位）。
+
+群体割韭菜三式按武器显式分配（消费端 `weapon_strike.gd`）：
+
+- **横扫**（扇形多目标满伤）：戟 3 人/100°（`sweep_count`，走
+  `collect_strike_targets` 既有 AOE 链）。
+- **穿透**（贯穿一直线递减伤）：矛近战直线 2 人（`collect_pierce_targets`）、
+  弩弹道三连穿（`arrow_projectile.pierce_left`，弹体继续飞伤害递减）。
+- **击退连锁**（撞飞后排）：锤/投石索（`knockback_chain` 旗标 → DamagePipeline
+  `_apply_knockback_chain` → `knockback_chain.gd` 纯逻辑助手：身后锥面找后排、
+  40% 连锁伤 + 50% 二次击退 + 顿挫，深度 1 防共振）。
+- **拒马反击**：矛/戟守阵——冲锋者撞长柄按概率顶停（0.4s 硬直+推回）。
+
+数值口径与几刀死矩阵见 [`docs/项目/交接/战斗平衡表.md`](../../../项目/交接/战斗平衡表.md)
+（真源 = weapon_stats.gd + stickmen.tres，重调时同批改）。
+
+### 8.10 攻城战（siege 子域）
+
+`modules/combat/scripts/siege/` 四件套：
+
+- **`siege_structure.gd`**（SiegeStructure）：城墙段/城门/云梯/攻城塔/冲车/
+  投石车/巷战房屋的战斗侧基座——几何拼装建模，HealthComponent 入血走
+  DamagePipeline 单入口；墙/门/房入 building 组吃 ×0.3 钝化（徒手拆城是
+  下策，器械是破城效率正解），器械全伤可拆（守军出门拆器械是正解）。
+- **`siege_battle.gd`**（BattleInstance 攻城子域，宿主只留 facade）：结构登记、
+  攻防阶段（`wall` 城墙攻坚 → 城门毁 → `street` 巷战）、运动链 x 钳边
+  （墙段挡通行；云梯/已展开攻城塔开攀登通道放行 = 登城；破段天然通道）、
+  阵营敌结构序列（并入存活敌缓存——目标选举/遇阻打通自然集火城门；
+  结构不入 `_units_*`，胜负清点只数士兵）。城门 = 守城战胜利目标
+  （02-战斗 §八-A）：破门不直接结束战斗。
+- **`siege_engine_ai.gd`**：器械动线——冲车贴门重击（破门主力）、攻城塔贴墙
+  展开（开通道）、投石车驻射落点 AOE+击退（远程压制）。器械不是 AI 单位，
+  只按节奏推进作业；守军可将其作敌结构攻击。
+- **`stronghold_form.gd`**：战形按据点类型（完整版蓝图 §3.1）——营地=野战
+  列阵（无结构）、要塞=城墙攻坚（墙段+城门+四器械+城内房群）、城镇=巷战
+  （开局 street、房群掩体）。`deploy` 落场入口（结构挂地图 BuildingHost 层——
+  挂 map 根/EntityHost 会破坏 hd2d billboard 合成，实测角色全数失影）。
+
+运动链接线：`battle_sim_grid.siege_host`（BattleInstance.setup 注入）→ x 轴
+钳边查宿主攻城子域；behavior_move 拦路候选并入敌结构（士兵被墙拦住即攻击
+拦段——打通态，遇阻接战既有语义复用）。攻城演练场
+`tests/dev/siege_arena.tscn`（带窗分镜截图/`STICK_SIEGE_HEADLESS=1` 无头
+里程碑验证）。

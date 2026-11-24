@@ -42,7 +42,7 @@ func _make_arrow(y: float) -> Node2D:
 func _test_identity_2d() -> void:
 	# 无 fx_pos_remapper 组节点 = 2D 图：remap 恒等 → 不产生任何偏移
 	var arrow := _make_arrow(400.0)
-	arrow.call("_apply_visual_offset")
+	arrow.get("_vis").call("apply_offset")
 	var vr: Node2D = arrow.get_node_or_null("VisualRoot")
 	_runner.assert_true(vr != null, "绘制子节点应已收进 VisualRoot 容器")
 	_runner.assert_approx(vr.position.y, 0.0, 0.0001, "2D 图偏移恒 0")
@@ -55,7 +55,7 @@ func _test_hd2d_offset() -> void:
 	add_child(map)
 	map.add_to_group("fx_pos_remapper")
 	var arrow := _make_arrow(400.0)
-	arrow.call("_apply_visual_offset")
+	arrow.get("_vis").call("apply_offset")
 	var vr: Node2D = arrow.get_node_or_null("VisualRoot")
 	# 出弓点脚线（首帧位置 + 70，weapon_ranged 的 from 抬升量回推）= 470
 	var ground: float = 470.0
@@ -75,7 +75,7 @@ func _test_hd2d_offset() -> void:
 func _test_collision_kept() -> void:
 	# 碰撞形状必须是 Area2D 直接子级：换容器不能把判定一起搬走
 	var arrow := _make_arrow(400.0)
-	arrow.call("_apply_visual_offset")
+	arrow.get("_vis").call("apply_offset")
 	var shape: Node = arrow.get_node_or_null("CollisionShape2D")
 	if shape == null:
 		# 场景里碰撞体可能被改名，按类型兜底查找

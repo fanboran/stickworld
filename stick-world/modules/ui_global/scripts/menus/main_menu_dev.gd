@@ -32,10 +32,14 @@ static func build_shortcuts(menu: Node) -> void:
 	box.offset_top = -120.0
 	box.offset_bottom = 120.0
 	menu.add_child(box)
-	# 组头/组脚：暖墨半透明（与版本角标同族，亮天空上可读），自述临时 + ESC 出口
+	# 组头/组脚：暖墨实色（亮天空上可读），自述临时 + ESC 出口。
+	# StickKit.label 的 HINT 档自带 TEXT_DIM 的 modulate，字体色 override 会被
+	# modulate 再乘一次（0.8 × 0.55 ≈ 0.44，实测糊成一片）——这里显式还原
+	# modulate，只让 font_color 管亮度。
 	var head := StickKit.label(box, "—— 临时演示入口（随时撤）——", StickKit.LabelKind.HINT)
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	head.add_theme_color_override("font_color", Color(0.30, 0.20, 0.14, 0.80))
+	head.modulate = Color.WHITE
+	head.add_theme_color_override("font_color", Color(0.30, 0.20, 0.14, 0.82))
 	for item: Dictionary in DEV_SHORTCUTS:
 		var btn := StickKit.sketch_button(box, String(item["label"]),
 				func() -> void: menu.get_tree().change_scene_to_file(String(item["path"])),
@@ -44,7 +48,8 @@ static func build_shortcuts(menu: Node) -> void:
 		btn.bg_alpha = 0.62
 	var hint := StickKit.label(box, "场景内按 ESC 可退回主页", StickKit.LabelKind.HINT)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.add_theme_color_override("font_color", Color(0.30, 0.20, 0.14, 0.60))
+	hint.modulate = Color.WHITE
+	hint.add_theme_color_override("font_color", Color(0.30, 0.20, 0.14, 0.68))
 
 
 ## QA 场景重定向：`--qa-scene=res://...` 启动即切到指定场景。导出包模板

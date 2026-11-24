@@ -17,8 +17,10 @@ var _category_buttons: Dictionary = {}
 ## 当前设置值：key -> value（应用时写 ConfigManager）
 var _values: Dictionary = {}
 
-## 面板尺寸（充分容纳分类 + 字段，不做小面板）
-const PANEL_SIZE: Vector2 = Vector2(880, 620)
+## 面板尺寸（充分容纳分类 + 字段，不做小面板）。
+## 宽度按「控制」页键鼠图的可读性定：880 宽时右侧内容区约 650px，104 键
+## 键帽被压到 ~9px 字、标注叠成一片（审计实测）；1080 宽把键帽字抬到可读档。
+const PANEL_SIZE: Vector2 = Vector2(1080, 660)
 
 ## 主菜单场景路径（游戏内「回到主菜单」用）
 const MAIN_MENU_SCENE := "res://modules/ui_global/scenes/menus/main_menu.tscn"
@@ -253,10 +255,23 @@ func _add_field_row(field: Dictionary) -> void:
 			s.max_value = field["max"]
 			s.step = field["step"]
 			s.value = _values[key]
-			s.custom_minimum_size = Vector2(240, 0)
+			s.custom_minimum_size = Vector2(300, 0)
 			s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			row.add_child(s)
+			# 数值读数：滑块只有长度没有刻度，玩家无法知道当前是 60 秒还是 300 秒
+			#（审计实测「自动存档间隔」只有一条无标注轨道）；右侧固定宽读数，
+			# 拖动即时刷新，和轨道同一行。
+			var value_l := Label.new()
+			value_l.custom_minimum_size = Vector2(56, 0)
+			value_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			value_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			value_l.modulate = StickTokens.TEXT_DIM
+			row.add_child(value_l)
+			var refresh_value := func(v: float) -> void:
+				value_l.text = _format_slider_value(field, v)
+			s.value_changed.connect(refresh_value)
 			s.value_changed.connect(_on_field_changed.bind(key))
+			refresh_value.call(float(s.value))
 			widget = s
 		"option":
 			var o := SketchOptionButton.new()
@@ -278,6 +293,14 @@ func _add_field_row(field: Dictionary) -> void:
 		widget.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		if widget is OptionButton or widget is CheckButton:
 			widget.disabled = true
+
+
+## 滑块读数格式：整数步进不显示小数（60 秒不写成 60.0），细步进保留两位。
+func _format_slider_value(field: Dictionary, value: float) -> String:
+	var step := float(field.get("step", 1.0))
+	if step >= 1.0:
+		return "%d" % int(round(value))
+	return "%.2f" % value
 
 
 # ─────────────────────────────── 应用 / 恢复 ────────────────────────────────

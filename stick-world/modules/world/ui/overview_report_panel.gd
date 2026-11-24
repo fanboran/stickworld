@@ -118,10 +118,14 @@ func _stat_card(parent: Control, title: String, value: String) -> void:
 	box.add_theme_constant_override("separation", 2)
 	card.add_child(box)
 	StickKit.label(box, title, StickKit.LabelKind.HINT)
-	StickKit.label(box, value, StickKit.LabelKind.SECTION)
+	# 关键数值走 HUD 档（17）而不是 SECTION（14）：报表的第一眼是数字，
+	# 数值比小标题还小会读成脚注。
+	var value_l := StickKit.label(box, value, StickKit.LabelKind.BODY, StickTokens.ACCENT)
+	value_l.add_theme_font_size_override("font_size", StickTokens.FONT_HUD)
 
 
-## 政权排行（按名下城市数）：玩家行用琥珀高亮
+## 政权排行（按名下城市数）：玩家行用琥珀高亮；城数右对齐成列，
+## 不跟政权名跑（名字长短不一时数字会忽左忽右）
 func _add_faction_ranking(ws: Node) -> void:
 	StickKit.label(_body, "势力排行", StickKit.LabelKind.SECTION)
 	var counts: Dictionary = {}
@@ -140,8 +144,11 @@ func _add_faction_ranking(ws: Node) -> void:
 				str(faction.name) if faction != null and "name" in faction else fid)
 		var row := StickKit.row(_body, 10)
 		var color := StickTokens.ACCENT if fid == "player" else StickTokens.TEXT
-		StickKit.label(row, "%d. %s" % [i + 1, name], StickKit.LabelKind.BODY, color)
-		StickKit.label(row, "%d 城" % int(counts[fid]), StickKit.LabelKind.HINT, color)
+		var name_l := StickKit.label(row, "%d. %s" % [i + 1, name], StickKit.LabelKind.BODY, color)
+		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var count_l := StickKit.label(row, "%d 城" % int(counts[fid]), StickKit.LabelKind.HINT, color)
+		count_l.custom_minimum_size = Vector2(72, 0)
+		count_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 
 func _add_wars() -> void:

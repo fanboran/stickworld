@@ -7,10 +7,13 @@ extends StickScreen
 ## 数据源 = AchievementAPI（定义表 + 解锁记录），悬停 tooltip 与点选详情并行。
 ## 挂 EMPIRE_PANEL 模态层（顶栏「成就」/K 键经接管工厂路由到本面板）。
 
-const ICON_SIZE := 40.0
+const ICON_SIZE := 44.0
 const GRID_COLS := 5
+## 图章卡最小体量（等宽铺满网格：旧实现只报内容自然宽，5 列挤在左侧一半，
+## 右侧整片空黑，读作没排完）
+const STAMP_MIN := Vector2(96.0, 96.0)
 ## 未获得剪影的调制色（灰暗但留轮廓可辨）
-const SILHOUETTE := Color(0.28, 0.3, 0.36, 0.55)
+const SILHOUETTE := Color(0.28, 0.3, 0.36, 0.62)
 
 
 func _init() -> void:
@@ -55,11 +58,15 @@ func _build_wall(scroll: ScrollContainer) -> void:
 		(groups[cat] as Array).append(def)
 	var flow := VBoxContainer.new()
 	flow.add_theme_constant_override("separation", 10)
+	# ScrollContainer 的子节点默认按内容自然宽，不铺满会只剩左半列（网格再设
+	# EXPAND 也分不到额外宽）；两者都吃满，图章才会按 5 列铺开。
+	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(flow)
 	for cat: String in order:
 		StickKit.section(flow, cat)
 		var grid := GridContainer.new()
 		grid.columns = GRID_COLS
+		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_theme_constant_override("h_separation", 10)
 		grid.add_theme_constant_override("v_separation", 10)
 		flow.add_child(grid)
@@ -72,8 +79,12 @@ func _make_stamp(def: Dictionary) -> PanelContainer:
 	var unlocked := AchievementAPI.is_unlocked(def_id)
 	var card := SketchPanel.new()
 	card.tone = SketchPanel.Tone.LIGHT if unlocked else SketchPanel.Tone.DARK
+	card.custom_minimum_size = STAMP_MIN
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	card.add_child(box)
 	var icon := TextureRect.new()
 	var tex := StickIcons.tex(StringName(String(def.get("icon", ""))))
@@ -88,8 +99,10 @@ func _make_stamp(def: Dictionary) -> PanelContainer:
 	var name_l := Label.new()
 	name_l.text = String(def.get("name_zh", def_id))
 	name_l.add_theme_font_size_override("font_size", StickTokens.FONT_HINT)
+	# 未获得不再是 TEXT_FAINT（32% 在黑底上只剩影子，看不清缺什么）；
+	# 与剪影图标同档，保持"可辨"但不与已获得抢。
 	name_l.add_theme_color_override("font_color",
-			StickTokens.TEXT if unlocked else StickTokens.TEXT_FAINT)
+			StickTokens.TEXT if unlocked else StickTokens.TEXT_DIM)
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(name_l)
 	# 悬停 + 点选详情（07 §三：悬停显示名称与获得条件）

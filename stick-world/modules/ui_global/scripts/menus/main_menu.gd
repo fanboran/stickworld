@@ -70,8 +70,12 @@ func _ready() -> void:
 	_version_label.text = "v%s · stick-world" % ProjectSettings.get_setting(
 			"application/config/version", "0.0.0")
 	_version_label.add_theme_font_size_override("font_size", StickTokens.FONT_HINT)
-	# 亮天空上 TEXT_FAINT 不可见：改暖墨半透明（与描边同族）
-	_version_label.modulate = Color(0.08, 0.06, 0.05, 0.55)
+	# 右下角压在暮色山/暗色地面带上：暖墨在深底上读不出（审计实测近乎隐身），
+	# 改用暖白 + 深墨描边——与标题同一墨色逻辑，任何背景都可读
+	_version_label.modulate = Color.WHITE
+	_version_label.add_theme_color_override("font_color", Color(0.95, 0.93, 0.88, 0.82))
+	_version_label.add_theme_color_override("font_outline_color", Color(0.05, 0.04, 0.03, 0.85))
+	_version_label.add_theme_constant_override("outline_size", 3)
 	# 标题曲（menu_title）：主菜单不经过 game_started，须显式请音乐总监进入菜单情境。
 	# 同时清掉上一局残留的 battle/interior 情境——autoload 常驻，不清会把战斗曲带进菜单。
 	if MusicDirector != null and MusicDirector.has_method("play_menu_music"):

@@ -11,9 +11,9 @@ extends Control
 ## 挂 UIRoot 高 z（模态 z=50 之上、F3 调试 z=100 之下）。
 
 const _SpinnerScript: GDScript = preload("res://modules/ui_global/scripts/menus/loading_spinner.gd")
-const BAR_WIDTH: float = 260.0
-const SUB_BAR_WIDTH: float = 186.0
-const SUB_BAR_HEIGHT: float = 4.0
+const BAR_WIDTH: float = 320.0
+const SUB_BAR_WIDTH: float = 220.0
+const SUB_BAR_HEIGHT: float = 5.0
 const TIP_INTERVAL: float = 2.5
 
 ## 过渡期提示（与 loading_screen 同池；轮换显示，加载期有活东西看）
@@ -38,6 +38,10 @@ var _tip_idx: int = 0
 
 func _ready() -> void:
 	add_to_group("world_loading_overlay")
+	# 载入屏是全局皮肤的一部分（01-设计语言 §1.0）：本层直挂场景树根，
+	# 不在任何 UIRoot 主题子树内——须自建 StickTheme，否则标题/阶段/提示
+	# 全部落回引擎默认字体，与手绘界面断层（审计实测）。
+	theme = StickTheme.create()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var bg := ColorRect.new()
@@ -49,13 +53,15 @@ func _ready() -> void:
 	center.set_anchors_preset(Control.PRESET_CENTER)
 	center.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	center.grow_vertical = Control.GROW_DIRECTION_BOTH
-	center.add_theme_constant_override("separation", 18)
+	center.add_theme_constant_override("separation", 22)
 	add_child(center)
-	# 标题（与过渡屏同一句游戏名——两屏无缝观感）
+	# 标题（与过渡屏同一句游戏名——两屏无缝观感）；展示级字号 + 暖白，
+	# 与主菜单标题同族——载入屏是玩家见到的第二块招牌，不做小字标题
 	_title_label = Label.new()
 	_title_label.text = "火柴人帝国模拟"
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title_label.add_theme_font_size_override("font_size", StickTokens.FONT_TITLE)
+	_title_label.add_theme_font_size_override("font_size", StickTokens.FONT_DISPLAY)
+	_title_label.add_theme_color_override("font_color", Color(0.99, 0.97, 0.92))
 	center.add_child(_title_label)
 	# 阶段文字（主信息行）
 	_label = Label.new()
@@ -65,17 +71,17 @@ func _ready() -> void:
 	center.add_child(_label)
 	var spinner := Control.new()
 	spinner.set_script(_SpinnerScript)
-	spinner.custom_minimum_size = Vector2(56, 56)
+	spinner.custom_minimum_size = Vector2(64, 64)
 	spinner.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	center.add_child(spinner)
-	# 两级进度条容器（条间距 5px——紧贴成一组，与组外元素仍隔 18px）
+	# 两级进度条容器（条间距 5px——紧贴成一组，与组外元素仍隔 22px）
 	var bars := VBoxContainer.new()
 	bars.add_theme_constant_override("separation", 5)
 	bars.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	center.add_child(bars)
 	# 主进度条（总阶段；与副条同亮同灭——纯文案阶段不假装有进度）
 	_bar_track = Control.new()
-	_bar_track.custom_minimum_size = Vector2(BAR_WIDTH, 6)
+	_bar_track.custom_minimum_size = Vector2(BAR_WIDTH, 8)
 	_bar_track.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_bar_track.clip_contents = true
 	_bar_track.visible = false
@@ -87,7 +93,7 @@ func _ready() -> void:
 	_bar_fill = ColorRect.new()
 	_bar_fill.color = StickTokens.ACCENT
 	_bar_fill.position = Vector2.ZERO
-	_bar_fill.size = Vector2(0, 6)
+	_bar_fill.size = Vector2(0, 8)
 	_bar_track.add_child(_bar_fill)
 	# 副进度条（当前阶段内部细分；更窄更矮更暗，视觉上从属于上条）
 	_sub_track = Control.new()
@@ -106,7 +112,7 @@ func _ready() -> void:
 	_sub_fill.position = Vector2.ZERO
 	_sub_fill.size = Vector2(0, SUB_BAR_HEIGHT)
 	_sub_track.add_child(_sub_fill)
-	# 底部提示（与过渡屏同池轮换）
+	# 底部提示（与过渡屏同池轮换）；TEXT_FAINT 在纯黑上读不清，升一档
 	_tip_label = Label.new()
 	_tip_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_tip_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -114,7 +120,7 @@ func _ready() -> void:
 	_tip_label.offset_top = -60.0
 	_tip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_tip_label.add_theme_font_size_override("font_size", StickTokens.FONT_HINT)
-	_tip_label.modulate = StickTokens.TEXT_FAINT
+	_tip_label.modulate = StickTokens.TEXT_DIM
 	_tip_label.text = LOADING_TIPS[0]
 	add_child(_tip_label)
 	visible = false

@@ -83,7 +83,9 @@ func _build_ui() -> void:
 	StickKit.vseparator(hbox)
 
 	# ── 2. 编制树 ──
-	var squad_section := StickKit.section(hbox, "编制")
+	# 段名「小队」而不叫「编制」：右侧还有一段「编制」（打开编制窗口），
+	# 两段同名会让玩家分不清哪边是清单、哪边是入口。
+	var squad_section := StickKit.section(hbox, "小队")
 	_squad_container = VBoxContainer.new()
 	_squad_container.add_theme_constant_override("separation", 2)
 	squad_section.add_child(_squad_container)

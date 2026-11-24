@@ -62,7 +62,7 @@ func _deferred_refresh() -> void:
 
 func _build_content() -> void:
 	_header = VBoxContainer.new()
-	_header.add_theme_constant_override("separation", 2)
+	_header.add_theme_constant_override("separation", 4)
 	_body.add_child(_header)
 	_tab_bar = SketchTabBar.new()
 	for t in TABS:
@@ -78,6 +78,10 @@ func _build_content() -> void:
 	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content.add_theme_constant_override("separation", 8)
 	_scroll.add_child(_content)
+	# 固定页脚：把窗口底部从"内容没铺满的黑洞"变成操作提示位（B/ESC 关闭、
+	# 页签分工）。快捷栏同款提示口径，进窗口即有可发现性。
+	StickKit.label(_body, "B / ESC 关闭 · 页签：组织 / 建筑 / 仓库 / 总览",
+			StickKit.LabelKind.HINT)
 
 
 func content_box() -> VBoxContainer:
@@ -109,18 +113,18 @@ func _refresh() -> void:
 
 
 func _build_header() -> void:
-	var top := StickKit.row(_header, 10)
+	# 第一行：时间 / 人口 / 待业（玩家最常读的三项，正文档）；右侧留动作位。
+	var top := StickKit.row(_header, 12)
 	StickKit.label(top, "时 %.1f" % api.get_hours(), StickKit.LabelKind.BODY)
 	StickKit.label(top, "人口 %d / 床位 %d" % [api.get_population(), api.get_housing_cap()], StickKit.LabelKind.BODY)
 	var idle := 0
 	for p in api.get_people():
 		if String(p.get("org_id", "")).is_empty() and not bool(p.get("soldier", false)):
 			idle += 1
-	StickKit.label(top, "待业 %d" % idle, StickKit.LabelKind.BODY)
-	var parts: Array = []
-	for gid in ["log", "crops", "timber", "plank", "iron_ingot", "iron_sword", "charcoal", "coin"]:
-		parts.append("%s %d" % [String(DB.goods_name(gid)), int(api.get_stocks().get(gid, 0.0))])
-	StickKit.label(top, "  ".join(parts), StickKit.LabelKind.HINT)
+	StickKit.label(top, "待业 %d" % idle, StickKit.LabelKind.HINT)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(spacer)
 	if not api.state.first_org_of_template("standing_army").is_empty():
 		var soldiers := 0
 		for person in api.get_people():
@@ -135,6 +139,17 @@ func _build_header() -> void:
 	if api.state.building("town_hall", 0).is_empty():
 		StickKit.auto_button(top, "建立聚落", func() -> void: api.found_settlement(),
 				StickKit.ButtonKind.ACCENT, 26.0)
+	# 第二行：库存总览单独成行（旧实现和人口/时间挤同一 HBox，一串数字糊成一句）；
+	# 自动换行防窄窗口溢出。
+	var parts: Array = []
+	for gid in ["log", "crops", "timber", "plank", "iron_ingot", "iron_sword", "charcoal", "coin"]:
+		parts.append("%s %d" % [String(DB.goods_name(gid)), int(api.get_stocks().get(gid, 0.0))])
+	var stock_row := StickKit.row(_header, 8)
+	StickKit.label(stock_row, "库存", StickKit.LabelKind.HINT)
+	var stock_l := StickKit.label(stock_row, "   ".join(parts), StickKit.LabelKind.HINT)
+	stock_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stock_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if api.state.building("town_hall", 0).is_empty():
 		StickKit.label(_header, "当前是流浪队伍：先「建立聚落」拿到市政厅/仓库，再按组织页搭生产线",
 				StickKit.LabelKind.HINT)
 

@@ -56,9 +56,11 @@ func _apply_slot_z_orders() -> void:
 		system.z_index = LayerOrder.Z_SYSTEM
 
 
-## 图鉴接管 collection 预设（顶栏「图鉴」/ J 键走真面板；未登记环境回退占位）。
+## 图鉴接管独立预设 codex（暂停菜单「图鉴」/ I 键）；**不再占用 collection**——
+## collection 是成就图章墙的预设（成就服务装配时登记），图鉴此前把同一预设
+## 覆盖掉，导致图章墙在游戏内永远打不开（审计实测）。两个面板各用各的键。
 func _register_codex_opener() -> void:
-	UIAPI.register_empire_panel_opener("collection", func(layer: Control) -> void:
+	UIAPI.register_empire_panel_opener("codex", func(layer: Control) -> void:
 		UIAPI.open_codex(layer))
 
 

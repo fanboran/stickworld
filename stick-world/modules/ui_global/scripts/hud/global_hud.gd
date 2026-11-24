@@ -25,7 +25,7 @@ const EMPIRE_PRESETS: Dictionary = {
 ## 顶栏按钮群管线图标（设置齿轮已挂 tscn；icon_max_width 防挤压短文本）
 const TOPBAR_MOTIFS: Dictionary = {
 	"FormationButton": &"战鼓", "OrgButton": &"旗帜", "OverviewButton": &"账本",
-	"TechButton": &"科技树", "LogisticsButton": &"手推车", "CollectionButton": &"奖章",
+	"TechButton": &"羽毛笔", "LogisticsButton": &"手推车", "CollectionButton": &"奖章",
 	"CenteredButton": &"罗盘", "PlaceholderPreviewButton": &"放大镜",
 }
 ## 材料面板（顶栏下方左侧横条，ResourceBar 挂这里）

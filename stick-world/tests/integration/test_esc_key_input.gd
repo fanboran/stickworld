@@ -18,7 +18,7 @@ var _game_root: Node = null
 
 func _ready() -> void:
 	_runner = TestRunner.new()
-	_runner.add_test("ESC 真实按键链路：开暂停菜单/占位压栈/ESC 逐层退栈", _test_esc_key_chain, true)
+	_runner.add_test("ESC 真实按键链路：开暂停菜单/功能面板压栈/ESC 逐层退栈", _test_esc_key_chain, true)
 	_run_tests_async()
 
 

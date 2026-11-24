@@ -2,28 +2,24 @@ class_name SiegeStructure
 extends Node2D
 ## 攻城结构体 —— 城墙/城门/云梯/攻城塔/冲车/投石车/巷战房屋的战斗侧基座。
 ##
-## 定位（战斗线「攻城战」批次，建模用几何拼装——精细美术归建筑/装备线后续替换）：
-##   kind       阻挡  可破坏  参战阵营  语义
-##   wall       ✓     ✓(×0.3)  守方     城墙段：阻挡通行，破段即通
-##   gate       ✓     ✓(×0.3)  守方     城门：守城战胜利目标，破门=巷战阶段
-##   house      ✓     ✓(×0.3)  守方     巷战房屋：掩体+可破坏（破城后战场扩入城内）
-##   ladder     ✗     ✓        攻方     云梯：贴墙架设=该墙段开出攀登通道
-##   tower      ✓(行进中) ✓    攻方     攻城塔：推到墙边展开=攀登通道（行进中挡道）
-##   ram        ✗     ✓        攻方     冲车：对城门重击（破门主力）
-##   catapult   ✗     ✓        攻方     投石车：远程抛石压制（落点 AOE+器械伤）
+## 双层表达（逻辑面 + 视觉面）：
+##   逻辑面（本节点 2D）：HP/阵营/阻挡 x 带/攀登通道/器械动线——攻城机制的
+##   单一真相源，全部走 DamagePipeline 单入口；结构不入 BattleInstance 的
+##   faction 单位列表（胜负清点只数士兵）。
+##   视觉面：墙段/城门/房屋 = HD-2D 3D 侧实体（生产同款石盒墙 run +
+##   gatehouse/民居烘卡，经地图 `_hd` duck 落卡，见 Hd2dAPI.spawn_card_at /
+##   spawn_wall_run）；器械（云梯/塔/冲车/投石车）= 2D 木构件拼装
+##   （siege_visuals.gd，TextureGenAPI 木纹 CPU 贴图——building_kit 构件词汇）。
+##   损毁表现 = 就地 dressing（碎块/破门洞/尘土），不做整屏染色。
 ##
-## 伤害路径：全部走 DamagePipeline 单入口（HealthComponent 子节点）；城门/城墙/
-## 房屋入 group "building" 吃建筑钝化 ×0.3（箭矢刮墙慢、冲车/投石重击快——
-## 攻城器械是破城效率的正解，徒手拆城是下策）。器械不入 group（机械全伤可拆）。
-##
-## 胜利点语义（02-战斗 §八-A）：城门 = 守城战胜利目标——AI 目标选举里它是
-## 攻方最近的"敌建筑"，破门不直接结束战斗（battle 实例切巷战阶段，战斗打到
-## 一方失去作战能力为止）。结构体不进 BattleInstance 的 faction 单位列表——
-## 胜负清点（全灭判定）只数士兵，不数建筑。
-##
-## 阻挡语义：wall/gate/house 存续期在其 x 跨度上阻挡双方通行（BattleSim 运动
-## 链 obstacle 钳边，见 battle_sim_grid.clip_axis）；云梯/攻城塔在该跨度上开
-## 攀登通道（has_passage_at），破城（gate/wall 段死亡）即天然通道。
+## kind      阻挡  可破坏  阵营  语义
+## wall      ✓     ✓(×0.3)  守方  城墙段：z 向石盒 run，破段即洞
+## gate      ✓     ✓(×0.3)  守方  城门：守城战胜利目标（02-战斗 §八-A），破门=巷战
+## house     ✓     ✓(×0.3)  守方  巷战房屋：掩体+可破坏（城内民居/商铺卡）
+## ladder    ✗     ✓        攻方  云梯：贴墙架设=该处开出攀登通道
+## tower     ✓(行进中) ✓    攻方  攻城塔：推到墙边展开=攀登通道（行进中挡道）
+## ram       ✗     ✓        攻方  冲车：对城门重击（破门主力）
+## catapult  ✗     ✓        攻方  投石车：远程抛石压制（落点 AOE+器械伤）
 
 ## 结构种类
 const KIND_WALL := "wall"
@@ -40,6 +36,12 @@ const BLOCKING_KINDS: Array = [KIND_WALL, KIND_GATE, KIND_HOUSE, KIND_TOWER]
 const BUILDING_KINDS: Array = [KIND_WALL, KIND_GATE, KIND_HOUSE]
 ## 登城通道提供者（架设/展开后在所属墙段开攀登点）
 const PASSAGE_KINDS: Array = [KIND_LADDER, KIND_TOWER]
+## 城门视觉卡（gatehouse 烘卡——城门楼）
+const GATE_CARD := "gatehouse_w8"
+## 视觉件装配库（器械木构件/碎块/破门洞；同模块 preload）
+const SiegeVis := preload("res://modules/combat/scripts/siege/siege_visuals.gd")
+## 民居卡池（巷战房屋默认轮换；deploy 可逐屋点名）
+const HOUSE_POOL: Array = ["house_w8", "shop_w8", "townhouse_w12", "rowhouse_w12", "cottage_w6"]
 
 ## 结构种类（setup 注入）
 var kind: String = KIND_WALL
@@ -47,9 +49,9 @@ var kind: String = KIND_WALL
 var faction_id: int = 2
 ## x 跨度半宽（px；障碍钳边/通道判定用）
 var half_w: float = 40.0
-## 视觉高（px；墙/塔的高，其他种类默认）
+## 视觉高（px；2D dressing/器械装配参考）
 var body_h: float = 160.0
-## 行走带顶/底（世界 y；视觉贴地带用，setup 注入）
+## 行走带顶/底（世界 y；setup 注入）
 var band_top: float = 0.0
 var band_bottom: float = 0.0
 ## 攻城塔专用：已展开（贴墙）= 该处开攀登通道；行进中 = 移动障碍
@@ -59,8 +61,26 @@ var engine_ai: RefCounted = null
 ## 所属战斗实例（死亡回调/登城通道登记用；add_child 进战斗地图时注入）
 var battle: Node = null
 
+# ── 视觉面参数（deploy 注入；缺省就地推导——不影响任何逻辑判定）──
+## 所属地图（落卡经 map._hd duck；null = 退化 2D 剪影）
+var map_ref: Node = null
+## 城墙档（1 夯土矮墙 / 2 标准石墙 / 3 大型石墙——spawn_wall_run 选高）
+var wall_tier: int = 2
+## 城墙段 z 向跨度（画布 px；0 = 未给，按锚点 ±72 兜底）
+var vis_z0_px: float = 0.0
+var vis_z1_px: float = 0.0
+## 房屋卡名（空 = HOUSE_POOL 按锚点 x 稳定轮换）
+var house_card: String = ""
+
 ## 结构被毁（kind 参数；battle/演练场驱动订阅——破门=切巷战阶段）
 signal structure_destroyed(structure: Node)
+
+## 3D 视觉实体（墙 run / 烘卡；null = 未落或退化 2D）
+var _vis3d: Node3D = null
+## 损毁 dressing（碎块/破门洞；挂本节点 2D 侧）
+var _dressing: Node2D = null
+## 中度损毁已 dressing（<55% 一次性小碎块）
+var _dressed_light: bool = false
 
 
 ## 注入结构参数（须在 add_child 前调用）：
@@ -101,94 +121,71 @@ func setup(p_kind: String, p_faction: int, p_half_w: float, p_body_h: float,
 func _ready() -> void:
 	# 建筑层 z=2（BuildingHost 同层约定）：单位(EntityHost z=3)行进在结构前景
 	z_index = 2
-	queue_redraw()
+	_attach_visual.call_deferred()
+
+
+## 视觉装配（deferred：global_position 已就位）：
+## 墙/门/房 → 3D 侧（生产石盒墙 run / 烘卡）；器械 → 2D 木构件拼装子节点。
+## 无地图/_hd（单测桩、非 HD-2D 图）→ 退化 2D 剪影（_draw 兜底），零逻辑影响。
+func _attach_visual() -> void:
+	var pos := global_position
+	match kind:
+		KIND_LADDER, KIND_TOWER, KIND_RAM, KIND_CATAPULT:
+			add_child(SiegeVis.build_engine(kind, half_w * 2.0, body_h))
+		_:
+			var hd: Node = _map_hd()
+			if hd == null:
+				return  # 退化剪影（_draw 兜底）
+			if kind == KIND_WALL:
+				var z0: float = vis_z0_px if vis_z0_px > 0.0 else pos.y - 72.0
+				var z1: float = vis_z1_px if vis_z1_px > 0.0 else pos.y + 72.0
+				_vis3d = hd.spawn_wall_run(pos.x, minf(z0, z1), maxf(z0, z1), wall_tier)
+			elif kind == KIND_GATE:
+				_vis3d = hd.spawn_card_at(GATE_CARD, pos.x, pos.y, {})
+			elif kind == KIND_HOUSE:
+				var card: String = house_card
+				if card.is_empty():
+					card = str(HOUSE_POOL[int(absf(pos.x)) % HOUSE_POOL.size()])
+				_vis3d = hd.spawn_card_at(card, pos.x, pos.y, {})
+
+
+## 地图的 HD-2D 世界（duck 探查：map_ref._hd；null = 非 HD-2D 语境）
+func _map_hd() -> Node:
+	if map_ref == null or not is_instance_valid(map_ref):
+		return null
+	return map_ref.get("_hd") if "_hd" in map_ref else null
 
 
 func _draw() -> void:
-	_draw_body()
-	_draw_damage_tint()
-
-
-## 几何拼装（按种类分色分形；原点 = 地面线锚点）
-func _draw_body() -> void:
-	var band_h: float = maxf(band_bottom - band_top, 1.0)
-	match kind:
-		KIND_WALL:
-			# 城墙段：石灰色立墙贯穿行走带（顶部垛口锯齿）
-			var col := Color(0.62, 0.62, 0.66)
-			draw_rect(Rect2(-half_w, -body_h, half_w * 2.0, body_h + band_h), col)
-			draw_rect(Rect2(-half_w, -body_h, half_w * 2.0, 10.0), col.darkened(0.25))
-			var merlon_w: float = half_w * 0.4
-			for i in 3:
-				draw_rect(Rect2(-half_w + i * merlon_w * 2.2, -body_h - 10.0, merlon_w, 10.0), col)
-		KIND_GATE:
-			# 城门：木门拱（嵌在墙段视觉里——左右各留半段墙）
-			draw_rect(Rect2(-half_w * 2.6, -body_h, half_w * 1.6, body_h + band_h), Color(0.62, 0.62, 0.66))
-			draw_rect(Rect2(half_w, -body_h, half_w * 1.6, body_h + band_h), Color(0.62, 0.62, 0.66))
-			draw_rect(Rect2(-half_w, -body_h * 0.9, half_w * 2.0, body_h * 0.9 + band_h), Color(0.45, 0.3, 0.16))
-			draw_rect(Rect2(-half_w, -body_h * 0.9, half_w * 2.0, 8.0), Color(0.3, 0.2, 0.1))
-		KIND_HOUSE:
-			# 巷战房屋：木墙 + 双坡顶
-			draw_rect(Rect2(-half_w, -body_h * 0.7, half_w * 2.0, body_h * 0.7 + band_h * 0.5), Color(0.55, 0.42, 0.28))
-			draw_colored_polygon(PackedVector2Array([
-				Vector2(-half_w * 1.1, -body_h * 0.7), Vector2(0, -body_h * 1.15),
-				Vector2(half_w * 1.1, -body_h * 0.7)]), Color(0.4, 0.28, 0.18))
-		KIND_LADDER:
-			# 云梯：竖梯（两轨 + 横档）贴墙
-			draw_rect(Rect2(-10.0, -body_h, 3.0, body_h + 24.0), Color(0.5, 0.36, 0.2))
-			draw_rect(Rect2(7.0, -body_h, 3.0, body_h + 24.0), Color(0.5, 0.36, 0.2))
-			for i in int(body_h / 22.0):
-				draw_rect(Rect2(-10.0, -body_h + 8.0 + i * 22.0, 20.0, 3.0), Color(0.42, 0.3, 0.17))
-		KIND_TOWER:
-			# 攻城塔：木塔架（行进中带轮，展开后前倾靠墙）
-			var off_x: float = -10.0 if deployed else 0.0
-			draw_rect(Rect2(-half_w + off_x, -body_h, half_w * 2.0, body_h + band_h * 0.6), Color(0.52, 0.38, 0.22))
-			draw_rect(Rect2(-half_w + off_x, -body_h, half_w * 2.0, 8.0), Color(0.4, 0.28, 0.16))
-			for i in 2:
-				draw_rect(Rect2(-half_w * 0.5 + i * half_w, -body_h * 0.5, 4.0, body_h * 0.5), Color(0.42, 0.3, 0.17))
-			if not deployed:
-				draw_circle(Vector2(-half_w * 0.6, 10.0), 9.0, Color(0.25, 0.22, 0.2))
-				draw_circle(Vector2(half_w * 0.6, 10.0), 9.0, Color(0.25, 0.22, 0.2))
-		KIND_RAM:
-			# 冲车：木棚 + 悬挂撞木 + 四轮
-			draw_rect(Rect2(-half_w, -44.0, half_w * 2.0, 40.0), Color(0.52, 0.38, 0.22))
-			draw_rect(Rect2(-half_w * 0.7, -36.0, half_w * 1.4, 12.0), Color(0.35, 0.24, 0.14))
-			for i in 4:
-				draw_circle(Vector2(-half_w * 0.7 + i * half_w * 0.47, 4.0), 8.0, Color(0.25, 0.22, 0.2))
-		KIND_CATAPULT:
-			# 投石车：机架 + 抛臂 + 配重
-			draw_rect(Rect2(-half_w * 0.8, -26.0, half_w * 1.6, 22.0), Color(0.5, 0.36, 0.2))
-			draw_line(Vector2(-half_w * 0.5, -24.0), Vector2(half_w * 0.2, -body_h), Color(0.42, 0.3, 0.17), 6.0)
-			draw_circle(Vector2(-half_w * 0.55, -20.0), 12.0, Color(0.3, 0.3, 0.32))
-
-
-## 损伤染色（血量比例 → 越残越红；受击反馈的最低限度可视）
-func _draw_damage_tint() -> void:
-	var health: Node = get_node_or_null("HealthComponent")
-	if health == null or not ("hp" in health):
+	# 退化剪影（无 3D 视觉实体的场合——单测桩/非 HD-2D 图）：细描边占位
+	if _vis3d != null or kind in [KIND_LADDER, KIND_TOWER, KIND_RAM, KIND_CATAPULT]:
 		return
-	var ratio: float = float(health.get("hp")) / maxf(float(health.get("max_hp")), 1.0)
-	if ratio < 0.999:
-		var alpha: float = clampf((1.0 - ratio) * 0.45, 0.0, 0.45)
-		var band_h: float = maxf(band_bottom - band_top, 1.0)
-		draw_rect(Rect2(-half_w * 1.4, -body_h, half_w * 2.8, body_h + band_h),
-				Color(0.8, 0.15, 0.1, alpha))
+	var band_h: float = clampf(band_bottom - global_position.y, 40.0, 400.0)
+	draw_rect(Rect2(-half_w, -body_h, half_w * 2.0, body_h + band_h),
+			Color(0.5, 0.5, 0.52, 0.35), false, 2.0)
 
 
 func _process(_delta: float) -> void:
-	# 血量比例变化即重绘（低频：结构受击才有变化；_draw_damage_tint 消费）
-	var health: Node = get_node_or_null("HealthComponent")
-	if health != null and "hp" in health:
-		var r: float = float(health.get("hp")) / maxf(float(health.get("max_hp")), 1.0)
-		if not is_equal_approx(r, _last_hp_ratio):
-			_last_hp_ratio = r
-			queue_redraw()
-	# 器械动线（冲车/攻城塔/投石车推进-作业循环）
+	# 器械动线（冲车/攻城塔/投石车推进-作业循环；引擎暂停门由宿主树承担）
 	if engine_ai != null and not is_dead():
 		engine_ai.tick(_delta)
+	# 攻城塔展开表现：前桥放平（搭上墙垛）
+	if deployed and _bridge_pending:
+		_bridge_pending = false
+		var vis: Node2D = get_node_or_null("EngineVisual")
+		if vis != null and vis.has_meta("bridge"):
+			(vis.get_meta("bridge") as Node2D).rotation = -0.12
+	# 中度损毁 dressing（<55% 一次性小碎块；重损可读但不糊屏）
+	if not _dressed_light and not is_dead():
+		var health: Node = get_node_or_null("HealthComponent")
+		if health != null and "hp" in health:
+			var r: float = float(health.get("hp")) / maxf(float(health.get("max_hp")), 1.0)
+			if r < 0.55:
+				_dressed_light = true
+				_spawn_dressing("light")
 
 
-var _last_hp_ratio: float = 1.0
+var _bridge_pending: bool = true
 
 
 # ─────────────────────────────── 查询 API（运动链/目标选举消费）────────────────────────────────
@@ -229,9 +226,56 @@ func has_passage_at(x: float) -> bool:
 
 func _on_died() -> void:
 	structure_destroyed.emit(self)
-	# 残骸视觉：半透明（不 queue_free——障碍表按 is_dead 过滤，残骸只作画）
-	modulate.a = 0.35
-	queue_redraw()
+	# 损毁表现（就地 dressing，不整屏染色）：
+	# 城门 = 门楼石壳保留（烘卡不藏）+ 破门洞 + 碎块；其余 = 藏 3D 实体 +
+	# 碎块 + 就地瓦砾卡（rubble 烘卡）；器械 = 木料散落 + 脱落轮
+	if _vis3d != null and kind != KIND_GATE:
+		_vis3d.visible = false
+	_spawn_dressing("full")
+	_spawn_rubble_card()
+	_dust_burst()
+
+
+## 满级/中度 dressing（siege_visuals 装配；挂本节点随动）
+func _spawn_dressing(level: String) -> void:
+	if _dressing != null:
+		_dressing.queue_free()
+	if level == "full":
+		if kind == KIND_GATE:
+			add_child(SiegeVis.build_breach(half_w * 2.0))
+		var d := SiegeVis.build_debris(kind, half_w * 2.0)
+		add_child(d)
+		_dressing = d
+	else:
+		var d2: Node2D = SiegeVis.build_debris(kind, half_w * 2.2)
+		d2.modulate.a = 0.55
+		add_child(d2)
+		_dressing = d2
+
+
+## 瓦砾烘卡（wall/house/gate 毁后：rubble 自然物卡散落 2 张——3D 侧残迹）
+func _spawn_rubble_card() -> void:
+	if kind in [KIND_RAM, KIND_CATAPULT, KIND_LADDER, KIND_TOWER]:
+		return
+	var hd: Node = _map_hd()
+	if hd == null:
+		return
+	var pos := global_position
+	hd.spawn_card_at("rubble", pos.x - half_w * 0.4, pos.y, {})
+	hd.spawn_card_at("rubble", pos.x + half_w * 0.5, pos.y + 26.0, {})
+
+
+## 破碎尘土（一次性爆发 ×2 错峰；FxLibrary 池化节流兜底）
+func _dust_burst() -> void:
+	var tree := get_tree()
+	if tree == null:
+		return
+	FxPool.spawn_burst_dir(tree, FxLibrary.BUILD_DUST,
+			global_position + Vector2(0, -8.0), Vector2.UP, false)
+	get_tree().create_timer(0.35).timeout.connect(func() -> void:
+		if is_instance_valid(self):
+			FxPool.spawn_burst_dir(tree, FxLibrary.BUILD_DUST,
+					global_position + Vector2(-half_w * 0.4, -4.0), Vector2.UP, false))
 
 
 ## 几何工厂（演练场/生产装配共用）：按种类落位并返回实例。

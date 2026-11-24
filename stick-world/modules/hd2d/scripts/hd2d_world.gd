@@ -506,8 +506,7 @@ func get_gates() -> Array:
 	]
 
 
-## 墙线取值（格）：手摆主街 = WALL_X；布局驱动（算法村/生成器）= 布局半宽
-## ——城墙位置由布局宽度推导（城市扩建墙自动前移的运行时根基）。
+## 墙线取值（格）：手摆主街 = WALL_X；布局驱动 = 布局半宽（扩建墙自动前移）。
 func _wall_x() -> float:
 	if not _layout.is_empty():
 		var w: float = get_layout_width()
@@ -521,8 +520,7 @@ func get_wall_x() -> float:
 	return _wall_x()
 
 
-## 摆街域（前排求解器/道具卡装配/卡底留白与 base_cut 数学）随卡组件与摆街
-## 组件（cards / placer）——本面只留 duck 委托与数据消费口。
+## 摆街域（cards/placer 组件）——本面只留 duck 委托与数据消费口。
 
 
 ## 宿主按资源分布算法落卡（ResourceNode 点位 → 匹配自然物 PBR 卡，卡随点落）
@@ -530,36 +528,41 @@ func spawn_nature_card_at(card: String, x_px: float, y_px: float) -> void:
 	placer.spawn_nature_card_at(card, x_px, y_px)
 
 
-## 露天工位点（宿主转发给 TownLife 露天工位 duck）：台面上的铁砧=铁匠工位。
-## 返回 2D 行走带坐标（z → y 近似映射同 _place_nature）。
+## 落卡（攻城/工装 duck，Hd2dAPI 登记）：三库联合检索，本体在 cards 域。
+func spawn_card_at(card: String, x_px: float, y_px: float, opts: Dictionary = {}) -> Node3D:
+	return cards.spawn_card_at(card, x_px, y_px, opts)
+
+## 攻城城墙段（Hd2dAPI 登记）：生产同款石盒+垛口按档选高，本体在 walls 域。
+func spawn_wall_run(x_px: float, z0_px: float, z1_px: float, tier: int) -> Node3D:
+	return walls.spawn_wall_run(x_px, z0_px, z1_px, tier)
+
+
+## 露天工位点（TownLife duck）：台面铁砧；返回 2D 行走带坐标（同 _place_nature）。
 func get_open_work_sites() -> Array:
 	return placer.get_open_work_sites()
 
 
-## 布局道具表（宿主工位/NPC 出生点推导用；手摆模式返回空）
+## 布局道具表（工位/NPC 出生点推导用；手摆返回空）
 func get_layout_props() -> Array:
 	return placer.get_layout_props()
 
 
-## 布局驱动模式的街宽（格）；手摆主街返回 0（宿主用 tscn 边界）
+## 布局驱动模式的街宽（格）；手摆主街返回 0
 func get_layout_width() -> float:
 	return placer.get_layout_width()
 
 
-## 3D 街景横移（宿主按玩家 x 驱动；正交相机，视宽 74 格）
+## 3D 街景横移（宿主按玩家 x 驱动；正交相机）
 func set_cam_x(cx: float) -> void:
 	if _cam != null:
 		_cam.position.x = cx
 
 
-## 3D 相机缩放镜像——与 2D CameraRig **逐像素 1:1**（创始人：紫箱水平移动
-## 比角色快 / 蓝线与屏幕下边界不重合的根因 = 旧固定视宽 74 格在 1920 下
-## 25.9 px/格，与 2D 的 24 px/格差档，所有 2D 投影物相对 3D 世界漂移）。
-## 可视宽（格）= 2D 可视世界宽 px / 24 = DESIGN_HEIGHT·宽高比/(24·user_zoom)；
-## 纵向 px/格 随之同为 24。锚线 z_near 按"地面占屏幕下 1/3、天际线基线压
-## 1/3 线"的构图契约取值，缩放时钉死在屏幕底沿。
-## 推导：屏幕底沿地面 z = z_c + h_v/(2 sinθ)（z_c = P.z − P.y/tanθ，
-## h_v = DESIGN_HEIGHT/(24·user_zoom)）⇒ P.z = z_near − h_v/(2 sinθ) + P.y/tanθ。
+## 3D 相机缩放镜像——与 2D CameraRig **逐像素 1:1**（旧固定视宽 74 格在
+## 1920 下 25.9px/格 vs 2D 24px/格 差档 = 投影物漂移根因，创始人裁决）。
+## 可视宽（格）= DESIGN_HEIGHT·宽高比/(24·user_zoom)；纵向同为 24px/格。
+## 锚线 z_near 按"地面占屏下 1/3、天际线压 1/3 线"契约取值，缩放钉死底沿。
+## 推导：P.z = z_near − h_v/(2 sinθ) + P.y/tanθ（h_v = DESIGN_HEIGHT/(24·uz)）。
 func set_cam_zoom(user_zoom: float) -> void:
 	if _cam == null or user_zoom <= 0.05:
 		return

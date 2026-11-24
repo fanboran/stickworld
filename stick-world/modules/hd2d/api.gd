@@ -50,6 +50,14 @@ static func meta_json_paths(rel: String) -> PackedStringArray:
 ## - get_wall_x() -> float         墙线（格）
 ## 摆放与查询
 ## - spawn_nature_card_at(card: String, x_px: float, y_px: float)  资源点 → PBR 卡随点落
+## - spawn_card_at(card: String, x_px: float, y_px: float, opts: Dictionary = {}) -> Node3D
+##   通用落卡（攻城/工装）：卡名在建筑/道具/自然物三库联合检索（cards.json /
+##   props.json / nature.json），建筑卡带接地影；坐标换算同 spawn_nature_card_at
+##   （x/24 格、y−516 纵深格、地面标高 0）。opts：{ skyline: bool }。返回卡
+##   MeshInstance3D（null = 无此卡/贴图缺失）——调用方持有引用自行管理损毁表现。
+## - spawn_wall_run(x_px: float, z0_px: float, z1_px: float, tier: int) -> Node3D
+##   攻城城墙段：生产城墙同款石盒+垛口，沿纵深（z）走向；tier 1/2/3 选档
+##   （夯土矮墙/标准石墙/大型石墙）。返回段根 Node3D（调用方管理损毁 visible）。
 ## - get_open_work_sites() -> Array  露天工位（台面铁砧等，TownLife duck 消费）
 ## - get_layout_width() -> float     布局街宽（格；布局驱动模式）
 ## 内景（interiors 域组件，前墙化开/剖视内景接线，规格《建筑室内结构》）

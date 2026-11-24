@@ -63,6 +63,9 @@ func open_with(external: ItemContainer, title: String) -> void:
 	_external = external
 	_external_title = title
 	panel_title = title
+	# 标题在 setup 建屏时已实例化；open_with 换标题须同步标签文本
+	if _title_label != null:
+		_title_label.text = title
 	_rebuild_both()
 	var stack := _modal_stack()
 	if stack != null:
@@ -103,27 +106,34 @@ func _rebuild_side(box: VBoxContainer, container: ItemContainer, to_player: bool
 			var head := StickKit.label(box, cat_name, StickKit.LabelKind.SECTION)
 			head.modulate = Color(StickTokens.ACCENT, 0.9)
 		var def_id: StringName = e["def_id"]
+		var qual: int = int(e.get("qual", ItemQuality.NORMAL))
 		var row := StickKit.row(box)
 		row.add_theme_constant_override("separation", 10)
 		var cell := ItemSlotWidget.new(ItemSlotWidget.Mode.BACKPACK)
-		cell.stack = ItemStack.new(def_id, int(e["count"]))
-		cell.slot_left.connect(_on_transfer.bind(def_id, 1, to_player))
-		cell.slot_right.connect(_on_transfer.bind(def_id, int(e["count"]), to_player))
+		cell.stack = ItemStack.new(def_id, int(e["count"]), qual)
+		cell.slot_left.connect(_on_transfer.bind(def_id, qual, 1, to_player))
+		cell.slot_right.connect(_on_transfer.bind(def_id, qual, int(e["count"]), to_player))
 		row.add_child(cell)
-		StickKit.label(row, def.display_name, StickKit.LabelKind.BODY).custom_minimum_size.x = 110
+		var name_l := StickKit.label(row, def.display_name, StickKit.LabelKind.BODY)
+		name_l.custom_minimum_size.x = 110
+		if def.is_equipment():
+			name_l.modulate = StickTokens.quality_color(qual)
+			var tag := StickKit.label(row, ItemQuality.name_of(qual), StickKit.LabelKind.TINY)
+			tag.modulate = StickTokens.quality_color(qual)
 		StickKit.label(row, "×%d" % int(e["count"]), StickKit.LabelKind.BODY)
 
 
 # ─────────────────────────────── 转移 ────────────────────────────────
 
-## 转移 count 件（to_player=true：外部→玩家；false：玩家→外部）
-func _on_transfer(def_id: StringName, count: int, to_player: bool, _w: ItemSlotWidget = null) -> void:
+## 转移 count 件 (def_id, qual)（to_player=true：外部→玩家；false：玩家→外部）
+func _on_transfer(def_id: StringName, qual: int, count: int, to_player: bool,
+		_w: ItemSlotWidget = null) -> void:
 	if _external == null or _inv == null:
 		return
 	if to_player:
-		ItemTransfer.move(_external, _inv.bag, def_id, count)
+		ItemTransfer.move(_external, _inv.bag, def_id, count, qual)
 	else:
-		ItemTransfer.move(_inv.bag, _external, def_id, count)
+		ItemTransfer.move(_inv.bag, _external, def_id, count, qual)
 	_rebuild_both()
 
 

@@ -9,6 +9,7 @@ class_name FocusDefenseSupport extends RefCounted
 ##   - cleanup_after_battle：我方 faction 复原 0、攻/守投影实体释放（账面已结算）。
 
 const PlanScript := preload("res://modules/world/scripts/focus_defense_plan.gd")
+const ItemsApi := preload("res://modules/items/api.gd")
 
 ## 宿主回引（FocusDefenseService；无类型注解——私有注入方法走动态派发，
 ## 静态 Node 类型会因方法不在基类而编译期报错）
@@ -71,6 +72,11 @@ func project_levy(settlement_id: String, map: Node2D, origin: Vector2) -> Dictio
 		u.set("faction_id", 0)
 		u.set_meta("economy_soldier", true)
 		u.set_meta("economy_person_id", pid)
+		# 经济出库实例化：武器品质戳进个体 loadout（死亡掉落/存档保真）
+		var item_id: StringName = ItemsApi.item_id_for_goods(weapon)
+		if item_id != &"" and u.has_method("set_loadout"):
+			u.set_loadout({"main_hand": String(item_id),
+					"main_hand_qual": int(p.get("weapon_qual", ItemQuality.NORMAL))})
 		var mount: Variant = u.get("weapon_mount")
 		if mount != null and is_instance_valid(mount) and "weapon_type" in mount:
 			mount.set("weapon_type", PlanScript.weapon_type_for(weapon))

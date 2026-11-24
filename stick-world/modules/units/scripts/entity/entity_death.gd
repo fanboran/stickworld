@@ -172,9 +172,9 @@ func tick_corpse(delta: float) -> void:
 
 ## 死亡掉落清单（掉落个体化两步机制的第二步）：
 ## 有个体装备记录（spawn 建档/读档回填）按记录生成——主手武器 + 副手盾 +
-## 出生弹药（弓手箭束）；无记录（测试桩/旧实体）回落按 weapon_type 反查。
-## 另掷 BANDAGE_DROP_CHANCE 掉一件绷带（战利品风味）。
-## 返回 [{def_id: StringName, count: int}]。
+## 出生弹药（弓手箭束），**品质随条目戳记**（qual 缺省 1）；无记录（测试桩/
+## 旧实体）回落按 weapon_type 反查。另掷 BANDAGE_DROP_CHANCE 掉一件绷带（战利品风味）。
+## 返回 [{def_id: StringName, count: int, qual: int}]。
 func build_drop_manifest() -> Array:
 	var items: Array = []
 	var loadout: Dictionary = {}
@@ -183,17 +183,19 @@ func build_drop_manifest() -> Array:
 	if not loadout.is_empty():
 		var main_id := StringName(String(loadout.get("main_hand", "")))
 		if main_id != &"" and ItemDB.get_def(main_id) != null:
-			items.append({"def_id": main_id, "count": 1})
+			items.append({"def_id": main_id, "count": 1,
+					"qual": int(loadout.get("main_hand_qual", ItemQuality.NORMAL))})
 		var off_id := StringName(String(loadout.get("off_hand", "")))
 		if off_id != &"" and ItemDB.get_def(off_id) != null:
-			items.append({"def_id": off_id, "count": 1})
+			items.append({"def_id": off_id, "count": 1,
+					"qual": int(loadout.get("off_hand_qual", ItemQuality.NORMAL))})
 		var ammo: Variant = loadout.get("ammo", {})
 		if ammo is Dictionary:
 			for key in ammo:
 				var aid := StringName(String(key))
 				var n: int = int(ammo[key])
 				if n > 0 and ItemDB.get_def(aid) != null:
-					items.append({"def_id": aid, "count": n})
+					items.append({"def_id": aid, "count": n, "qual": ItemQuality.NORMAL})
 	else:
 		# 无个体记录回落：与旧遗物生成同款反查（weapon_type→def + 盾规则）
 		var wm: Node2D = _entity.weapon_mount
@@ -201,12 +203,13 @@ func build_drop_manifest() -> Array:
 			var wt: int = int(wm.weapon_type)
 			var wid: StringName = ItemsAPI.WEAPON_ITEM_BY_TYPE.get(wt, &"")
 			if wid != &"":
-				items.append({"def_id": wid, "count": 1})
+				items.append({"def_id": wid, "count": 1, "qual": ItemQuality.NORMAL})
 			if bool(wm.equipped_shield) \
 					or (bool(wm.shield_enabled) and wt == 1):
-				items.append({"def_id": &"shd_wood_001", "count": 1})
+				items.append({"def_id": &"shd_wood_001", "count": 1,
+						"qual": ItemQuality.NORMAL})
 	if randf() < BANDAGE_DROP_CHANCE:
-		items.append({"def_id": &"con_bandage", "count": 1})
+		items.append({"def_id": &"con_bandage", "count": 1, "qual": ItemQuality.NORMAL})
 	return items
 
 
@@ -231,7 +234,8 @@ func _drop_loadout_items() -> void:
 				side * randf_range(DROP_SCATTER_X * 0.4, DROP_SCATTER_X),
 				randf_range(-DROP_SCATTER_Y, DROP_SCATTER_Y))
 		if drop.has_method("setup"):
-			drop.setup(e["def_id"], int(e["count"]))
+			drop.setup(e["def_id"], int(e["count"]),
+					int(e.get("qual", ItemQuality.NORMAL)))
 
 
 ## 死亡遗物生成（翻包式掉落，已被地面掉落取代不再调用——生成侧与翻包窗口

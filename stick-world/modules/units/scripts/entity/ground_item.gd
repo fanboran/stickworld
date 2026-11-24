@@ -16,22 +16,26 @@ const COUNT_FONT_SIZE := 12
 
 var def_id: StringName = &""
 var count: int = 0
+## 品质（1 普通/2 精良/3 上乘；落地携带、拾取入包保真）
+var qual: int = ItemQuality.NORMAL
 
 
 ## 落地初始化（实例化后、入位前调用）
-func setup(p_def_id: StringName, p_count: int) -> void:
+func setup(p_def_id: StringName, p_count: int,
+		p_qual: int = ItemQuality.NORMAL) -> void:
 	def_id = p_def_id
 	count = maxi(0, p_count)
+	qual = ItemQuality.normalize(p_qual)
 	add_to_group(GROUP)
 	queue_redraw()
 
 
 ## 拾取：尽量全部放入 container（列表制——超单类 max_stack 的余量留在地上）。
-## 返回实际取走件数；取空自毁，余量 >0 重绘角标。
+## 返回实际取走件数；取空自毁，余量 >0 重绘角标。品质随条目入包。
 func take_all(container: ItemContainer) -> int:
 	if count <= 0 or container == null:
 		return 0
-	var leftover: int = container.add(def_id, count)
+	var leftover: int = container.add(def_id, count, qual)
 	var taken: int = count - leftover
 	if taken <= 0:
 		return 0
@@ -43,10 +47,14 @@ func take_all(container: ItemContainer) -> int:
 	return taken
 
 
-## 显示名（交互提示用；def 缺失兜底）
+## 显示名（交互提示用；装备带品质前缀，def 缺失兜底）
 func get_display_name() -> String:
 	var def: ItemDef = ItemDB.get_def(def_id)
-	return def.display_name if def != null else "不明物品"
+	if def == null:
+		return "不明物品"
+	if def.is_equipment() and qual > ItemQuality.NORMAL:
+		return "%s %s" % [ItemQuality.name_of(qual), def.display_name]
+	return def.display_name
 
 
 func _draw() -> void:

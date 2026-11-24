@@ -233,15 +233,29 @@ func _drop_inventory(entity: Variant, pos: Vector2) -> Dictionary:
 		return out
 	var host: Node = _env().drop_host(entity)
 	var entries: Array = bag.entries()
+	# 按 def 汇总算掉落量（品质分条不重复计"每类"），再按品质升序逐档落地保真
+	var totals: Dictionary = {}
 	for entry in entries:
-		var def_id: StringName = entry["def_id"]
-		var count: int = int(entry["count"])
-		var amount := PlanScript.item_drop_amount(count)
-		if amount <= 0 or not bag.remove(def_id, amount):
+		var id: StringName = entry["def_id"]
+		totals[id] = int(totals.get(id, 0)) + int(entry["count"])
+	for def_id in totals:
+		var amount := PlanScript.item_drop_amount(int(totals[def_id]))
+		if amount <= 0:
 			continue
-		if _spawn_ground(def_id, amount, pos, host):
-			out["total"] = int(out["total"]) + amount
-			out["kinds"] = int(out["kinds"]) + 1
+		var remaining: int = amount
+		for entry in entries:
+			if remaining <= 0:
+				break
+			if entry["def_id"] != def_id:
+				continue
+			var q: int = int(entry.get("qual", ItemQuality.NORMAL))
+			var take: int = mini(remaining, int(entry["count"]))
+			if take <= 0 or not bag.remove(def_id, take, q):
+				continue
+			if _spawn_ground(def_id, take, pos, host, q):
+				out["total"] = int(out["total"]) + take
+				out["kinds"] = int(out["kinds"]) + 1
+				remaining -= take
 	return out
 
 
@@ -265,7 +279,8 @@ func _drop_coins(pos: Vector2) -> int:
 	return lost
 
 
-func _spawn_ground(def_id: StringName, count: int, pos: Vector2, host: Node) -> bool:
+func _spawn_ground(def_id: StringName, count: int, pos: Vector2, host: Node,
+		qual: int = ItemQuality.NORMAL) -> bool:
 	if ground_item_scene == null or host == null:
 		return false
 	var drop: Node2D = ground_item_scene.instantiate() as Node2D
@@ -274,7 +289,7 @@ func _spawn_ground(def_id: StringName, count: int, pos: Vector2, host: Node) -> 
 	host.add_child(drop)
 	drop.global_position = pos + Vector2(randf_range(-26.0, 26.0), randf_range(-8.0, 8.0))
 	if drop.has_method("setup"):
-		drop.setup(def_id, count)
+		drop.setup(def_id, count, qual)
 	return true
 
 

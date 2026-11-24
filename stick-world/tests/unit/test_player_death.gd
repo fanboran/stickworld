@@ -74,10 +74,12 @@ class FakeAvatar extends Node2D:
 class FakeGround extends Node2D:
 	var def_id: StringName = &""
 	var count: int = 0
+	var qual: int = 1
 
-	func setup(d: StringName, c: int) -> void:
+	func setup(d: StringName, c: int, q: int = 1) -> void:
 		def_id = d
 		count = c
+		qual = q
 
 
 class FakeBag extends RefCounted:

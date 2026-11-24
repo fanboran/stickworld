@@ -193,27 +193,34 @@ func _entries_in_cat(entries: Array, cat: int) -> int:
 	return n
 
 
-## 一行条目：格子 + 名称 + 数量（+已装备/已指派角标）
+## 一行条目：格子 + 名称 + 品质 + 数量（+已装备/已指派角标）。
+## 条目 = (def_id, qual)：同 def 不同品质各占一行，颜色/名称一眼可辨。
 func _make_entry_row(e: Dictionary) -> Control:
 	var def_id: StringName = e["def_id"]
 	var def: ItemDef = e["def"]
+	var qual: int = int(e.get("qual", ItemQuality.NORMAL))
 	var row := StickKit.row(_list_box)
 	row.add_theme_constant_override("separation", 10)
 	var cell := ItemSlotWidget.new(ItemSlotWidget.Mode.BACKPACK)
-	cell.stack = ItemStack.new(def_id, int(e["count"]))
+	cell.stack = ItemStack.new(def_id, int(e["count"]), qual)
 	# 已在 Hotbar 指派 = 琥珀高亮（右键同物=取消指派）
 	for i in PlayerInventory.HOTBAR_SIZE:
 		if _inv.hotbar[i] == def_id:
 			cell.highlight = true
 			break
-	cell.slot_left.connect(_on_entry_left.bind(def_id))
+	cell.slot_left.connect(_on_entry_left.bind(def_id, qual))
 	cell.slot_right.connect(_on_entry_right.bind(def_id))
 	row.add_child(cell)
 	var name_l := StickKit.label(row, def.display_name, StickKit.LabelKind.BODY)
 	name_l.custom_minimum_size.x = 120
+	if def.is_equipment():
+		name_l.modulate = StickTokens.quality_color(qual)
+		# 品质名显式成列（通用描述性称谓：普通/精良/上乘）
+		var tag := StickKit.label(row, ItemQuality.name_of(qual), StickKit.LabelKind.TINY)
+		tag.modulate = StickTokens.quality_color(qual)
 	StickKit.label(row, "×%d" % int(e["count"]), StickKit.LabelKind.BODY)
 	var mw: ItemStack = _inv.get_main_weapon()
-	if mw != null and not mw.is_empty() and mw.def_id == def_id:
+	if mw != null and not mw.is_empty() and mw.def_id == def_id and mw.qual == qual:
 		StickKit.label(row, "·已持", StickKit.LabelKind.TINY).modulate = Color(StickTokens.ACCENT, 0.8)
 	# 耗弹武器的弹药余量行内提示（弓耗弹消费面：背包里一眼看到还剩几箭）
 	var ammo_id: StringName = def.ammo_id
@@ -226,15 +233,15 @@ func _make_entry_row(e: Dictionary) -> Control:
 
 # ─────────────────────────────── 交互 ────────────────────────────────
 
-## 条目左键：智能装备（装备类）/ 使用（消耗品）
-func _on_entry_left(def_id: StringName, _w: ItemSlotWidget = null) -> void:
+## 条目左键：智能装备（装备类，精确到该品质档）/ 使用（消耗品）
+func _on_entry_left(def_id: StringName, qual: int, _w: ItemSlotWidget = null) -> void:
 	var def: ItemDef = ItemDB.get_def(def_id)
 	if def == null:
 		return
 	if def.category == ItemDef.Category.CONSUMABLE:
 		_inv.use_item(def_id)
 	elif def.is_equipment():
-		_inv.equip_from_backpack(def_id)
+		_inv.equip_from_backpack(def_id, qual)
 
 
 ## 条目右键：指派到 Hotbar 下一空格（仅武器/消耗品；已指派则取消）

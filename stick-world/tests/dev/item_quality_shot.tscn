@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://citemqualityshot"]
+
+[ext_resource type="Script" path="res://tests/dev/item_quality_shot.gd" id="1_iqs"]
+
+[node name="ItemQualityShot" type="Node"]
+script = ExtResource("1_iqs")

@@ -8,6 +8,7 @@ extends Node
 ## 阵亡回写待战斗实体携带持久 person id 的批次。
 
 const UnitsApi := preload("res://modules/units/api.gd")
+const ItemsApi := preload("res://modules/items/api.gd")
 
 var _root: Node = null
 var _api: Node = null
@@ -136,6 +137,12 @@ func _equip(entity: Node, person_id: String) -> void:
 	entity.set_meta("economy_person_id", person_id)
 	var p: Dictionary = _api.get_person(person_id)
 	var weapon := String(p.get("weapon", "iron_sword")) if not p.is_empty() else "iron_sword"
+	var qual := int(p.get("weapon_qual", ItemQuality.NORMAL)) if not p.is_empty() else ItemQuality.NORMAL
+	# 仓库装备 → 个体实例（出库瞬间戳品质）：loadout 是死亡掉落/存档的个体真相源
+	var item_id: StringName = ItemsApi.item_id_for_goods(weapon)
+	if item_id != &"" and entity.has_method("set_loadout"):
+		entity.set_loadout({"main_hand": String(item_id),
+				"main_hand_qual": ItemQuality.normalize(qual)})
 	var wt := 0
 	if weapon == "iron_spear":
 		wt = 1

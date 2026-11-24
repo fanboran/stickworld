@@ -123,7 +123,7 @@ func refresh() -> void:
 	# 耗弹武器（弓）的格子角标显示**弹药余量**而非武器件数——弓耗弹的
 	# Hotbar 消费面：切到弓即见剩几箭，射一箭减一（bag 变化自动触发本刷新）
 	var mw_ammo: int = _ammo_count(inv, mw.def_id) if mw != null and not mw.is_empty() else -1
-	_main_hand.stack = mw if mw_ammo < 0 else ItemStack.new(mw.def_id, mw_ammo)
+	_main_hand.stack = mw if mw_ammo < 0 else ItemStack.new(mw.def_id, mw_ammo, mw.qual)
 	_off_hand.stack = inv.get_equipped(PlayerInventory.SlotType.OFF_HAND)
 	_off_hand.locked = inv.is_offhand_locked()
 	var wielded_id: StringName = mw.def_id if mw != null and not mw.is_empty() else &""
@@ -134,14 +134,18 @@ func refresh() -> void:
 			w.stack = null
 			continue
 		var ac: int = _ammo_count(inv, id)
+		# 品质：装备格显示背包里该 def 的最高品质档（wield/数字键默认取最好的一件）
+		var idef: ItemDef = ItemDB.get_def(id)
+		var q: int = inv.best_qual(id) \
+				if idef != null and idef.is_equipment() else ItemQuality.NORMAL
 		if ac >= 0:
 			# 耗弹武器格：角标=弹药余量（当前武器格与备选格同口径）
-			w.stack = ItemStack.new(id, ac)
+			w.stack = ItemStack.new(id, ac, q)
 		elif id == wielded_id:
-			w.stack = ItemStack.new(id, 1)
+			w.stack = ItemStack.new(id, 1, q)
 		else:
 			# 指派格展示：消耗品显示剩余数量；武器/工具单件
-			w.stack = ItemStack.new(id, maxi(1, inv.count_of(id)))
+			w.stack = ItemStack.new(id, maxi(1, inv.count_of(id)), q)
 		# 当前武器所在格 = 琥珀高亮（滚轮切武器的视觉锚点）
 		w.highlight = id == wielded_id
 	# 选中格滚入可视窗口 + 溢出指示

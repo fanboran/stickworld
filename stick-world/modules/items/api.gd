@@ -43,6 +43,32 @@ const WEAPON_ITEM_BY_TYPE: Dictionary = {
 	4: &"wpn_staff_001",
 }
 
+## 经济产线装备货物 → ItemDef（跨域唯一翻译表）：经济台账按货物 float 记账、
+## 不区分个体品质；出库实例化（征募/守军投影/掉落生成）时经本表落到物品条目，
+## 品质由产线质量台账在该瞬间戳记（见 docs/技术/架构/武器装备与个人库存.md §3.5）。
+const GEAR_ITEM_BY_GOODS: Dictionary = {
+	&"iron_sword": &"wpn_sword_001",
+	&"iron_spear": &"wpn_spear_001",
+	&"wood_bow": &"wpn_bow_001",
+	&"wood_shield": &"shd_wood_001",
+}
+
+
+## 装备货物 id → 物品 def（非装备货物返回空 StringName）
+static func item_id_for_goods(goods_id: Variant) -> StringName:
+	for key in GEAR_ITEM_BY_GOODS:
+		if String(key) == String(goods_id):
+			return GEAR_ITEM_BY_GOODS[key]
+	return &""
+
+
+## 装备物品 def → 经济货物 id（非产线装备返回空 StringName）
+static func goods_id_for_item(def_id: Variant) -> StringName:
+	for key in GEAR_ITEM_BY_GOODS:
+		if String(GEAR_ITEM_BY_GOODS[key]) == String(def_id):
+			return key
+	return &""
+
 
 ## 护甲外观材质档（ItemDef.stats["armor_tier"] 的键与语义）：
 ## 0 = 无护甲 / 1 布 / 2 皮 / 3 锁子。视觉层（火柴人皮肤）只读此档，

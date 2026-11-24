@@ -21,6 +21,9 @@ var orgs: Dictionary = {}
 var order: Array = []
 ## 库存 {goods_id: float}
 var stocks: Dictionary = {}
+## 装备品质台账 {goods_id: {"1"|"2"|"3": float}}——产线质量分档，出库实例化时戳记；
+## 与 stocks 同货物口径但独立记账（浮点件数，见 sim/sim_gear_quality.gd）
+var gear_quality: Dictionary = {}
 ## 产地场地堆 {"terrain|goods_id": float}
 var buffers: Dictionary = {}
 ## 厂内半成品 {org_id: {wip_id: float}}
@@ -239,7 +242,7 @@ func building_by_id(building_id: String) -> Dictionary:
 # ─────────────────────────── 序列化 ────────────────────────────
 
 const SAVE_KEYS := [
-	"hours", "seq", "people", "orgs", "order", "stocks", "buffers", "wip",
+	"hours", "seq", "people", "orgs", "order", "stocks", "gear_quality", "buffers", "wip",
 	"buildings", "city_left", "city_right", "city_satellite", "build_orders",
 	"org_tasks", "wear", "intake", "knobs", "seed", "auto_cooldown",
 	"pop_cooldown", "feed", "snapshot", "rates", "mobilized", "origin",

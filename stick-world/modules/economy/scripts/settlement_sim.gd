@@ -6,6 +6,7 @@ extends RefCounted
 ## 纯逻辑，不触场景树/autoload；表现层经 api.gd / settlement_bridge.gd 消费。
 
 const DB := preload("res://modules/economy/scripts/economy_db.gd")
+const SimGearQualityScript := preload("res://modules/economy/scripts/sim/sim_gear_quality.gd")
 const ROOT_ORG_ID := "o001"
 const HALL_SLOTS: Array[String] = ["市长", "军事", "行政", "生产", "运输", "教育", "情报"]
 const START_STOCKS := {
@@ -42,6 +43,7 @@ static func reset(state, seed_value: int = 0, origin: String = "tribal") -> void
 			"coin": 30.0}
 	state.buffers = {}
 	state.wip = {}
+	state.gear_quality = {}
 	state.buildings = {}
 	state.city_left = []
 	state.city_right = []
@@ -281,6 +283,8 @@ static func recruit_soldier(state) -> Dictionary:
 			continue
 		p["soldier"] = true
 		p["weapon"] = weapon
+		# 出库瞬间实例化：品质按产线质量台账戳到该个体（同库不同 qual 并存）
+		p["weapon_qual"] = SimGearQualityScript.take_one(state, weapon)
 		p["idle_time"] = 0.0
 		state.add_stock(weapon, -1.0)
 		state.feed.append({"t": state.hours,

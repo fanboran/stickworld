@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""生产代码文件行数棘轮：core/ + modules/ 下 .gd 物理行数只减不增。
+"""生产代码文件行数棘轮：单文件物理行数只减不增。
 
 用法: python tools/file_size_ratchet.py [--regen]
 
-扫描域：stick-world/core/**/*.gd + stick-world/modules/**/*.gd（生产口径，
-天然不含 tests/tools/addons）。退出码即红线：
+扫描域（生产口径，天然不含 tests/tools/addons）：
+  · stick-world/core/**/*.gd + stick-world/modules/**/*.gd   正片 GDScript
+  · stick-minigame/src/**/*.ts                                放置小游戏 TypeScript
+退出码即红线：
 
-  R1 新文件硬顶：物理行数 ≥400 且不在 SIZE_BASELINE → exit 1
-     （拆子域助手，或入册 SIZE_BASELINE 并带理由）
+  R1 新文件硬顶：物理行数 ≥400 且不在对应基线 → exit 1
+     （拆子域助手，或入册基线并带理由）
   R2 在册只减不增：物理行数 > 基线登记值 → exit 1
      （拆子域助手，注释随码迁移；基线不许上调）
 
@@ -15,13 +17,14 @@
   I1 超线文件 物理行/净代码行 并排——净代码行 = 去空行+注释后的行数，
      防「删注释凑行数」可见化（删注释物理行不降，净行会露馅）。
   I2 最长函数 Top10——按缩进回退估算函数体（缩进 ≤ 函数定义行即结束），
-     只报代码行 >120 的，纯观察不设硬线。
+     只报代码行 >120 的，纯观察不设硬线。TS 侧另认 const 箭头函数与类方法。
   I3 基线收缩提示：文件现值低于登记值时列出「可收缩至 X」（已 <400 可除名），
      对齐 audit_deps 的债务收缩提示；已删除文件提示除名。
 
 基线维护：`--regen` 打印当前全量字典（≥400 行文件 → 行数，按路径排序），
-可直接粘贴替换脚本头部 SIZE_BASELINE。棘轮语义与 audit_deps.py 的
-KNOWN_CYCLES 等基线一致：登记当前在册债务，只降不升，修复后回填收缩。
+可直接粘贴替换脚本头部 SIZE_BASELINE / TS_SIZE_BASELINE。棘轮语义与
+audit_deps.py 的 KNOWN_CYCLES 等基线一致：登记当前在册债务，只降不升，
+修复后回填收缩。
 
 阈值依据：
   400 = 实测中位数 158（2026-10-23 全量 401 个生产 .gd）的 2.5 倍，与行数
@@ -36,6 +39,8 @@ import os, re, sys
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(SCRIPT_DIR, "..", "stick-world")
 SCAN_DIRS = ("core", "modules")   # 生产口径：只扫 core/ + modules/
+MINIGAME_ROOT = os.path.join(SCRIPT_DIR, "..", "stick-minigame")
+MINIGAME_SCAN_DIRS = ("src",)     # 放置小游戏生产口径：只扫 src/（tests/scripts 不扫）
 SIZE_LIMIT = 400                  # 新文件硬顶（依据见头注释）
 FUNC_OBS_LIMIT = 120              # 函数长度观察线（只曝光不 fail）
 
@@ -116,6 +121,10 @@ SIZE_BASELINE = {
     "modules/world_map/scripts/strategic_map_controller.gd": 745,
 }
 
+# 放置小游戏 TS 基线：路径相对仓库根（stick-minigame/…）。新工程自零起，入册须带理由。
+TS_SIZE_BASELINE = {
+}
+
 
 def strip_comments(code: str, keep_strings: bool = False) -> str:
     """去掉 # 行注释。keep_strings=False 时字符串内容一并剔除，
@@ -169,6 +178,44 @@ def strip_comments(code: str, keep_strings: bool = False) -> str:
     return "".join(out)
 
 
+def strip_comments_ts(code: str, keep_strings: bool = False) -> str:
+    """去掉 TS 的 // 行注释与 /* */ 块注释；字符串与模板字符串全程跟踪
+    （模板字符串可跨行）。正则字面量里的引号不识别——只用于净行估算，够用。"""
+    out, i, n = [], 0, len(code)
+    quote = None
+    while i < n:
+        c = code[i]
+        if quote:
+            if c == "\\":
+                if keep_strings:
+                    out.append(code[i:i + 2])
+                i += 2
+                continue
+            if c == quote:
+                quote = None
+            if keep_strings:
+                out.append(c)
+            i += 1
+            continue
+        if c in ('"', "'", "`"):
+            quote = c
+            if keep_strings:
+                out.append(c)
+            i += 1
+            continue
+        if code.startswith("//", i):
+            while i < n and code[i] != "\n":
+                i += 1
+            continue
+        if code.startswith("/*", i):
+            j = code.find("*/", i + 2)
+            i = n if j < 0 else j + 2
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
 def read(path: str) -> str:
     try:
         return open(path, encoding="utf-8", errors="replace").read()
@@ -182,37 +229,35 @@ def indent_of(line: str) -> int:
     return len(expanded) - len(expanded.lstrip())
 
 
-def scan_files():
-    """收集扫描域内全部 .gd → [(rel_path, 绝对路径)]，rel 正斜杠有序稳定。"""
+def scan_domain(root: str, dirs, ext: str, prefix: str = ""):
+    """收集一个扫描域内全部同扩展名文件 → [(rel_path, 绝对路径)]，rel 正斜杠有序稳定。"""
     files = []
-    for sub in SCAN_DIRS:
-        base = os.path.join(ROOT, sub)
+    for sub in dirs:
+        base = os.path.join(root, sub)
         if not os.path.isdir(base):
             continue
         for dirpath, dirnames, files_ in os.walk(base):
             dirnames[:] = [d for d in dirnames if d not in (".godot", "node_modules")]
             for f in files_:
-                if not f.endswith(".gd"):
+                if not f.endswith(ext):
                     continue
                 p = os.path.join(dirpath, f)
-                rel = os.path.relpath(p, ROOT).replace("\\", "/")
+                rel = prefix + os.path.relpath(p, root).replace("\\", "/")
                 files.append((rel, p))
     files.sort()
     return files
 
 
-def longest_functions(rel: str, raw: str):
-    """缩进回退估算每个函数的代码行数：从 func 定义行起，到首个缩进
-    ≤ 定义行缩进的非空行（不含）为止，计非空行数（注释已剥离）。
-    返回 [(代码行数, '路径:行号 func名()')]。"""
-    lines = strip_comments(raw, keep_strings=True).split("\n")
-    funcs = []   # (name, line_idx, indent)
-    for i, l in enumerate(lines):
-        m = re.match(r"^(\s*)(?:static\s+)?func\s+(\w+)\s*\(", l)
-        if m:
-            funcs.append((m.group(2), i, indent_of(l)))
+def scan_files():
+    """正片 GDScript 扫描域（保留原名，兼容既有调用口径）。"""
+    return scan_domain(ROOT, SCAN_DIRS, ".gd")
+
+
+def _bodies(lines, funcs, rel):
+    """缩进回退估算函数体：从定义行起，到首个缩进 ≤ 定义行缩进的非空行（不含）止，
+    计非空行数。funcs = [(name, 行下标, 缩进)]。返回 [(代码行数, '路径:行号 name()')]。"""
     out = []
-    for idx, (name, start, ind) in enumerate(funcs):
+    for name, start, ind in funcs:
         end = len(lines)
         for j in range(start + 1, len(lines)):
             if lines[j].strip() and indent_of(lines[j]) <= ind:
@@ -223,64 +268,129 @@ def longest_functions(rel: str, raw: str):
     return out
 
 
-# ── --regen：打印当前全量基线字典（可直接粘贴替换 SIZE_BASELINE）────────────
+def longest_functions(rel: str, raw: str):
+    """GDScript：func 定义行为函数起点。"""
+    lines = strip_comments(raw, keep_strings=True).split("\n")
+    funcs = []
+    for i, l in enumerate(lines):
+        m = re.match(r"^(\s*)(?:static\s+)?func\s+(\w+)\s*\(", l)
+        if m:
+            funcs.append((m.group(2), i, indent_of(l)))
+    return _bodies(lines, funcs, rel)
+
+
+# TS 三种函数形态：function 声明 / const 箭头函数 / 类方法与对象方法简写
+TS_FUNC_RE = re.compile(r"^(\s*)(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s+(\w+)\s*\(")
+TS_ARROW_RE = re.compile(
+    r"^(\s*)(?:export\s+)?(?:const|let|var)\s+(\w+)\s*(?::[^=]+)?=\s*(?:async\s*)?"
+    r"(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*(?::\s*[^=;]+)?=>")
+TS_METHOD_RE = re.compile(
+    r"^(\s*)((?:(?:public|private|protected|static|readonly|async|get|set)\s+)*)"
+    r"([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*(?::\s*[^={;]+)?\{")
+TS_NOT_FUNC = {"if", "for", "while", "switch", "catch", "return", "else", "do", "try",
+               "with", "function", "await", "new", "typeof", "yield"}
+
+
+def longest_functions_ts(rel: str, raw: str):
+    lines = strip_comments_ts(raw, keep_strings=True).split("\n")
+    funcs = []
+    seen = set()
+    for i, l in enumerate(lines):
+        m = TS_FUNC_RE.match(l) or TS_ARROW_RE.match(l)
+        if m:
+            name, ind = m.group(2), indent_of(l)
+        else:
+            m = TS_METHOD_RE.match(l)
+            if not m or m.group(3) in TS_NOT_FUNC:
+                continue
+            name, ind = m.group(3), indent_of(l)
+        key = (i, name)
+        if key in seen:
+            continue
+        seen.add(key)
+        funcs.append((name, i, ind))
+    return _bodies(lines, funcs, rel)
+
+
+def collect(files, stripper, funcer):
+    """采集一个扫描域：物理行 / 净代码行 / 最长函数（缩进回退估算）。"""
+    physical, net_code, long_funcs = {}, {}, []
+    for rel, p in files:
+        raw = read(p)
+        physical[rel] = len(raw.splitlines())
+        stripped = stripper(raw, keep_strings=True)
+        net_code[rel] = sum(1 for l in stripped.split("\n") if l.strip())
+        long_funcs.extend(funcer(rel, raw))
+    return physical, net_code, long_funcs
+
+
+GD_FILES = scan_files()
+TS_FILES = scan_domain(MINIGAME_ROOT, MINIGAME_SCAN_DIRS, ".ts", "stick-minigame/")
+
+# (名称, 文件表, 注释剥离器, 函数估算器, 基线字典)
+DOMAINS = [
+    ("GDScript", GD_FILES, strip_comments, longest_functions, SIZE_BASELINE),
+    ("TypeScript", TS_FILES, strip_comments_ts, longest_functions_ts, TS_SIZE_BASELINE),
+]
+
+# ── --regen：打印当前全量基线字典（可直接粘贴替换脚本头部）────────────────────
 if "--regen" in sys.argv[1:]:
-    rows = []
-    for rel, p in scan_files():
-        n = len(read(p).splitlines())
-        if n >= SIZE_LIMIT:
-            rows.append(f'    "{rel}": {n},')
-    print("SIZE_BASELINE = {")
-    print("\n".join(rows))
-    print("}")
-    print(f"// 共 {len(rows)} 条（≥{SIZE_LIMIT} 行），按路径排序", file=sys.stderr)
+    for title, files, _, _, _ in DOMAINS:
+        rows = []
+        for rel, p in files:
+            n = len(read(p).splitlines())
+            if n >= SIZE_LIMIT:
+                rows.append(f'    "{rel}": {n},')
+        print(f"{'TS_' if title == 'TypeScript' else ''}SIZE_BASELINE = {{")
+        print("\n".join(rows))
+        print("}")
+        print(f"// {title} 共 {len(rows)} 条（≥{SIZE_LIMIT} 行），按路径排序", file=sys.stderr)
     sys.exit(0)
 
-# ── 1. 采集：物理行 / 净代码行 ──────────────────────────────────────────────
-physical = {}   # rel -> 物理行数
-net_code = {}   # rel -> 净代码行数（去空行+注释）
-long_funcs = [] # (代码行数, 位置描述) 全域收集，观察段取 Top10
-for rel, p in scan_files():
-    raw = read(p)
-    physical[rel] = len(raw.splitlines())
-    stripped = strip_comments(raw, keep_strings=True)
-    net_code[rel] = sum(1 for l in stripped.split("\n") if l.strip())
-    long_funcs.extend(longest_functions(rel, raw))
+# ── 1. 采集 ────────────────────────────────────────────────────────────────
+STATS = [(title, *collect(files, stripper, funcer), baseline)
+         for title, files, stripper, funcer, baseline in DOMAINS]
 
 # ── 2. I1 超线文件并排展示（物理行 / 净代码行）─────────────────────────────
-over = sorted(
-    (rel for rel in physical if physical[rel] >= SIZE_LIMIT),
-    key=lambda r: -physical[r])
 print(f"=== 超线文件（≥{SIZE_LIMIT} 行，物理行/净代码行）===")
-if not over:
-    print("  无")
-for rel in over:
-    print(f"  {physical[rel]:5d} / {net_code[rel]:5d}  {rel}")
-print(f"共 {len(over)} 个")
+overs = []
+for title, physical, net_code, _, _ in STATS:
+    over = sorted((rel for rel in physical if physical[rel] >= SIZE_LIMIT),
+                  key=lambda r: -physical[r])
+    overs.append(over)
+    print(f"  [{title}]")
+    if not over:
+        print("    无")
+    for rel in over:
+        print(f"    {physical[rel]:5d} / {net_code[rel]:5d}  {rel}")
+print(f"共 {sum(len(o) for o in overs)} 个")
 
 # ── 3. I2 最长函数 Top10（纯观察）───────────────────────────────────────────
-obs = [x for x in long_funcs if x[0] > FUNC_OBS_LIMIT]
-obs.sort(key=lambda x: -x[0])
 print(f"\n=== 最长函数 Top10（缩进回退估算，代码行 >{FUNC_OBS_LIMIT}，仅观察）===")
-if not obs:
-    print("  无")
-for n, loc in obs[:10]:
-    print(f"  {n:4d} 行  {loc}")
+for title, _, _, long_funcs, _ in STATS:
+    obs = [x for x in long_funcs if x[0] > FUNC_OBS_LIMIT]
+    obs.sort(key=lambda x: -x[0])
+    print(f"  [{title}]")
+    if not obs:
+        print("    无")
+    for n, loc in obs[:10]:
+        print(f"    {n:4d} 行  {loc}")
 
 # ── 4. 棘轮红线：R1 新文件硬顶 / R2 在册只减不增 ───────────────────────────
 failures = []
-for rel in over:
-    if rel not in SIZE_BASELINE:
-        failures.append(
-            f"新文件 {rel} 达 {physical[rel]} 行（≥{SIZE_LIMIT}）未入册"
-            "——拆子域助手，或入册 SIZE_BASELINE 带理由（在册后只许降不许升）")
-for rel, base in sorted(SIZE_BASELINE.items()):
-    if rel not in physical:
-        continue   # 已删除：走下方除名提示，不算违规
-    if physical[rel] > base:
-        failures.append(
-            f"{rel} {physical[rel]} 行超基线 {base}（+{physical[rel] - base}）"
-            "——拆子域助手，注释随码迁移；基线不许上调")
+for (title, physical, _, _, baseline), over in zip(STATS, overs):
+    for rel in over:
+        if rel not in baseline:
+            failures.append(
+                f"[{title}] 新文件 {rel} 达 {physical[rel]} 行（≥{SIZE_LIMIT}）未入册"
+                "——拆子域助手，或入册基线带理由（在册后只许降不许升）")
+    for rel, base in sorted(baseline.items()):
+        if rel not in physical:
+            continue   # 已删除：走下方除名提示，不算违规
+        if physical[rel] > base:
+            failures.append(
+                f"[{title}] {rel} {physical[rel]} 行超基线 {base}（+{physical[rel] - base}）"
+                "——拆子域助手，注释随码迁移；基线不许上调")
 print("\n=== 棘轮红线 ===")
 if failures:
     for msg in failures:
@@ -289,14 +399,15 @@ if failures:
 print("  [PASS] 无未入册新超线文件，在册文件均未超基线")
 
 # ── 5. I3 基线收缩提示（债务只降不升的另一半：降了要回填）───────────────────
-shrink = [(rel, base, physical[rel]) for rel, base in sorted(SIZE_BASELINE.items())
-          if rel in physical and physical[rel] < base]
-missing = [rel for rel in sorted(SIZE_BASELINE) if rel not in physical]
-if shrink or missing:
-    print("  [提示] 债务低于基线，可收缩脚本头部的 SIZE_BASELINE：")
-    for rel, base, cur in shrink:
-        note = "（已低于 400，可直接除名）" if cur < SIZE_LIMIT else ""
-        print(f"    {rel} 现值 {cur} < 登记 {base}，可收缩至 {cur}{note}")
-    for rel in missing:
-        print(f"    {rel} 已删除，可除名")
+for title, physical, _, _, baseline in STATS:
+    shrink = [(rel, base, physical[rel]) for rel, base in sorted(baseline.items())
+              if rel in physical and physical[rel] < base]
+    missing = [rel for rel in sorted(baseline) if rel not in physical]
+    if shrink or missing:
+        print(f"  [提示·{title}] 债务低于基线，可收缩脚本头部的基线：")
+        for rel, base, cur in shrink:
+            note = "（已低于 400，可直接除名）" if cur < SIZE_LIMIT else ""
+            print(f"    {rel} 现值 {cur} < 登记 {base}，可收缩至 {cur}{note}")
+        for rel in missing:
+            print(f"    {rel} 已删除，可除名")
 sys.exit(0)

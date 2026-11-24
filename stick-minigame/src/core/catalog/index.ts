@@ -4,3 +4,4 @@ export * from './skills';
 export * from './terrain';
 export * from './buildings';
 export * from './orgs';
+export * from './panels';

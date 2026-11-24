@@ -1,9 +1,10 @@
 /* 组织模板目录——组织树即构筑树（01-组织系统 §2.4/§2.6）。
    组织＝功能槽位的集合；槽由人激活（放人＝放机构同一效果，裁决49）。
-   岗位三分类（裁决9）：必须（至少一人该组织才能开工，人数可弹性）／半必须（需人运行、可移调顶岗）／
-   增益（无人也行，只是缺该功能）。命名口径（裁决5）：局/中心/队/坊/所/营；游戏内不出现"xx组织"称呼。 */
+   岗位三分类（裁决9）：必须（机构的开工条件——必须岗都有人履职，增益岗的被动效果才作数；也是人事补员的优先级）／
+   半必须（需人运行、可移调顶岗）／增益（无人也行，只是缺该功能）。各槽的职能靠"槽里有没有人"自然发生。
+   命名口径（裁决5）：局/中心/队/坊/所/营；游戏内不出现"xx组织"称呼。 */
 
-import type { Bill, ItemId, WipId } from './items';
+import type { Bill, WipId } from './items';
 import type { BuildingId } from './buildings';
 import type { SkillId } from './skills';
 import type { TerrainId } from './terrain';
@@ -326,54 +327,4 @@ export const ORG_COST: Partial<Record<OrgTplId, OrgCost>> = {
   army: { res: { crop: 50, sword: 2 } },
   training_camp: { res: { lumber: 15 } },
   research: { res: { plank: 10 }, prereqSkill: 'literacy' },
-};
-
-/* ── 指令面板选项（01 §5.3：各组织专属的运行操作所在地） ── */
-export interface PanelChoice { name: string; tip: string; need?: ItemId }
-export interface PanelOption {
-  key: string;
-  label: string;
-  choices: readonly PanelChoice[];
-  /** 默认选项下标（缺省 0） */
-  def?: number;
-}
-
-export const STOCK_TARGETS: readonly string[] = ['不限', '满20', '满40', '满80', '满160'];
-
-/** 按需生产：产物库存到线就歇这道工序，降下去自动复工。默认线 20——前期不至于把工时耗在囤货上 */
-const stockPanel = (): PanelOption => ({ key: 'stockTarget', label: '库存目标', def: 1, choices: STOCK_TARGETS.map(n => ({
-  name: n, tip: n === '不限' ? '有原料就生产（不设停线）' : '产物库存到线就歇这道工序，降下去自动复工——按需生产' })) });
-
-const orgPanels: Partial<Record<OrgTplId, PanelOption[]>> = {
-  army: [{ key: 'conscription', label: '兵役制度', choices: [
-    { name: '动员兵役', tip: '耕战一体：战时集结，动员期间全城产率减半' },
-    { name: '常备兵役', tip: '职业兵常备，动员不减产率；军械操练有损耗，由军需岗办领用' } ] }],
-  engineers: [{ key: 'autoExpand', label: '自动扩建', choices: [
-    { name: '关', tip: '全部施工手动排队' },
-    { name: '开', tip: '仓库近满且无在办建造单时，自动排队再建一座（保底不压主线）' } ] }],
-  transport: [
-    { key: 'vehicle', label: '载具', choices: [
-      { name: '人力搬运', tip: '1.2/人时' },
-      { name: '手推车', tip: '1.8/人时——一队一车按队占编，库中需有车（木工房出品）', need: 'cart' } ] },
-    { key: 'loading', label: '装卸规则', choices: [
-      { name: '均匀分运', tip: '各场地按堆量比例搬运' },
-      { name: '大宗优先', tip: '先清最大堆——场地少的顶格停采，小堆排后' } ] },
-    { key: 'plan', label: '运输计划', choices: [
-      { name: '均匀', tip: '按堆量比例分运（无计划偏好）' },
-      { name: '偏重原木', tip: '原木线运力加倍——调度在岗才生效' },
-      { name: '偏重铁矿', tip: '铁矿线运力加倍——调度在岗才生效' },
-      { name: '偏重农作物', tip: '农作物线运力加倍——调度在岗才生效' } ] } ],
-  sawmill: [{ key: 'yieldPref', label: '出材偏好', choices: [
-    { name: '优先木材', tip: '锯解多出力：木材供燃料与建材' },
-    { name: '优先木板', tip: '刨光多出力：木板供下游制造' } ] }],
-  forge: [{ key: 'punchInput', label: '锻打原料', choices: [
-    { name: '铁水优先', tip: '以厂内自炼铁水为主' },
-    { name: '铁锭优先', tip: '以库存铁锭为主，省下燃料' } ] }],
-};
-
-/** 有工序产出入库的坊都有库存目标 */
-export const orgPanelsOf = (id: OrgTplId): PanelOption[] => {
-  const list = [...(orgPanels[id] || [])];
-  if (ORGS[id].steps?.some(st => st.outCity)) list.push(stockPanel());
-  return list;
 };

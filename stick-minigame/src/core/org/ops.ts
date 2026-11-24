@@ -2,7 +2,8 @@
    玩家指令（api）与模拟内部（人事补员、施工落成）都走这里，保证"入岗/离岗"的账目只有一处会改。
    槽的占位口径：一个人占一个坑位，一个入驻机构也占一个坑位；两者可共存（如军事岗的动员官＋入驻的常备军）。 */
 
-import { ORGS, ORG_COST, isSquadSlot, orgPanelsOf, type OrgTplId, type SlotDef } from '../catalog/orgs';
+import { ORGS, ORG_COST, isSquadSlot, type OrgTplId, type SlotDef } from '../catalog/orgs';
+import { orgPanelsOf } from '../catalog/panels';
 import { BUILDINGS, type BuildingId } from '../catalog/buildings';
 import { SKILLS, type SkillId } from '../catalog/skills';
 import type { AttrKey, FeedCls, GameState, Org, Person } from '../state/types';

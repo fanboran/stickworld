@@ -3,7 +3,8 @@
 
 import { BUILDING_IDS } from '../catalog/buildings';
 import { ITEM_IDS } from '../catalog/items';
-import { ORGS, ORG_TPL_IDS, orgPanelsOf } from '../catalog/orgs';
+import { ORGS, ORG_TPL_IDS } from '../catalog/orgs';
+import { orgPanelsOf } from '../catalog/panels';
 import { ATTR_KEYS, DEFAULT_KNOBS, type GameState, type Knobs } from './types';
 import { reindexPeople } from '../org/people';
 

@@ -1,6 +1,7 @@
 /* 编制类指令——派人/撤人、筹建/解散、指令面板设置。校验失败一律返回一句玩家读得懂的原因。 */
 
-import { ORG_COST, ORGS, orgPanelsOf, type OrgTplId } from '../catalog/orgs';
+import { ORG_COST, ORGS, type OrgTplId } from '../catalog/orgs';
+import { orgPanelsOf } from '../catalog/panels';
 import { ITEMS, type ItemId } from '../catalog/items';
 import type { GameState, Org } from '../state/types';
 import { fail, ok, type Result } from '../util/result';

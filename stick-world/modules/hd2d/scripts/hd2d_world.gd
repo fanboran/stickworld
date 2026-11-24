@@ -936,7 +936,10 @@ func spawn_bg_for_front(front_card: String, fx: float) -> void:
 ## 门面逐帧：帧采样 + 天体弧线驱动。云漂移随云组件自己的 _process
 ##（hd2d_clouds.gd，子节点后于父节点跑，两者状态互不依赖——拆分前后同帧完成）
 func _process(delta: float) -> void:
+	# 帧成本分账（STICK_PROF=1）
+	var _pt: int = StickProf.t0()
 	if _measuring:
 		_samples.append(delta * 1000.0)
 	sky._update_celestial()
 	interiors.tick(delta)   # 内景前墙 alpha 状态机推进（OUT 恒等步，零开销量级）
+	StickProf.t1("HD2D门面", _pt)

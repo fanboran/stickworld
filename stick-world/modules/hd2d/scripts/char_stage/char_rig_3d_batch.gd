@@ -15,6 +15,8 @@ extends RefCounted
 ## 随宿主释放），宿主 _exit_tree 时调 release_slots 还槽。
 
 const StickProf := preload("res://core/services/stick_prof.gd")
+## 行内容组装子域（RefCounted；宿主 batch 持有、随宿主释放）
+const ROWS_SCRIPT := preload("res://modules/hd2d/scripts/char_stage/char_rig_3d_rows.gd")
 
 # ─────────────────────────── 槽位簿记 ───────────────────────────
 
@@ -52,10 +54,12 @@ const _POS_WRITE_THRESH := 0.34
 var _last_written_frame := -1
 var _stop_logged := -1
 var _probed_once := false
-## 行组装复用缓冲（描边/填充交错单表；_write_body 每写帧覆盖，无跨帧读）
-var _rows_xf: Array = []
-var _rows_col: Array = []
-var _rows_cus: Array = []
+## 行内容组装子域（静态表/骨级折叠/行缓冲/通道干净位都在那边，见其类头）
+var rows = ROWS_SCRIPT.new()
+## 上次写行时各桶缓冲代数（instance_count 重分配 = 色/自定义缓冲全零，缓存语义
+## 由 bucket.alloc_gen 承担——代数变了必须重写全通道）
+var _stroke_gen := -1
+var _body_gen := -1
 
 
 ## 领槽（身体两桶各 parts 行；幂等）。headless/桶未装配返回 false。
@@ -70,6 +74,9 @@ func ensure_slots(h) -> bool:
 		return false
 	_slot_stroke = stroke_bucket.slot_block(h._parts.size())
 	_slot_body = body_bucket.slot_block(h._parts.size())
+	# 新领块的行内容不归本宿主所有（前宿主可能写过别的色/UV）→ 全通道重写
+	rows.cols_clean = false
+	rows.cus_clean = false
 	return _slot_stroke >= 0
 
 
@@ -87,6 +94,8 @@ func release_slots(h) -> void:
 	_slot_stroke = -1
 	_slot_body = -1
 	_force_dirty = true
+	rows.cols_clean = false
+	rows.cus_clean = false
 
 
 ## 换装/重见等外部门：下一帧强制全写（不等姿态拍，也越过写行帽）
@@ -125,7 +134,7 @@ func gate(h) -> bool:
 	if h._joint_atlas.version() != h._parts_statics_ver:
 		refresh_statics(h)
 		dirty = true
-	h._watch_stroke_eff()
+	_watch_stroke_eff(h)
 	if h._eff_q != _vis_eff_q:
 		_vis_eff_q = h._eff_q
 		dirty = true
@@ -176,6 +185,30 @@ func solve_and_write(h) -> void:
 	StickProf.t1("rig行写", _pt2)
 
 
+## 描边宽档监视（裁决#24）：相机缩放改档（0.5 rig px 量化）时重报图集
+## 规格——格位 4px 量化下多数缩放不换格位尺寸（零 UV 闪变），跨档才异步
+## 重烘（旧贴图原子换新前照常服务）。子域 gate() 每帧调（缩放换档入口）。
+func _watch_stroke_eff(h) -> void:
+	if h._joint_atlas == null or h._buckets == null:
+		return
+	var q := roundf(float(h._buckets.get("outline_eff")) * 2.0) * 0.5
+	if q > 0.0 and q != h._eff_q:
+		h._eff_q = q
+		h._foot_pad_rig = line_pad(h)
+		h._joint_atlas.ensure(h._build_specs())
+
+
+## 脚底接地垫：最宽线肢半宽（圆头探出量）+ 当前描边档（环带外沿）——
+## 视觉脚底（描边环外底）恰好落在世界脚点/地面上。宿主装配/自愈期也走本口。
+func line_pad(h) -> float:
+	# 只量身体件：护甲件（护胫/肩甲）比肢体宽，混进来会把脚底垫到悬空
+	var wmx := 0.0
+	for p in h._parts:
+		if p.fill_l != null and not String(p.cont.name).begins_with("sprite_armor_"):
+			wmx = maxf(wmx, p.fill_l.width)
+	return wmx * 0.5 + maxf(h._eff_q, 0.5)
+
+
 ## 部件帧环静态量刷新（图集重烘发布后格位表可能整表变化——版本比对失效）
 func refresh_statics(h) -> void:
 	h._parts_statics_ver = h._joint_atlas.version()
@@ -190,34 +223,26 @@ func refresh_statics(h) -> void:
 		p.cont_xf = p.cont.transform
 		p.cus_s = Color(p.uv_s.position.x, p.uv_s.position.y, p.uv_s.size.x, p.uv_s.size.y)
 		p.cus_b = Color(p.uv.position.x, p.uv.position.y, p.uv.size.x, p.uv.size.y)
+	# 打包静态表（热环 V1）：写行只读 packed 索引，不再逐部件读脚本属性
+	rows.rebuild(h)
 
 
-## 填充实例色重建（tint/alpha 变脏时）：col_body = 填充色 × tint × alpha。
-## 与逐帧 Color() 重建等值——同一算式搬出帧环（tint/alpha 不变的帧零分配）
-func _refresh_body_cols(h, tr: Color, alpha: float) -> void:
-	for p in h._parts:
-		p.col_body = Color(p.col_fill.r * tr.r, p.col_fill.g * tr.g,
-				p.col_fill.b * tr.b, p.col_fill.a * alpha)
-	h._body_cols_dirty = false
-
-
-## 身体写入（槽位直写热环）：逐部件描边行（ZB_STROKE 垫后）+ 填充行成对。
-## 跨角色走真深度（前角色连描边整体压后角色＝画布 y-sort 等价）——由 3D 深度
-## 缓冲承担，行序只保同角色内「填充盖描边、树序融合」语义。
+## 身体写入（槽位直写热环）：行内容组装在 rows 子域（骨级折叠 + 静态表乘加），
+## 本函数只做「停写/恢复探针 + 交两桶落盘」。
+## 行序：2i 描边（ZB_STROKE 垫后）→ 2i+1 填充，与旧实现一致（同桶内树序融合）。
 func _write_body(h) -> void:
 	# 停写/恢复迁移探针（STICK_PROBE=1 才开，vanish 类报障取证口）：
 	# 本宿主 >10 帧没写过行 = 一次停写段；停写边沿与恢复边沿各打一行
+	var probe: bool = StickProf._probe_on()
 	var fr: int = Engine.get_process_frames()
 	if h._joint_atlas == null or h._buckets.body == null:
-		if StickProf._probe_on() and _last_written_frame > 0 \
-				and fr - _last_written_frame > 10 \
-				and _stop_logged != _last_written_frame:
+		if probe and _last_written_frame > 0 				and fr - _last_written_frame > 10 				and _stop_logged != _last_written_frame:
 			_stop_logged = _last_written_frame
 			print("[PartsProbe] f=%d iid=%d 停写中 gap>=%d帧 atlas=%s body桶=%s" % [
 					fr, h.get_instance_id(), fr - _last_written_frame,
 					h._joint_atlas != null, h._buckets != null and h._buckets.body != null])
 		return
-	if StickProf._probe_on():
+	if probe:
 		if _last_written_frame > 0 and fr - _last_written_frame > 10:
 			print("[PartsProbe] f=%d iid=%d 恢复 gap=%d帧" % [
 					fr, h.get_instance_id(), fr - _last_written_frame])
@@ -225,91 +250,57 @@ func _write_body(h) -> void:
 			_probed_once = true
 			print("[PartsProbe] f=%d iid=%d 首写 parts=%d" % [
 					fr, h.get_instance_id(), h._parts.size()])
-	_last_written_frame = fr
-	var tr: Color = h._tint
-	var alpha: float = h._master_alpha
-	if h._body_cols_dirty:
-		_refresh_body_cols(h, tr, alpha)
-	var stroke_col := Color(tr.r, tr.g, tr.b, alpha)
-	if OS.get_environment("STICK_TRACE_PARTS") == "1" and fr % 60 == 0:
-		var p0 = h._parts[0] if h._parts.size() > 0 else null
-		var p0_fresh: Variant = p0.cont.transform if p0 != null else Transform2D()
-		print("[PartsTrace] iid=%d f=%d atlas_ver=%s statics_ver=%d parts=%d p0.cs=%s p0.uv=%s p0.cont_xf=%s p0.fresh=%s p0.sketch_match=%s slot s:%d b:%d stroke_col=%s tint=%s" % [
-				h.get_instance_id(), fr, h._joint_atlas.version(),
-				h._parts_statics_ver, h._parts.size(),
-				p0.cs if p0 != null else Vector2.ZERO, p0.uv if p0 != null else Rect2(),
-				p0.cont_xf if p0 != null else Transform2D(), p0_fresh,
-				p0.cont_xf == p0_fresh if p0 != null else "null",
-				_slot_stroke, _slot_body, stroke_col, tr])
+		_last_written_frame = fr
+	var n: int = rows.build(h)
+	var xfs: Array = rows.xfs
+	var cols: Array = rows.cols
+	var cuss: Array = rows.cuss
+	# 一次批量落桶（省逐行 slot_row 调用税）；描边/填充行序 = 部件序内交替
 	var stroke_bucket: Node = h._buckets.stroke
 	var body_bucket: Node = h._buckets.body
-	var sfx: float = h._f_sfx
-	var fs: float = h._f_s
-	var ct: float = h._f_ct
-	var st: float = h._f_st
-	var px: float = h._f_p.x
-	var py: float = h._f_p.y
-	var pz: float = h._f_p.z
-	var anchor_x: float = h.FOOT_ANCHOR.x
-	var anchor_y: float = h.FOOT_ANCHOR.y + h._foot_pad_rig
-	var acc: Array = h._acc
-	var parts: Array = h._parts
-	var n: int = parts.size()
-	# 行组装复用缓冲（随宿主生命周期；每写帧覆盖，无跨帧读）
-	if _rows_xf.size() < n * 2:
-		_rows_xf.resize(n * 2)
-		_rows_col.resize(n * 2)
-		_rows_cus.resize(n * 2)
-	var zb_s: float = h.ZB_STROKE
-	var k := 0
-	for p in parts:
-		var xf: Transform2D = acc[p.pidx] * p.cont_xf
-		var ox := sfx * (xf.origin.x - anchor_x)
-		var oy := -fs * (xf.origin.y - anchor_y)
-		var axx := sfx * xf.x.x
-		var axy := -fs * xf.x.y
-		var ayx := sfx * xf.y.x
-		var ayy := -fs * xf.y.y
-		var row_origin := Vector3(px + ox, py + oy * ct, pz - oy * st)
-		var normal := Vector3(0.0, st, ct)
-		# 描边行（ZB_STROKE 沿法线垫后）
-		_rows_xf[k] = Transform3D(
-				Basis(Vector3(axx * p.cs_s.x, axy * ct * p.cs_s.x, -axy * st * p.cs_s.x),
-						Vector3(ayx * p.cs_s.y, ayy * ct * p.cs_s.y, -ayy * st * p.cs_s.y),
-						normal),
-				row_origin + Vector3(0.0, zb_s * st, zb_s * ct))
-		_rows_col[k] = stroke_col
-		_rows_cus[k] = p.cus_s
-		k += 1
-		# 填充行（zb=0）
-		_rows_xf[k] = Transform3D(
-				Basis(Vector3(axx * p.cs.x, axy * ct * p.cs.x, -axy * st * p.cs.x),
-						Vector3(ayx * p.cs.y, ayy * ct * p.cs.y, -ayy * st * p.cs.y),
-						normal),
-				row_origin)
-		_rows_col[k] = p.col_body
-		_rows_cus[k] = p.cus_b
-		k += 1
-	# 一次批量落桶（省逐行 slot_row 调用税）；描边/填充行序 = 部件序内交替，
-	# 与逐行追加语义一致（同桶内树序融合/深度分离由行序+实深度承担）
-	stroke_bucket.slot_rows(_slot_stroke, _rows_xf, _rows_col, _rows_cus, n, 0)
-	body_bucket.slot_rows(_slot_body, _rows_xf, _rows_col, _rows_cus, n, 1)
+	var same_buf: bool = (_stroke_gen == int(stroke_bucket.alloc_gen)
+			and _body_gen == int(body_bucket.alloc_gen))
+	var skip_col: bool = rows.cols_clean and same_buf
+	var skip_cus: bool = rows.cus_clean and same_buf
+	stroke_bucket.slot_rows(_slot_stroke, xfs, cols, cuss, n, 0, skip_col, skip_cus)
+	body_bucket.slot_rows(_slot_body, xfs, cols, cuss, n, 1, skip_col, skip_cus)
+	# 写出即同步：色/自定义通道已与桶内缓存对齐（缓冲重分配则下帧重写全通道）
+	rows.cols_clean = true
+	rows.cus_clean = true
+	_stroke_gen = int(stroke_bucket.alloc_gen)
+	_body_gen = int(body_bucket.alloc_gen)
 
 
 ## 武器/盾：手骨 acc × 挂点补偿 × Sprite 局部 → 3D quad（紧凑游标桶，
-## 每单位 1-2 行，变化门控随身体全写帧一起写）
+## 每单位 1-2 行，变化门控随身体全写帧一起写）。
+## 热环：武器色 = tint 线性域 × alpha——缓存到 tint/alpha 变化，免逐写帧
+## srgb_to_linear 与「[weapon, shield] 数组字面量」分配。
 func _write_weapons(h) -> void:
-	if h._weapon.is_empty() and h._shield.is_empty():
+	var has_w: bool = not h._weapon.is_empty()
+	var has_s: bool = not h._shield.is_empty()
+	if not has_w and not has_s:
 		return
-	var col: Color = h._tint.srgb_to_linear()
-	col.a = h._master_alpha
-	for w in [h._weapon, h._shield]:
-		if w.is_empty():
-			continue
+	if _weapon_col.r < 0.0 or h._tint != _weapon_tint or h._master_alpha != _weapon_alpha:
+		_weapon_tint = h._tint
+		_weapon_alpha = h._master_alpha
+		_weapon_col = h._tint.srgb_to_linear()
+		_weapon_col.a = h._master_alpha
+	if has_w:
+		var w: Dictionary = h._weapon
 		var xf: Transform2D = h._acc[w["hand"]] * w["attach"] * w["sprite_xf"]
 		var tsz: Vector2 = w["tex_size"]
 		h._buckets.weapon_row(w["tex_path"], w["tex"],
-				_fold3d(h, xf * _sc2(tsz.x, tsz.y), h.ZB_WEAPON), col)
+				_fold3d(h, xf * _sc2(tsz.x, tsz.y), h.ZB_WEAPON), _weapon_col)
+	if has_s:
+		var sh: Dictionary = h._shield
+		var xf2: Transform2D = h._acc[sh["hand"]] * sh["attach"] * sh["sprite_xf"]
+		var tsz2: Vector2 = sh["tex_size"]
+		h._buckets.weapon_row(sh["tex_path"], sh["tex"],
+				_fold3d(h, xf2 * _sc2(tsz2.x, tsz2.y), h.ZB_WEAPON), _weapon_col)
+
+var _weapon_col := Color(-1, -1, -1, -1)
+var _weapon_tint := Color(-1, -1, -1, -1)
+var _weapon_alpha := -1.0
 
 
 ## 2D 部件变换折 3D（武器路径专用；身体热环走内联同式）：

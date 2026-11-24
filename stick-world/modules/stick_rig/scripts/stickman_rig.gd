@@ -149,12 +149,7 @@ var _pause_gate: bool = false
 ## （char_rig_3d）变化门控据此跳写（槽位行跨帧持久，未推进帧零成本无闪断）。
 ## 自动模式每帧刷新；LOD 驱动模式只在真推进帧刷新；暂停期不刷新。
 var last_advance_frame: int = -1
-## （骨架解算限频机制 _solve_hz/_solve_accum 已随刀③删除：修改器栈默认禁用、
-##   骨架内部处理永久关闭，见 _init_ik 注——无解算可限频。历史机制存档：
-##   曾用 set_process_internal 逐帧开关按 min(动画hz,30) 限频修改栈解算；
-##   execute_modifications 脱离内部处理调用会把 IK 结果直写骨骼致肢体塌折，
-##   不可用作手动解算出口——刀③若重做代码解算，需解析解自管姿态、绕开
-##   非持久 override，参考 docs/技术/架构/场景与战斗/战斗与AI.md §TwoBoneIK。）
+## 骨架解算不可限频（修改器栈已禁、骨架内部处理永久关闭，见 _init_ik 注）。
 
 ## ── 低帧率分桶（stagger 补偿，96 满编渲染侧墙专项；机制与收益史在
 ## stickman_rig_stagger.gd 子域——阈值常量/重估/叠加层同步都在那边）──
@@ -216,6 +211,12 @@ var _tick_frame_counter: int = 0
 
 
 func _process(delta: float) -> void:
+	var _pt_proc: int = StickProf.t0()
+	_process_inner(delta)
+	StickProf.t1("骨架推进", _pt_proc)   # 帧成本分账：骨架推进链独立打点
+
+
+func _process_inner(delta: float) -> void:
 	if _state_machine == null and _anim_tree != null:
 		_state_machine = _anim_tree.get("parameters/playback")
 	if _rebuild_pending:

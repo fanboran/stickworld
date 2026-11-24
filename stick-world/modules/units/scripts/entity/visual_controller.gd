@@ -66,19 +66,6 @@ var _anim_speed_cached: float = 1.0
 var _aim_pitch_sent: float = NAN
 
 
-## 镜像状态观测口（feed 每帧调用）：anim=当前应显示动画（单次变体优先），
-## seq=动画事件序号（同名重播识别），speed=循环动画速率，
-## aim_pitch=拉弓瞄准俯仰（rig 域弧度，负=仰头；SWL Archer._currentAim 镜像）
-func get_mirror_anim_state() -> Dictionary:
-	var anim: String = _entity._current_anim if _entity != null else ""
-	var swap := ""
-	if not _mirror_override.is_empty():
-		anim = _mirror_override
-		swap = _mirror_swap
-	return {"anim": anim, "seq": _mirror_seq, "speed": _anim_speed_cached,
-			"swap": swap,
-			"aim_pitch": _entity.get_aim_pitch() if _entity != null and _entity.has_method("get_aim_pitch") else 0.0}
-
 
 ## billboard 软件回切计时（等价 rig.animation_finished 的无 rig 触发源）。
 ## oneshot 恒 1.0 速率（rig.set_anim_speed 同规：单次动画保命中帧不变速）；
@@ -311,18 +298,6 @@ func _apply_bow_aim_anim() -> void:
 ## char_rig_3d.set_stance_anims 自行换装——名字解析单一真相源仍在本类
 ## （档案键 block_walk_anim/block_idle_anim），镜像层不摸行为档案（L1 不依赖 L2）。
 ## 空名 = 无持盾变体/未举盾，镜像侧恢复武器默认动画。
-func get_stance_anims() -> Dictionary:
-	var prof: Dictionary = ScriptBehaviorProfiles.get_profile(_weapon_type())
-	if _blocking:
-		return {
-			"walk": str(prof.get("block_walk_anim", "")),
-			"idle": str(prof.get("block_idle_anim", "")),
-		}
-	# 弓手持瞄保持：walk 换拉满保持变体（idle 无保持语义，留空 = 武器默认站姿）
-	if _bow_aim_active:
-		return {"walk": Anims.walk_hold_for_weapon(_weapon_type()), "idle": ""}
-	return {"walk": "", "idle": ""}
-
 
 ## 挑选站姿变体（9r 站姿池直译）：档案 stand_pool 非空时随机抽取（如矛士
 ## Into-Stand1/2"落定成站姿"），空池回落武器默认站姿（剑士 Stand1/2 变体池）。
@@ -375,13 +350,30 @@ func set_anim_paused(paused: bool) -> void:
 
 
 ## 当前武器类型（WeaponMount 未挂载时回落持剑 0）。
+## 镜像观察通道：状态/盾姿态/武器类型三个出口的实现与缓存约定在
+## visual_observe.gd（返回内部复用容器——逐帧每实体调用，禁持有引用跨帧比较）。
+const ObserveScript := preload("res://modules/units/scripts/entity/visual_observe.gd")
+var _observe = ObserveScript.new()
+
+
+## 镜像动画状态（anim/seq/speed/swap/aim_pitch 一次取全，喂 char 宿主）
+func get_mirror_anim_state() -> Dictionary:
+	return _observe.mirror_state(self)
+
+
+## 镜像盾姿态（walk/idle 变体名；举盾/持瞄/换武器驱动）
+func get_stance_anims() -> Dictionary:
+	return _observe.stance(self)
+
+
+## 当前武器类型（缓存策略见 visual_observe.weapon_type）
 func _weapon_type() -> int:
-	var wm: Node = _entity.get_node_or_null("WeaponMount")
-	if wm != null and "weapon_type" in wm:
-		return int(wm.weapon_type)
-	return 0
+	return _observe.weapon_type(self)
 
 
+## 换装/换盾后清镜像观测缓存（WeaponMount → 实体 refresh_stance 驱动）
+func invalidate_weapon_cache() -> void:
+	_observe.invalidate()
 ## 强制重挑站姿（换武器后调用）：仅待机态立即生效，动作锁定/搬运用
 ## walk_carry 时不打断，其余状态回 idle 时自然生效。
 func refresh_idle_stance() -> void:

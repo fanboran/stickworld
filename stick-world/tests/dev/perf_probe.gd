@@ -248,6 +248,25 @@ func _handle(line: String) -> String:
 				args.append(parsed if parsed != null else a)
 			var result = target.callv(parts[2], args)
 			return "ok 返回=%s" % str(result)
+		"fpscap":
+			# 帧率钉死（<0 = 解除）：共享机器负载漂移下做「同帧率配对」归因——
+			# 钉死后每帧物理步数恒定（tps/fps），各相位的 proc_ms 可直接相减
+			var cap_n := float(parts[1]) if parts.size() > 1 else -1.0
+			Engine.max_fps = int(cap_n) if cap_n > 0.0 else 0
+			return "ok max_fps=%d" % Engine.max_fps
+		"tps":
+			# 物理刻率钉死（LOD 导演自适应带下一拍可能改回带内值，读数以 stat 为准）
+			var tps_n := int(parts[1]) if parts.size() > 1 else 30
+			Engine.physics_ticks_per_second = tps_n
+			return "ok tps=%d" % Engine.physics_ticks_per_second
+		"phys":
+			# 物理侧普查（2D/3D 活跃体与碰撞对——判「物理墙」是碰撞对还是脚本 tick）
+			return "2d_active=%d 2d_pairs=%d 2d_islands=%d 3d_active=%d 3d_pairs=%d" % [
+				Performance.get_monitor(Performance.PHYSICS_2D_ACTIVE_OBJECTS),
+				Performance.get_monitor(Performance.PHYSICS_2D_COLLISION_PAIRS),
+				Performance.get_monitor(Performance.PHYSICS_2D_ISLAND_COUNT),
+				Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS),
+				Performance.get_monitor(Performance.PHYSICS_3D_COLLISION_PAIRS)]
 		"quit":
 			_flush_row()
 			get_tree().quit(0)

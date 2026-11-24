@@ -100,34 +100,43 @@ func set_crowd_data_mode(on: bool) -> void:
 
 ## 数据模式状态快照：绘制终点在 CrowdRenderer 血条桶，本类只产数据。
 ## color 已含低血明度闪烁；渐隐/展开/残影/抖动系数原样给出。
+## 快照（性能批：**返回内部复用字典**——每实体每次同步都会拉一次，原实现
+## 一次建 15 键字典（含 Color 构造/sin）是同步链最大单项；改为原地填值，
+## 只有 flash 相位变化时才 darkened）。调用方只能立即读，禁持有引用跨帧比较。
+var _state := {
+	"active": false, "faction": 0, "rank": 0, "marker": 0, "shown": 1.0,
+	"expand": 0.0, "ratio": 1.0, "trail": 1.0, "shake": 0.0, "anim_time": 0.0,
+	"color": Color.WHITE, "max_hp": 1.0, "width": 0.0, "scale": 1.0,
+	"lod_hz": 60.0, "wobble": 0,
+}
+
 func get_bar_state() -> Dictionary:
 	var color: Color = FACTION_COLORS.get(_faction, COLOR_NEUTRAL)
 	if _ratio <= LOW_THRESHOLD:
 		var flicker: float = 0.72 + 0.28 * sin(_anim_time * 10.0)
 		color = color.darkened(1.0 - flicker)
-	return {
-		"active": _lod_visible and _ratio > 0.0 and _shown > 0.01,
-		"faction": _faction,
-		# 军衔随快照透传：批量桶与 billboard 镜像同源拿点数
-		"rank": _rank,
-		# 指挥旗形态（有军衔但未到横条显示门）：镜像画小旗不画横条
-		"marker": _marker,
-		"shown": _shown,
-		"expand": _expand,
-		"ratio": _ratio,
-		"trail": _trail_ratio,
-		"shake": _shake_energy,
-		"anim_time": _anim_time,
-		"color": color,
-		"max_hp": _max_hp,
-		"width": clampf(WIDTH_BASE + _max_hp * WIDTH_PER_HP, WIDTH_MIN, WIDTH_MAX),
-		"scale": scale.x,
-		# LOD 频率（实体侧 lod_anim_hz）：批量面片据此再收一档尺寸（远景条更小）
-		"lod_hz": _resolve_lod_hz(),
-		# boiling 相位（CrowdRenderer 据此选预烘相位组：seed % WOBBLE_VARIANTS；
-		# 满血未掉血恒 0 = 静止，与原版 _ever_damaged 门一致）
-		"wobble": _wobble_seed,
-	}
+	_state["active"] = _lod_visible and _ratio > 0.0 and _shown > 0.01
+	_state["faction"] = _faction
+	# 军衔随快照透传：批量桶与 billboard 镜像同源拿点数
+	_state["rank"] = _rank
+	# 指挥旗形态（有军衔但未到横条显示门）：镜像画小旗不画横条
+	_state["marker"] = _marker
+	_state["shown"] = _shown
+	_state["expand"] = _expand
+	_state["ratio"] = _ratio
+	_state["trail"] = _trail_ratio
+	_state["shake"] = _shake_energy
+	_state["anim_time"] = _anim_time
+	_state["color"] = color
+	_state["max_hp"] = _max_hp
+	_state["width"] = clampf(WIDTH_BASE + _max_hp * WIDTH_PER_HP, WIDTH_MIN, WIDTH_MAX)
+	_state["scale"] = scale.x
+	# LOD 频率（实体侧 lod_anim_hz）：批量面片据此再收一档尺寸（远景条更小）
+	_state["lod_hz"] = _resolve_lod_hz()
+	# boiling 相位（CrowdRenderer 据此选预烘相位组：seed % WOBBLE_VARIANTS；
+	# 满血未掉血恒 0 = 静止，与原版 _ever_damaged 门一致）
+	_state["wobble"] = _wobble_seed
+	return _state
 
 
 func _ready() -> void:

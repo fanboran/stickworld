@@ -81,6 +81,9 @@ class RowBucket:
 	var _last_cursor := -1
 	## 行 0 数据探针去重缓存
 	var _last_row0_probe := ""
+	## 缓冲代数（instance_count 每次重分配 +1）：重分配 = 实例缓冲全零、色/自定义
+	## 缓存语义全部失效。宿主据此判「整段跳过色/自定义通道」是否安全（读代数比对）
+	var alloc_gen := 0
 
 	func _setup(name: String, mesh: ArrayMesh, mat: Material, p_use_custom: bool) -> void:
 		set_name(name)
@@ -111,6 +114,7 @@ class RowBucket:
 			# 在、身体全没；写入侧游标正常）。水位只增不减 → 失效只在扩容
 			# 帧发生，稳态零开销
 			mm.instance_count = high_water
+			alloc_gen += 1
 			_col_cache.resize(high_water)
 			_cus_cache.resize(high_water)
 			for i in high_water:
@@ -151,6 +155,7 @@ class RowBucket:
 		if high_water > mm.instance_count:
 			# 扩容 = 缓冲重分配全零（同 row() 注）——缓存全量失效
 			mm.instance_count = high_water
+			alloc_gen += 1
 			_col_cache.resize(high_water)
 			_cus_cache.resize(high_water)
 			for i in high_water:
@@ -169,37 +174,38 @@ class RowBucket:
 		for i in int(rows):
 			mm.set_instance_transform(base + i, XF_HIDDEN)
 
-	## 槽位行写入（官方 setter 三通道 + 值缓存跳写；custom=CUSTOM_SKIP 不写该通道）。
-	## 与 row() 的差异：无帧戳/游标（槽位内容跨帧持久），按绝对行号寻址。
-	func slot_row(idx: int, xf: Transform3D, col: Color, custom: Color) -> void:
-		mm.set_instance_transform(idx, xf)
-		if _col_cache[idx] != col:
-			mm.set_instance_color(idx, col)
-			_col_cache[idx] = col
-		if custom != CUSTOM_SKIP and _cus_cache[idx] != custom:
-			mm.set_instance_custom_data(idx, custom)
-			_cus_cache[idx] = custom
 
 	## 槽位批量写（宿主热环直通）：xfs/cols/cuss 三表按行序写进 [base, base+n)。
-	## offset = 三表的行选取偏移（宿主把描边/填充行交 compiling 为偶/奇交错的
+	## offset = 三表的行选取偏移（宿主把描边/填充行交编译为偶/奇交错的
 	## 单表——本桶取 offset + i*2 号元素）。行内容组装在宿主子域（折算数学），
 	## 桶侧只做官方 setter + 值缓存——单次调用省掉逐行 slot_row 的方法调用税
-	##（每宿主 38 行 × ~1µs）
+	##（每宿主 38 行 × ~1µs）。
+	## skip_col/skip_cus（热环 V1）：宿主声明「本块色/UV 与桶内缓存逐位一致」
+	##（tint/alpha/图集未变、且本块缓冲未重分配）——整通道跳过，省掉逐行读表
+	## 与两次缓存比较（色/UV 是静态量的帧里占多数）。
 	func slot_rows(base: int, xfs: Array, cols: Array, cuss: Array, n: int,
-			offset: int) -> void:
+			offset: int, skip_col: bool = false, skip_cus: bool = false) -> void:
 		var k := offset
+		if skip_col and skip_cus:
+			for i in n:
+				mm.set_instance_transform(base + i, xfs[k])
+				k += 2
+			return
 		for i in n:
 			var idx := base + i
 			mm.set_instance_transform(idx, xfs[k])
-			var col: Color = cols[k]
-			if _col_cache[idx] != col:
-				mm.set_instance_color(idx, col)
-				_col_cache[idx] = col
-			var cus: Color = cuss[k]
-			if cus != CUSTOM_SKIP and _cus_cache[idx] != cus:
-				mm.set_instance_custom_data(idx, cus)
-				_cus_cache[idx] = cus
+			if not skip_col:
+				var col: Color = cols[k]
+				if _col_cache[idx] != col:
+					mm.set_instance_color(idx, col)
+					_col_cache[idx] = col
+			if not skip_cus:
+				var cus: Color = cuss[k]
+				if cus != CUSTOM_SKIP and _cus_cache[idx] != cus:
+					mm.set_instance_custom_data(idx, cus)
+					_cus_cache[idx] = cus
 			k += 2
+
 
 	## 尾部清隐（宿主全写完后调：本帧未写的旧行退化隐形——零面积三角形；
 	## 整帧零写入时游标也要复位，否则上帧旧行残留可见）
@@ -373,15 +379,6 @@ func _render_probe() -> void:
 
 
 # ─────────────────────────── 宿主写行口（1100 内调用） ───────────────────────────
-
-## 描边行（几何两遍底遍）：变换 + 白×tint×alpha + 格位 UV 子矩形
-func stroke_row(xf: Transform3D, col: Color, uv: Rect2) -> void:
-	stroke.row(xf, col, Color(uv.position.x, uv.position.y, uv.size.x, uv.size.y))
-
-## 身体部件填充行：变换 + 真色（填充身体色×tint×alpha）+ 格位 UV 子矩形
-func body_row(xf: Transform3D, col: Color, uv: Rect2) -> void:
-	body.row(xf, col, Color(uv.position.x, uv.position.y, uv.size.x, uv.size.y))
-
 
 ## 武器/盾行（按纹理分桶；无 custom——整纹理 UV）
 func weapon_row(tex_path: String, tex: Texture2D, xf: Transform3D, col: Color) -> void:

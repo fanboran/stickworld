@@ -110,7 +110,9 @@ const BILLBOARD_HIP_H_PX := 50.23
 
 ## 角色 → 3D billboard 渲染同步映射表（实体 instance_id -> char_host(Node3D)）
 var _char_map: Dictionary = {}
-
+## 角色同步链子域（实体 → char 宿主喂入；记录缓存/能力位/错峰都在那边，见其类头）
+const CharSyncScript := preload("res://modules/world/scripts/map/hd2d_char_sync.gd")
+var _char_sync = CharSyncScript.new()
 # ─────────────────────────────── 建筑宿主（ROOT-1 装配）────────────────────────────────
 ## 显式 preload，避免 headless 下 class_name 全局注册未触发（同 placement_grid.gd 口径）
 const ScriptPlacementGrid := preload("res://modules/world/scripts/placement/placement_grid.gd")
@@ -202,6 +204,13 @@ func _apply_hd_bounds() -> void:
 
 
 func _process(_delta: float) -> void:
+	# 帧成本分账（STICK_PROF=1）：相机镜像 + 角色渲染同步 + 昼夜档
+	var _pt: int = StickProf.t0()
+	_process_inner(_delta)
+	StickProf.t1("地图帧", _pt)
+
+
+func _process_inner(_delta: float) -> void:
 	# 3D 相机镜像 2D CameraRig：1/4 区域跟随、顶栏"居中"开关、边缘滚动、
 	# 中键拖拽/滚轮缩放全部在 CameraRig 上驱动，3D 侧只镜像 x（正交 1:1）。
 	var cam2d := get_viewport().get_camera_2d()
@@ -215,7 +224,7 @@ func _process(_delta: float) -> void:
 			var base: float = float(cam2d.get("base_zoom")) if "base_zoom" in cam2d else 1.0
 			var z: float = cam2d.zoom.x / maxf(base, 0.001)
 			_hd.set_cam_zoom(z)   # 滚轮缩放同步，防两套相机脱钩
-	_sync_character_render()
+	_char_sync.tick(self)
 	_apply_time_of_day(false)
 
 
@@ -246,120 +255,6 @@ func _origin_space_walk_band() -> bool:
 ## 2D 实体只做逻辑（物理/输入/AI），RigHost 2D 视觉隐藏；
 ## 每实体一个 char_host（SubViewport billboard），逐帧镜像 x/z + 朝向 + 动画。
 ## 纵深缩放由 char 侧 depth 承担（近大远小）。
-func _sync_character_render() -> void:
-	if _hd == null or not _hd.has_method("spawn_character"):
-		return
-	var alive: Dictionary = {}
-	for e in get_entities():
-		# freed 实体（观察场清场等）先于类型判断——对已释放对象做 is 运算会报
-		# "Trying to cast a freed object"
-		if not is_instance_valid(e) or e is not Node2D:
-			continue
-		# 只有火柴人角色有 billboard：箭矢/法术弹等弹道体也挂在 entity_host
-		# （武器远程开火的 parent = 实体父节点），此前每支箭被生成一个整版
-		# SubViewport billboard（idle 鬼影立在插箭点上）+ play("<null>")
-		# 动画状态机三连报错（str(null) 字面化）+ 每箭一个 SubViewport 的浪费
-		if e is not StickmanEntity:
-			continue
-		var body := e as Node2D
-		# 2D 骨架树已随「视觉唯一骨架」删除（实体侧按图自删）：全部实体直接
-		# 走 billboard 镜像，动画数据源 = 实体 _current_anim（状态先行推进）
-		var id: int = e.get_instance_id()
-		var ch: Node3D = _char_map.get(id)
-		if ch == null or not is_instance_valid(ch):
-			ch = _hd.spawn_character()
-			_char_map[id] = ch
-		alive[id] = ch
-		# user_controlled 玩家：脚下四角框走 3D（同空间同相机；2D 画布框会与角色脱钩）
-		if ch.has_method("set_bracket_visible"):
-			ch.set_bracket_visible(e.has_method("is_user_controlled") and e.is_user_controlled())
-			# y 行走带 → 3D 纵深 z（道具/树同一映射，遮挡自动正确）；1 格 = CELL_PX
-		var z: float = (body.position.y - depth_y_min) / CELL_PX
-		var vel: Vector2 = (body as CharacterBody2D).velocity if body is CharacterBody2D else Vector2.ZERO
-		var moving: bool = vel.length_squared() > 25.0
-		if ch.has_method("set_world_pos"):
-			# 台面/台后地面抬升：落点在路肩前缘以内且墙内 → 脚底抬到台面标高
-			var lift: float = 0.0
-			if _hd.has_method("get_ground_lift_world"):
-				lift = float(_hd.get_ground_lift_world(
-						body.position.x / CELL_PX, z))
-			var flipped: bool = body.has_method("get_facing") and body.call("get_facing") < 0
-			ch.set_world_pos(body.position.x / CELL_PX, z,
-					flipped,
-					depth_scale_at(body.position.y),
-					lift)
-			# 探针对账口：喂入时刻的原始 2D 坐标（零公式同空间比对用）
-			ch.last_fed_xz = Vector2(body.position.x, body.position.y)
-		# 动画镜像（战场观感重构批1 #8/#9）：走 visual_controller 镜像观测口——
-		# 单次变体/同名重播序号/循环速率都从这出，无观测口回落 _current_anim；
-		# 播完回切由实体侧软件计时驱动，回切后镜像自然换动画。
-		var visual: Variant = body.get("_visual")
-		var has_visual: bool = visual != null and is_instance_valid(visual)
-		if ch.has_method("set_anim"):
-			var anim: String = str(body.get("_current_anim"))
-			var seq: int = -1
-			var swap := ""
-			if has_visual and visual.has_method("get_mirror_anim_state"):
-				var ms: Dictionary = visual.get_mirror_anim_state()
-				anim = str(ms.get("anim", anim))
-				seq = int(ms.get("seq", -1))
-				swap = str(ms.get("swap", ""))
-				if ch.has_method("set_anim_speed"):
-					ch.set_anim_speed(float(ms.get("speed", 1.0)))
-				# 拉弓瞄准俯仰（SWL Archer._currentAim 镜像；rig 侧平滑追踪）
-				if ch.has_method("set_aim_pitch"):
-					ch.set_aim_pitch(float(ms.get("aim_pitch", 0.0)))
-			if anim.is_empty():
-				anim = "walk" if moving else "idle"
-			ch.set_anim(anim, seq, swap)
-		# LOD 频率透传（规模化批）：实体侧档位频率 → 隐藏 rig 推进频率
-		#（-1 未下发保持全速；接管单位恒全速——玩家视点所在身体）
-		if ch.has_method("set_perf_tier"):
-			var uc_lod: bool = e.has_method("is_user_controlled") and e.is_user_controlled()
-			ch.set_perf_tier(2, 60.0 if uc_lod else float(e.get("lod_anim_hz")))
-		# 尸体渐隐（#8）：实体死亡后自身 modulate.a 由淡出 tween 逐帧压低，
-		# 镜像整卡透明度同步跟值——实体 queue_free 那帧卡已近全透明，无瞬删跳变
-		if ch.has_method("set_master_alpha") and body.has_method("is_dead") and body.is_dead():
-			ch.set_master_alpha(float((body as CanvasItem).modulate.a))
-		# 劳作进度镜像：billboard 自带 3D 头顶条（-1 = 隐藏；采集/派工/搬运同源）
-		if ch.has_method("set_work_progress") and body.has_method("get_action_progress"):
-			ch.set_work_progress(float(body.get_action_progress()))
-		# 武器/工具镜像：2D 骨架已隐藏，武器须挂进 billboard 内部骨架
-		# （职业识别走武器——工具不渲染 = 村民"没有职业"的观感）
-		var mount: Variant = body.get("weapon_mount")
-		if mount != null and is_instance_valid(mount):
-			if ch.has_method("set_weapon_type"):
-				ch.set_weapon_type(int(mount.get("weapon_type")))
-			# 盾镜像（HD-2D 铁律：数据与状态留 2D 侧，渲染走镜像）：实体侧逻辑盾
-			# 只服务格挡判定（隐藏实例），视觉由镜像按同一规则挂进 billboard 骨架
-			if ch.has_method("set_shield_visible") and mount.has_method("shield_visual_enabled"):
-				ch.set_shield_visible(mount.shield_visual_enabled())
-		if ch.has_method("set_equip_skin"): ch.set_equip_skin(body.get_equip_skin())   # 护甲皮肤镜像（幂等）
-		# 盾姿态镜像（盾姿态分层，计划 5）：2D 侧换装依赖 rig（billboard 图为 null
-		# 不生效），经 VisualController 观测口拿当前生效 walk/idle 动画名，镜像层
-		# 自行换装（举盾行军 block_walk / 举盾待命 block_crouch 在 billboard 可见）
-		if has_visual \
-				and visual.has_method("get_stance_anims") and ch.has_method("set_stance_anims"):
-			var stance: Dictionary = visual.get_stance_anims()
-			ch.set_stance_anims(str(stance.get("walk", "")), str(stance.get("idle", "")))
-		# 血条随骨架进 billboard：2D 血条切数据模式（停画、状态机照跑——在战/
-		# 掉血/悬浮/LOD 语义全留实体侧），快照喂镜像（画布坐标与 3D 投影对不上，
-		# 2D 直画会飘；数据模式 = 同一实现两处渲染）
-		var bar: Node = body.get_node_or_null("HealthBar")
-		if bar != null and bar.has_method("set_crowd_data_mode"):
-			bar.set_crowd_data_mode(true)
-			if ch.has_method("apply_health_state"):
-				ch.apply_health_state(bar.call("get_bar_state"))
-	# 清理已消失实体（死亡/切图）
-	for id in _char_map.keys():
-		if not alive.has(id):
-			# 无类型取值：卡可能在场景切换等路径被释放，类型化赋值会炸
-			# "invalid previously freed instance"
-			var ch = _char_map[id]
-			if ch != null and is_instance_valid(ch):
-				ch.queue_free()
-			_char_map.erase(id)
-
 ## 纵深融入（HD-2D 最佳实践第一层）：行走带 y → 实体视觉近大远小 + 接地感。
 ## 只缩 RigHost（视觉骨架），不碰碰撞体；实体体型缩放（_apply_scale）是稀有
 ## 事件，其结果会被本帧 base+depth 重建覆盖——以 meta 记录的基准为准。

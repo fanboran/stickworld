@@ -99,6 +99,8 @@ class Part:
 	var cus_b := Color.BLACK
 	var col_body := Color.WHITE
 
+## 部件表（rig 实建矢量节点搬运记录）。行写静态表（折算量打包）在 batch 的
+## rows 子域（char_rig_3d_rows.gd）——此处只留装配期的部件描述。
 var _parts: Array = []              # Array[Part]
 var _joint_atlas: Node = null       # char_joint_atlas（build 时取引）
 ## 部件静态量已刷版本（图集 publish 版本号；-1 = 未刷，首帧必刷）
@@ -196,7 +198,7 @@ func build(world: Node, buckets: Node, rig_parent: Node2D, anim: String, tilt_de
 	_joint_atlas = buckets.get("joint_atlas")
 	if _joint_atlas != null:
 		_eff_q = roundf(float(buckets.get("outline_eff")) * 2.0) * 0.5
-		_foot_pad_rig = _line_pad()
+		_foot_pad_rig = _batch.line_pad(self)
 		var specs := _build_specs()
 		if OS.get_environment("STICK_TRACE_ATLAS") == "1":
 			print("[AtlasTrace] f=%d iid=%d parts=%d specs=%d" % [
@@ -399,11 +401,14 @@ func set_aim_pitch(rad: float) -> void:
 	_rig.set_aim_pitch(rad)
 
 
-## 整卡透明度（尸体渐隐）：实例色 alpha 逐帧压低（桶材质透明混合，不换桶）
+## 整卡透明度（尸体渐隐）：实例色 alpha 逐帧压低（桶材质透明混合，不换桶）。
+## 填充行实例色是「填充色×tint×alpha」的缓存值——alpha 变必须重建填充色，
+## 否则只有描边行跟着淡（填充保持原 alpha，尸体"身体不褪"）。
 func set_master_alpha(a: float) -> void:
 	if is_equal_approx(a, _master_alpha):
 		return
 	_master_alpha = a
+	_body_cols_dirty = true
 
 
 ## 武器镜像（挂点补偿口径与 WeaponMount._mount_one 同式）：读武器场景
@@ -498,7 +503,10 @@ func apply_health_state(s: Dictionary) -> void:
 
 
 func set_light(tint: Color, _add: Color) -> void:
+	if tint == _tint:
+		return
 	_tint = tint
+	_body_cols_dirty = true   # 填充实例色 = 填充色×tint×alpha（tint 变须重建）
 	if _shadow_mat != null:
 		_shadow_mat.set_shader_parameter("blob_color",
 				Color(0.06, 0.05, 0.05, 0.50 * clampf(tint.get_luminance() + 0.25, 0.0, 1.0)))
@@ -725,7 +733,7 @@ func _process_inner(_delta: float) -> void:
 			_batch.force_dirty()
 			if _joint_atlas != null:
 				_eff_q = roundf(float(_buckets.get("outline_eff")) * 2.0) * 0.5
-				_foot_pad_rig = _line_pad()
+				_foot_pad_rig = _batch.line_pad(self)
 				_joint_atlas.ensure(_build_specs())
 	# 槽位懒领（重见/首帧；领不到 = 桶侧异常，本帧静默）
 	if not _batch.ensure_slots(self):
@@ -739,30 +747,6 @@ func _process_inner(_delta: float) -> void:
 	StickProf.t1("rig喂条", _pt3)
 	if dirty:
 		_batch.solve_and_write(self)
-
-
-## 描边宽档监视（裁决#24）：相机缩放改档（0.5 rig px 量化）时重报图集
-## 规格——格位 4px 量化下多数缩放不换格位尺寸（零 UV 闪变），跨档才异步
-## 重烘（旧贴图原子换新前照常服务）。子域 gate() 每帧调（缩放换档入口）。
-func _watch_stroke_eff() -> void:
-	if _joint_atlas == null or _buckets == null:
-		return
-	var q := roundf(float(_buckets.get("outline_eff")) * 2.0) * 0.5
-	if q > 0.0 and q != _eff_q:
-		_eff_q = q
-		_foot_pad_rig = _line_pad()
-		_joint_atlas.ensure(_build_specs())
-
-
-## 脚底接地垫：最宽线肢半宽（圆头探出量）+ 当前描边档（环带外沿）——
-## 视觉脚底（描边环外底）恰好落在世界脚点/地面上。
-func _line_pad() -> float:
-	# 只量身体件：护甲件（护胫/肩甲）比肢体宽，混进来会把脚底垫到悬空
-	var wmx := 0.0
-	for p in _parts:
-		if p.fill_l != null and not String(p.cont.name).begins_with("sprite_armor_"):
-			wmx = maxf(wmx, p.fill_l.width)
-	return wmx * 0.5 + maxf(_eff_q, 0.5)
 
 
 func _release_bar_slot() -> void:

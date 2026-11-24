@@ -16,21 +16,34 @@ var _spec: Dictionary = {}
 
 
 ## 应用 spec（每帧 feed 幂等）：同 spec 直返；变化时落隐藏 rig + 重收集。
+## 性能批：逐帧零分配快路径——原实现每帧新建 norm 字典（5 键 + clampi），
+## 是同步链的固定分配源；改为逐字段 int 比较，只有真变化才建字典。
+var _head := -1
+var _chest := -1
+var _legs := -1
+var _shield := -1
+var _weapon := -1
+
 func apply(h, spec: Dictionary) -> void:
 	if h._pure_sim:
 		return
-	var norm := {
-		"head": clampi(int(spec.get("head", 0)), 0, 3),
-		"chest": clampi(int(spec.get("chest", 0)), 0, 3),
-		"legs": clampi(int(spec.get("legs", 0)), 0, 3),
-		"shield": clampi(int(spec.get("shield", 0)), 0, 3),
-		"weapon": clampi(int(spec.get("weapon", 0)), 0, 3),
-	}
-	if norm == _spec:
+	var head := clampi(int(spec.get("head", 0)), 0, 3)
+	var chest := clampi(int(spec.get("chest", 0)), 0, 3)
+	var legs := clampi(int(spec.get("legs", 0)), 0, 3)
+	var shield := clampi(int(spec.get("shield", 0)), 0, 3)
+	var weapon := clampi(int(spec.get("weapon", 0)), 0, 3)
+	if head == _head and chest == _chest and legs == _legs \
+			and shield == _shield and weapon == _weapon:
 		return
-	_spec = norm
+	_head = head
+	_chest = chest
+	_legs = legs
+	_shield = shield
+	_weapon = weapon
+	_spec = {"head": head, "chest": chest, "legs": legs,
+			"shield": shield, "weapon": weapon}
 	if h._rig != null and h._rig.has_method("apply_equip_skin"):
-		h._rig.apply_equip_skin(norm)
+		h._rig.apply_equip_skin(_spec)
 	recollect(h)
 
 
@@ -43,7 +56,7 @@ func recollect(h) -> void:
 	if h._batch != null:
 		h._batch.release_slots(h)
 		h._batch.force_dirty()
-	h._foot_pad_rig = h._line_pad()
+	h._foot_pad_rig = h._batch.line_pad(h)
 	if h._joint_atlas != null:
 		h._joint_atlas.ensure(h._build_specs())
 

@@ -229,6 +229,12 @@ func _row(bx: Vector3, by: Vector3, bz: Vector3, o: Vector3, col: Color, slot: i
 # ─────────────────────────── 节拍（1190：清尾 + 回读） ───────────────────────────
 
 func _process(_delta: float) -> void:
+	var _pt_all: int = StickProf.t0()
+	_process_inner(_delta)
+	StickProf.t1("血条图集拍", _pt_all)
+
+
+func _process_inner(_delta: float) -> void:
 	_frame += 1
 	# 帧戳复位（整帧零写入时游标清零，上帧旧行由清尾回收）
 	var f := Engine.get_process_frames()

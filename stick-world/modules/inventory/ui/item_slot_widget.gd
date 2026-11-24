@@ -31,8 +31,16 @@ var stack: ItemStack = null:
 	set(v):
 		stack = v
 		queue_redraw()
-## 格下按键标注（空 = 无 caption，控件高度收回到 CELL）
-var caption: String = ""
+## 格下按键标注（空 = 无 caption，控件高度收回到 CELL）。
+## 高度必须把 caption 行算进最小尺寸：caption 画在 CELL 下方，若控件仍只报
+## CELL 高，VBox 会按 52px 排下一格，下一格的底把上一格的 caption 盖掉
+##（背包装备竖排「头/胸/腿」三格实测看不到标注）。
+var caption: String = "":
+	set(v):
+		caption = v
+		custom_minimum_size = Vector2(CELL, CELL + (CAPTION_H if has_caption() else 0.0))
+		update_minimum_size()
+		queue_redraw()
 ## 高亮描边（Hotbar 镜像行 / 可装备提示）
 var highlight: bool = false
 ## 锁定（双手武器锁副手：画斜杠）

@@ -46,14 +46,16 @@ func _build_window() -> void:
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 4)
 	_panel.add_child(vbox)
-	# 标题栏（拖动把手 + 关闭）
+	# 标题栏（拖动把手 + 关闭）：与 StickScreen 同档标题字号（FONT_TITLE），
+	# 浮动窗口的标题也是"面板大标题"，不因载体不同降成正文尺寸
 	var title_bar := HBoxContainer.new()
-	title_bar.custom_minimum_size = Vector2(0, 30)
+	title_bar.custom_minimum_size = Vector2(0, 34)
 	vbox.add_child(title_bar)
 	var title := Label.new()
 	title.text = window_title
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", StickTokens.FONT_TITLE)
 	title_bar.add_child(title)
 	if behavior == Behavior.FLOATING:
 		title_bar.gui_input.connect(_on_title_input)

@@ -54,7 +54,7 @@ func handle_shortcuts(event: InputEvent) -> void:
 	elif event.is_action_pressed("common/save_panel"):
 		_host.toggle_save_panel()
 		_host.get_viewport().set_input_as_handled()
-	# 功能面板快捷键（K/O/J/L → 空面板占位；系统落地后替换真实面板）
+	# 功能面板快捷键（K/O/J/I/L → 真面板；未登记环境回退占位）
 	elif event.is_action_pressed("world/panel_tech"):
 		_open_placeholder_panel("tech_tree")
 		_host.get_viewport().set_input_as_handled()
@@ -63,6 +63,9 @@ func handle_shortcuts(event: InputEvent) -> void:
 		_host.get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("world/panel_collection"):
 		_open_placeholder_panel("collection")
+		_host.get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("world/panel_codex"):
+		_open_placeholder_panel("codex")
 		_host.get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("world/panel_logistics"):
 		_open_placeholder_panel("logistics")

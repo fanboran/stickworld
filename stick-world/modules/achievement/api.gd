@@ -53,13 +53,15 @@ static func mount(root: Node) -> void:
 
 
 static func reset_for_new_run() -> void:
-	if _service != null:
-		if is_instance_valid(_service):
-			_service.queue_free()
-		_service = null
 	if _mgr != null:
 		_unhook_save_events()
 		_mgr = null
+	# 服务节点不随本局重置销毁：它持有 UIAPI 的 collection 预设工厂 Callable
+	# 与 EventBus/经济信号订阅。queue_free 后工厂变失效 Callable，图章墙在新开局
+	# 后永久打不开（审计实测：collection 取到 !is_valid 的工厂，回退占位）；
+	# 放在这里只清数据层（_mgr），服务继续按需懒建新 manager 并重估一次。
+	if _service != null and is_instance_valid(_service):
+		_service.call_deferred("_evaluate")
 
 
 static func _hook_save_events() -> void:

@@ -27,11 +27,16 @@ func setup(people_provider: Callable = Callable()) -> void:
 func _build_content() -> void:
 	StickKit.label(_body, "技能长在人身上：会与不会二元，知识随人走。组织需要什么手艺，就看台账里谁真的会。",
 			StickKit.LabelKind.HINT)
-	var tabs := StickKit.row(_body, 8)
-	for category in ["全部", "制造", "使用", "组织"]:
-		var sid: String = String(category)
-		StickKit.auto_button(tabs, category, _set_category.bind(sid),
-				StickKit.ButtonKind.ACCENT if sid == _category else StickKit.ButtonKind.NORMAL, 28.0)
+	# 页签走 SketchTabBar（与聚落面板同一选中语义：琥珀下划线）；切换只重刷
+	# 列表，不再整块重建 body（旧实现靠重建按钮来换高亮，代价与闪烁都没必要）。
+	var tabs := SketchTabBar.new()
+	var categories: Array[String] = ["全部", "制造", "使用", "组织"]
+	for category in categories:
+		tabs.add_tab(category)
+	tabs.current_tab = maxi(0, categories.find(_category))
+	tabs.tab_changed.connect(func(index: int) -> void:
+		_set_category(categories[clampi(index, 0, categories.size() - 1)]))
+	_body.add_child(tabs)
 	_summary = StickKit.label(_body, "", StickKit.LabelKind.BODY)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -46,17 +51,10 @@ func _build_content() -> void:
 
 
 func _set_category(category: String) -> void:
+	if category == _category:
+		return
 	_category = category
-	_build_screen_again()
-
-
-## 页签高亮重建（StickScreen 的 body 内容整体重建；代价可接受——只读小面板）
-func _build_screen_again() -> void:
-	for c in _body.get_children():
-		c.queue_free()
-	for c in _footer.get_children():
-		c.queue_free()
-	_build_content()
+	_refresh()
 
 
 func _refresh() -> void:

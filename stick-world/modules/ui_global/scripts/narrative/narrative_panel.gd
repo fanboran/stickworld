@@ -12,11 +12,16 @@ var _unread_only := false              ## 只看未读
 var _detail_id: String = ""            ## 信件详情页当前条目（空 = 列表页）
 
 var _tabs_row: HBoxContainer = null
+var _kind_tabs: SketchTabBar = null
 var _hint: Label = null
 var _unread_btn: Button = null
 var _readall_btn: Button = null
 var _list: VBoxContainer = null
 var _detail: VBoxContainer = null
+
+## 类目页签数据（顺序 = 页签顺序）：[显示名, kind 过滤键]
+const KIND_TABS: Array = [["全部", ""], ["战报", NarrativeEntry.KIND_REPORT],
+	["信件", NarrativeEntry.KIND_LETTER], ["字幕", NarrativeEntry.KIND_SUBTITLE]]
 
 
 func setup(_root: Node) -> void:
@@ -63,14 +68,20 @@ func _build_content() -> void:
 
 ## 页签 + 过滤 + 全部已读一行
 func _build_header() -> void:
-	_tabs_row = StickKit.row(_body, 6)
-	var tabs: Array = [["全部", ""], ["战报", NarrativeEntry.KIND_REPORT],
-			["信件", NarrativeEntry.KIND_LETTER], ["字幕", NarrativeEntry.KIND_SUBTITLE]]
-	for pair: Array in tabs:
-		var btn := StickKit.auto_button(_tabs_row, String(pair[0]),
-				_on_kind_tab.bind(String(pair[1])))
-		btn.toggle_mode = true
-		btn.button_pressed = _kind_filter == String(pair[1])
+	_tabs_row = StickKit.row(_body, 8)
+	# 类目页签走 SketchTabBar（与聚落/图鉴同一套选中语义：琥珀下划线）；
+	# 只看未读/全部已读是动作，留在右侧按钮位。
+	_kind_tabs = SketchTabBar.new()
+	for pair: Array in KIND_TABS:
+		_kind_tabs.add_tab(String(pair[0]))
+	_kind_tabs.current_tab = maxi(0, _kind_index())
+	# HBox 里 TabBar 的最小宽只按首个页签报，不给扩展位会被右两个按钮挤成
+	# 「只有全部 + 滚动箭头」；给最小宽 + 吃剩余宽，四个页签完整露出。
+	_kind_tabs.custom_minimum_size = Vector2(300, 0)
+	_kind_tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_kind_tabs.tab_changed.connect(func(index: int) -> void:
+		_on_kind_tab(String(KIND_TABS[clampi(index, 0, KIND_TABS.size() - 1)][1])))
+	_tabs_row.add_child(_kind_tabs)
 	_unread_btn = StickKit.auto_button(_tabs_row, "", _toggle_unread)
 	_unread_btn.toggle_mode = true
 	_unread_btn.button_pressed = _unread_only
@@ -78,18 +89,21 @@ func _build_header() -> void:
 	_hint = StickKit.label(_body, "", StickKit.LabelKind.HINT)
 
 
+func _kind_index() -> int:
+	for i in KIND_TABS.size():
+		if String(KIND_TABS[i][1]) == _kind_filter:
+			return i
+	return 0
+
+
 func _on_kind_tab(kind: String) -> void:
+	if kind == _kind_filter:
+		return
 	_kind_filter = kind
 	_detail_id = ""
-	for i in range(_tabs_row.get_child_count()):
-		var child: Button = _tabs_row.get_child(i) as Button
-		if child != null and child.toggle_mode:
-			child.button_pressed = String(child.text) == _tab_label(kind)
+	if _kind_tabs != null:
+		_kind_tabs.current_tab = _kind_index()
 	_refresh()
-
-
-func _tab_label(kind: String) -> String:
-	return "全部" if kind.is_empty() else String(NarrativeEntry.KIND_LABELS.get(kind, kind))
 
 
 func _toggle_unread() -> void:
@@ -174,9 +188,11 @@ func _show_detail(e: NarrativeEntry) -> void:
 	var body := StickKit.label(_detail, e.body, StickKit.LabelKind.BODY)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	StickKit.auto_button(_detail, "返回列表", func() -> void:
+	# 返回是页脚动作，不铺满整行（整行宽按钮在大面板里读作第二条标题栏）
+	var back := StickKit.auto_button(_detail, "返回列表", func() -> void:
 		_detail_id = ""
 		_refresh())
+	back.size_flags_horizontal = Control.SIZE_SHRINK_END
 
 
 func _current_day() -> int:

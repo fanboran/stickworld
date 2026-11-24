@@ -97,6 +97,9 @@ func _build_content() -> void:
 	_list_box.add_theme_constant_override("separation", 2)
 	_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list_scroll.add_child(_list_box)
+	# 页脚关闭钮：全屏模态里没有 ✕ 把手，其余面板都有「关闭（ESC）」兜底，
+	# 背包此前只能靠记快捷键退出（审计一致性问题）。
+	StickKit.auto_button(_footer, "关闭（ESC）", close, StickKit.ButtonKind.NORMAL, 26.0)
 
 
 func _make_equip_widget(slot: int, cap: String) -> ItemSlotWidget:

@@ -11,7 +11,7 @@ var _root: Node = null
 
 func setup(game_root: Node) -> void:
 	_root = game_root
-	panel_size = Vector2(860, 568)
+	panel_size = Vector2(860, 516)
 	panel_title = "总览报表"
 	bg_alpha = 0.62
 	# 构建由 present_empire_screen 统一调用（与占位/成就墙同一路径，避免重复建窗）

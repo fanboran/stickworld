@@ -7,6 +7,7 @@ extends StickScreen
 
 var _section: String = "goods"
 var _list: VBoxContainer = null
+var _tabs: SketchTabBar = null
 
 
 func setup() -> void:
@@ -17,13 +18,15 @@ func setup() -> void:
 
 
 func _build_content() -> void:
-	var tabs := StickKit.row(_body, 8)
+	# 页签走 SketchTabBar（与聚落面板同一选中语义：琥珀下划线），不再用
+	# 一堆独立按钮 + modulate 假装选中——按钮变体只表达动作，不表达"当前页"。
+	_tabs = SketchTabBar.new()
 	for section in CodexData.SECTIONS:
-		var sid := String(section["id"])
-		var btn := StickKit.auto_button(tabs, String(section["title"]),
-				_set_section.bind(sid),
-				StickKit.ButtonKind.ACCENT if sid == _section else StickKit.ButtonKind.NORMAL, 28.0)
-		btn.custom_minimum_size = Vector2(118, 28)
+		_tabs.add_tab(String(section["title"]))
+	_tabs.current_tab = _section_index()
+	_tabs.tab_changed.connect(func(index: int) -> void:
+		_set_section(String(CodexData.SECTIONS[index]["id"])))
+	_body.add_child(_tabs)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -36,8 +39,19 @@ func _build_content() -> void:
 	_refresh()
 
 
+func _section_index() -> int:
+	for i in CodexData.SECTIONS.size():
+		if String(CodexData.SECTIONS[i]["id"]) == _section:
+			return i
+	return 0
+
+
 func _set_section(sid: String) -> void:
+	if sid == _section:
+		return
 	_section = sid
+	if _tabs != null:
+		_tabs.current_tab = _section_index()
 	_refresh()
 
 
@@ -46,17 +60,6 @@ func _refresh() -> void:
 		return
 	for c in _list.get_children():
 		c.queue_free()
-	# 页签高亮：重建代价可接受（三类共 70 余条；只在本面板打开时刷新）
-	var tabs := _body.get_child(0) as HBoxContainer
-	if tabs != null:
-		var idx := 0
-		for section in CodexData.SECTIONS:
-			var btn := tabs.get_child(idx) as Control
-			idx += 1
-			if btn == null:
-				continue
-			var active := String(section["id"]) == _section
-			btn.modulate = Color(1, 1, 1, 1) if active else Color(1, 1, 1, 0.55)
 	var rows := CodexData.entries(_section)
 	for row_v in rows:
 		var row: Dictionary = row_v
@@ -69,6 +72,8 @@ func _refresh() -> void:
 		var desc := String(row.get("desc", ""))
 		if not desc.is_empty():
 			StickKit.label(box, desc, StickKit.LabelKind.BODY)
-		StickKit.label(box, String(row.get("meta", "")), StickKit.LabelKind.HINT)
+		var meta := String(row.get("meta", ""))
+		if not meta.is_empty():
+			StickKit.label(box, meta, StickKit.LabelKind.HINT)
 	if rows.is_empty():
 		StickKit.label(_list, "暂无条目", StickKit.LabelKind.HINT)

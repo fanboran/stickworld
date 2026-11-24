@@ -38,21 +38,39 @@ var _intel: WorldMapIntel = null
 func _ready() -> void:
 	theme = StickTheme.create()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# 左侧中部：anchor = 左缘 + 垂直居中（CanvasLayer 直下 Control 必须自设 anchors
-	# 与 offsets，只设 anchors 会保持旧矩形跑位）；高度随内容双向生长
-	set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	grow_vertical = Control.GROW_DIRECTION_BOTH
+	# 左侧中部：CanvasLayer 直下 Control 用「显式 position + 内容高度回中」，
+	# 不依赖 anchor 与自定义最小高的增长方向（审计实测 anchor 方案在
+	# 行数变化后把面板甩到 y=-71，整块跑到屏幕上方不可见）。
+	set_anchors_preset(Control.PRESET_TOP_LEFT)
 	offset_left = StickTokens.SCREEN_MARGIN
-	offset_right = offset_left + PANEL_WIDTH
+	offset_top = 0.0
+	offset_right = StickTokens.SCREEN_MARGIN + PANEL_WIDTH
+	offset_bottom = 0.0
 	custom_minimum_size = Vector2(PANEL_WIDTH, 0.0)
 	_build_widgets()
 	_find_intel()
 	visible = false
+	resized.connect(_reposition)
+	if get_viewport() != null:
+		get_viewport().size_changed.connect(_reposition)
+	call_deferred("_reposition")
 	# 即时知情订阅（C4/M3）：归属易手与战争开收都触发 deferred 合帧刷新
 	if EventBus != null and not EventBus.territory_owner_changed.is_connected(_on_intel_dirty):
 		EventBus.territory_owner_changed.connect(_on_intel_dirty)
 	if _intel != null and not _intel.war_intel_changed.is_connected(_on_intel_dirty):
 		_intel.war_intel_changed.connect(_on_intel_dirty)
+
+
+## 垂直居中到当前视口（内容变化/窗口缩放都回中；x 固定贴左安全边距）。
+func _reposition() -> void:
+	if not is_inside_tree():
+		return
+	# CanvasLayer 直下 PanelContainer 会被布局系统给到接近整屏的高度；先收回
+	# 内容最小尺寸再回中，否则面板是一根 800px 高的空黑柱（审计实测）。
+	reset_size()
+	var vp_h: float = get_viewport_rect().size.y
+	position = Vector2(StickTokens.SCREEN_MARGIN,
+			maxf(24.0, (vp_h - size.y) * 0.5))
 
 
 func _build_widgets() -> void:
@@ -72,7 +90,7 @@ func _build_widgets() -> void:
 	vbox.add_child(_capture_section)
 	_capture_section.add_child(HSeparator.new())
 	var cap_title := StickKit.label(_capture_section, "最近易手", StickKit.LabelKind.HINT,
-			Color(StickTokens.INK, 0.62))
+			StickTokens.TEXT_DIM)
 	cap_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_capture_box = VBoxContainer.new()
 	_capture_box.add_theme_constant_override("separation", 2)
@@ -80,7 +98,8 @@ func _build_widgets() -> void:
 	_capture_section.add_child(_capture_box)
 
 
-## api 反查（Content/Api，SettlementTooltip 同款路径）→ 情报中枢
+## api 反查（Content/Api，SettlementTooltip 同款路径）→ 情报中枢；
+## 顺便补挂信号（api 可能晚于本面板 _ready 初始化，不能只信首帧）。
 func _find_intel() -> void:
 	var layer := get_parent()
 	if layer == null:
@@ -89,6 +108,8 @@ func _find_intel() -> void:
 	var api: Node = content.get_node_or_null("Api") if content != null else null
 	if api != null and api.has_method("get_intel"):
 		_intel = api.get_intel()
+	if _intel != null and not _intel.war_intel_changed.is_connected(_on_intel_dirty):
+		_intel.war_intel_changed.connect(_on_intel_dirty)
 
 
 ## 情报变化（合帧 deferred：批量易手只刷一次）
@@ -112,15 +133,17 @@ func refresh_from_intel() -> void:
 		_war_box.add_child(_war_row(w))
 	_clear_rows(_capture_box)
 	for c in caps:
+		# 面板是黑玻璃，INK（深墨）文字在黑底上等于隐形；正文走 TEXT_DIM。
 		var line := StickKit.label(_capture_box, str(c.get("text", "")),
-				StickKit.LabelKind.TINY, Color(StickTokens.INK, 0.55))
+				StickKit.LabelKind.HINT, StickTokens.TEXT_DIM)
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		line.custom_minimum_size = Vector2(0.0, 0.0)
+		line.custom_minimum_size = Vector2(PANEL_WIDTH - 32.0, 0.0)
 		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_capture_section.visible = not caps.is_empty()
 	_title_label.text = "战争情报 · %d 处开战" % wars.size() \
 			if not wars.is_empty() else "战争情报"
 	_empty = wars.is_empty() and caps.is_empty()
+	call_deferred("_reposition")
 
 
 ## 单条战争行：攻方色块 +「攻方名 → 守方名 / 目标 城名」（autowrap 双行可读）
@@ -136,8 +159,11 @@ func _war_row(w: Dictionary) -> Control:
 	row.add_child(swatch)
 	var label := StickKit.label(row, "%s → %s\n目标 %s" % [
 		str(w.get("attacker_name", "")), str(w.get("defender_name", "")),
-		str(w.get("target_name", ""))], StickKit.LabelKind.TINY, StickTokens.INK)
+		str(w.get("target_name", ""))], StickKit.LabelKind.HINT, StickTokens.TEXT)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# 显式折行宽：autowrap 标签在 0 宽首轮布局里会逐字折行，把面板最小高度
+	# 顶成数百像素；给出确定宽度后高度才是真实两行。
+	label.custom_minimum_size = Vector2(PANEL_WIDTH - 32.0 - SWATCH_SIZE - 6.0, 0)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return row
@@ -152,8 +178,12 @@ func _clear_rows(box: VBoxContainer) -> void:
 ## 显隐（空态感知）：无战争无易手时无论传什么都保持隐藏。
 ## 控制器同步视图显隐用本方法，不要直接改 visible（会被空态覆盖语义）。
 func set_shown(v: bool) -> void:
+	if _intel == null:
+		_find_intel()  # api/intel 晚装配补挂（否则面板永久空态）
 	var rows_empty: bool = _war_box.get_child_count() == 0 \
 			and _capture_box.get_child_count() == 0
 	if v and (_refresh_pending or rows_empty):
 		refresh_from_intel()  # 打开前先刷一次（情报可能早于开图变化、deferred 未跑）
 	visible = v and not _empty
+	if visible:
+		call_deferred("_reposition")

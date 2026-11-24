@@ -19,6 +19,13 @@ const CATEGORY_LABELS := {
 	"basic": "基础", "mat": "材料", "prod": "制品", "wip": "半成品",
 }
 
+## 建筑解锁门禁的里程碑 id → 手艺人话（配置里是 tech_* 内部 id，图鉴直接显示
+## 会变成「需 tech_education」的中英混排；这里只做展示翻译，不改配置。
+const TECH_LABELS := {
+	"tech_smithing": "锻造", "tech_medicine": "医药",
+	"tech_military_1": "军事", "tech_education": "教育",
+}
+
 
 static func entries(section: String) -> Array:
 	match section:
@@ -48,7 +55,8 @@ static func _goods_entries() -> Array:
 		out.append({
 			"title": String(g.get("name_zh", key)),
 			"desc": String(g.get("desc", "")),
-			"meta": "%s · %s" % [String(CATEGORY_LABELS.get(String(g.get("category", "")), "其他")), key],
+			# 英文 id 不进玩家视野（标题已是中文名，再挂 key 只是中英混排噪音）
+			"meta": String(CATEGORY_LABELS.get(String(g.get("category", "")), "其他")),
 		})
 	return out
 
@@ -61,13 +69,14 @@ static func _building_entries() -> Array:
 	for key in keys:
 		var b: Dictionary = rows[key]
 		var unlock := String(b.get("unlock", ""))
+		var unlock_label := String(TECH_LABELS.get(unlock, ""))
 		out.append({
 			"title": String(b.get("name_zh", key)),
 			"desc": String(b.get("desc", "")),
 			"meta": "宽 %d 格 · %d 层 · %s%s" % [
 				int(b.get("width", 0)), int(b.get("floors", 0)),
 				String(b.get("form", "")),
-				"" if unlock.is_empty() else " · 需 " + unlock],
+				"" if unlock_label.is_empty() else " · 需 " + unlock_label],
 		})
 	return out
 
@@ -85,6 +94,7 @@ static func _org_entries() -> Array:
 			"title": String(o.get("name_zh", key)),
 			"desc": "宿 %s · %d 个槽位 · %d 道工序" % [
 				String(o.get("host", "—")), slots.size(), steps.size()],
-			"meta": key,
+			# 描述已含宿主/槽位/工序，key 是内部 id，不再重复上屏
+			"meta": "",
 		})
 	return out

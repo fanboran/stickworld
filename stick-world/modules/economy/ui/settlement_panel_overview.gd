@@ -103,13 +103,26 @@ func build(panel, parent: VBoxContainer) -> void:
 	var feed: Array = api.state.feed
 	var start := maxi(0, feed.size() - 20)
 	for i in range(start, feed.size()):
-		var row: Dictionary = feed[i]
-		var mark: String = String({"good": "✓", "warn": "!", "bad": "✗"}.get(String(row.get("level", "")), "·"))
-		StickKit.label(parent, "%s %s" % [mark, String(row.get("text", ""))], StickKit.LabelKind.HINT)
+		var feed_row: Dictionary = feed[i]
+		var level := String(feed_row.get("level", ""))
+		var mark: String = String({"good": "✓", "warn": "!", "bad": "✗"}.get(level, "·"))
+		var color: Color = StickTokens.SUCCESS if level == "good" else (
+				StickTokens.WARN if level == "warn" else (
+				StickTokens.DANGER if level == "bad" else StickTokens.TEXT_DIM))
+		# 呈报流是正片可读流水，走 BODY 而不是 HINT（12px 在 1120 宽窗口里
+		# 像细密脚注）；级别只在左侧符号上着色，正文保持白字。
+		var line := StickKit.row(parent, 6)
+		var mark_l := StickKit.label(line, mark, StickKit.LabelKind.BODY, color)
+		mark_l.custom_minimum_size = Vector2(14, 0)
+		var text_l := StickKit.label(line, String(feed_row.get("text", "")), StickKit.LabelKind.BODY)
+		text_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
-	StickKit.separator(parent)
-	var dev := StickKit.row(parent, 8)
-	StickKit.auto_button(dev, "载入完全体样板（dev）", func() -> void:
-		StickKit.confirm(panel, "载入完全体样板", "将替换当前聚落为 57 人满编样板，确定？",
-				func() -> void: api.load_demo())
-	, StickKit.ButtonKind.NORMAL, 26.0)
+	# dev 样板入口只在调试构建出现（原型转正门槛：开发工装不进发行包界面）
+	if OS.is_debug_build():
+		StickKit.separator(parent)
+		var dev := StickKit.row(parent, 8)
+		StickKit.auto_button(dev, "载入完全体样板（dev）", func() -> void:
+			StickKit.confirm(panel, "载入完全体样板", "将替换当前聚落为 57 人满编样板，确定？",
+					func() -> void: api.load_demo())
+		, StickKit.ButtonKind.NORMAL, 26.0)

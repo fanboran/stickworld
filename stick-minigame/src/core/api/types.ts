@@ -1,0 +1,30 @@
+/* 玩家指令——改状态的唯一入口。UI/测试/平台层都只提交 Command，不直接碰状态。
+   每条指令都是可序列化的纯数据：录像回放、跨端同步、无头测试都建立在这一点上。 */
+
+import type { ItemId } from '../catalog/items';
+import type { BuildingId } from '../catalog/buildings';
+import type { OrgTplId } from '../catalog/orgs';
+import type { OrderKind } from '../state/types';
+
+export type { Result } from '../util/result';
+export { fail, ok } from '../util/result';
+
+export type Side = 'left' | 'right' | 'sat';
+
+export type Command =
+  | { type: 'slot.putBest'; org: number; slot: string }
+  | { type: 'slot.put'; org: number; slot: string; pid: number }
+  | { type: 'slot.pull'; org: number; slot: string; pid: number }
+  | { type: 'person.pull'; pid: number }
+  | { type: 'org.found'; host: number; slot: string; tpl: OrgTplId }
+  | { type: 'org.foundNow'; host: number; slot: string; tpl: OrgTplId }
+  | { type: 'org.cancelTask'; host: number; slot: string }
+  | { type: 'org.dissolve'; org: number }
+  | { type: 'org.setting'; org: number; key: string; value: string }
+  | { type: 'build.queue'; kind: OrderKind; b: BuildingId; item?: string; idx?: number; side?: Side }
+  | { type: 'build.cancel'; index: number }
+  | { type: 'build.dismantle'; b: BuildingId; idx: number }
+  | { type: 'policy.intake'; item: ItemId; on: boolean }
+  | { type: 'policy.accepts'; item: ItemId; on: boolean }
+  | { type: 'train.set'; org: number; goal: string }
+  | { type: 'research.topic'; org: number; topic: string };

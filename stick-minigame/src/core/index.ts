@@ -1,0 +1,36 @@
+/* 核心层总出口——表现层与测试只从这里进。
+   分层：catalog（纯数据）→ state（状态与存档）→ org（编制）→ sim（模拟）→ api（指令）。 */
+
+export * from './catalog';
+export * from './state/types';
+export { newGame, START_POP, startStock } from './state/newGame';
+export { serialize, deserialize, sanityCheck, alignToCatalog, MIGRATIONS, SAVE_VERSION, FEED_IN_SAVE } from './state/save';
+export { feed, FEED_MAX } from './state/feed';
+export { bus, type CoreEvents } from './state/events';
+
+export * as queries from './org/queries';
+export {
+  housingCap, mineCap, satWarehouses, warehouseCount, itemCat, canPay, pay, gain, lacking, resOf,
+  catCap, catRoom, catTotal, capTotal, resTotal, pileTotal,
+  liveOrgs, orgsOfTpl, firstOrgOf, allMembers, membersOf, activeMembers, leadSlotId, orgSlotDef, onDuty, orgActive,
+  orgEquip, slotOrder, attrAvg, attrMult,
+} from './org/base';
+export {
+  stallInfo, interiorCap, interiorUsed, interiorLayout, cityCells, stockTargetOf, stepAtTarget, hasInputs,
+  stepReady, stepCanRun, artCovered, wipOf, WIP_CAP, tabUnlocked, hasDesigner, hasArmy, collectCrews,
+  intelInterval, staffingByTpl, militaryStaffed, ALL_PILES,
+} from './org/queries';
+export type { TabId, Crews, InteriorCell } from './org/queries';
+export { personById, idlePeople, newPerson, addImmigrant, removePerson, reindexPeople } from './org/people';
+export {
+  addOrgRaw, addOrgSlot, createOrgAt, createBlocked, startOrgTask, delOrg, seatHomelessOrg, putPerson, putBest,
+  removeMember, slotCap, slotRoom, reqMet, cancelOrgTask,
+} from './org/ops';
+export { isMilitaryOrg, staffOnce } from './sim/hr';
+export { intakeOn } from './sim/notify';
+export { tick, advance, TICK_H } from './sim/tick';
+export { buildBlocked, planShell, planFloor, planInterior, planTotal, BUILDABLE } from './sim/plan';
+export { decodeGoal, encodeGoal, nextTopic } from './sim/learning';
+export { dispatch } from './api/dispatch';
+export type { Command, Result, Side } from './api/types';
+export { ok, fail } from './util/result';

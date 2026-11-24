@@ -1,0 +1,34 @@
+/* 指令分发——一个入口收全部 Command，按类转给各指令模块。 */
+
+import type { GameState } from '../state/types';
+import { fail, type Result } from '../util/result';
+import type { Command } from './types';
+import { orgCmd } from './org';
+import { buildCmd } from './build';
+import { policyCmd } from './policy';
+
+export function dispatch(s: GameState, cmd: Command): Result {
+  switch (cmd.type) {
+    case 'slot.putBest':
+    case 'slot.put':
+    case 'slot.pull':
+    case 'person.pull':
+    case 'org.found':
+    case 'org.foundNow':
+    case 'org.cancelTask':
+    case 'org.dissolve':
+    case 'org.setting':
+      return orgCmd(s, cmd);
+    case 'build.queue':
+    case 'build.cancel':
+    case 'build.dismantle':
+      return buildCmd(s, cmd);
+    case 'policy.intake':
+    case 'policy.accepts':
+    case 'train.set':
+    case 'research.topic':
+      return policyCmd(s, cmd);
+    default:
+      return fail(`未知指令：${String((cmd as Command).type)}`);
+  }
+}

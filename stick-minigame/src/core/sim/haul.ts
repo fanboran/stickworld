@@ -92,21 +92,23 @@ export function runHaul(ctx: TickCtx): void {
     const capacity = s.knobs.haul * attrMult(haulers, 'str') * (cartHands + haulers.length - 1) * mult * dt;
     const plan = dispatcher ? PLAN_ITEM[String(team.settings.plan)] : undefined;
     const bulkFirst = team.settings.loading === '大宗优先';
+    // 入库限额：分类余量与场地货单品上限取小；已经堆到上限的货不参与分运力（免得白占份额）
+    const roomOf = (item: ItemId): number => Math.max(0, Math.min(catRoom(s, itemCat(item)), s.knobs.rawCap - resOf(s, item)));
+    const live = jobs.filter(j => roomOf(j.item) > EPS);
+    if (!live.length) continue;
     // 权重：通报 1／未通报打折；调度在岗且计划偏重的货加倍；再乘运距
-    const weights = jobs.map(j => {
+    const weights = live.map(j => {
       let w = j.known || dispatcher ? 1 : s.knobs.uninfo;
       if (plan !== undefined && j.item === plan) w *= 2;
       return w * j.dist;
     });
     const wSum = weights.reduce((a, b) => a + b, 0);
     if (wSum <= EPS) continue;
-    // 入库限额：分类余量与场地货单品上限取小
-    const roomOf = (item: ItemId): number => Math.max(0, Math.min(catRoom(s, itemCat(item)), s.knobs.rawCap - resOf(s, item)));
     let left = capacity;
-    const order = bulkFirst ? jobs.map((_, i) => i).sort((a, b) => jobs[b].pile - jobs[a].pile || a - b) : jobs.map((_, i) => i);
+    const order = bulkFirst ? live.map((_, i) => i).sort((a, b) => live[b].pile - live[a].pile || a - b) : live.map((_, i) => i);
     for (const i of order) {
       if (left <= EPS) break;
-      const j = jobs[i];
+      const j = live[i];
       // 均匀分运按权重摊运力；大宗优先把剩余运力全给当前最大的堆
       const share = bulkFirst ? left : (left * weights[i]) / wSum;
       const m = Math.min(share * j.dist, j.pile, roomOf(j.item));

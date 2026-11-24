@@ -124,7 +124,8 @@ function immigration(ctx: TickCtx): void {
   }
 }
 
-/** 采线饱和提醒：场地货堆到通报线的四倍还运不动，一天至多提醒一次 */
+/** 采线饱和提醒：场地货堆到通报线的四倍还运不动，一天至多提醒一次。
+    仓库里这种货已堆到入库上限的不提醒——那不是运不动，是货没去处 */
 function gatherSaturated(ctx: TickCtx): void {
   const { s, mult, dt } = ctx;
   s.timers.satHint += mult * dt;
@@ -132,6 +133,7 @@ function gatherSaturated(ctx: TickCtx): void {
   for (const key of ALL_PILES) {
     const { terrain, item } = parsePileKey(key);
     if (!intakeOn(s, item)) continue;
+    if (resOf(s, item) >= s.knobs.rawCap - EPS) continue;
     if ((s.piles[key] ?? 0) > s.knobs.notify * 4) {
       s.timers.satHint = 0;
       report(s, `${TERRAIN[terrain].name}的${ITEMS[item].name}堆着运不动——加搬运工，或者先关了这项收货`, 'warn');

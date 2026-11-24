@@ -226,26 +226,11 @@ func _walk_bones_rec(node: Node, parent_idx: int) -> void:
 ## 骨先容器后（build_limbs 在建骨之后追加容器），子骨 subtree 先于本骨容器
 ## 的兄弟序天然保持。层序（描边底/填充顶）不在此编序——由写段的遍序 +
 ## 实深度分离承担（见子域 _write_body）。
-## 护甲部件（sprite_armor_*）：不可见/零缩放（未出场档位）不进表；可见件
-## 排到表尾——行写序即覆盖序，护甲恒压身体填充（与 2D 批渲染两遍扫描同语义）。
+## 护甲部件（sprite_armor_*）不可见/零缩放不进表；覆盖序编排见 SkinDomain。
 func _collect_parts() -> void:
 	_parts.clear()
 	_walk_parts(_rig, -1)
-	# 覆盖序三组：behind 护甲（头盔壳，垫在身体之下）→ 身体 → 前层护甲。
-	# 填充行同 zb=0，写行序即绘制序（画布 z 层序的 3D 等价物）。
-	var behind: Array = []
-	var body: Array = []
-	var armor: Array = []
-	for p in _parts:
-		if not String(p.cont.name).begins_with("sprite_armor_"):
-			body.append(p)
-		elif p.cont.has_meta("armor_behind"):
-			behind.append(p)
-		else:
-			armor.append(p)
-	behind.append_array(body)
-	behind.append_array(armor)
-	_parts = behind
+	_parts = SkinDomain.reorder_parts(_parts)
 
 
 func _walk_parts(node: Node, widx: int) -> void:

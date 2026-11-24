@@ -15,6 +15,24 @@ const Armor := preload("res://modules/stick_rig/api.gd").ARMOR_SCRIPT
 var _spec: Dictionary = {}
 
 
+## 部件覆盖序（行写序即绘制序）：behind 护甲（头盔壳等垫在身体下）→ 身体 →
+## 前层护甲。可见护甲件排到表尾恒压身体填充（与 2D 批渲染两遍扫描同语义）。
+static func reorder_parts(parts: Array) -> Array:
+	var behind: Array = []
+	var body: Array = []
+	var armor: Array = []
+	for p in parts:
+		if not String(p.cont.name).begins_with("sprite_armor_"):
+			body.append(p)
+		elif p.cont.has_meta("armor_behind"):
+			behind.append(p)
+		else:
+			armor.append(p)
+	behind.append_array(body)
+	behind.append_array(armor)
+	return behind
+
+
 ## 应用 spec（每帧 feed 幂等）：同 spec 直返；变化时落隐藏 rig + 重收集。
 func apply(h, spec: Dictionary) -> void:
 	if h._pure_sim:

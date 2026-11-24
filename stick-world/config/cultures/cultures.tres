@@ -1,0 +1,129 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://config/balance/balance_resource.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+resource_name = "cultures"
+_meta = {
+	"resource_name": "cultures",
+	"version": "0.1.0",
+	"description": "文化区特色（设计稿 docs/设计/系统/18-文化区特色.md，AI 提案/待定；手写表，不经 Excel 管线）",
+	"category": "hand_authored",
+	"source_file": "docs/设计/系统/18-文化区特色.md",
+	"source_sheet": "文化区表"
+}
+variables = {
+	"data": [
+		{
+			"id": "plains_league",
+			"name_zh": "平原八城邦",
+			"region_ids": "region_013",
+			"unit_affinity": "sword:1.0,spear:1.0",
+			"production_bonus": "crops:1.10",
+			"specialty": "fiber",
+			"org_flavor": "议会",
+			"building_dress": "red_tile_timber",
+			"palette": "#b8452f,#e8d9b0"
+		},
+		{
+			"id": "golden_grain",
+			"name_zh": "金穗王国",
+			"region_ids": "region_005,region_012",
+			"unit_affinity": "spear:1.2,sword:0.9",
+			"production_bonus": "crops:1.30",
+			"specialty": "fiber",
+			"org_flavor": "王权",
+			"building_dress": "gold_granary",
+			"palette": "#c99a2e,#f2e2b8"
+		},
+		{
+			"id": "flame_court",
+			"name_zh": "炽焰王庭",
+			"region_ids": "region_008",
+			"unit_affinity": "axe:1.2,hammer:1.1",
+			"production_bonus": "iron_ingot:1.30,charcoal:1.20",
+			"specialty": "iron_ingot",
+			"org_flavor": "祭司",
+			"building_dress": "black_stone_ember",
+			"palette": "#8c2f24,#2b2420"
+		},
+		{
+			"id": "azure_isles",
+			"name_zh": "沧澜千屿",
+			"region_ids": "region_011",
+			"unit_affinity": "crossbow:1.2,sword:0.8",
+			"production_bonus": "plank:1.20",
+			"specialty": "herb",
+			"org_flavor": "商社",
+			"building_dress": "blue_white_stilt",
+			"palette": "#2f6b8c,#dfe9ee"
+		},
+		{
+			"id": "frost_peak",
+			"name_zh": "霜峰氏族",
+			"region_ids": "region_007",
+			"unit_affinity": "spear:1.1,hammer:1.1",
+			"production_bonus": "stone:1.30",
+			"specialty": "stone",
+			"org_flavor": "氏族",
+			"building_dress": "grey_stone_thick",
+			"palette": "#5d6670,#c9d2d9"
+		},
+		{
+			"id": "boreal_tribes",
+			"name_zh": "极北霜原诸部",
+			"region_ids": "region_001,region_002,region_003,region_009",
+			"unit_affinity": "bow:1.2,sword:0.8",
+			"production_bonus": "timber:1.15",
+			"specialty": "fiber",
+			"org_flavor": "部落",
+			"building_dress": "snow_roof_log",
+			"palette": "#6a7d8c,#e6eef2"
+		},
+		{
+			"id": "sand_caravan",
+			"name_zh": "黄沙商邦",
+			"region_ids": "region_010,region_006",
+			"unit_affinity": "sword:1.0,bow:1.0",
+			"production_bonus": "coin:1.20",
+			"specialty": "herb",
+			"org_flavor": "商队",
+			"building_dress": "sand_dome",
+			"palette": "#c2a05a,#6b4e2e"
+		},
+		{
+			"id": "verdant_wood",
+			"name_zh": "翠荫林邦",
+			"region_ids": "region_004",
+			"unit_affinity": "bow:1.3,sword:0.7",
+			"production_bonus": "timber:1.30,herb:1.20",
+			"specialty": "timber",
+			"org_flavor": "林居",
+			"building_dress": "green_wood_lattice",
+			"palette": "#3f6b3a,#d8e3c4"
+		},
+		{
+			"id": "steppe_banners",
+			"name_zh": "风驰游帐",
+			"region_ids": "region_006",
+			"unit_affinity": "bow:1.3,sword:0.7",
+			"production_bonus": "fiber:1.20",
+			"specialty": "fiber",
+			"org_flavor": "部落联盟",
+			"building_dress": "tent_stable",
+			"palette": "#8c6b3f,#d9c9a3"
+		},
+		{
+			"id": "clear_spring",
+			"name_zh": "清源议会",
+			"region_ids": "region_000,region_014",
+			"unit_affinity": "staff:1.4,sword:0.6",
+			"production_bonus": "mana:1.30",
+			"specialty": "mana",
+			"org_flavor": "行会",
+			"building_dress": "white_tower_aqueduct",
+			"palette": "#7a8fa6,#eef3f7"
+		}
+	]
+}

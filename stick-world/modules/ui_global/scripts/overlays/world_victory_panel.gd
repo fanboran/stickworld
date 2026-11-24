@@ -10,7 +10,7 @@ var _stats: Dictionary = {}
 func setup(body_text: String, stats: Dictionary = {}) -> void:
 	_body_text = body_text
 	_stats = stats
-	window_size = Vector2(640, 430)
+	window_size = Vector2(640, 380)
 	window_title = "统合世界"
 	behavior = StickWindow.Behavior.FLOATING
 	_build_window()

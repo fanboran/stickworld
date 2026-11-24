@@ -7,6 +7,7 @@ extends RefCounted
 ## 选择"铁锭优先/铁水优先"。采集/停摆/库存目标查询仍归 SimProduction。
 
 const DB := preload("res://modules/economy/scripts/economy_db.gd")
+const SimGearQualityScript := preload("res://modules/economy/scripts/sim/sim_gear_quality.gd")
 
 
 static func advance(state, dt: float, mult: float, flow: Dictionary) -> void:
@@ -99,6 +100,9 @@ static func advance(state, dt: float, mult: float, flow: Dictionary) -> void:
 					var added := float(out_city[goods_id]) * produced
 					state.add_stock(String(goods_id), added)
 					flow[String(goods_id)] = float(flow.get(String(goods_id), 0.0)) + added
+					# 装备货物：按本批材料配比/工序质量记品质台账（出库戳记的真相源）
+					SimGearQualityScript.note_produced(state, o, st, persons,
+							String(goods_id), added)
 
 
 static func _alt_can(state, alt: Dictionary) -> float:

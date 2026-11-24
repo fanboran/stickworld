@@ -6,6 +6,7 @@ extends RefCounted
 ## 规则真相源 tools/org_sim_web/src/sim.js advance ⑥/⑥′（裁决 31/33/43/47/48/50）。
 
 const DB := preload("res://modules/economy/scripts/economy_db.gd")
+const SimGearQualityScript := preload("res://modules/economy/scripts/sim/sim_gear_quality.gd")
 
 
 static func advance_automation(state, dt: float, mult: float) -> void:
@@ -207,6 +208,8 @@ static func _advance_wear(state, dt: float) -> void:
 		state.wear["sword"] = float(state.wear["sword"]) - 150.0
 		var quartermaster := (army.get("slots", {}).get("军需", {}).get("persons", []) as Array).size() > 0
 		if quartermaster and state.stock("iron_sword") >= 1.0:
+			# 军械换装同走品质台账（扣一件；旧剑品质随报废不入新档）
+			SimGearQualityScript.take_one(state, "iron_sword")
 			state.add_stock("iron_sword", -1.0)
 			state.feed.append({"t": state.hours, "text": "常备军军械换装：领铁剑×1（军需岗呈报）", "level": "warn"})
 		elif quartermaster:

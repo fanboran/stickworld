@@ -8,6 +8,10 @@ extends RefCounted
 ## "背包满"不存在（装备/卸装恒可行，无回滚分支）。战斗端桥接由
 ## InventoryService 监听信号完成。
 ##
+## 品质三档（§2.7）：装备条目带 qual（1 普通/2 精良/3 上乘），装备槽里的
+## ItemStack 保留品质；护甲减伤按 [材料基础 + 品质加值] 逐件聚合，武器品质
+## 由 InventoryService 写入 weapon_mount 乘子链。同 def 多品质分条互不合并。
+##
 ## Hotbar 指派（10 格）：存 def_id（指向而非移动）——只收 WEAPON/TOOL/
 ## CONSUMABLE（护甲/材料无高频切换语义）；wield() 是数字键/滚轮切换武器
 ## 的共用路径。
@@ -17,8 +21,9 @@ enum SlotType { HEAD, CHEST, LEGS, MAIN_HAND, OFF_HAND }
 
 ## Hotbar 指派格数（数字键 1-9/0）
 const HOTBAR_SIZE: int = 10
-## 护甲减伤硬上限（三件锁子 0.5 仍留余量；防止未来词条堆穿）
-const ARMOR_REDUCTION_CAP: float = 0.6
+## 护甲减伤硬上限（三件上乘锁子 0.52 仍留余量；防未来词条堆穿）。
+## 数值真源在 items 域 ItemQuality（材质+品质共同决定后封顶同一常量）
+const ARMOR_REDUCTION_CAP: float = ItemQuality.ARMOR_REDUCTION_CAP
 
 ## slot key 序列化名（to_dict/from_dict 用；顺序对齐 SlotType）
 const SLOT_KEYS: Array[String] = ["head", "chest", "legs", "main_hand", "off_hand"]
@@ -67,12 +72,14 @@ func is_offhand_locked() -> bool:
 	return w != null and not w.is_empty() and w.def() != null and w.def().two_handed
 
 
-## 护甲总减伤率（三件加和，封顶 ARMOR_REDUCTION_CAP）
+## 护甲总减伤率（三件逐件 = 材料基础 + 品质加值，总和封顶 ARMOR_REDUCTION_CAP）
 func armor_damage_reduction() -> float:
-	return minf(ARMOR_REDUCTION_CAP,
-			_stat_sum(SlotType.HEAD, "damage_reduction")
-			+ _stat_sum(SlotType.CHEST, "damage_reduction")
-			+ _stat_sum(SlotType.LEGS, "damage_reduction"))
+	var pieces: Array = []
+	for slot in [SlotType.HEAD, SlotType.CHEST, SlotType.LEGS]:
+		var s: ItemStack = get_equipped(slot)
+		if s != null and not s.is_empty() and s.def() != null:
+			pieces.append({"def": s.def(), "qual": s.qual})
+	return ItemQuality.armor_reduction_sum(pieces)
 
 
 ## 护甲总移速乘子（三件乘积）
@@ -103,18 +110,28 @@ func _equipped_id(slot: SlotType) -> StringName:
 
 # ─────────────────────────────── 背包存取 ────────────────────────────────
 
-## 放入物品（列表制：合并进该类条目，超 max_stack 的部分返回余量）
-func add_item(def_id: StringName, count: int = 1) -> int:
-	return bag.add(def_id, count)
+## 放入物品（列表制：合并进该 (def, qual) 条目，超 max_stack 的部分返回余量）
+func add_item(def_id: StringName, count: int = 1,
+		qual: int = ItemQuality.NORMAL) -> int:
+	return bag.add(def_id, count, qual)
 
 
-## 移除物品（数量不足整体失败）
-func remove_item(def_id: StringName, count: int = 1) -> bool:
-	return bag.remove(def_id, count)
+## 移除物品（数量不足整体失败；qual = 0 任意品质，>0 指定品质）
+func remove_item(def_id: StringName, count: int = 1, qual: int = 0) -> bool:
+	return bag.remove(def_id, count, qual)
 
 
-func count_of(def_id: StringName) -> int:
-	return bag.count_of(def_id)
+func count_of(def_id: StringName, qual: int = 0) -> int:
+	return bag.count_of(def_id, qual)
+
+
+## 背包内该 def 的最高品质档（0 = 没有；装备切换默认取最好的一件）
+func best_qual(def_id: StringName) -> int:
+	var best: int = 0
+	for e in bag.entries():
+		if e["def_id"] == def_id:
+			best = maxi(best, int(e["qual"]))
+	return best
 
 
 ## 使用一件物品（消耗品扣 1 并广播；非消耗品返回空 id）
@@ -157,52 +174,59 @@ func can_equip(def_id: StringName) -> bool:
 	return not (def.category == ItemDef.Category.SHIELD and is_offhand_locked())
 
 
-## 装备（背包条目 → 装备槽）。列表制下卸旧恒可行（无背包满分支）：
-## 双手武器顶掉的副手盾与旧装备直接回背包条目。
-func equip_from_backpack(def_id: StringName) -> bool:
+## 装备（背包条目 → 装备槽）。qual = 0 自动取背包里该 def 的最高品质；
+## qual > 0 精确指定品质档（同 def 多品质分条时 UI 点哪条装哪条）。
+## 列表制下卸旧恒可行（无背包满分支）：双手武器顶掉的副手盾与旧装备
+## 带各自品质回背包条目。
+func equip_from_backpack(def_id: StringName, qual: int = 0) -> bool:
 	var slot: int = slot_for(def_id)
 	if slot < 0 or not can_equip(def_id):
 		return false
-	if not bag.remove(def_id, 1):
+	var q: int = ItemQuality.normalize(qual) if qual > 0 else best_qual(def_id)
+	if q <= 0 or count_of(def_id, q) <= 0:
+		return false
+	if not bag.remove(def_id, 1, q):
 		return false
 	var def: ItemDef = ItemDB.get_def(def_id)
-	# 双手武器顶掉副手盾（回背包条目）
+	# 双手武器顶掉副手盾（回背包条目，品质保真）
 	if def.two_handed and equipped.has(SlotType.OFF_HAND):
 		var off: ItemStack = equipped[SlotType.OFF_HAND]
 		equipped.erase(SlotType.OFF_HAND)
-		bag.add(off.def_id, off.count)
-	# 旧装备回背包
+		bag.add(off.def_id, off.count, off.qual)
+	# 旧装备回背包（品质保真）
 	var old: ItemStack = equipped.get(slot, null)
 	if old != null and not old.is_empty():
 		equipped.erase(slot)
-		bag.add(old.def_id, old.count)
-	equipped[slot] = ItemStack.new(def_id, 1)
+		bag.add(old.def_id, old.count, old.qual)
+	equipped[slot] = ItemStack.new(def_id, 1, q)
 	inventory_changed.emit()
 	equipment_changed.emit()
 	return true
 
 
-## 卸下装备（装备槽 → 背包条目；列表制恒成功）
+## 卸下装备（装备槽 → 背包条目，品质保真；列表制恒成功）
 func unequip(slot: SlotType) -> bool:
 	var old: ItemStack = get_equipped(slot)
 	if old == null or old.is_empty():
 		return false
 	equipped.erase(slot)
-	bag.add(old.def_id, old.count)
+	bag.add(old.def_id, old.count, old.qual)
 	inventory_changed.emit()
 	equipment_changed.emit()
 	return true
 
 
 ## 换装主手武器（Hotbar 数字键/滚轮切武器的共用路径）：
-## 已在手=空操作返回 true；否则从背包装备（旧武器自动回背包）。
-func wield(def_id: StringName) -> bool:
+## 已在手=空操作返回 true；否则从背包装备最高品质的一件（旧武器品质保真回包）。
+func wield(def_id: StringName, qual: int = 0) -> bool:
 	var cur: ItemStack = get_main_weapon()
-	if cur != null and not cur.is_empty() and cur.def_id == def_id:
+	if cur != null and not cur.is_empty() and cur.def_id == def_id \
+			and (qual <= 0 or cur.qual == ItemQuality.normalize(qual)):
 		return true
-	if not can_equip(def_id) or count_of(def_id) <= 0:
+	var q: int = ItemQuality.normalize(qual) if qual > 0 else best_qual(def_id)
+	if not can_equip(def_id) or q <= 0 or count_of(def_id, q) <= 0:
 		return false
-	return equip_from_backpack(def_id)
+	return equip_from_backpack(def_id, q)
 
 
 # ─────────────────────────────── Hotbar 指派 ────────────────────────────────
@@ -318,13 +342,6 @@ func from_dict(d: Dictionary) -> void:
 
 
 # ─────────────────────────────── 内部 ────────────────────────────────
-
-func _stat_sum(slot: SlotType, key: String) -> float:
-	var s: ItemStack = get_equipped(slot)
-	if s == null or s.is_empty() or s.def() == null:
-		return 0.0
-	return s.def().stat(key, 0.0)
-
 
 func _stat_product(slot: SlotType, key: String, fallback: float) -> float:
 	var s: ItemStack = get_equipped(slot)

@@ -26,6 +26,7 @@ economy/
 │       ├── sim_orgs.gd         # 人员/组织模板/槽位/筹建/工种
 │       ├── sim_production.gd   # 采集/停摆/库存目标/工序可跑判据
 │       ├── sim_factory.gd      # 工厂工序推进（按同名槽位/WIP/库容/提速）
+│       ├── sim_gear_quality.gd # 装备产线品质台账（手艺/完整工序链/精料路线→普通/精良/上乘）
 │       ├── sim_logistics.gd    # 产地堆/仓库拉动/载具磨损
 │       ├── sim_construction.gd # 环节 DAG/工种班组/落成/加层/软装
 │       ├── sim_population.gd   # 移民/离乡/人事补员/自动扩建/训练

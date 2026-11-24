@@ -50,6 +50,11 @@ var _entity: Node = null
 ## User Control 前的实体武器状态（脱离时恢复）
 var _orig_weapon_type: int = -1
 var _orig_shield_enabled: bool = true
+## User Control 前的实体装备数值（脱离时恢复——NPC 自己的品质/护甲不被玩家覆盖）
+var _orig_equip_attack_mult: float = 1.0
+var _orig_equip_speed_mult: float = 1.0
+var _orig_armor_reduction: float = 0.0
+var _orig_armor_speed: float = 1.0
 
 # SQL 白名单（world_state 表与 WorldState 同契约；模块数据通道）
 const _SQL_SELECT := "SELECT data FROM world_state WHERE slot_id = ? AND module_name = 'inventory'"
@@ -145,10 +150,17 @@ func _on_user_control_started(entity: Node) -> void:
 	if wm != null:
 		_orig_weapon_type = int(wm.weapon_type)
 		_orig_shield_enabled = bool(wm.shield_enabled)
+		if "equip_attack_mult" in wm:
+			_orig_equip_attack_mult = float(wm.equip_attack_mult)
+		if "equip_speed_mult" in wm:
+			_orig_equip_speed_mult = float(wm.equip_speed_mult)
 		# 弹药容器注入（弓耗弹）：玩家接管期间武器射击从玩家背包扣弹
 		#（weapon_mount.ammo_source；NPC 个体弹药=E-4，脱离即收回）
 		if "ammo_source" in wm:
 			wm.ammo_source = inventory.bag
+	if entity != null and is_instance_valid(entity) and "armor_damage_reduction" in entity:
+		_orig_armor_reduction = float(entity.armor_damage_reduction)
+		_orig_armor_speed = float(entity.armor_speed_factor)
 	_apply_equipment_to_entity()
 
 
@@ -162,14 +174,14 @@ func _on_user_control_ended(entity: Node) -> void:
 			wm.equipped_shield = false
 			wm.shield_enabled = _orig_shield_enabled
 			wm.weapon_type = _orig_weapon_type
-			# 装备乘子一并复位（NPC 回兵种基准数值）
+			# 装备乘子一并复位（NPC 回自己的品质/兵种基准数值）
 			if "equip_attack_mult" in wm:
-				wm.equip_attack_mult = 1.0
+				wm.equip_attack_mult = _orig_equip_attack_mult
 			if "equip_speed_mult" in wm:
-				wm.equip_speed_mult = 1.0
+				wm.equip_speed_mult = _orig_equip_speed_mult
 	if entity != null and is_instance_valid(entity) and "armor_speed_factor" in entity:
-		entity.armor_speed_factor = 1.0
-		entity.armor_damage_reduction = 0.0
+		entity.armor_speed_factor = _orig_armor_speed
+		entity.armor_damage_reduction = _orig_armor_reduction
 	# 装备皮肤还原成实体自己的 loadout（玩家背包的护甲外观不留给 NPC）
 	if entity != null and is_instance_valid(entity) and entity.has_method("refresh_equip_skin"):
 		entity.refresh_equip_skin()
@@ -187,10 +199,12 @@ func _apply_equipment_to_entity() -> void:
 		var wdef: ItemDef = weapon.def() if weapon != null and not weapon.is_empty() else null
 		if wdef != null:
 			wm.weapon_type = wdef.weapon_type
-			# 武器 stats 乘子（数据化应用：attack_mult/speed_mult 经乘子字段
-			# 生效，不动基础值——battle_sim 校准锚点零影响，接管实体专属）
+			# 武器 stats 乘子 × 品质系数（加法制：品质每档 +10% 基础伤害，
+			# 与 attack_mult 各乘一次，不参与跨件连乘——不动基础值，
+			# battle_sim 校准锚点零影响，接管实体专属）
 			if "equip_attack_mult" in wm:
-				wm.equip_attack_mult = maxf(0.05, wdef.stat("attack_mult", 1.0))
+				wm.equip_attack_mult = maxf(0.05, wdef.stat("attack_mult", 1.0)) \
+						* ItemQuality.weapon_damage_mult(weapon.qual)
 			if "equip_speed_mult" in wm:
 				wm.equip_speed_mult = maxf(0.05, wdef.stat("speed_mult", 1.0))
 		else:

@@ -54,6 +54,16 @@ const INFO := Color(0.55, 0.78, 1.0)
 ## 警告/不足
 const WARN := Color(0.98, 0.82, 0.3)
 
+## 物品品质三档配色（索引 = qual-1：普通/精良/上乘）——内容色，不参与按钮/选中态。
+## 品质名与数值口径的真相源在 items 域 ItemQuality；本表只管"画成什么颜色"，
+## 沿用既有语义色（正文白 / 信息蓝 / 警告金），不新增色板。
+const QUALITY_COLORS: Array[Color] = [TEXT, INFO, WARN]
+
+
+## 品质色（越界夹到 1~3；非装备/未知品质按普通返回正文白）
+static func quality_color(qual: int) -> Color:
+	return QUALITY_COLORS[clampi(qual, 1, QUALITY_COLORS.size()) - 1]
+
 # ─────────────────────────────── 色彩 · 内容色板 ────────────────────────────────
 
 ## 内容色是"画在画面里的颜色"（纹章填色、组织标签色、图标、地图/报表点缀），不是操作色——

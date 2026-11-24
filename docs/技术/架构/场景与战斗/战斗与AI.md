@@ -533,9 +533,14 @@ modules/combat/
 `modules/combat/scripts/siege/` 四件套：
 
 - **`siege_structure.gd`**（SiegeStructure）：城墙段/城门/云梯/攻城塔/冲车/
-  投石车/巷战房屋的战斗侧基座——几何拼装建模，HealthComponent 入血走
+  投石车/巷战房屋的战斗侧基座（逻辑面），HealthComponent 入血走
   DamagePipeline 单入口；墙/门/房入 building 组吃 ×0.3 钝化（徒手拆城是
   下策，器械是破城效率正解），器械全伤可拆（守军出门拆器械是正解）。
+  视觉面双层：墙段 = 生产城墙同款 3D 石盒 run（`Hd2dAPI.spawn_wall_run`，
+  tier 1/2/3 选档）；城门 = gatehouse_w8 烘卡、房屋 = 民居/商铺烘卡
+  （`Hd2dAPI.spawn_card_at` 三库联合检索）；器械 = 2D 木构件拼装
+  （`siege_visuals.gd`——TextureGenAPI 木纹 CPU 贴图 + 轮辐/绳索/抛臂）。
+  损毁表现 = 就地 dressing（碎块/破门洞/瓦砾卡 + 尘土，`siege_visuals` 装配）。
 - **`siege_battle.gd`**（BattleInstance 攻城子域，宿主只留 facade）：结构登记、
   攻防阶段（`wall` 城墙攻坚 → 城门毁 → `street` 巷战）、运动链 x 钳边
   （墙段挡通行；云梯/已展开攻城塔开攀登通道放行 = 登城；破段天然通道）、

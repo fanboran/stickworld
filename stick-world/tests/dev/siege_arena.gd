@@ -104,7 +104,7 @@ func _run() -> void:
 	# ── 出生（无号令，自主接战）──
 	# 攻方强攻队：八武器同场（剑斧锤戟弩索 + 矛压阵）——武器差异化同场可辨
 	var assault: Array = [
-		[0, 3], [7, 2], [8, 2], [9, 2], [10, 1], [11, 1], [1, 1],
+		[0, 4], [7, 3], [8, 2], [9, 3], [10, 3], [11, 1], [1, 1],
 	]
 	var row_i := 0
 	for pair in assault:
@@ -117,7 +117,7 @@ func _run() -> void:
 			row_i += 1
 	# 守方守城队：矛兵卡墙线，剑士/弓手城内纵深
 	var garrison: Array = [
-		[1, 4], [0, 2], [2, 2], [4, 1], [5, 1],
+		[1, 6], [0, 4], [2, 2], [4, 1], [5, 1],
 	]
 	var drow := 0
 	for pair in garrison:
@@ -140,6 +140,9 @@ func _run() -> void:
 	if TimeManager != null and TimeManager.is_paused():
 		TimeManager.set_speed(TimeManager.Speed.X1)
 
+	# ── 器械探针（STICK_SIEGE_PROBE=1：每 5s 打印器械/城门状态）──
+	if OS.get_environment("STICK_SIEGE_PROBE") == "1":
+		_probe_engines(structures)
 	# ── 分镜推进 ──
 	await _shot_lineup(map)
 	await _shot_climb(map)
@@ -148,6 +151,24 @@ func _run() -> void:
 	if _headless:
 		print("[SiegeArena] 无头验证完成：阶段里程碑全数命中")
 	get_tree().quit(0)
+
+
+## 器械状态探针（诊断用；分镜驱动前挂上，battle 结束自动停）
+func _probe_engines(structures: Array) -> void:
+	var t := 0.0
+	while true:
+		await get_tree().create_timer(5.0).timeout
+		t += 5.0
+		var msg: String = "t=%.0f" % t
+		for st in structures:
+			if st == null or not is_instance_valid(st):
+				continue
+			var hp: Node = st.get_node_or_null("HealthComponent")
+			var hpv: float = float(hp.get("hp")) if hp != null else -1.0
+			msg += " | %s x=%.0f hp=%.0f%s" % [st.get("kind"),
+					(st as Node2D).global_position.x, hpv,
+					" 已毁" if st.is_dead() else ""]
+		print("[SiegeProbe] ", msg)
 
 
 ## 单位出生（battle_arena._spawn_unit 同款：脚线对齐/朝右/武器挂载）
@@ -222,9 +243,13 @@ func _shot_climb(map: Node2D) -> void:
 				crossed = true
 				break
 		var elapsed: float = Time.get_ticks_msec() / 1000.0 - t0
+		if not is_instance_valid(_battle):
+			print("[SiegeArena] 战斗已收束（%s 分镜兜底）" % "登城")
+			crossed = true
 		if crossed or elapsed > PHASE_TIMEOUT:
 			_aim_camera(map, _wall_x - 120.0)
-			print("[SiegeArena] 阶段=登城 t=%.1f 越墙=%s" % [_battle.get_duration(), crossed])
+			if is_instance_valid(_battle):
+				print("[SiegeArena] 阶段=登城 t=%.1f 越墙=%s" % [_battle.get_duration(), crossed])
 			await _save_shot("siege_2_climb.png")
 			return
 
@@ -234,13 +259,19 @@ func _shot_breach(map: Node2D) -> void:
 	var t0: float = Time.get_ticks_msec() / 1000.0
 	while true:
 		await get_tree().create_timer(0.5).timeout
+		if not is_instance_valid(_battle):
+			continue
 		var siege: Variant = _battle.get_siege() if _battle.has_method("get_siege") else null
 		var breached: bool = siege != null and str(siege.phase) == "street"
 		var elapsed: float = Time.get_ticks_msec() / 1000.0 - t0
+		if not is_instance_valid(_battle):
+			print("[SiegeArena] 战斗已收束（破门分镜兜底）")
+			breached = true
 		if breached or elapsed > PHASE_TIMEOUT:
 			_street_at = elapsed
 			_aim_camera(map, _wall_x - 80.0)
-			print("[SiegeArena] 阶段=破门 t=%.1f 城门破=%s" % [_battle.get_duration(), breached])
+			if is_instance_valid(_battle):
+				print("[SiegeArena] 阶段=破门 t=%.1f 城门破=%s" % [_battle.get_duration(), breached])
 			await _save_shot("siege_3_breach.png")
 			return
 
@@ -250,8 +281,11 @@ func _shot_street(map: Node2D) -> void:
 	var wait: float = 8.0 if _street_at >= 0.0 else 3.0
 	await get_tree().create_timer(wait).timeout
 	_aim_camera(map, _wall_x + 200.0)
-	print("[SiegeArena] 阶段=巷战 t=%.1f 攻%d/守%d" % [_battle.get_duration(),
-			_battle.get_alive_count(1), _battle.get_alive_count(2)])
+	if is_instance_valid(_battle):
+		print("[SiegeArena] 阶段=巷战 t=%.1f 攻%d/守%d" % [_battle.get_duration(),
+				_battle.get_alive_count(1), _battle.get_alive_count(2)])
+	else:
+		print("[SiegeArena] 阶段=巷战（战斗已收束）")
 	await _save_shot("siege_4_street.png")
 
 

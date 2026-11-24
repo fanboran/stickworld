@@ -11,7 +11,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "shots": "node scripts/shots.mjs"
+    "assets": "node scripts/fetch-assets.mjs",
+    "shot": "node scripts/shot.mjs",
+    "shots": "node scripts/shot.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

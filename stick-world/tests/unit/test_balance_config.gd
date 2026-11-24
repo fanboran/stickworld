@@ -26,6 +26,7 @@ func _ready() -> void:
 	_runner.add_test("BalanceConfig: 空数据返回 null/空数组（精确警告）", _test_empty_data)
 	_runner.add_test("BalanceConfig: reload 幂等（重复调用数据稳定）", _test_reload_idempotent)
 	_runner.add_test("BalanceConfig: 导出包 .tres.remap 识别（发行包数据不回退默认）", _test_remap_scan)
+	_runner.add_test("BalanceConfig: 文化区表 cultures 装载且行完整", _test_cultures_table)
 	_runner.run()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
@@ -51,8 +52,24 @@ func _test_remap_scan() -> void:
 	_runner.assert_false(ScriptBalanceConfig._is_table_file("stickmen.res"), ".res 不在平衡表约定内")
 
 
-func _test_get_value_real() -> void:
+## 手写文化区表（config/cultures/cultures.tres）装载守门：格式错/漏行会在
+## 世界生成接线前就暴露，避免文化接线时才发现表读不到。
+func _test_cultures_table() -> void:
 	var bc: Node = _autoload()
+	var rows: Array = bc.get_all_of_type("cultures.cultures")
+	_runner.assert_equal(rows.size(), 10, "文化区行数")
+	if rows.size() != 10:
+		return
+	var ids: Array = []
+	for row in rows:
+		var d: Dictionary = row as Dictionary
+		ids.append(str(d.get("id", "")))
+		_runner.assert_false(str(d.get("name_zh", "")).is_empty(), "文化 %s 缺 name_zh" % d.get("id", "?"))
+		_runner.assert_false(str(d.get("unit_affinity", "")).is_empty(), "文化 %s 缺 unit_affinity" % d.get("id", "?"))
+	_runner.assert_true(ids.has("plains_league") and ids.has("flame_court"), "关键文化 id 命中")
+
+
+func _test_get_value_real() -> void:	var bc: Node = _autoload()
 	# 数值锚点取自 config/units/stickmen.tres 的 stm_plain_001（诊断基线实测值）
 	var attack: Variant = bc.get_value("units.stickmen.stm_plain_001.base_attack")
 	var hp: Variant = bc.get_value("units.stickmen.stm_plain_001.base_hp")

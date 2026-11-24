@@ -7,7 +7,7 @@ extends RefCounted
 ## （"阵型混乱"的直接根因）。此后再不抄副本：数值与不变式只在本文件维护。
 ##
 ## 不变式（改任何数值前先读，顺序不可破坏）：
-##   碰撞体宽 < 分离半径X < 列间距 ≤ 横向间距，且
+##   碰撞体宽 ≤ 分离半径X < 列间距 ≤ 横向间距，且
 ##   分离半径X < 分离半径Y ≤ 横向间距（同排邻位贴椭圆边界外——邻位相向漂移
 ##   的最坏压近由 battle_line 漂移幅值钳 (横向间距−半径Y)/2 保证不出椭圆），
 ##   跟队死区 < 横向间距（否则站错一格的成员被判已落定、编队失修），
@@ -19,7 +19,8 @@ extends RefCounted
 ##   2026-10-11：纵碰撞=前排间距量级、出场摆稀疏点）；列间距在 x 轴独立出
 ##   椭圆（Δx ≥ 列间距 > 半径X 时任意纵距判别恒 >1，前后排混合偏移不进椭圆），
 ##   26° 投影把横向（纵深轴）压缩 ~0.44 倍，间距须大过立绘视觉高度才读得出「排」。
-##   碰撞体宽 = 83 × BASE_SCALE（24px 换轨后 BASE_SCALE 0.375 → ≈31）。
+##   碰撞体宽 = 48（固体碰撞箱 x 轴，battle_sim.SOLID_HALF_W×2 同值；
+##   2026-11-24 可读性批 40→48），等号处椭圆归一距离=1 不施力。
 
 ## 运行时覆盖：横向/列间距走 BalanceConfig `balance.variables`（var_spread_spacing /
 ## var_row_gap，formation_system._apply_balance_tuning 装载）；到位容差走
@@ -79,9 +80,12 @@ const ARRIVE_TOLERANCE: float = 240.0
 static func check_invariants(spread_spacing: float, row_gap: float,
 		arrive_tolerance: float) -> Array[String]:
 	var bad: Array[String] = []
-	const COLLIDER_W := 31.0
-	if not (COLLIDER_W < SEPARATION_RADIUS_X):
-		bad.append("碰撞体宽(%d)必须 < 分离半径X(%d)" % [COLLIDER_W, SEPARATION_RADIUS_X])
+	## 固体碰撞箱宽（stickman_entity.tscn Collider / battle_sim.SOLID_HALF_W×2
+	## 同值；2026-11-24 可读性批 40→48：近战停步线下身体剪影相切）
+	const COLLIDER_W := 48.0
+	# 等号处椭圆归一距离恰为 1（判定 ed>=1 不施力），故允许 ≤
+	if not (COLLIDER_W <= SEPARATION_RADIUS_X):
+		bad.append("碰撞体宽(%d)必须 ≤ 分离半径X(%d)" % [COLLIDER_W, SEPARATION_RADIUS_X])
 	if not (SEPARATION_RADIUS_X < SEPARATION_RADIUS_Y):
 		bad.append("分离半径X(%d)必须 < 分离半径Y(%d)" % [SEPARATION_RADIUS_X, SEPARATION_RADIUS_Y])
 	if not (SEPARATION_RADIUS_X < row_gap):

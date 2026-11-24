@@ -13,8 +13,19 @@ extends Node
 const POOL_PER_EFFECT := 6
 ## 超出上限后丢弃最旧（防止极端情况下无限增长）
 const HARD_CAP_PER_EFFECT := 16
+## 命中反馈节流预算（2026-11-24 可读性批）：逐击三件在 96v96 满编下会成百
+## 次/秒请求——按 100ms 窗口限流（超预算的请求直接丢弃，不排队），既保住
+## "命中点一闪"的反馈层次，又把粒子开销钉死在常量级。死亡特效不参与预算。
+const BUDGET_WINDOW_MS := 100
+const BUDGET_PER_WINDOW: Dictionary = {
+	"hit_spark": 7,
+	"hit_dust": 4,
+	"weapon_glint": 5,
+}
 
 var _pools: Dictionary = {}  # effect_id -> Array[GPUParticles2D]
+## effect_id -> [窗口起始 ms, 本窗已发数]
+var _budget: Dictionary = {}
 
 ## 演员特效空闲池（对应原版 effectsPool：Queue<IngredientVisualEffectController>）
 var _free_pool: Array[IngredientVisualEffectController] = []
@@ -51,8 +62,11 @@ func take_from_pool() -> IngredientVisualEffectController:
 	return _free_pool.pop_back()
 
 
-## 发射一次爆发特效（从池中取空闲实例；无空闲且未达硬上限时扩池）
-func burst(effect_id: String, global_pos: Vector2) -> void:
+## 发射一次爆发特效（从池中取空闲实例；无空闲且未达硬上限时扩池）。
+## angle_deg 可选：节点旋转（方向性特效——火花/兵器光按伤害方向定向）。
+func burst(effect_id: String, global_pos: Vector2, angle_deg: float = 0.0) -> void:
+	if not _budget_ok(effect_id):
+		return
 	var nodes: Array = _pools.get(effect_id, [])
 	var chosen: GPUParticles2D = null
 	for p in nodes:
@@ -70,8 +84,26 @@ func burst(effect_id: String, global_pos: Vector2) -> void:
 			nodes.append(chosen)
 			_pools[effect_id] = nodes
 	chosen.global_position = global_pos
+	chosen.rotation = angle_deg
 	chosen.restart()
 	chosen.emitting = true
+
+
+## 节流预算检查（只在 BUDGET_PER_WINDOW 里的效果受限；其余恒放行）
+func _budget_ok(effect_id: String) -> bool:
+	var cap: int = int(BUDGET_PER_WINDOW.get(effect_id, -1))
+	if cap < 0:
+		return true
+	var now := Time.get_ticks_msec()
+	var slot: Array = _budget.get(effect_id, [now, 0])
+	if now - int(slot[0]) >= BUDGET_WINDOW_MS:
+		slot = [now, 0]
+	if int(slot[1]) >= cap:
+		_budget[effect_id] = slot
+		return false
+	slot[1] = int(slot[1]) + 1
+	_budget[effect_id] = slot
+	return true
 
 
 # ─────────────────────────────── 静态便捷入口 ────────────────────────────────
@@ -90,3 +122,21 @@ static func spawn_burst(tree: SceneTree, effect_id: String, global_pos: Vector2)
 			push_warning("[FxPool] 场景中无 fx_pool 组节点（GameRoot 未装配？），特效未发射: %s" % effect_id)
 		return
 	pool.burst(effect_id, global_pos)
+
+
+## 方向性命中特效入口（2026-11-24）：pos 为受伤点（body=true 时按身体域抬升，
+## 自动吃 HD-2D 投影重映射）；dir 为伤害方向（世界域 2D 向量）——重映射两端
+## 点求屏幕角，火花/兵器光沿投影后的实际方向溅出。
+static func spawn_burst_dir(tree: SceneTree, effect_id: String, global_pos: Vector2,
+		dir: Vector2, body: bool = false) -> void:
+	if tree == null:
+		return
+	var p: Vector2 = FxLibrary.remap_body_pos(tree, global_pos) if body \
+			else FxLibrary.remap_pos(tree, global_pos)
+	var p2: Vector2 = FxLibrary.remap_body_pos(tree, global_pos + dir * 20.0) if body \
+			else FxLibrary.remap_pos(tree, global_pos + dir * 20.0)
+	var ang: float = (p2 - p).angle()
+	var pool := tree.get_first_node_in_group("fx_pool") as FxPool
+	if pool == null:
+		return
+	pool.burst(effect_id, p, ang)

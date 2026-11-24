@@ -156,6 +156,13 @@ func _flow_async() -> void:
 			func() -> bool: return not _started.is_empty(),
 			5.0, "battle_started 广播")
 	_runner.assert_true(battle_started, "接敌开战广播 battle_started")
+	# 收敛钉死：本件验收的是「结算管线」而非战术时长；给活动战斗设相持上限
+	#（BattleInstance 既有规则：超时按剩余兵力判胜），防 AI 追逃/远距行军把
+	# 60s 预算耗光产生假红（与 test_full_campaign 同口径）。
+	if combat_api != null and combat_api.has_method("get_active_battles"):
+		var battles: Array = combat_api.call("get_active_battles")
+		if not battles.is_empty():
+			battles[0].set("duration_limit", 25.0)
 	_runner.end_test()
 
 	# ── 6. 结算扣账（C1 生产入口）──

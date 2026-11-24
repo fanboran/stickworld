@@ -206,7 +206,7 @@ func _ensure_weapon_caps(weapon: Node) -> void:
 	_w_attack_range = float(weapon.attack_range) if "attack_range" in weapon else 100.0
 	_w_second_line = float(weapon.attack_range_second_line) \
 			if "attack_range_second_line" in weapon else 0.0
-	_w_is_ranged = wt == ScriptBehaviorProfiles.BOW or wt == ScriptBehaviorProfiles.STAFF
+	_w_is_ranged = ScriptBehaviorProfiles.is_ranged(wt)
 	_w_set_blocking = weapon.has_method("set_blocking")
 	_w_get_aim_pitch = weapon.has_method("get_aim_pitch")
 	_w_can_attack = weapon.has_method("can_attack")

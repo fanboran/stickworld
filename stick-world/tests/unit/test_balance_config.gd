@@ -58,8 +58,10 @@ func _test_get_value_real() -> void:
 	var hp: Variant = bc.get_value("units.stickmen.stm_plain_001.base_hp")
 	_runner.assert_not_null(attack, "base_attack 应命中（修复前为 null）")
 	_runner.assert_not_null(hp, "base_hp 应命中（修复前为 null）")
-	_runner.assert_equal(float(attack), 15.0, "stm_plain_001.base_attack == 15")
-	_runner.assert_equal(float(hp), 100.0, "stm_plain_001.base_hp == 100")
+	# 数值锚点 = 战斗平衡批次重调基线（普通兵 HP40/剑伤12 = 4 刀死，
+	# 见 docs/项目/交接/战斗平衡表.md；重调数值时同步本锚点）
+	_runner.assert_equal(float(attack), 12.0, "stm_plain_001.base_attack == 12")
+	_runner.assert_equal(float(hp), 40.0, "stm_plain_001.base_hp == 40")
 
 
 func _test_get_value_paths() -> void:
@@ -94,4 +96,4 @@ func _test_reload_idempotent() -> void:
 	var keys_before: int = bc.data.size()
 	bc.reload()
 	_runner.assert_equal(bc.data.size(), keys_before, "重复 reload 后数据规模不变")
-	_runner.assert_equal(float(bc.get_value("units.stickmen.stm_plain_001.base_attack")), 15.0, "重载后数值仍正确")
+	_runner.assert_equal(float(bc.get_value("units.stickmen.stm_plain_001.base_attack")), 12.0, "重载后数值仍正确")

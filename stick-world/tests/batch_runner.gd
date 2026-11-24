@@ -18,6 +18,8 @@ const TestRunner := preload("res://tests/core/test_runner.gd")
 const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_placement_grid.gd",
 	"res://tests/unit/test_health_component.gd",
+	"res://tests/unit/test_weapon_stats.gd",
+	"res://tests/unit/test_knockback_chain.gd",
 	"res://tests/unit/test_resource_manager.gd",
 	"res://tests/unit/test_resources_api.gd",
 	"res://tests/unit/test_crystal_sparkles.gd",

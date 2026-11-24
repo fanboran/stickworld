@@ -39,16 +39,18 @@ const _FormationAPI := preload("res://modules/formation/api.gd")
 const ScriptSimGrid := preload("res://modules/combat/scripts/battle/battle_sim_grid.gd")
 const SEPARATION_RADIUS_X: float = _FormationAPI.SEPARATION_RADIUS_X_BATTLE
 const SEPARATION_RADIUS_Y: float = _FormationAPI.SEPARATION_RADIUS_Y_BATTLE
-## 固体碰撞箱半宽/半深（px，SWL 真值直译，翻译档 §7.1.2）：x 半宽 20 = 身体箱
-## 0.75u×52/2（序列化 boxCollider2d 宽 0.675~0.747u，取整十）；y 半深 24 = 机动
-## 间隙口径——SWL 战斗本质一维（x 接敌纵深，ROW_GAP 0.9u 是行间 x 距），y 无
-## 真值语义；本仓 y = 战线纵深轴，半深取 SWL 行距换算量级（0.9u×52/2≈23），
-## 相邻行 100px 列距下出生零重叠、|Δy|>48 可相互穿过（不掉进 1D 拥堵）。
+## 固体碰撞箱半宽/半深（px，SWL 真值直译，翻译档 §7.1.2）：x 半宽 24（箱宽
+## 48，2026-11-24 可读性批：旧 40 时近战停步线 0.7×range=56 下两人剪影重叠
+## 近半，箱宽抬到 48 让身体基本相切；仍远小于出手门 0.8×range=64，伤害判定
+## 与命中帧零改动）；y 半深 24→48（箱深 96）：纵深轴向是阵型可读性的关键——
+## 旧 48px 纵深间距在 26° 投影下只剩 ~39px 屏上高度差，前后排剪影叠成一团；
+## 96px 纵深箱 ≈ 屏上 78px 高度差，前排—后排分层可读；仍 < 列距 100px
+##（出生行距 100 留 4px 余量，行军/换排逐轴钳边天然滑动）。
 ## 语义（裁决#40b）：单位=固体，任何单位不被其他单位位移——SWL PushApart 基类
 ## 本就是空方法（唯一 override 只有弓手"被挤后自己退 0.35u"），移动方撞他人
 ## 箱体贴边停/滑动（逐轴钳到箱边界，y 轴独立 = 天然滑动）。
-const SOLID_HALF_W: float = 20.0
-const SOLID_HALF_H: float = 24.0
+const SOLID_HALF_W: float = 24.0
+const SOLID_HALF_H: float = 48.0
 ## 击退衰减（与 stickman_entity.KNOCKBACK_DECAY 成对同值，2026-10-05 统一为
 ## sim 链标定值 700；批1 双链契约测试落地后退役成对常量）
 const KNOCKBACK_DECAY: float = 700.0

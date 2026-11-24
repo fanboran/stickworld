@@ -1,16 +1,19 @@
 class_name HealthBarIndicator
-extends Node2D
+extends "res://modules/stick_rig/scripts/health_bar_draw.gd"
 const StickProf := preload("res://core/services/stick_prof.gd")
 ## 头顶阵营指示 + 手绘风血条。
 ##
-## 视觉设计（2026-08-31 观察场审计重做）：
-## - 阵营判断走血条本身，不染身体：满血 = 头顶一颗**阵营色小圆点**；
-##   第一次掉血后圆点**展开为手绘动漫风横条**（实心填充 + 粗黑描边，
-##   边缘带轻微弯曲扰动 = "计算机手绘逐帧抖动"（boiling line）效果）。
-## - 条的填充色 = 阵营色（蓝方蓝条 / 红方红条），血量 = 填充长度；
-##   掉血段有白色"残影"缓动跟随（格斗游戏血条惯例）。
-## - 受击时血条左右抖动，幅度随受伤程度（shake energy 指数衰减）。
+## 视觉设计（2026-08-31 观察场审计重做，2026-11-23 降噪修订）：
+## - **显示门（降噪）**：默认只给"有信息量"的单位显示——显著受伤（≤90% 血，
+##   回血到 97% 收起，滞回防抖）/ 被选中（SelectionSystem 推 meta `ui_selected`）/
+##   被接管（user_controlled）/ 有军衔（指挥官标识）。满血未选中单位什么都不画
+##   ——混战里成片满血圆点/横条是画面噪声主源（创始人 48v48 观感口径）。
+## - 掉血形态：手绘动漫风横条（实心填充 + 粗黑描边，边缘带轻微弯曲扰动 =
+##   "计算机手绘逐帧抖动"（boiling line）效果），填充色 = 阵营色。
+## - 掉血段有白色"残影"缓动跟随（格斗游戏血条惯例）；受击左右抖动。
 ## - 条的**总长度与 max_hp 成正比**（巨物条更长），宽度有上下限。
+## - 军衔单位未掉血时画**小旗**（阵营色三角旗 + 军衔点）：指挥官/班长在混战
+##   里可辨，不占横条面积；掉血后回到横条 + 军衔点（旗让位）。
 ## - 尸体隐藏。
 ##
 ## 绘制参照 ActionProgressIndicator（自绘，无资源依赖）。
@@ -23,84 +26,18 @@ const StickProf := preload("res://core/services/stick_prof.gd")
 const OFFSET_Y: float = -78.0
 ## 视口裁剪外扩边距（px）：单位中心出屏这么远才藏血条，避免屏缘闪烁
 const VIEW_MARGIN: float = 64.0
-## 圆点半径（px；2026-09-01 观察场反馈：0.55 缩放下 4.5px 只有 2.5 屏幕像素，
-## 满血友军"像没血条"——微调放大可见性，设计语言不变（满血=点，掉血=条））
-const DOT_RADIUS: float = 6.0
-## 条高（px）
-const BAR_HEIGHT: float = 7.0
-## 条宽 = clamp(BASE + max_hp × K, MIN, MAX)：长度与血量上限成正比
-const WIDTH_BASE: float = 34.0
-const WIDTH_PER_HP: float = 0.42
-const WIDTH_MIN: float = 34.0
-const WIDTH_MAX: float = 96.0
-## 描边宽（粗黑线 = 手绘实心线条感）
-const OUTLINE_WIDTH: float = 1.6
-## boiling line 抖动幅度（px，边缘扰动）与重掷间隔（s）
-const WOBBLE_AMP: float = 0.9
-const WOBBLE_INTERVAL: float = 0.12
-## 受击抖动：最大水平偏移（px）与衰减速率
-const SHAKE_MAX_OFFSET: float = 7.0
-const SHAKE_FREQ: float = 46.0
-## 白色掉血残影缓动速率
-const TRAIL_LERP: float = 5.0
-## 圆点 → 横条展开速率（每秒进度）
-const EXPAND_SPEED: float = 7.0
-## 阵营色（对齐 BattleInstance.FACTION_ATTACKER/DEFENDER；0 = 中性灰）
-const FACTION_COLORS: Dictionary = {
-	1: Color(0.38, 0.58, 0.98),  ## 蓝方（进攻）
-	2: Color(0.98, 0.44, 0.35),  ## 红方（防守）；2026-09-05 提亮一档：暗光场景下
-	                             ## 旧值 (0.88,0.32,0.26) 被压到 (100,28,27)，黑笔画旁不可辨
-}
-const COLOR_NEUTRAL := Color(0.75, 0.75, 0.72)
-const COLOR_BG := Color(0.08, 0.07, 0.06, 0.72)
-const COLOR_OUTLINE := Color(0.05, 0.04, 0.03, 0.95)
-const COLOR_TRAIL := Color(1.0, 0.97, 0.9, 0.95)
-## 低血闪烁（<30% 填充明度波动）
-const LOW_THRESHOLD: float = 0.3
-## ── 军衔标记（血条上侧方点：rank0 无 / 1=一点 / 2=两点 / 3=三点）──
-## 方点边长（px，局部）：像素口径取整，缩放后仍可辨
-const RANK_DOT_SIZE: float = 4.0
-## 方点间距（px）
-const RANK_DOT_GAP: float = 2.0
-## 军衔点行中心 y：条顶 -3.5 / 圆点顶 -6.0 之上，留呼吸空隙
-const RANK_DOT_Y: float = -9.0
-## 军衔点颜色（白——阵营色条/暗色地面上可读；亮背景靠暗底垫层压底）
-const COLOR_RANK := Color(1.0, 1.0, 1.0, 0.96)
+## 显著受伤门（降噪）：血量掉到 90% 以下才出横条——小伤害（箭矢擦伤/一格血）
+## 不出条；回血到 97% 以上收起（滞回带防阈值附近抖动）
+const DAMAGE_SHOW_RATIO: float = 0.90
+const DAMAGE_HIDE_RATIO: float = 0.97
 
-# ─────────────────────────────── 状态 ────────────────────────────────
-## 当前血量比例 [0,1]
-var _ratio: float = 1.0
 ## 已连接的健康组件（_ready 后设置）
 var _health: Node = null
-## 血量上限（决定条宽）
-var _max_hp: float = 1.0
-## 阵营 ID（0=未参战 → 灰点）
-var _faction: int = 0
-## 军衔（0=兵/1=班长/2=排长/3=指挥官）：拉取式读实体，决定上侧方点数
-var _rank: int = 0
-## 是否受过伤（true 后圆点展开为横条；治疗回满退回圆点）
-var _ever_damaged: bool = false
-## 展开进度 0(圆点)~1(全宽横条)
-var _expand: float = 0.0
-## 白色残影跟随比例
-var _trail_ratio: float = 1.0
-## 受击抖动能量 [0,1]
-var _shake_energy: float = 0.0
-## boiling line 相位（每 WOBBLE_INTERVAL 重掷）
-var _wobble_seed: int = 0
-var _wobble_timer: float = 0.0
-## 抖动/展开动画计时
-var _anim_time: float = 0.0
 
-# ── 显示状态（2026-09-06 用户指示三改：跟头对齐/脱战渐隐/悬浮显示）──
-## 显示系数 0~1：在战渐显、脱战渐隐（modulate.a 过渡，无硬切）；
-## 初始 0——出生脱战不闪现，入战才渐显
-var _shown: float = 0.0
-## 在战（近身有活敌）——节流查询，不每帧算
-var _in_combat: bool = false
-var _threat_timer: float = 0.0
-## 威胁查询节拍（s）：渐隐本身平滑，10Hz 足够
-const THREAT_CHECK_INTERVAL := 0.1
+# ─────────────────────────────── 状态 ────────────────────────────────
+
+# ── 显示状态（2026-09-06 用户指示三改：跟头对齐/脱战渐隐/悬浮显示；
+#    2026-11-23 降噪：在战不再全员显示，见显示门）──
 ## 鼠标悬浮半径（世界 px，实体原点起算）
 const HOVER_RADIUS := 36.0
 ## 渐隐速度（每秒系数变化量；~0.33s 全程过渡）
@@ -173,6 +110,8 @@ func get_bar_state() -> Dictionary:
 		"faction": _faction,
 		# 军衔随快照透传：批量桶与 billboard 镜像同源拿点数
 		"rank": _rank,
+		# 指挥旗形态（有军衔但未到横条显示门）：镜像画小旗不画横条
+		"marker": _marker,
 		"shown": _shown,
 		"expand": _expand,
 		"ratio": _ratio,
@@ -183,6 +122,8 @@ func get_bar_state() -> Dictionary:
 		"max_hp": _max_hp,
 		"width": clampf(WIDTH_BASE + _max_hp * WIDTH_PER_HP, WIDTH_MIN, WIDTH_MAX),
 		"scale": scale.x,
+		# LOD 频率（实体侧 lod_anim_hz）：批量面片据此再收一档尺寸（远景条更小）
+		"lod_hz": _resolve_lod_hz(),
 		# boiling 相位（CrowdRenderer 据此选预烘相位组：seed % WOBBLE_VARIANTS；
 		# 满血未掉血恒 0 = 静止，与原版 _ever_damaged 门一致）
 		"wobble": _wobble_seed,
@@ -225,6 +166,7 @@ func apply_bar_state(s: Dictionary) -> void:
 	_wobble_seed = int(s.get("wobble", 0))
 	_max_hp = float(s.get("max_hp", 1.0))
 	_active = bool(s.get("active", false))
+	_marker = bool(s.get("marker", false))
 	visible = _active
 	queue_redraw()
 
@@ -291,13 +233,12 @@ func _process_tick(delta: float) -> void:
 	if rk != _rank:
 		_rank = rk
 		queue_redraw()
-	# 显示状态机：在战 / 掉血未满 / 悬浮的血量不满单位 → 显示；否则渐隐
-	_threat_timer -= delta
-	if _threat_timer <= 0.0:
-		_threat_timer = THREAT_CHECK_INTERVAL
-		_in_combat = _check_in_combat()
+	# 显示状态机（降噪显示门）：显著受伤 / 被选中 / 被接管 / 悬浮 → 横条；
+	# 仅有军衔 → 指挥小旗；都不满足 → 完全隐藏（混战里不再全员挂条/挂点）
 	var hover: bool = _is_hovered()
-	var show: bool = _in_combat or _ever_damaged or hover
+	var show_bar: bool = hover or _ever_damaged or _is_selected() or _is_controlled()
+	_marker = (not show_bar) and _rank > 0
+	var show: bool = show_bar or _marker
 	var prev_shown: float = _shown
 	_shown = move_toward(_shown, 1.0 if show else 0.0, FADE_SPEED * delta)
 	modulate.a = _shown
@@ -333,11 +274,13 @@ func _process_tick(delta: float) -> void:
 
 # ─────────────────────────────── 信号回调 ────────────────────────────────
 
-## 受伤回调（damaged 信号带 amount, source 两参）：掉血展开 + 抖动。
+## 受伤回调（damaged 信号带 amount, source 两参）：显著掉血才展开横条 + 抖动。
+## 小伤害（未跌破 DAMAGE_SHOW_RATIO）不展开不显示——混战里擦伤不产噪声条。
 func _on_damaged(amount: float, _source: Node) -> void:
-	_ever_damaged = true
 	var ratio_before: float = _ratio
 	_refresh()
+	if _ratio <= DAMAGE_SHOW_RATIO:
+		_ever_damaged = true
 	# 抖动幅度 ∝ 受伤占上限比例（clamp 到有感知的范围）
 	if _max_hp > 0.0 and amount > 0.0:
 		_shake_energy = clampf(_shake_energy + (amount / _max_hp) * 2.6, 0.22, 1.0)
@@ -366,8 +309,8 @@ func _refresh() -> void:
 	if _max_hp <= 0.0:
 		return
 	var new_ratio: float = clampf(hp / _max_hp, 0.0, 1.0)
-	if new_ratio >= 1.0:
-		# 回满：退回圆点（残留残影清零）
+	# 回血到收起线以上：退回"无显示"（残留残影清零）；滞回带防阈值抖动
+	if new_ratio >= DAMAGE_HIDE_RATIO:
 		_ever_damaged = false
 		_trail_ratio = 1.0
 	_ratio = new_ratio
@@ -375,145 +318,7 @@ func _refresh() -> void:
 		visible = hp > 0.0
 	queue_redraw()
 
-
-# ─────────────────────────────── 绘制 ────────────────────────────────
-
-func _draw() -> void:
-	if not visible or _ratio <= 0.0 or _shown <= 0.01:
-		return
-	# 驱动模式的可见门在 apply_bar_state（_active）里，其余绘制路径共用
-	var color: Color = FACTION_COLORS.get(_faction, COLOR_NEUTRAL)
-	# 低血：填充明度闪烁（不用红色——红=低血会与红方语义撞色，改暗化+闪）
-	if _ratio <= LOW_THRESHOLD:
-		var flicker: float = 0.72 + 0.28 * sin(_anim_time * 10.0)
-		color = color.darkened(1.0 - flicker)
-	_draw_bar(color)
-	# 展开未完成时叠加阵营圆点（渐隐）
-	if _expand < 0.999:
-		_draw_dot(color)
-	# 军衔方点（血条上侧，最上层）
-	_draw_rank_dots()
-
-
-## 阵营色小圆点（展开进度越完整越淡出）
-func _draw_dot(color: Color) -> void:
-	var alpha: float = 1.0 - _expand
-	var c := Color(color.r, color.g, color.b, color.a * alpha)
-	var o := Color(COLOR_OUTLINE.r, COLOR_OUTLINE.g, COLOR_OUTLINE.b, COLOR_OUTLINE.a * alpha)
-	var pts := _wobbled_circle(DOT_RADIUS, 10)
-	draw_colored_polygon(pts, c)
-	# 闭合手绘描边（跳过自动闭合的重复末点）
-	var loop := pts.duplicate()
-	loop.append(pts[0])
-	draw_polyline(loop, o, OUTLINE_WIDTH)
-
-
-## 从所属实体拉取军衔（0=兵/1=班长/2=排长/3=指挥官）。
-## rank 正式字段由编制侧（stickman_entity）落地，此处三级兜底读取：
-## get_rank() → rank 属性 → "rank" meta——字段一立好即自动接通，无需再改本类。
-func _resolve_rank() -> int:
-	var entity := get_parent()
-	if entity == null or not is_instance_valid(entity):
-		return 0
-	if entity.has_method("get_rank"):
-		return clampi(int(entity.get_rank()), 0, 3)
-	if "rank" in entity:
-		return clampi(int(entity.get("rank")), 0, 3)
-	if entity.has_meta("rank"):
-		return clampi(int(entity.get_meta("rank")), 0, 3)
-	return 0
-
-
-## 军衔方点：血条上侧横排居中（rank0 无标记；1/2/3 = 1/2/3 点）。
-## 像素口径取整、不参与 boiling 扰动——信息层清晰优先；白点下垫暗底，
-## 亮背景（天空/浅色地面）下也可读。
-func _draw_rank_dots() -> void:
-	if _rank <= 0:
-		return
-	var s: float = RANK_DOT_SIZE
-	var x: float = -(_rank * s + (_rank - 1) * RANK_DOT_GAP) * 0.5
-	for i in _rank:
-		var cx: float = x + i * (s + RANK_DOT_GAP)
-		# 暗底垫层（四周外扩 1px，压亮背景）
-		draw_rect(Rect2(cx - 1.0, RANK_DOT_Y - s * 0.5 - 1.0, s + 2.0, s + 2.0), COLOR_BG)
-		draw_rect(Rect2(cx, RANK_DOT_Y - s * 0.5, s, s), COLOR_RANK)
-
-
-## 手绘风横条：背景条 + 白残影 + 阵营填充 + 粗黑手绘描边。
-## 水平受击抖动在此应用（左右来回，幅度 = 能量 × 最大偏移）。
-func _draw_bar(color: Color) -> void:
-	var width: float = clampf(WIDTH_BASE + _max_hp * WIDTH_PER_HP, WIDTH_MIN, WIDTH_MAX)
-	var shake_x: float = sin(_anim_time * SHAKE_FREQ) * _shake_energy * SHAKE_MAX_OFFSET \
-			+ sin(_anim_time * SHAKE_FREQ * 2.3) * _shake_energy * SHAKE_MAX_OFFSET * 0.3
-	var h: float = BAR_HEIGHT
-	var half: float = width * 0.5 * _expand
-	if half < 1.0:
-		return
-	var left: float = -half + shake_x
-	var bg := Rect2(left, -h * 0.5, half * 2.0, h)
-	# 背景条（暗底）
-	_draw_wobbly_rect(bg, COLOR_BG, COLOR_OUTLINE)
-	# 白色掉血残影（长度按 trail 比例）
-	if _trail_ratio > _ratio + 0.005:
-		var trail_w: float = half * 2.0 * _trail_ratio
-		var trail := Rect2(left, -h * 0.5, trail_w, h)
-		_draw_wobbly_rect(trail, COLOR_TRAIL, Color(0, 0, 0, 0))
-	# 阵营色填充（长度 = 血量）
-	var fg_w: float = half * 2.0 * _ratio
-	if fg_w > 0.5:
-		var fg := Rect2(left, -h * 0.5, fg_w, h)
-		_draw_wobbly_rect(fg, color, Color(0, 0, 0, 0))
-	# 整体手绘描边盖在最上
-	_draw_wobbly_rect(bg, Color(0, 0, 0, 0), COLOR_OUTLINE)
-
-
-## 画一个"手绘感"实心矩形：上下边缘各 6 段、端头半圆、顶点带 boiling 扰动。
-func _draw_wobbly_rect(r: Rect2, fill: Color, outline: Color) -> void:
-	# 过窄矩形（展开动画起步 / 低血填充 / 残影尾端）加端帽与扰动后会自相交，
-	# canvas 三角化失败报 Invalid polygon——细到看不出手绘感时退回普通矩形
-	if r.size.x < 6.0 or r.size.y < 4.0:
-		if fill.a > 0.0:
-			draw_rect(r, fill, true)
-		if outline.a > 0.0:
-			draw_rect(r, outline, false, OUTLINE_WIDTH)
-		return
-	var pts := PackedVector2Array()
-	var seg := 6
-	var rad: float = r.size.y * 0.5
-	# 上边缘（左→右）
-	for i in seg + 1:
-		var t: float = float(i) / float(seg)
-		var x: float = r.position.x + r.size.x * t
-		var ny: float = _wobble(i) * WOBBLE_AMP
-		pts.append(Vector2(x, r.position.y + ny))
-	# 右端外凸圆头（手绘收笔）：向外凸不向内凹——内凹会在端点形成
-	# 针尖状退化细针，earclip 三角化直接失败（Invalid polygon）
-	pts.append(Vector2(r.end.x + rad * 0.6 + _wobble(20) * WOBBLE_AMP,
-			r.position.y + r.size.y * 0.5))
-	# 下边缘（右→左）
-	for i in seg + 1:
-		var t: float = 1.0 - float(i) / float(seg)
-		var x: float = r.position.x + r.size.x * t
-		var ny: float = _wobble(i + 40) * WOBBLE_AMP
-		pts.append(Vector2(x, r.end.y + ny))
-	# 左端外凸圆头
-	pts.append(Vector2(r.position.x - rad * 0.6 + _wobble(60) * WOBBLE_AMP,
-			r.position.y + r.size.y * 0.5))
-	if fill.a > 0.0:
-		draw_colored_polygon(pts, fill)
-	if outline.a > 0.0:
-		var loop := pts.duplicate()
-		loop.append(pts[0])
-		draw_polyline(loop, outline, OUTLINE_WIDTH)
-
-
-## 确定性伪噪声（-0.5~0.5）：seed 变化 = boiling 逐帧重掷
-func _wobble(i: int) -> float:
-	var v: float = sin(float(i) * 127.1 + float(_wobble_seed) * 0.3117) * 43758.5453
-	return fposmod(v, 1.0) - 0.5
-
-
-# ────────────────── 显示状态辅助（跟头/在战/悬浮）──────────────────
+# ────────────────── 显示状态辅助（跟头/选中/接管/悬浮）──────────────────
 
 ## 标记 x 对齐角色头部圆球中心（颈根骨骼世界 x；动画摆头时贴着头走）
 func _follow_head() -> void:
@@ -532,19 +337,28 @@ func _follow_head() -> void:
 					/ maxf(absf(entity.scale.x), 0.01)
 
 
-## 在战判定：所属战斗实例进行中（入战=整场战斗——battle 打响全员头顶
-## 圆点、受伤展开成条；战斗结束 is_active=false 渐隐。AI 的近身威胁
-## 判定（溃逃用）与本 UI 判定语义不同，不共用 THREAT_RANGE）
-func _check_in_combat() -> bool:
+## 选中判定：SelectionSystem 在选中变化时给单位打 meta `ui_selected`（推式，
+## 血条不反向依赖 combat 模块，也不逐帧查系统）。选中单位满血也显示横条。
+func _is_selected() -> bool:
 	var entity := get_parent()
-	if entity == null or not is_instance_valid(entity):
-		return false
-	if not entity.has_method("get_battle_instance"):
-		return false
-	var bi: Node = entity.get_battle_instance()
-	if bi == null or not is_instance_valid(bi):
-		return false
-	return bi.has_method("is_active") and bi.is_active()
+	return entity != null and entity.has_meta("ui_selected")
+
+
+## 接管判定：玩家操控单位恒显示横条（自己的血是最高优先级信息）。
+func _is_controlled() -> bool:
+	var entity := get_parent()
+	return entity != null and entity.has_method("is_user_controlled") \
+			and entity.is_user_controlled()
+
+
+## 实体当前动画推进频率（LOD 下发；-1/无字段 = 全速）。批量面片据此收条尺寸。
+func _resolve_lod_hz() -> float:
+	var entity := get_parent()
+	if entity != null and "lod_anim_hz" in entity:
+		var hz: float = float(entity.get("lod_anim_hz"))
+		if hz > 0.0:
+			return hz
+	return 60.0
 
 
 ## 鼠标悬浮：指针距实体原点 HOVER_RADIUS 内且血量不满 → 强制显示横条
@@ -556,13 +370,3 @@ func _is_hovered() -> bool:
 		return false
 	return get_global_mouse_position().distance_squared_to(entity.global_position) \
 			< HOVER_RADIUS * HOVER_RADIUS
-
-
-## 手绘感圆点轮廓（半径带扰动）
-func _wobbled_circle(radius: float, seg: int) -> PackedVector2Array:
-	var pts := PackedVector2Array()
-	for i in seg:
-		var a: float = TAU * float(i) / float(seg)
-		var r: float = radius + _wobble(i) * WOBBLE_AMP
-		pts.append(Vector2(cos(a), sin(a)) * r)
-	return pts

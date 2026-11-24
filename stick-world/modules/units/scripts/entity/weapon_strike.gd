@@ -164,6 +164,20 @@ func do_strike() -> void:
 			and owner_entity.has_method("is_user_controlled") \
 			and owner_entity.is_user_controlled():
 		EventBus.camera_shake_requested.emit(3.0 if is_crit else 2.0)
+	# 命中反馈层次（2026-11-24 可读性批）：受击点方向性火花 + 脚点尘土 +
+	# 兵器光。多目标挥击只取主目标（克制）；FxPool 内按 100ms 窗口节流，
+	# 96v96 满编下自动稀疏化，开销常量级。
+	if not victims.is_empty() and wt != _mount.WeaponType.BOW:
+		var victim0: Node2D = victims[0] as Node2D
+		if victim0 != null and is_instance_valid(victim0):
+			var hit_dir: Vector2 = (victim0.global_position - owner_entity.global_position).normalized()
+			if hit_dir == Vector2.ZERO:
+				hit_dir = Vector2.RIGHT
+			var tree: SceneTree = owner_entity.get_tree()
+			var body_pt: Vector2 = victim0.global_position + Vector2(0.0, -32.0)
+			FxPool.spawn_burst_dir(tree, FxLibrary.HIT_SPARK, body_pt, hit_dir, true)
+			FxPool.spawn_burst_dir(tree, FxLibrary.HIT_DUST, victim0.global_position, hit_dir, false)
+			FxPool.spawn_burst_dir(tree, FxLibrary.WEAPON_GLINT, body_pt, hit_dir, true)
 	_mount._hitstop()
 
 

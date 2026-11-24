@@ -279,8 +279,12 @@ const OUTLINE_WIDTH_RIG := 1.5
 const OUTLINE_SCREEN_PX := 1.0
 const RIG_SCREEN := 0.35625
 var outline_eff := maxf(OUTLINE_WIDTH_RIG, OUTLINE_SCREEN_PX / (RIG_SCREEN * 0.75))
-## 武器桶：纹理路径 → 桶（每纹理独立 MultiMesh，纹理=uniform；紧凑行制）
-var _weapon_buckets: Dictionary = {}  # path -> {bucket, tex}
+## 血条显示缩放（世界乘数，2026-11-24 可读性批）：原版槽宽 ≈1.9 倍角色身高，
+## 混战里条幅面积是画面第一噪声源。zoom 0.75 基准 0.55，钳 [0.42, 0.72]；
+## 只缩面片，条内部绘制/数值不动（原版资产值复用口径不变）。
+const BAR_BASE_SCALE := 0.55
+var bar_scale := BAR_BASE_SCALE
+var _weapon_buckets: Dictionary = {}  # 纹理路径 → 桶（每纹理独立 MultiMesh，纹理=uniform）
 ## 关节贴图图集（headless 跳过装配；宿主申报规格，版本变化时绑新贴图）
 var joint_atlas: Node = null
 var _joint_tex_version := -1
@@ -319,7 +323,7 @@ func _ready() -> void:
 
 
 ## 相机缩放变化时刷新描边宽（hd2d_world.set_cam_zoom 调；宿主逐帧读
-## outline_eff，量化档变化才触发图集重烘）。
+## outline_eff，量化档变化才触发图集重烘）与血条显示缩放。
 func update_outline_eff(cam_zoom: float) -> void:
 	var next: float = maxf(OUTLINE_WIDTH_RIG, OUTLINE_SCREEN_PX / (RIG_SCREEN * cam_zoom))
 	if absf(next - outline_eff) > 0.0001 \
@@ -327,6 +331,8 @@ func update_outline_eff(cam_zoom: float) -> void:
 		print("[EffTrace] f=%d zoom=%.4f eff=%.4f→%.4f" % [
 				Engine.get_process_frames(), cam_zoom, outline_eff, next])
 	outline_eff = next
+	# 血条缩放：zoom↑（放大看）收一档、zoom↓（全景）略放保读
+	bar_scale = clampf(BAR_BASE_SCALE * pow(0.75 / maxf(cam_zoom, 0.05), 0.35), 0.42, 0.72)
 
 
 func _process(_delta: float) -> void:

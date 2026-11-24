@@ -27,6 +27,8 @@ const ScriptTargetAcquire := preload("res://modules/units/scripts/ai/target_acqu
 ## 子域助手：y 纵深对齐 6 函数（SWL 直译）/ 召唤护卫（MagikillAi 直译）
 const ScriptYAlign := preload("res://modules/units/scripts/ai/behavior_attack_yalign.gd")
 const ScriptSummon := preload("res://modules/units/scripts/ai/behavior_attack_summon.gd")
+## 槽位锚定驻防子域（行数棘轮拆出）
+const ScriptSlot := preload("res://modules/units/scripts/ai/behavior_attack_slot.gd")
 ## 帧成本分账探针（STICK_PROF=1 才计时；关=零字典访问）
 const StickProf := preload("res://core/services/stick_prof.gd")
 
@@ -86,6 +88,8 @@ var _aim_target: Node = null
 ## y 纵深对齐 / 召唤护卫子域助手（懒装配；状态随助手，宿主只留薄壳转发）
 var _ya: ScriptYAlign = null
 var _summon: ScriptSummon = null
+## 槽位锚定驻防子域（懒装配，无状态）
+var _slot: ScriptSlot = null
 ## 攻击后举盾截止时刻（s；SWL Ai.cooldownAfterAttackForBlock 直译——
 ## 矛兵攻击完举盾瞬间防反打，"盾墙"手感来源）
 var _post_block_until: float = 0.0
@@ -247,12 +251,17 @@ func _ensure_helpers() -> void:
 		_ya = ScriptYAlign.new(self)
 	if _summon == null:
 		_summon = ScriptSummon.new(self)
+	if _slot == null:
+		_slot = ScriptSlot.new(self)
 
 
 func update(delta: float) -> void:
 	if entity == null or not is_instance_valid(entity):
 		finish()
 		return
+	# 测试直构不进 enter 时的懒装配兜底（子域助手）
+	if _slot == null:
+		_ensure_helpers()
 	if not _cap_checked:
 		_check_caps()
 	if _cap_is_dead and entity.is_dead():
@@ -406,7 +415,7 @@ func update(delta: float) -> void:
 		#（DetermineXRunPower）。围攻名额外圈等位/包抄侧向/冲锋掷骰已删——
 		# SWL 无此三件，人堆靠分离椭圆自然展开（SW3 同款：ComputeAttackerZStagger
 		# 只做纵深错位不做名队排队）。槽位锚定仅产线战线在役时生效（观察场无战线）。
-		if _approach_via_slot():
+		if _slot.approach_via_slot():
 			return
 		var to_target: Vector2 = _tpos - _self_pos
 		# IsTargetReallyClose（SWL 直译，翻译档 §7.1.2）：|Δx| < 2.5u（130px）——
@@ -437,7 +446,7 @@ func update(delta: float) -> void:
 ## 槽位锚定优先（产线战线班槽齐射），无锚回落本真值站位。
 func _ranged_update(dist: float, delta: float, weapon: Node, attack_range: float) -> void:
 	# 槽位锚定优先（产线：接战后按班槽原地成排齐射 / 射程外走槽不压敌）
-	if _hold_formation_slot(dist) or _approach_via_slot():
+	if _slot.hold_formation_slot(dist, ARCHER_HOLD_DIST) or _slot.approach_via_slot():
 		_ranged_fire(delta, weapon, attack_range)
 		if _pv_push_apart > 0.0:
 			_apply_push_apart(_pv_push_apart, delta)
@@ -455,7 +464,7 @@ func _ranged_update(dist: float, delta: float, weapon: Node, attack_range: float
 		if absf(step) > RANGED_LINE_DEADZONE:
 			var dir: Vector2 = _apply_y_walk(Vector2(signf(step), 0.0), delta)
 			if _cap_ai_move:
-				entity.ai_move(dir, absf(step) > SLOT_RUN_DIST)
+				entity.ai_move(dir, absf(step) > ScriptSlot.SLOT_RUN_DIST)
 			moved = true
 	elif dx < ARCHER_HOLD_DIST:
 		# 射程内但贴太近（<3u）：退开到保距线（spot 的 target±3u 语义，非风筝）
@@ -526,78 +535,6 @@ func exit(next: String) -> void:
 # ─────────────────────────────── 兵种机制（legacy 直译）────────────────────────────────
 
 # ─────────────────────── 槽位锚定驻防（批5 远程部分）─────────────────────────
-
-## 槽位锚定死区（px）：距槽位 ≤ 此值站定不追（SWL FormationPositionIsStable 防抖同源）
-const SLOT_HOLD_DEADZONE: float = 48.0
-## 距槽位超此值转奔跑归位（方阵重排/危险重冻结后的整队追赶）
-const SLOT_RUN_DIST: float = 240.0
-
-## 槽位锚定驻防：射程内远程单位的站位目标 = 编队槽位（formation_system 的班
-## 战斗锚方阵，get_unit_combat_slot）。距槽位超死区且不在近身危险带 → 走向槽位
-## （边走边射——本分支后续开火逻辑照常执行，战斗朝向锁保证倒退归位不翻面）；
-## 死区内站定。锚定期间 y 对齐游走/随机微移步由调用方跳过（槽位是 y 权威）。
-## 返回是否处于锚定态（无班/无锚/无编队系统 = false，回落原站桩语义零回归）。
-func _hold_formation_slot(dist: float) -> bool:
-	if entity == null or not is_instance_valid(entity) or not entity.has_method("get_formation_system"):
-		return false
-	var fs: Node = entity.get_formation_system()
-	if fs == null or not is_instance_valid(fs) or not fs.has_method("get_unit_combat_slot"):
-		return false
-	var slot: Vector2 = fs.get_unit_combat_slot(entity)
-	if is_inf(slot.x):
-		return false
-	# 保距带（SWL 真值口径，翻译档 §7.1.2）：敌进 3u（ARCHER_HOLD_DIST）内不
-	# 迎敌回槽——槽位在敌远侧（后撤归位）才走（危险重冻结会把锚整体后移，
-	# 后撤方向的槽位永远合法 → 方阵整体有序后撤）；保距带内站定还击。
-	#（旧 kite×1.5 危险带随风筝退役——AI 弓手不风筝，保距线就是 spot 的 3u）
-	if dist < ARCHER_HOLD_DIST:
-		var slot_farther: bool = _tpos.distance_to(slot) > dist + 20.0
-		if not slot_farther:
-			if _cap_ai_stop:
-				entity.ai_stop()
-			return true
-	var d_slot: float = _self_pos.distance_to(slot)
-	if d_slot <= SLOT_HOLD_DEADZONE:
-		if _cap_ai_stop:
-			entity.ai_stop()
-		return true
-	var dir: Vector2 = (slot - _self_pos).normalized()
-	if _cap_ai_move:
-		entity.ai_move(dir, d_slot > SLOT_RUN_DIST)
-	return true
-
-
-## 锚定期接敌改道（批5，approach 分支消费）：有槽位时射程外成员走向自身槽位
-## （远处奔跑归位）。到槽死区内站定待敌——不追敌不空走，SWL 接战常态：站在
-## 方阵里等敌人进射程。远程查战线槽或班战斗锚（get_unit_combat_slot 战线优先），
-## 近战只查战线槽（get_unit_line_slot）；无槽位返回 false 走原接敌。
-func _approach_via_slot() -> bool:
-	if entity == null or not is_instance_valid(entity) or not entity.has_method("get_formation_system"):
-		return false
-	var _pt := StickProf.t0()
-	var fs: Node = entity.get_formation_system()
-	if fs == null or not is_instance_valid(fs):
-		StickProf.t1("攻击·槽位", _pt)
-		return false
-	var slot: Vector2 = Vector2.INF
-	if _w_is_ranged and fs.has_method("get_unit_combat_slot"):
-		slot = fs.get_unit_combat_slot(entity)
-	elif fs.has_method("get_unit_line_slot"):
-		slot = fs.get_unit_line_slot(entity)
-	if is_inf(slot.x):
-		StickProf.t1("攻击·槽位", _pt)
-		return false
-	var d_slot: float = _self_pos.distance_to(slot)
-	if d_slot <= SLOT_HOLD_DEADZONE:
-		if _cap_ai_stop:
-			entity.ai_stop()
-		StickProf.t1("攻击·槽位", _pt)
-		return true
-	if _cap_ai_move:
-		entity.ai_move((slot - _self_pos).normalized(), d_slot > SLOT_RUN_DIST)
-	StickProf.t1("攻击·槽位", _pt)
-	return true
-
 
 ## 拉弓瞄准节奏（SWL ArcherAi.ShouldAim/isAiming/GenerateNextShotRandomness 直译）。
 ## 档案 aim_hold 有值时：进入射程先"持瞄"高斯随机时长再放箭。

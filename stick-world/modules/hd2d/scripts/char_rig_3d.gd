@@ -53,6 +53,14 @@ const FOOT_ANCHOR := Vector2(3.0, 141.0)
 const SIZE_K := 1.0
 ## 血条锚点高度（沿 26° 上仰轴，随 depth 缩放）：卡顶留白 8 原生行 = 条中心
 const BAR_H := (144.0 - 8.0) * PX
+## 血条垂直错位分档（2026-11-24 可读性批）：条幅按纵深相位错开高度——同屏
+## 成片血条不再压成一条横线。用正弦波而非硬分带：纵深连续移动时条高平滑
+## 过渡，无分带跳变；相位 1.35/3D 格（2D 纵深约 190px 一周期）跨 3~4 排。
+## 幅度 0.5 世界单位 ≈ 屏上 22px（zoom 0.75），小于整条高，不脱头。
+const BAR_STAGGER_RANGE := 0.5
+const BAR_STAGGER_PHASE := 1.35
+## 同纵深相邻单位的错位去相关（实例奇偶相位差；防同排条完全等高）
+const BAR_STAGGER_ID_PHASE := 1.7
 ## 武器/盾的深度微移：恒在全部身体部件之上（原版树序「武器/盾盖头」）
 const ZB_WEAPON := 0.008
 ## 描边行的深度垫后（沿 26° 法线）：同角色填充恒比描边近此量 → 深度缓冲
@@ -764,6 +772,7 @@ func _release_bar_slot() -> void:
 
 
 ## 血条喂图集：锚点 = 脚点 + 上仰轴 ×(FOOT_ROW−8)×PX×depth（卡顶留白行中心）
+## + 纵深相位错位（BAR_STAGGER_*：按单位 y 分档抬高/压低条幅，防同屏叠条）。
 func _feed_bar() -> void:
 	var atlas: Node = _buckets.get("bar_atlas")
 	if atlas == null:
@@ -773,7 +782,11 @@ func _feed_bar() -> void:
 	var t := deg_to_rad(_tilt_deg)
 	var ct := cos(t)
 	var stn := sin(t)
-	var h := BAR_H * _depth
+	# 错位相位：纵深 z（3D 格）×相位 + 实例奇偶去相关，正弦落 [0, RANGE]
+	var phase: float = _pos.z * BAR_STAGGER_PHASE \
+			+ (BAR_STAGGER_ID_PHASE if (get_instance_id() & 1) == 1 else 0.0)
+	var stagger: float = (0.5 + 0.5 * sin(phase)) * BAR_STAGGER_RANGE
+	var h := BAR_H * _depth + stagger
 	atlas.feed(get_instance_id(), _bar_state,
 			Vector3(_pos.x, _pos.y + h * ct, _pos.z - h * stn),
 			_tilt_deg, _depth, _master_alpha, _tint, _flip)

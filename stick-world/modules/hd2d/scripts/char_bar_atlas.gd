@@ -50,6 +50,8 @@ const BAR_PRIORITY := 10
 var _vp: SubViewport = null
 var _mat: ShaderMaterial = null
 var _mm: MultiMesh = null
+## 宿主桶节点（读 bar_scale 显示缩放；_ready 缓存，feed 免逐次 get_parent 反射）
+var _scale_host: Node = null
 var _cursor := 0            # 本帧已写行数（帧戳复位）
 var _high_water := 0        # 行数水位（instance_count，不回缩）
 var _stamp := -1
@@ -65,6 +67,7 @@ var _mip_img: Image = null
 
 func _ready() -> void:
 	process_priority = 1190  # 宿主(1100) 写完之后、桶上传(1200) 之前
+	_scale_host = get_parent()
 	var w: int = int(SLOT_NATIVE.x * SUPERSAMPLE) * COLS
 	var h: int = int(SLOT_NATIVE.y * SUPERSAMPLE) * ROWS
 	_vp = SubViewport.new()
@@ -127,14 +130,21 @@ func feed(unit_id: int, state: Dictionary, center: Vector3, tilt_deg: float,
 		mirror.apply_bar_state(state)
 	mirror.modulate.a = float(state.get("shown", 1.0))
 	e["frame"] = _frame
-	# 3D 面片行：26° 平面基 × 槽位原生尺寸 × BAR_UNIT × depth
+	# 3D 面片行：26° 平面基 × 槽位原生尺寸 × BAR_UNIT × depth × 显示缩放
+	# （bar_scale：全世界条幅统一收一档——条宽原为角色身高 ~1.9 倍，混战压盖主源）
+	var bs: float = 1.0
+	if _scale_host != null and "bar_scale" in _scale_host:
+		bs = float(_scale_host.get("bar_scale"))
+	# LOD 中/远景再收一档（T1 15Hz；T2 已被 active=false 隐藏，不会走到这里）
+	if float(state.get("lod_hz", 60.0)) <= 15.0:
+		bs *= 0.88
 	var t := deg_to_rad(tilt_deg)
 	var ct := cos(t)
 	var stn := sin(t)
 	var fx := -1.0 if flip_x else 1.0   # 烘焙路线整卡 UV 镜像 → 条随卡左右翻
 	var np := UV_PAD / SUPERSAMPLE      # UV 内缩对应的原生 px（面片尺寸同扣，保条世界大小精确）
-	var sw: float = (SLOT_NATIVE.x - np * 2.0) * BAR_UNIT * depth
-	var sh: float = (SLOT_NATIVE.y - np * 2.0) * BAR_UNIT * depth
+	var sw: float = (SLOT_NATIVE.x - np * 2.0) * BAR_UNIT * depth * bs
+	var sh: float = (SLOT_NATIVE.y - np * 2.0) * BAR_UNIT * depth * bs
 	_row(Vector3(sw * fx, 0.0, 0.0), Vector3(0.0, sh * ct, -sh * stn),
 			Vector3(0.0, stn, ct),
 			center + Vector3(0.0, ZB_BAR * stn, ZB_BAR * ct),

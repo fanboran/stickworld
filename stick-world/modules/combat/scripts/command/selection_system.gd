@@ -290,8 +290,8 @@ func _process(_delta: float) -> void:
 		_emit_selection_changed()
 		queue_redraw()
 
-
 func _emit_selection_changed() -> void:
+	SelectionMeta.sync(self)  # 选中标记推给单位（血条显示门，见 selection_meta.gd）
 	var ids: Array = []
 	for u in _selected_units:
 		if is_instance_valid(u):
@@ -299,7 +299,6 @@ func _emit_selection_changed() -> void:
 	selection_changed.emit(ids)
 	if EventBus != null and EventBus.has_signal("selection_changed"):
 		EventBus.selection_changed.emit(ids)
-
 
 # ─────────────────────────────── 坐标转换 ────────────────────────────────
 

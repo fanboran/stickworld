@@ -491,6 +491,8 @@ modules/combat/
 
 **分离椭圆口径**（单一真相源 `formation_spacing.gd`，经 `FormationAPI` 转发）：旧圆形 `SEPARATION_RADIUS=40.5` 拆双轴——`SEPARATION_RADIUS_X=48`（横向）/ `SEPARATION_RADIUS_Y=110`（纵深 = 前排间距量级，创始人 2026-10-11 裁决：垂直碰撞箱设成前排那么大，接战战团靠碰撞自然展开，不需要阵型算法管接战期间距）；`SEPARATION_RADIUS` 保留为兼容别名（=X）。不变式：碰撞体宽 < X < 列间距 ≤ 横向间距 且 X < Y ≤ 横向间距（同排邻位含相向漂移不出椭圆——漂移幅值由 battle_line 钳 (横向间距−Y)/2；行军/出生槽距 `SPREAD_SPACING_DEFAULT=140` > Y 留漂移余量 = 出场排面稀疏一档）。**椭圆判定的消费方改造**（entity_motion `_apply_separation`/`_apply_static_separation`、battle_sim 分离循环，位置见收线报告清单）由集成批次落，改前消费方经别名自动跟随横向口径（圆 48）。编队列间距 `ROW_GAP_DEFAULT` 56→80（≥ Y+余量，调参表 `var_row_gap` 同步）。
 
+**固体碰撞箱（可读性）**：战斗固体箱 48×96（`battle_sim.SOLID_HALF_W/H` 与实体 Collider 同值）——x 让近战停步线（0.7×range=56）下剪影相切，y 96 在 26° 投影下析出前后排层次。近战接战最小间距由固体箱保证（移动方贴边停、站定方零位移），不做站定侧移（高密度档实测推力常驻 = 全员持续挪步，96v96 帧时翻倍，已否决）。
+
 **班内聚拢**（`squad_cohesion.gd`，Boids 三力裁剪的二、三力；分离力归椭圆分离）：聚拢弹簧 = 单位距本班质心超过班散布半径（8 人班 140px、每增 1 人 +6）才回拉，随超出距离线性增强、上限封顶（220）——**死区内零施力，只拉掉队的不吸站好的**；对齐 = 行军速度向班均速收敛（班均速 > 20 才生效，站桩不抖）。门控：接战中（behavior=attack）回拉减半；撤退/避战（retreat/seek_cover）全零。消费出口 `FormationSystem.get_unit_cohesion_steer(unit)`（转向建议，加速度量纲）——**力的施加经消费方转向通道（entity_motion 集成清单见收线报告），不直改位置**。
 
 **运动质感四机制**（批3 治"热锅蚂蚁"，SWL 语义同构，`entity_motion.gd`/`stickman_entity.gd`/`battle_sim.gd`）：

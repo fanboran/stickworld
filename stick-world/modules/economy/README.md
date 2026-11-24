@@ -10,7 +10,8 @@
   `building_completed` / `person_joined` / `person_left` / `production_stalled`；
   方法见文件头。
 - `setup.gd`：world 收尾装配器（创建 `EconomyAPI`，订阅 `WorldState.new_run_started`）。
-- `ui/settlement_panel.gd`：B 键聚落管理面板（组织 / 建筑 / 仓库 / 总览四页）。
+- `ui/settlement_panel.gd`：B 键聚落管理面板——组织与城建的控制中枢（组织 / 生产 / 建造 / 运输 / 情报 五页，
+  页签按槽位在编解锁，见下「管理面板」）。
 
 ## 结构
 
@@ -32,11 +33,36 @@ economy/
 │       ├── sim_population.gd   # 移民/离乡/人事补员/自动扩建/训练
 │       ├── sim_research.gd     # 科研院产技能（长在实验员身上）
 │       └── sim_followers.gd    # 雇佣候选 + 人望慕名来投
-└── ui/                     # 四页渲染（宿主 settlement_panel + 三子域）
+└── ui/                     # 管理面板（宿主 settlement_panel + 视图层，见下）
 ```
 
 数据表：`stick-world/config/economy/{goods,buildings,construction,orgs}.json`。运行时只认这些
 表；sim.js 只作设计参考，改设计先改表并同步 `org_sim_web`（活体草案）与系统文档。
+
+## 管理面板（`ui/`）
+
+组织与城建的控制中枢；只读 api 状态 + 转发玩家操作，规则在 `scripts/sim/*`。布局、刷新模型与
+页签门控契约见 [`聚落经济内核.md`](../../docs/技术/架构/数据与契约/聚落经济内核.md) §六。
+
+```
+ui/
+├── settlement_panel.gd          # 宿主（StickWindow）：顶部操作区 / 门控页签条 / 页面区 / 锁页蒙版
+├── settlement_gate.gd            # 页签门控（裁决43）与共享只读查询：槽位在编判定 / 设计岗
+├── settlement_tab_strip.gd       # 门控页签条：锁页压暗加锁标、解锁渐变过渡、悬停示因
+├── settlement_model.gd           # 视图模型：结构指纹 / 组织分列 / 芯片聚合 / 构筑候选拒因
+├── settlement_header.gd          # 顶部操作区：时钟人口 / 库存芯片 / 下一步 / 随组织出现的操作位
+├── settlement_draw.gd            # 自绘小件库：手绘字排版 / 状态图形 / 芯片底
+├── settlement_chip.gd            # 独立芯片控件（容器内摆放的语义色小标签）
+├── settlement_view_org.gd        # 组织页：分列卡片（槽位板）+ 槽位操作条
+├── settlement_slot_row.gd        # 槽位行（整行自绘）：点空槽放人 / 筹建读条 / 先放人后构筑提示
+├── settlement_org_head.gd        # 组织卡头：入驻槽 / 所驻建筑 / 停摆徽标 / 解散两步确认
+├── settlement_org_side.gd        # 右栏：待业名册 / 选中组织的控制面板（指令面板 + 构筑候选）
+├── settlement_person_row.gd      # 待业名册行
+├── settlement_view_production.gd # 生产页
+├── settlement_view_city.gd       # 建造页
+├── settlement_view_stock.gd      # 运输页（仓库）
+└── settlement_view_overview.gd   # 情报页（总览）
+```
 
 ## 测试/工装
 
@@ -44,6 +70,8 @@ economy/
 - `tests/unit/test_economy_db.gd`：四表装载/完整性/映射。
 - `tests/dev/economy_smoke.gd`：headless 内核冒烟（开局/锯木/施工/物流/样板 600h）。
 - `tests/dev/economy_panel_shots.tscn`：四页截图（需显示运行）。
+- `tests/dev/org_civic_shots.tscn`：控制中枢逐态截图（页签门控 / 放人流程 / 建造 / 剖视；
+  需显示运行，产物落 `temp/org-civic/`）。
 
 ## 当前边界
 

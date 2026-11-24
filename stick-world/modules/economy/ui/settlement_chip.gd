@@ -1,0 +1,69 @@
+extends Control
+## 独立芯片（容器内摆放的语义色小标签）：手绘小底 + 手写字 + 可选母题图标。
+##
+## 用在库存数/状态标签/岗位分类图例这类「摆在容器里、数值逐拍变」的位置——
+## 改 text 只重绘自身，不重建节点。整行自绘的槽位行/工序列不用它（行内直接
+## Draw.chip 画，少节点）。
+
+const Draw := preload("res://modules/economy/ui/settlement_draw.gd")
+
+const H := 20.0
+const PAD_X := 7.0
+const ICON := 14.0
+
+var text := "":
+	set(v):
+		text = v
+		_fit()
+		queue_redraw()
+var tone := Color.WHITE:
+	set(v):
+		tone = v
+		queue_redraw()
+## 母题图标名（图标管线成品；空 = 无图标）
+var icon := &"":
+	set(v):
+		icon = v
+		_fit()
+		queue_redraw()
+var font_size := StickTokens.FONT_HINT
+var _boil := SketchBoil.new()   # boiling 相位（种子+节拍公共件，_draw 读 _boil.phase）
+
+
+func _init(label := "", color := Color(0.93, 0.94, 0.96), tooltip := "") -> void:
+	mouse_filter = Control.MOUSE_FILTER_PASS
+	text = label
+	tone = color
+	tooltip_text = tooltip
+	custom_minimum_size = Vector2(0, H)
+
+
+func _ready() -> void:
+	_boil.reset()
+	_fit()
+
+
+func _process(delta: float) -> void:
+	if is_visible_in_tree() and _boil.tick(delta):
+		queue_redraw()
+
+
+func _fit() -> void:
+	var w := Draw.text_w(text, font_size) + PAD_X * 2.0
+	if not String(icon).is_empty():
+		w += ICON
+	custom_minimum_size = Vector2(maxf(w, H), H)
+
+
+func _draw() -> void:
+	var r := Rect2(Vector2(1.0, 2.0), size - Vector2(2.0, 5.0))
+	Draw.chip(self, r, _boil.phase, tone, 0.14, 0.4)
+	var x := r.position.x + PAD_X
+	if not String(icon).is_empty():
+		var tex: Texture2D = StickIcons.tex(icon)
+		if tex != null:
+			draw_texture_rect(tex, Rect2(Vector2(x, r.get_center().y - ICON * 0.5), Vector2(ICON, ICON)),
+					false, Color(1.0, 1.0, 1.0, 0.9))
+		x += ICON
+	Draw.text(self, Vector2(x, r.position.y), text, font_size,
+			StickTokens.TEXT.lerp(tone, 0.45), r.size.y)

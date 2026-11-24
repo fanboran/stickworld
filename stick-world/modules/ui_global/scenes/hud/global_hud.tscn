@@ -35,7 +35,7 @@ theme_override_constants/separation = 6
 
 [node name="SettingsButton" type="Button" parent="MarginContainer/HBoxContainer" unique_id=137787555]
 layout_mode = 2
-custom_minimum_size = Vector2(32, 32)
+custom_minimum_size = Vector2(30, 30)
 size_flags_vertical = 4
 icon = ExtResource("7_gearicon")
 expand_icon = true
@@ -52,7 +52,7 @@ direction = 1
 [node name="OrgButton" type="Button" parent="MarginContainer/HBoxContainer"]
 script = ExtResource("8_sbtn")
 layout_mode = 2
-custom_minimum_size = Vector2(0, 32)
+custom_minimum_size = Vector2(0, 30)
 size_flags_vertical = 4
 tooltip_text = "组织管理：建立/编制/任命（帝国控制中枢）"
 text = "组织"
@@ -60,7 +60,7 @@ text = "组织"
 [node name="FormationButton" type="Button" parent="MarginContainer/HBoxContainer" unique_id=137787554]
 script = ExtResource("8_sbtn")
 layout_mode = 2
-custom_minimum_size = Vector2(0, 32)
+custom_minimum_size = Vector2(0, 30)
 size_flags_vertical = 4
 tooltip_text = "编制管理：创建/配置编队"
 text = "编制"
@@ -75,7 +75,7 @@ direction = 1
 [node name="OverviewButton" type="Button" parent="MarginContainer/HBoxContainer"]
 script = ExtResource("8_sbtn")
 layout_mode = 2
-custom_minimum_size = Vector2(0, 32)
+custom_minimum_size = Vector2(0, 30)
 size_flags_vertical = 4
 tooltip_text = "总览报表（城市/政权/战事）"
 text = "总览"
@@ -83,7 +83,7 @@ text = "总览"
 [node name="TechButton" type="Button" parent="MarginContainer/HBoxContainer"]
 script = ExtResource("8_sbtn")
 layout_mode = 2
-custom_minimum_size = Vector2(0, 32)
+custom_minimum_size = Vector2(0, 30)
 size_flags_vertical = 4
 tooltip_text = "技能台账（按人陈列的会/不会）"
 text = "技能"
@@ -91,7 +91,7 @@ text = "技能"
 [node name="LogisticsButton" type="Button" parent="MarginContainer/HBoxContainer"]
 script = ExtResource("8_sbtn")
 layout_mode = 2
-custom_minimum_size = Vector2(0, 32)
+custom_minimum_size = Vector2(0, 30)
 size_flags_vertical = 4
 tooltip_text = "物流网络（收货政策/容量/停摆）"
 text = "物流"
@@ -99,7 +99,7 @@ text = "物流"
 [node name="CollectionButton" type="Button" parent="MarginContainer/HBoxContainer"]
 script = ExtResource("8_sbtn")
 layout_mode = 2
-custom_minimum_size = Vector2(0, 32)
+custom_minimum_size = Vector2(0, 30)
 size_flags_vertical = 4
 tooltip_text = "成就（图章墙）"
 text = "成就"
@@ -107,7 +107,7 @@ text = "成就"
 [node name="CenteredButton" type="Button" parent="MarginContainer/HBoxContainer" unique_id=137787552]
 script = ExtResource("8_sbtn")
 layout_mode = 2
-custom_minimum_size = Vector2(0, 32)
+custom_minimum_size = Vector2(0, 30)
 size_flags_vertical = 4
 tooltip_text = "居中模式：镜头跟随/固定"
 text = "居中: 关"

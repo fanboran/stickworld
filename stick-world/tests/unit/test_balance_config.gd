@@ -69,7 +69,8 @@ func _test_cultures_table() -> void:
 	_runner.assert_true(ids.has("plains_league") and ids.has("flame_court"), "关键文化 id 命中")
 
 
-func _test_get_value_real() -> void:	var bc: Node = _autoload()
+func _test_get_value_real() -> void:
+	var bc: Node = _autoload()
 	# 数值锚点取自 config/units/stickmen.tres 的 stm_plain_001（诊断基线实测值）
 	var attack: Variant = bc.get_value("units.stickmen.stm_plain_001.base_attack")
 	var hp: Variant = bc.get_value("units.stickmen.stm_plain_001.base_hp")

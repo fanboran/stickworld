@@ -247,8 +247,11 @@ func _run_one(path: String) -> void:
 	_trace("suite load start: %s" % path)
 	var load_t0: int = Time.get_ticks_msec()
 	var script: GDScript = load(path) as GDScript
-	if script == null:
-		_failed.append(path + "（加载失败）")
+	# 解析错误的 .gd 不会让 load() 返回 null——返回的是编译失败的 GDScript 对象，
+	# 旧守卫被绕过：script.new() 当场抛错后套件既不进 _failed 也不计数，汇总虚报 N/N 全绿。
+	# can_instantiate() 对编译失败脚本返回 false，用它兜住"静默丢套件"。
+	if script == null or not script.can_instantiate():
+		_failed.append(path + "（加载失败/编译错误）")
 		_trace("suite LOAD-FAIL: %s" % path)
 		return
 	_trace("suite loaded in %dms: %s" % [Time.get_ticks_msec() - load_t0, path])

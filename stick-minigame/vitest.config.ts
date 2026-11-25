@@ -7,6 +7,8 @@ export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   test: {
     include: ["tests/**/*.test.ts"],
+    // 开发工装（对照实验、参数扫掠、逐拍追踪）走 npm run test:dev，不进正式集
+    exclude: ["**/node_modules/**", "tests/dev/**"],
     environment: "node",
     testTimeout: 20000,
   },

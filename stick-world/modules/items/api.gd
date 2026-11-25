@@ -51,6 +51,12 @@ const GEAR_ITEM_BY_GOODS: Dictionary = {
 	&"iron_spear": &"wpn_spear_001",
 	&"wood_bow": &"wpn_bow_001",
 	&"wood_shield": &"shd_wood_001",
+	# 护甲四档（军械坊出品）：货物 → 胸甲条目，材质档经 ItemDef.stats["armor_tier"]
+	# 绑定（1 布/2 皮/3 锁子/4 板），词表见 docs/技术/架构/数据与契约/装备材质与生产链契约.md
+	&"cloth_robe": &"arm_chest_cloth",
+	&"leather_vest": &"arm_chest_leather",
+	&"chain_mail": &"arm_chest_mail",
+	&"plate_armor": &"arm_chest_plate",
 }
 
 

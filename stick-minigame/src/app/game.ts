@@ -1,0 +1,202 @@
+/* 游戏控制器——把核心模拟、界面模型与城镇生活接成一个"能一直跑的游戏"：
+   固定步长推进（倍速只改每帧推几拍，不改拍长）、自动存档、离线结算、把"照做"落成指令并给出反馈。
+   它不认识画布与输入：外壳（shell）负责每帧调 update、把点击翻译成 act / focus。 */
+
+import {
+  BUILDINGS, ITEMS, ITEM_IDS, TICK_H, advance, advisorSpare, applyAct, checkMilestones, deserialize, newGame, serialize, tick,
+  type Act, type GameState, type ItemId, type Milestone, type Result,
+} from '../core';
+import type { Platform } from '../platform/types';
+import { layoutTown, type Layout } from '../view/layout';
+import { newTracker, type Tracker } from '../view/hud';
+import { TownLife } from '../view/townLife';
+
+const SAVE_KEY = 'stickminigame.save.v1';
+/** 多久自动存一次档（秒） */
+const AUTOSAVE = 10;
+/** 离线最多补多少游戏时（×1 速下等于离开的秒数）；再久也不补，防止一回来跑半天 */
+const OFFLINE_CAP = 3 * 3600;
+/** 离线补算的墙钟预算（毫秒）：城镇大了补不满就算到哪算哪 */
+const OFFLINE_BUDGET = 1500;
+/** 一帧最多推多少拍：标签页睡醒后不许一口气追出几百拍 */
+const MAX_TICKS_PER_FRAME = 40;
+
+/** 存档信封：状态本体之外，还要记住存档时刻（离线结算用）与跨帧才有的界面状态 */
+interface Envelope {
+  v: 1;
+  savedAt: number;
+  state: string;
+  speed: number;
+  seen: string[];
+}
+
+/** 离线结算报告：给"你不在的时候"弹窗用 */
+export interface OfflineReport {
+  /** 真实离开折成的游戏时数、实际结算到的时数 */
+  away: number;
+  hours: number;
+  gains: { id: ItemId; name: string; amount: number }[];
+  people: number;
+  built: string[];
+  notes: string[];
+}
+
+const OK_TEXT: Record<Act['kind'], string> = {
+  ensureOrg: '开始筹建',
+  build: '已排进施工队列',
+  install: '已排进施工队列',
+  intake: '收货已打开',
+  pullLead: '人手已调整',
+  staff: '人已派上工',
+};
+
+export class Game {
+  s: GameState;
+  readonly tr: Tracker;
+  readonly life: TownLife;
+  layout: Layout;
+  /** 刚达成、还没被界面庆祝的里程碑（界面取走后清空） */
+  fresh: Milestone[] = [];
+
+  private acc = 0;
+  private sinceSave = 0;
+  private offs: (() => void)[] = [];
+
+  constructor(readonly platform: Platform, state: GameState, tr: Tracker) {
+    this.s = state;
+    this.tr = tr;
+    this.life = new TownLife(state.seed);
+    this.layout = layoutTown(state);
+    this.offs.push(platform.onHide(() => this.save()));
+  }
+
+  static create(platform: Platform, seed = (Date.now() % 2147483647) | 1): Game {
+    return new Game(platform, newGame(seed), newTracker());
+  }
+
+  /** 读档；没有存档或存档坏了就新开一局。读到了会先补算离线期间 */
+  static load(platform: Platform): { game: Game; offline: OfflineReport | null } {
+    const raw = platform.storage.get(SAVE_KEY);
+    if (raw) {
+      try {
+        const env = JSON.parse(raw) as Partial<Envelope>;
+        const state = env.state ? deserialize(env.state) : null;
+        if (state && typeof env.savedAt === 'number') {
+          const tr = newTracker();
+          if (env.speed === 1 || env.speed === 2 || env.speed === 3) tr.speed = env.speed;
+          for (const id of env.seen ?? []) if ((ITEM_IDS as string[]).includes(id)) tr.seen.add(id as ItemId);
+          const game = new Game(platform, state, tr);
+          const offline = game.catchUp(Math.max(0, (platform.now() - env.savedAt) / 1000));
+          return { game, offline };
+        }
+      } catch {
+        // 坏档：当没有存档，新开一局
+      }
+    }
+    return { game: Game.create(platform), offline: null };
+  }
+
+  dispose(): void {
+    for (const off of this.offs) off();
+    this.offs = [];
+    this.life.dispose();
+  }
+
+  /** 每帧调一次。dtReal＝真实经过的秒数 */
+  update(dtReal: number): void {
+    const dt = Math.min(dtReal, 0.1);
+    this.acc += dt * this.tr.speed;
+    let n = 0;
+    while (this.acc >= TICK_H && n < MAX_TICKS_PER_FRAME) {
+      tick(this.s, TICK_H);
+      this.acc -= TICK_H;
+      n++;
+    }
+    if (n >= MAX_TICKS_PER_FRAME) this.acc = 0;
+    if (n > 0) this.fresh.push(...checkMilestones(this.s));
+    this.layout = layoutTown(this.s);
+    this.life.update(this.s, dt, this.tr.speed, this.layout);
+    this.sinceSave += dt;
+    if (this.sinceSave >= AUTOSAVE) this.save();
+  }
+
+  setSpeed(n: number): void {
+    this.tr.speed = n;
+  }
+
+  /** 照做：顾问或提示给出的动作。成功弹一句确认，被拒把原因弹出来 */
+  act(a: Act, spare = advisorSpare(this.s)): Result {
+    const r = applyAct(this.s, a, spare);
+    this.toast(r.ok ? OK_TEXT[a.kind] : r.why, r.ok ? 'good' : 'bad');
+    if (r.ok) this.platform.vibrate(12);
+    return r;
+  }
+
+  toast(text: string, cls: 'good' | 'bad'): void {
+    this.tr.toast = { text, cls };
+    this.tr.toastUntil = this.life.clock + 2.2;
+  }
+
+  save(): void {
+    this.sinceSave = 0;
+    const env: Envelope = {
+      v: 1,
+      savedAt: this.platform.now(),
+      state: serialize(this.s),
+      speed: this.tr.speed,
+      seen: [...this.tr.seen],
+    };
+    try {
+      this.platform.storage.set(SAVE_KEY, JSON.stringify(env));
+    } catch {
+      // 存不进去（满了、被禁）：这一帧不存，下次再试
+    }
+  }
+
+  /** 删档重开 */
+  reset(): void {
+    this.platform.storage.remove(SAVE_KEY);
+  }
+
+  /** 离线补算：离开的这阵子城镇照常运转。返回给玩家看的结算报告 */
+  private catchUp(away: number): OfflineReport | null {
+    // 离开不到半分钟不算离线
+    if (away < 30) return null;
+    const before = this.snapshot();
+    const start = this.platform.now();
+    let hours = 0;
+    const target = Math.min(away, OFFLINE_CAP);
+    while (hours < target && this.platform.now() - start < OFFLINE_BUDGET) {
+      const chunk = Math.min(50, target - hours);
+      advance(this.s, chunk);
+      hours += chunk;
+    }
+    this.layout = layoutTown(this.s);
+    const after = this.snapshot();
+    const gains = ITEM_IDS.map(id => ({ id, name: ITEMS[id].name, amount: after.res[id] - before.res[id] }))
+      .filter(g => g.amount >= 1)
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 6);
+    return {
+      away,
+      hours,
+      gains,
+      people: after.people - before.people,
+      built: this.builtNames(after.built.filter(b => !before.built.includes(b))),
+      notes: this.s.feed.filter(f => f.cls === 'good' || f.cls === 'bad').slice(-5).reverse().map(f => f.text),
+    };
+  }
+
+  private snapshot(): { res: Record<string, number>; people: number; built: string[] } {
+    const res: Record<string, number> = {};
+    for (const id of ITEM_IDS) res[id] = this.s.res[id] ?? 0;
+    const built: string[] = [];
+    for (const b of Object.keys(BUILDINGS) as (keyof typeof BUILDINGS)[]) for (let i = 0; i < this.s.buildings[b].length; i++) built.push(`${b}#${i}`);
+    return { res, people: Object.keys(this.s.people).length, built };
+  }
+
+  /** 离线期间新落成的建筑名（去重） */
+  private builtNames(keys: string[]): string[] {
+    return [...new Set(keys.map(k => BUILDINGS[k.split('#')[0] as keyof typeof BUILDINGS]?.name).filter((n): n is string => !!n))];
+  }
+}

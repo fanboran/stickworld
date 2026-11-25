@@ -15,6 +15,8 @@ export type CoreEvents = {
   personLeft: { id: number; reason: 'left' | 'died' };
   upgraded: void;
   unlockChanged: void;
+  /** 里程碑达成（图章）：表现层庆祝、图鉴入册 */
+  milestone: { id: string; title: string; blurb: string };
 };
 
 export const bus = new Emitter<CoreEvents>();

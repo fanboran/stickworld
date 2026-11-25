@@ -2,7 +2,9 @@
    必须能从落脚点走到第一把铁剑。走不通就说明引导或经济链断了，带现场一起红。 */
 
 import { describe, expect, it } from 'vitest';
-import { advise, applyAct, advisorSpare, chainOf, housingCap, newGame, resOf, sanityCheck, tips, advance } from '@/core';
+import {
+  advise, applyAct, advisorSpare, bus, chainOf, checkMilestones, housingCap, milestoneList, newGame, resOf, sanityCheck, tips, advance,
+} from '@/core';
 
 describe('开局引导：照着"下一步"点', () => {
   it('从落脚点到第一把铁剑', () => {
@@ -47,5 +49,31 @@ describe('开局引导：照着"下一步"点', () => {
     expect(waiting.progress).toBeGreaterThanOrEqual(0);
     expect(waiting.act).toBeNull();
     for (const tip of tips(s)) expect(tip.act !== null || tip.focus !== null).toBe(true);
+  });
+});
+
+describe('里程碑图章', () => {
+  it('照着引导走，"第一次"们按顺序达成、各只一次', () => {
+    const seen: string[] = [];
+    const off = bus.on('milestone', m => seen.push(m.id));
+    const s = newGame(1);
+    expect(checkMilestones(s)).toEqual([]);
+    for (let h = 0; h < 700 && resOf(s, 'sword') < 1; h++) {
+      const step = advise(s);
+      if (step?.act) applyAct(s, step.act);
+      for (const tip of tips(s)) if (tip.act) applyAct(s, tip.act, advisorSpare(s));
+      advance(s, 1);
+      for (const m of checkMilestones(s)) expect(s.meta.stamps[m.id]).toBe(s.hours);
+    }
+    off();
+    console.log(`里程碑：${seen.join(' → ')}`);
+    expect(new Set(seen).size).toBe(seen.length);
+    // 先有房才有木头进仓，三线齐了才见着铁，最后是剑
+    const order = ['first_org', 'first_build', 'log_in', 'first_house', 'three_lines', 'first_ore', 'first_ingot', 'first_sword'];
+    const at = order.map(id => seen.indexOf(id));
+    expect(at.every(i => i >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    // 走到第一把铁剑时，全部里程碑都该达成
+    expect(milestoneList(s).filter(m => m.at === null).map(m => m.id)).toEqual([]);
   });
 });

@@ -58,9 +58,18 @@ static func tier_cells(def: String) -> int:
 
 
 ## 卡名 → 管线 def：优先吃卡元数据的 def 字段（cards.json 烘焙导出），
-## 缺失回退卡名 `_w<格>` 前缀解析（如 smithy1_w8 → smithy1）。
+## 缺失回退卡名解析（如 smithy1_w8 → smithy1；shell_wood_f2_w8 →
+## shell_wood；house_f2_w8 → house）。`_w<格>` 之后的开口后缀（_door_forge 等）
+## 一并切掉，旧功能卡与新壳体卡共用同一条回退规则。
 static func def_of_card(card: String, meta: Dictionary) -> String:
 	var d := str(meta.get("def", ""))
 	if not d.is_empty():
 		return d
-	return card.get_slice("_w", 0) if card.contains("_w") else card
+	var base := card
+	var wi := base.find("_w")
+	if wi >= 0:
+		base = base.substr(0, wi)
+	var fi := base.rfind("_f")
+	if fi >= 0 and fi + 2 < base.length() and base.substr(fi + 2, 1).is_valid_int():
+		base = base.substr(0, fi)
+	return base

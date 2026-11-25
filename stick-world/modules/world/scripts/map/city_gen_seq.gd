@@ -21,7 +21,7 @@ const TIERS := {
 		"furniture": 10, "zones": {"market": 3, "craft": 3, "living": 5, "production": 3, "storage": 1}},
 	"burgh": {"cells": 160, "n": 22, "admin": ["town_hall_w16", "town_hall_w12"],
 		"furniture": 12, "zones": {"market": 4, "craft": 4, "living": 6, "production": 3, "storage": 2}},
-	"city": {"cells": 192, "n": 26, "admin": ["town_hall_w16"],
+	"city": {"cells": 192, "n": 26, "admin": ["town_hall_w16", "guildhall_w16"],
 		"furniture": 13, "zones": {"market": 5, "craft": 4, "living": 8, "production": 4, "storage": 2}},
 	"capital": {"cells": 256, "n": 40, "admin": ["governor_palace_w16", "town_hall_w16"],
 		"furniture": 18, "zones": {"market": 9, "craft": 8, "living": 14, "production": 6, "storage": 3}},
@@ -41,9 +41,11 @@ const TIERS := {
 ##     → smithy4=Lv3（burgh 起）；高档池不再混入同族低级 def；
 ##   · 上限低族进城消亡：shelter 止于 townlet、hayloft 止于 village、cottage 止于 town；
 ##   · 民居按层数律升档：hamlet/village 单层茅草-木骨 → townlet 起混入 3 层街屋
-##     → town+ 以 townhouse/rowhouse 为主（大城市 2~3 层为主）；
+##     → town 以 cottage/house 为主并增街屋 → burgh/city 起混入 16 格宽档街屋
+##     （rowhouse/townhouse[16]，大城市 2~3 层为主）；村舍 cottage 窗口至 town；
 ##   · 驿站阶梯：waystation（hamlet~）→ inn_post（town~）→ coach_house（burgh~）；
-##   · 仓库 city 起；花店 town 起；行会厅 town 起进市场带（行政位另由 admin 承担）；
+##   · 仓库 city 起；花店 town 起；行会厅 town 起进市场带（行政位另由 admin 承担；
+##     首府/首都换 16 格档）；
 ##   · 店种立面变体卡（载体 shop[8]，卡内 dress）：肉铺 village 起、裁缝铺/木匠铺
 ##     townlet 起、书店/珠宝行 town 起（珠宝行为下限高族）、兵器铺/药剂店 burgh 起。
 ##     店种卡**只进市场带**：店面是纯视觉卡（不物化），而工匠带配额是铁匠/药剂坊
@@ -56,7 +58,7 @@ const ZONE_POOLS := {
 		"core": ["council_hall_w8"],
 		"market": ["shop_w8"],
 		"craft": ["smithy1_w8"],
-		"living": ["cottage_w6", "house_w8", "house_w16"],
+		"living": ["cottage_w6", "cottage_w8", "house_w8", "house_w16"],
 		"production": ["barn_w12"],
 		"storage": ["shelter_w6"],
 	},
@@ -64,7 +66,7 @@ const ZONE_POOLS := {
 		"core": ["council_hall_w8"],
 		"market": ["shop_w8", "shop_butchery_w8", "tavern_w12"],
 		"craft": ["smithy2_w8", "smithy1_w8"],
-		"living": ["house_w16", "house_w8", "house_w8", "cottage_w6", "hayloft_w8"],
+		"living": ["house_w16", "house_w8", "house_w8", "cottage_w6", "cottage_w8", "hayloft_w8"],
 		"production": ["barn_w12", "windmill_w6", "stable_w12"],
 		"storage": ["hayloft_w8", "shelter_w6"],
 	},
@@ -74,7 +76,7 @@ const ZONE_POOLS := {
 			"shop_carpenter_w8"],
 		"craft": ["smithy2_w8", "smithy1_w8", "alchemy_w8"],
 		"living": ["house_w16", "house_w8", "townhouse_w12", "rowhouse_w12", "cottage_w6",
-			"hayloft_w8"],
+			"cottage_w8", "hayloft_w8"],
 		"production": ["barn_w12", "stable_w12", "inn_post_w12", "windmill_w6"],
 		"storage": ["hayloft_w8", "shelter_w6", "waystation_w8"],
 	},
@@ -84,7 +86,7 @@ const ZONE_POOLS := {
 			"flower_shop_w8", "rowhouse_w12", "shop_carpenter_w8"],
 		"craft": ["smithy2_w8", "smithy3_w8", "alchemy_w8"],
 		"living": ["townhouse_w12", "rowhouse_w12", "house_w8", "house_w16", "townhouse_w12",
-			"rowhouse_w12"],
+			"rowhouse_w12", "cottage_w8"],
 		"production": ["inn_post_w12", "barn_w12", "stable_w12", "windmill_w6"],
 		"storage": ["waystation_w8"],
 	},
@@ -95,7 +97,7 @@ const ZONE_POOLS := {
 			"shop_carpenter_w8"],
 		"craft": ["smithy3_w8", "smithy4_w12", "alchemy_w8", "smithy2_w8"],
 		"living": ["townhouse_w12", "rowhouse_w12", "house_w16", "house_w8", "townhouse_w12",
-			"rowhouse_w12"],
+			"rowhouse_w12", "rowhouse_w16"],
 		"production": ["inn_post_w12", "barn_w12", "stable_w12", "coach_house_w12", "windmill_w6"],
 		"storage": ["waystation_w8", "inn_post_w12"],
 	},
@@ -103,23 +105,23 @@ const ZONE_POOLS := {
 		"core": ["town_hall_w16"],
 		"market": ["rowhouse_w12", "tavern_w12", "bakery_w8", "shop_weapons_w8",
 			"shop_apothecary_w8", "shop_jeweller_w8", "shop_tailor_w8", "flower_shop_w8",
-			"guildhall_w12", "flower_shop_w12", "rowhouse_w12", "shop_carpenter_w8"],
+			"guildhall_w12", "flower_shop_w12", "rowhouse_w16", "shop_carpenter_w8"],
 		"craft": ["smithy4_w12", "smithy3_w8", "alchemy_w8", "smithy2_w8"],
-		"living": ["townhouse_w12", "rowhouse_w12", "house_w16", "rowhouse_w12", "townhouse_w12",
-			"house_w16", "house_w8", "house_w16"],
+		"living": ["townhouse_w12", "rowhouse_w12", "house_w16", "rowhouse_w16", "townhouse_w12",
+			"townhouse_w16", "house_w8", "house_w16"],
 		"production": ["barn_w12", "stable_w12", "coach_house_w12", "inn_post_w12", "windmill_w6"],
 		"storage": ["warehouse_w16", "inn_post_w12", "waystation_w8"],
 	},
 	"capital": {
 		"core": ["governor_palace_w16"],
-		"market": ["rowhouse_w12", "bakery_w8", "tavern_w12", "rowhouse_w12", "shop_books_w8",
+		"market": ["rowhouse_w16", "bakery_w8", "tavern_w12", "rowhouse_w12", "shop_books_w8",
 			"shop_jeweller_w8", "shop_weapons_w8", "shop_apothecary_w8", "shop_tailor_w8",
-			"shop_butchery_w8", "guildhall_w12", "flower_shop_w12", "tavern_w12", "bakery_w8",
+			"shop_butchery_w8", "guildhall_w16", "flower_shop_w12", "tavern_w12", "bakery_w8",
 			"shop_carpenter_w8"],
 		"craft": ["smithy4_w12", "smithy3_w8", "alchemy_w8", "coach_house_w12", "smithy4_w12",
 			"alchemy_w8", "coach_house_w16", "smithy3_w8"],
-		"living": ["townhouse_w12", "rowhouse_w12", "townhouse_w12", "rowhouse_w12", "house_w16",
-			"rowhouse_w12", "townhouse_w12", "rowhouse_w12", "townhouse_w12", "house_w16",
+		"living": ["townhouse_w12", "rowhouse_w16", "townhouse_w16", "rowhouse_w12", "house_w16",
+			"rowhouse_w16", "townhouse_w12", "rowhouse_w12", "townhouse_w16", "house_w16",
 			"rowhouse_w12", "townhouse_w12"],
 		"production": ["coach_house_w16", "stable_w12", "barn_w12", "inn_post_w16",
 			"coach_house_w12", "stable_w12"],
@@ -127,16 +129,16 @@ const ZONE_POOLS := {
 	},
 	"metropolis": {
 		"core": ["imperial_palace_w16"],
-		"market": ["rowhouse_w12", "tavern_w12", "flower_shop_w8", "rowhouse_w12", "bakery_w8",
-			"guildhall_w12", "tavern_w12", "flower_shop_w12", "rowhouse_w12", "shop_books_w8",
+		"market": ["rowhouse_w16", "tavern_w12", "flower_shop_w8", "rowhouse_w12", "bakery_w8",
+			"guildhall_w16", "tavern_w12", "flower_shop_w12", "rowhouse_w16", "shop_books_w8",
 			"shop_jeweller_w8", "rowhouse_w12", "shop_weapons_w8", "shop_apothecary_w8",
 			"shop_tailor_w8", "shop_butchery_w8", "tavern_w12", "shop_carpenter_w8"],
 		"craft": ["smithy4_w12", "alchemy_w8", "smithy4_w12", "alchemy_w8", "coach_house_w16",
 			"smithy4_w12", "barracks_w12", "coach_house_w16"],
-		"living": ["townhouse_w12", "rowhouse_w12", "townhouse_w12", "rowhouse_w12", "townhouse_w12",
-			"rowhouse_w12", "townhouse_w12", "rowhouse_w12", "townhouse_w12", "rowhouse_w12",
-			"townhouse_w12", "rowhouse_w12", "house_w16", "rowhouse_w12", "townhouse_w12",
-			"rowhouse_w12", "townhouse_w12", "rowhouse_w12", "townhouse_w12", "house_w16"],
+		"living": ["townhouse_w12", "rowhouse_w16", "townhouse_w16", "rowhouse_w12", "townhouse_w12",
+			"rowhouse_w16", "townhouse_w12", "rowhouse_w12", "townhouse_w16", "rowhouse_w12",
+			"townhouse_w12", "rowhouse_w16", "house_w16", "rowhouse_w12", "townhouse_w16",
+			"rowhouse_w12", "townhouse_w12", "rowhouse_w16", "townhouse_w12", "house_w16"],
 		"production": ["barn_w12", "stable_w12", "coach_house_w16", "inn_post_w12", "inn_post_w16",
 			"stable_w12", "coach_house_w16"],
 		"storage": ["warehouse_w16", "inn_post_w16", "warehouse_w16", "waystation_w8",

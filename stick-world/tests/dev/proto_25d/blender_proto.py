@@ -124,6 +124,11 @@ STREET = [
     # cathedral 补 w8 小礼拜堂档（CATHEDRAL_TIERS 有 8/12/16 三档，此前只烘了 16）
     ("cathedral", 8),
     ("abbey", 24),   # 大修道院（左塔右翼楼超宽连体，2026-09-16 创始人立项）
+    # 16 格宽档：3 层街屋/连排街屋/行会厅（装配器 TOWNHOUSE/ROWHOUSE/GUILDHALL_TIERS
+    # 早已支持 16 格，此前只烘了 12 格——city+ 的宽立面与富商材质档）
+    ("townhouse", 16),
+    ("rowhouse", 16),
+    ("guildhall", 16),
     # 店种立面变体卡（载体 shop[8] + props.DRESS 的 shop_* 配方，道具烘进同一张卡；
     # 识别元素见《聚落等级与建筑分级》§四）。三元组第三项 = 配方名，
     # 卡名 = <配方名>_w<格>（如 shop_books_w8）

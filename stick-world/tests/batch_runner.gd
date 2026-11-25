@@ -18,6 +18,9 @@ const TestRunner := preload("res://tests/core/test_runner.gd")
 const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_placement_grid.gd",
 	"res://tests/unit/test_health_component.gd",
+	"res://tests/unit/test_weapon_stats.gd",
+	"res://tests/unit/test_knockback_chain.gd",
+	"res://tests/unit/test_siege_structures.gd",
 	"res://tests/unit/test_resource_manager.gd",
 	"res://tests/unit/test_resources_api.gd",
 	"res://tests/unit/test_crystal_sparkles.gd",
@@ -34,6 +37,7 @@ const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_behavior_state_machine.gd",
 	"res://tests/unit/test_stickman_anims.gd",
 	"res://tests/unit/test_joint_atlas_mip.gd",
+	"res://tests/unit/test_row_bucket_slots.gd",
 	"res://tests/unit/test_squad_dest.gd",
 	"res://tests/unit/test_squad_decision.gd",
 	"res://tests/unit/test_squad_follow.gd",
@@ -120,6 +124,7 @@ const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_hd2d_street_placer.gd",
 	"res://tests/unit/test_hd2d_interiors.gd",
 	"res://tests/unit/test_equip_skin.gd",
+	"res://tests/unit/test_equip_atlas_specs.gd",
 	"res://tests/unit/test_logistics_skeleton.gd",
 	"res://tests/unit/test_skill_ledger.gd",
 	"res://tests/unit/test_achievement_module.gd",
@@ -132,6 +137,8 @@ const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_economy_db.gd",
 	"res://tests/unit/test_economy_save.gd",
 	"res://tests/unit/test_settlement_sim.gd",
+	"res://tests/unit/test_armor_production.gd",
+	"res://tests/unit/test_economy_feedback.gd",
 	"res://tests/unit/test_settlement_work_planner.gd",
 	"res://tests/unit/test_public_layer.gd",
 	"res://tests/unit/test_garrison_spawner.gd",
@@ -246,8 +253,11 @@ func _run_one(path: String) -> void:
 	_trace("suite load start: %s" % path)
 	var load_t0: int = Time.get_ticks_msec()
 	var script: GDScript = load(path) as GDScript
-	if script == null:
-		_failed.append(path + "（加载失败）")
+	# 解析错误的 .gd 不会让 load() 返回 null——返回的是编译失败的 GDScript 对象，
+	# 旧守卫被绕过：script.new() 当场抛错后套件既不进 _failed 也不计数，汇总虚报 N/N 全绿。
+	# can_instantiate() 对编译失败脚本返回 false，用它兜住"静默丢套件"。
+	if script == null or not script.can_instantiate():
+		_failed.append(path + "（加载失败/编译错误）")
 		_trace("suite LOAD-FAIL: %s" % path)
 		return
 	_trace("suite loaded in %dms: %s" % [Time.get_ticks_msec() - load_t0, path])

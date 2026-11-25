@@ -290,9 +290,15 @@ func fire_arrow(target: Node) -> void:
 	# 射手胸口（Collider 上部；get_muzzle_pos 与手动放箭路径同源）与目标身体中心
 	var from: Vector2 = get_muzzle_pos(owner_entity)
 	var aim_point: Vector2 = _body_pos(target)
+	# 弹道参数按武器身份（WeaponStats）：弓 = ARROW_VX/GRAVITY（BalanceConfig
+	# 全局调参保留）；弩 = 平射高速低重力；投石索 = 短程抛石高重力
+	var wt: int = int(_mount.weapon_type)
+	var st: Dictionary = _mount.ScriptWeaponStats.get_stats(wt)
+	var proj_speed: float = _mount.ARROW_VX if wt == _mount.WeaponType.BOW 			else float(st["proj_speed"])
+	var proj_gravity: float = _mount.ARROW_GRAVITY if wt == _mount.WeaponType.BOW 			else float(st["proj_gravity"])
 	# 抛物线解算（SWL AimAngle 语义）+ 移动目标预判迭代 → ArrowBallistics
 	var target_vel: Vector2 = (target as CharacterBody2D).velocity if target is CharacterBody2D else Vector2.ZERO
-	var solution: Dictionary = ArrowBallistics.solve(from, aim_point, target_vel, _mount.ARROW_VX, _mount.ARROW_LEAD_FACTOR, _mount.ARROW_GRAVITY)
+	var solution: Dictionary = ArrowBallistics.solve(from, aim_point, target_vel, proj_speed, _mount.ARROW_LEAD_FACTOR, proj_gravity)
 	var vel: Vector2 = solution["vel"]
 	var t: float = solution["t"]
 	aim_point = solution["aim_point"]
@@ -307,7 +313,8 @@ func fire_arrow(target: Node) -> void:
 					int(profile.get("user_control_skill", 1)), 1.0))
 	if scatter > 0.0:
 		vel = vel.rotated(ArrowBallistics.next_gaussian(0.0, scatter, -2.0 * scatter, 2.0 * scatter))
-	_mount.add_sustained_fire_heat()
+	if wt == _mount.WeaponType.BOW:
+		_mount.add_sustained_fire_heat()
 	var arrow: Node2D = scene.instantiate()
 	var parent: Node = owner_entity.get_parent()
 	if parent == null:
@@ -318,7 +325,14 @@ func fire_arrow(target: Node) -> void:
 	# 传解算飞行时间 t + 瞄准点地面线（Collider 中心下方约半个身位≈地面）——
 	# 箭越过目标后落在目标脚下地面（miss 插进敌阵），不再"低于出射点 500px"插地（9c）
 	if arrow.has_method("setup"):
-		arrow.call("setup", vel, _mount.effective_damage(), owner_entity, target, 1.0, _mount.ARROW_GRAVITY, t, aim_point.y + 65.0)
+		arrow.call("setup", vel, _mount.effective_damage(), owner_entity, target, 1.0, proj_gravity, t, aim_point.y + 65.0)
+	# 弹体武器身份（弩穿甲贯穿 / 投石索钝击重击退）：穿透跳数/递减/破甲/
+	# 击退倍率/连锁逐一落到弹体上（arrow_projectile 消费）
+	arrow.set("pierce_left", int(st["pierce_max"]) - 1 if bool(st["pierce_projectile"]) else 0)
+	arrow.set("pierce_falloff", float(st["pierce_falloff"]))
+	arrow.set("kb_mult", float(st["knockback_mult"]))
+	arrow.set("armor_pen", float(st["armor_pen"]))
+	arrow.set("chain_flag", bool(st["knockback_chain"]))
 	# MissingArrowsTolerance 估计口径（11d）：在飞箭矢按满伤害登记到目标头上，
 	# 弓手出手前据此避免对将死目标浪费箭（箭矢终态扣减，见 arrow_projectile）
 	if target != null and is_instance_valid(target) and "incoming_arrow_damage" in target:

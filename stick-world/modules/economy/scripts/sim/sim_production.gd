@@ -78,6 +78,8 @@ static func target_res_of(state, org_data: Dictionary) -> String:
 			return "timber" if String(org_data.get("settings", {}).get("出材偏好", "")) == "优先木材" else "plank"
 		"smithy_shop":
 			return "iron_sword"
+		"armorer_shop":
+			return "plate_armor"
 		"woodcraft_shop":
 			return "handcart"
 		"alchemy_shop":
@@ -292,6 +294,11 @@ static func advance_gather(state, dt: float, mult: float, flow: Dictionary,
 			if terrain == "耕地":
 				var thatch_key := buf_key("耕地", "thatch")
 				state.buffers[thatch_key] = float(state.buffers.get(thatch_key, 0.0)) + amt * 0.5
+			if terrain == "树林":
+				# 兽皮副产：林间采集线兼狩猎/巡护带出（0.25 张/单位采伐；
+				# 同茅草的副产口径——挂在既有采集线，不新增畜牧/狩猎系统）
+				var hide_key := buf_key("树林", "hide")
+				state.buffers[hide_key] = float(state.buffers.get(hide_key, 0.0)) + amt * 0.25
 			var product := String(TERRAIN_PRODUCT.get(terrain, ""))
 			if product.is_empty():
 				continue

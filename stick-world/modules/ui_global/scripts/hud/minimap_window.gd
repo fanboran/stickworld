@@ -75,7 +75,12 @@ func _build_content() -> void:
 ## （照片底图、俯视平面图两条路径都靠这条成立）。
 func refresh_geometry() -> void:
 	_map_px_w = clampf(_minimap_map_px() * ZOOM, MAP_MIN_W, MAP_MAX_W)
-	_total_h = _map_px_w * Minimap.MAP_HEIGHT / maxf(_minimap_map_px(), 1.0)
+	# 高度取顶部小地图的**实际**高度（宽度触顶时空档会压高度，恒用 MAP_HEIGHT
+	# 会让放大版跟着失真——横纵比例尺断言见 verify_hud_zones）
+	var mm_h: float = Minimap.MAP_HEIGHT
+	if _minimap != null and _minimap.has_method("get_map_height_px"):
+		mm_h = float(_minimap.get_map_height_px())
+	_total_h = _map_px_w * mm_h / maxf(_minimap_map_px(), 1.0)
 	window_size = Vector2(_map_px_w + LEGEND_W + CHROME_W, _total_h + CHROME_H)
 	if _canvas != null:
 		_canvas.custom_minimum_size = Vector2(_map_px_w + LEGEND_W, _total_h)

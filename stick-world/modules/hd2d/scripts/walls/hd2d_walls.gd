@@ -75,3 +75,37 @@ func _box(root: Node3D, mat: Material, size: Vector3, pos: Vector3) -> void:
 	mi.position = pos
 	mi.material_override = mat
 	root.add_child(mi)
+
+
+# ─────────────────────────────── 外部城墙段（攻城 duck 面）────────────────────────────────
+
+## 攻城城墙段（Hd2dAPI duck 契约 spawn_wall_run 的本体）：生产城墙同款
+## 石盒 + 垛口词汇，按档选高（对齐 building_gen wall_tier 系列身位）：
+##   tier 1 = 夯土矮墙 64px≈2.7 格（无垛口，土色）
+##   tier 2 = 标准石墙 128px≈5.3 格（垛口）
+##   tier 3 = 大型石墙 192px=8.0 格（垛口 + 腰线石带）
+## 墙沿纵深（z）走向：x_px = 墙线画布 x；z0_px/z1_px = 段两端画布 y
+## （z1>z0，近端更大）。返回段根 Node3D（调用方持有引用管理损毁 visible）。
+func spawn_wall_run(x_px: float, z0_px: float, z1_px: float, tier: int) -> Node3D:
+	var h: float = [2.7, 5.3, 8.0][clampi(tier, 1, 3) - 1]
+	var x: float = x_px / 24.0
+	var z0: float = (z0_px - 516.0) / 24.0
+	var z1: float = (z1_px - 516.0) / 24.0
+	var mat := _wall_material(Color(0.85, 0.83, 0.79) if tier > 1 else Color(0.72, 0.64, 0.50))
+	var root := Node3D.new()
+	root.name = "SiegeWallT%d" % tier
+	w.add_child(root)
+	_box(root, mat, Vector3(w.WALL_T, h, z1 - z0), Vector3(x, h * 0.5, (z0 + z1) * 0.5))
+	if tier >= 2:
+		# 垛口凸台（同生产墙节奏 1.7 格一齿）
+		var z: float = z0 + 0.7
+		while z < z1 - 0.4:
+			_box(root, mat, Vector3(w.WALL_T, 0.55, 0.85),
+					Vector3(x, h + 0.275, z))
+			z += 1.7
+	if tier == 3:
+		# 大墙腰线石带（深一档石材）
+		var pmat := _wall_material(Color(0.62, 0.60, 0.57))
+		_box(root, pmat, Vector3(w.WALL_T + 0.2, 0.5, z1 - z0),
+				Vector3(x, h * 0.55, (z0 + z1) * 0.5))
+	return root

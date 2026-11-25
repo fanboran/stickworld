@@ -23,6 +23,10 @@ const ScriptTeamAi := preload("res://modules/combat/scripts/battle/team_ai.gd")
 const ScriptTeamAiProfiles := preload("res://modules/combat/scripts/battle/team_ai_profiles.gd")
 ## D 刀：数据化批模拟内核（ProjectSettings sim/battle_sim 开关，见 BattleSim.is_enabled）
 const ScriptBattleSim := preload("res://modules/combat/scripts/battle/battle_sim.gd")
+## 攻城子域（结构登记/阶段/阻挡钳边/敌结构序列；状态在子域，facade 留本类）
+const ScriptSiegeBattle := preload("res://modules/combat/scripts/siege/siege_battle.gd")
+## 出生朝向落定子域（裁决#21c；挂起队列随迁）
+const ScriptSpawnFacing := preload("res://modules/combat/scripts/battle/spawn_facing.gd")
 const ScriptCrowdRenderer := preload("res://modules/stick_rig/api.gd").CROWD_RENDERER_SCRIPT
 
 # ─────────────────────────────── 信号 ────────────────────────────────
@@ -106,6 +110,10 @@ var _entity_host_path: NodePath = NodePath()
 ## 战斗账面语境（攻/守方政权 + 目标城，见 battle_context.gd；null = 无账面语境，
 ## 结算只发战斗信号、不动 WorldState 账面——旧野战/演练场路径零回归）
 var _context: ScriptBattleContext = null
+## 攻城子域（null = 野战；register_siege_structure 时惰性建）
+var _siege: ScriptSiegeBattle = null
+## 出生朝向落定子域（setup 装配，生命周期同本实例）
+var _facing: ScriptSpawnFacing = null
 
 
 # ─────────────────────────────── 生命周期 ────────────────────────────────
@@ -121,6 +129,7 @@ func setup(map: Node2D, entity_host_path: NodePath = NodePath(),
 	_context = context
 	_cover = ScriptCoverSystem.new()
 	_cover.setup(map)
+	_facing = ScriptSpawnFacing.new(self)
 	# D 刀 A/B 开关：启用时参战 AI 单位模拟状态进 BattleSim（移动/分离/冷却/
 	# 命中时序批处理）；接管单位不注册（玩家交互链不动）
 	if ScriptBattleSim.is_enabled() and map != null and is_instance_valid(map):
@@ -145,6 +154,9 @@ func setup(map: Node2D, entity_host_path: NodePath = NodePath(),
 		_crowd.setup(host_parent,
 				float(map.ground_y) if "ground_y" in map else 0.0,
 				float(map.ground_bottom) if "ground_bottom" in map else 1024.0)
+	# 攻城障碍钳边接线（sim 运动链经 grid 查宿主攻城子域；野战 siege_host 不影响）
+	if _sim != null:
+		_sim.grid.siege_host = self
 
 
 ## 添加参战单位。
@@ -175,44 +187,7 @@ func add_unit(unit: Node, faction: int) -> void:
 		_units_attacker.append(unit)
 	else:
 		_units_defender.append(unit)
-	_settle_spawn_facing(unit, faction)
-
-
-## 出生朝向统一落定（裁决#21c）：所有出生路径（战场遭遇/驻军/召唤/测试夹具）都经
-## add_unit 登记，故朝向在此一次性落定——朝**敌军一侧的质心**。历史只有观察场在
-## 出生点自己设了朝向，生产路径全军保持默认 _facing=+1（背敌），开局肉眼可见
-## "橘方转身"。先出生的一侧（对面还没有单位）挂起，对面首个单位登记时补定。
-var _face_pending: Array = []
-
-
-func _settle_spawn_facing(unit: Node, faction: int) -> void:
-	if not unit.has_method("face_towards") or not unit.has_method("get_faction"):
-		return
-	if not (unit is Node2D):
-		return
-	var foes: Array = _units_defender if faction == FACTION_ATTACKER else _units_attacker
-	var cx: float = 0.0
-	var n: int = 0
-	for f in foes:
-		if is_instance_valid(f) and not (f.has_method("is_dead") and f.is_dead()):
-			cx += (f as Node2D).global_position.x
-			n += 1
-	if n == 0:
-		if not _face_pending.has(unit):
-			_face_pending.append(unit)
-		return
-	cx /= float(n)
-	unit.face_towards(Vector2(cx, (unit as Node2D).global_position.y))
-	if _face_pending.is_empty():
-		return
-	# 挂起方补定：挂起单位要面朝**自己的敌人**＝刚登记的触发者（对面阵营），
-	# 不能用触发者的 foes 质心——那是挂起方自己一侧，会造开局集体背敌。
-	var pend: Array = _face_pending
-	_face_pending = []
-	for p in pend:
-		if is_instance_valid(p) and p is Node2D \
-				and p.has_method("get_faction") and p.get_faction() != unit.get_faction():
-			p.face_towards((unit as Node2D).global_position)
+	_facing.settle(unit, faction)
 
 
 ## 开始战斗（PREPARING -> ENGAGED）
@@ -346,9 +321,10 @@ func get_attacker_count(target: Node) -> int:
 
 # ─────────────────────────────── 查询 API ────────────────────────────────
 
-## 获取某阵营的所有敌人（含已死亡，调用方需自行过滤）
+## 获取某阵营的所有敌人（含已死亡与敌结构，调用方需自行过滤）
 func get_enemies_of(faction: int) -> Array:
-	return _units_defender if faction == FACTION_ATTACKER else _units_attacker
+	var base: Array = _units_defender if faction == FACTION_ATTACKER else _units_attacker
+	return base + (_siege.enemies_for(faction) if _siege != null else [])
 
 
 ## 获取某阵营的所有盟友
@@ -388,6 +364,11 @@ func _rebuild_alive_cache() -> void:
 	for u in _units_defender:
 		if u != null and is_instance_valid(u) and not (u.has_method("is_dead") and u.is_dead()):
 			_alive_defender.append(u)
+	# 攻城结构并入敌序列（攻方可见守方城门/墙/房，守方可见攻方器械——
+	# 结构不入 _units_*，胜负清点/编制统计不受影响）
+	if _siege != null:
+		_alive_attacker.append_array(_siege.enemies_for(FACTION_DEFENDER))
+		_alive_defender.append_array(_siege.enemies_for(FACTION_ATTACKER))
 
 
 static func _is_alive_unit(u) -> bool:
@@ -579,6 +560,25 @@ func get_summary() -> Dictionary:
 ## 战斗账面语境（battle_context.gd；无则为 null）
 func get_context() -> ScriptBattleContext:
 	return _context
+
+
+# ─────────────────────────────── 攻城（子域 facade）────────────────────────────────
+
+## 登记攻城结构（SiegeStructure.make 后调用；首次登记惰性建子域）
+func register_siege_structure(n: Node) -> void:
+	if _siege == null:
+		_siege = ScriptSiegeBattle.new(self)
+	_siege.register_structure(n)
+
+
+## 存活结构列表（器械动线/演练场分镜消费）
+func get_siege_structures() -> Array:
+	return _siege.structures if _siege != null else []
+
+
+## 攻城子域（阶段/城门引用/钳边查询；null = 野战）
+func get_siege() -> ScriptSiegeBattle:
+	return _siege
 
 
 ## 存活计数：死亡计非存活

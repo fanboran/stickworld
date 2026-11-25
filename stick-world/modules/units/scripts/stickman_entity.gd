@@ -1096,6 +1096,12 @@ func is_in_hit_stun() -> bool:
 	return _death.is_in_hit_stun()
 
 
+## 置受击硬直（重击武器眩晕/拒马顶停的写入口；取 max 不缩短既有硬直）。
+## DamagePipeline.stun_time / weapon_strike 拒马反击经此落载。
+func set_hit_stun(sec: float) -> void:
+	_hit_stun_timer = maxf(_hit_stun_timer, sec)
+
+
 # ─────────────────────────────── 状态效果（SWL ApplyBurn/... 直译）────────────────────────────────
 
 ## 状态效果组件缓存（_ready 装配后生命周期内不变；is_stunned 每物理帧

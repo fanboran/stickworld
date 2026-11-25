@@ -259,3 +259,27 @@ func _cw(card: String) -> float:
 	if meta.is_empty():
 		return 8.0
 	return float(meta["units"][0]) * w.S
+
+
+# ─────────────────────────────── 外部落卡（攻城/工装 duck 面）────────────────────────────────
+
+## 2D 画布坐标落卡（Hd2dAPI duck 契约 spawn_card_at 的本体）：卡名在建筑/
+## 道具/自然物三库联合检索，建筑卡带接地影。坐标换算与
+## spawn_nature_card_at 同口径（x/24 格、y−516 纵深格；战场/野地地面标高 0）。
+## opts：{ skyline: bool }（远景剪影档）。返回卡 MeshInstance3D（null = 无此卡/
+## 贴图缺失）——调用方持有引用自行管理损毁表现（visible/free）。
+func spawn_card_at(card: String, x_px: float, y_px: float, opts: Dictionary = {}) -> Node3D:
+	# 换算常量与 spawn_nature_card_at 同字面（24px/格、纵深基线 516）
+	var x: float = x_px / 24.0
+	var z: float = (y_px - 516.0) / 24.0
+	if w._cards.has(card):
+		var mi: MeshInstance3D = _spawn_card(card, x, z, bool(opts.get("skyline", false)), 0.0)
+		if mi != null:
+			_spawn_building_shadow(card, x, mi)
+		return mi
+	if w._props.has(card):
+		return w.placer._spawn_prop(card, x, z, false)
+	if w._nature.has(card):
+		return w.placer._spawn_nature_card(card, x, z)
+	push_warning("[hd2d] 三库均无此卡: " + card)
+	return null

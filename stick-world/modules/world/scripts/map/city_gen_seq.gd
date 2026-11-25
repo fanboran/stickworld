@@ -6,127 +6,165 @@ extends RefCounted
 ## 属主常量：TIERS / ZONE_POOLS / FLOAT_DEFS / TALL2_* / GAP_*。
 
 ## 八档链（§一）。建筑数取档位区间下限（密度随扩建增长）。
-## zones: 各分区建筑数；admin: 行政候选（取第一张已烘卡）；furniture: 街具数
-## （街具组已删、字段暂留不用）。
+## zones: 各分区建筑数；admin: 行政阶梯候选（§二，按档升级——取第一张已烘卡：
+## hamlet~townlet 议事小屋 → town 镇政厅 → burgh/city 城市政厅（脊上钟楼）→
+## capital 总督府 → metropolis 帝国宫殿）；furniture: 街具数（街具组已删、
+## 字段暂留不用）。
 const TIERS := {
-	"hamlet": {"cells": 80, "n": 10, "admin": ["council_hall_w8", "guildhall_w12"],
+	"hamlet": {"cells": 80, "n": 10, "admin": ["council_hall_w8"],
 		"furniture": 4, "zones": {"market": 1, "craft": 1, "living": 3, "production": 1, "storage": 1}},
-	"village": {"cells": 96, "n": 14, "admin": ["council_hall_w8", "guildhall_w12"],
+	"village": {"cells": 96, "n": 14, "admin": ["council_hall_w8"],
 		"furniture": 7, "zones": {"market": 2, "craft": 2, "living": 4, "production": 2, "storage": 1}},
-	"townlet": {"cells": 112, "n": 16, "admin": ["council_hall_w8", "guildhall_w12"],
+	"townlet": {"cells": 112, "n": 16, "admin": ["council_hall_w8"],
 		"furniture": 8, "zones": {"market": 2, "craft": 3, "living": 5, "production": 2, "storage": 1}},
-	"town": {"cells": 128, "n": 18, "admin": ["guildhall_w12"],
+	"town": {"cells": 128, "n": 18, "admin": ["town_hall_w12"],
 		"furniture": 10, "zones": {"market": 3, "craft": 3, "living": 5, "production": 3, "storage": 1}},
-	"burgh": {"cells": 160, "n": 22, "admin": ["guildhall_w12"],
+	"burgh": {"cells": 160, "n": 22, "admin": ["town_hall_w16", "town_hall_w12"],
 		"furniture": 12, "zones": {"market": 4, "craft": 4, "living": 6, "production": 3, "storage": 2}},
-	"city": {"cells": 192, "n": 26, "admin": ["guildhall_w12"],
+	"city": {"cells": 192, "n": 26, "admin": ["town_hall_w16"],
 		"furniture": 13, "zones": {"market": 5, "craft": 4, "living": 8, "production": 4, "storage": 2}},
-	"capital": {"cells": 256, "n": 40, "admin": ["governor_palace_w16", "guildhall_w12"],
+	"capital": {"cells": 256, "n": 40, "admin": ["governor_palace_w16", "town_hall_w16"],
 		"furniture": 18, "zones": {"market": 9, "craft": 8, "living": 14, "production": 6, "storage": 3}},
 	"metropolis": {"cells": 384, "n": 60, "admin": ["imperial_palace_w16", "governor_palace_w16"],
 		"furniture": 24, "zones": {"market": 13, "craft": 13, "living": 20, "production": 8, "storage": 6}},
 }
 
-## 分区 def 池（按级别窗口表取**已烘卡**；运行时按 card_widths 过滤，
-## 未烘的自动跳过——资产侧补烘后即生效，生成器无需改码）
+## 分区 def 池（按级别窗口表《聚落等级与建筑分级》§三取**已烘卡**；运行时按
+## card_widths 过滤，未烘的自动跳过——资产侧补烘后即生效，生成器无需改码）。
+##
+## 写法 = 带权名单：同一张卡重复书写即加权（配额长于池时按书写序循环；池长于
+## 配额时先洗牌再取前 n 张——同档不同 seed 的楼群配比各异）。同名卡每区张数
+## 另受 DUP_CAP 约束。
+##
+## 窗口要点：
+##   · 铁匠 3 级封顶：smithy1=Lv1（hamlet~townlet）→ smithy2/3=Lv2（village~city）
+##     → smithy4=Lv3（burgh 起）；高档池不再混入同族低级 def；
+##   · 上限低族进城消亡：shelter 止于 townlet、hayloft 止于 village、cottage 止于 town；
+##   · 民居按层数律升档：hamlet/village 单层茅草-木骨 → townlet 起混入 3 层街屋
+##     → town+ 以 townhouse/rowhouse 为主（大城市 2~3 层为主）；
+##   · 驿站阶梯：waystation（hamlet~）→ inn_post（town~）→ coach_house（burgh~）；
+##   · 仓库 city 起；花店 town 起；行会厅 town 起进市场带（行政位另由 admin 承担）。
 const ZONE_POOLS := {
 	"hamlet": {
-		"core": ["council_hall_w8", "guildhall_w12"],
+		"core": ["council_hall_w8"],
 		"market": ["shop_w8"],
 		"craft": ["smithy1_w8"],
 		"living": ["cottage_w6", "house_w8", "house_w16"],
 		"production": ["barn_w12"],
-		"storage": ["shelter_w6", "hayloft_w8"],
+		"storage": ["shelter_w6"],
 	},
 	"village": {
-		"core": ["council_hall_w8", "guildhall_w12"],
+		"core": ["council_hall_w8"],
 		"market": ["shop_w8", "tavern_w12"],
-		"craft": ["smithy1_w8", "smithy2_w8"],
+		"craft": ["smithy2_w8", "smithy1_w8"],
 		"living": ["house_w16", "house_w8", "house_w8", "cottage_w6", "hayloft_w8"],
-		"production": ["barn_w12", "windmill_w6"],
-		"storage": ["shelter_w6", "hayloft_w8"],
+		"production": ["barn_w12", "windmill_w6", "stable_w12"],
+		"storage": ["hayloft_w8", "shelter_w6"],
 	},
 	"townlet": {
-		"core": ["council_hall_w8", "guildhall_w12"],
+		"core": ["council_hall_w8"],
 		"market": ["shop_w8", "tavern_w12", "bakery_w8"],
-		"craft": ["smithy1_w8", "smithy2_w8", "alchemy_w8"],
-		"living": ["house_w16", "house_w8", "house_w8", "cottage_w6", "hayloft_w8"],
-		"production": ["barn_w12", "windmill_w6"],
-		"storage": ["shelter_w6", "hayloft_w8"],
+		"craft": ["smithy2_w8", "smithy1_w8", "alchemy_w8"],
+		"living": ["house_w16", "house_w8", "townhouse_w12", "rowhouse_w12", "cottage_w6",
+			"hayloft_w8"],
+		"production": ["barn_w12", "stable_w12", "inn_post_w12", "windmill_w6"],
+		"storage": ["hayloft_w8", "shelter_w6", "waystation_w8"],
 	},
 	"town": {
-		"core": ["guildhall_w12"],
-		"market": ["shop_w8", "bakery_w8", "tavern_w12"],
-		"craft": ["smithy1_w8", "smithy2_w8", "alchemy_w8"],
-		"living": ["house_w16", "townhouse_w12", "house_w8", "rowhouse_w12", "hayloft_w8"],
+		"core": ["town_hall_w12"],
+		"market": ["shop_w8", "bakery_w8", "tavern_w12", "flower_shop_w8", "rowhouse_w12"],
+		"craft": ["smithy2_w8", "smithy3_w8", "alchemy_w8"],
+		"living": ["townhouse_w12", "rowhouse_w12", "house_w8", "house_w16", "townhouse_w12",
+			"rowhouse_w12"],
 		"production": ["inn_post_w12", "barn_w12", "stable_w12", "windmill_w6"],
-		"storage": ["shelter_w6", "hayloft_w8"],
+		"storage": ["waystation_w8"],
 	},
 	"burgh": {
-		"core": ["guildhall_w12"],
-		"market": ["shop_w8", "tavern_w12", "bakery_w8", "rowhouse_w12"],
-		"craft": ["smithy1_w8", "smithy2_w8", "smithy3_w8", "alchemy_w8"],
-		"living": ["house_w16", "house_w8", "townhouse_w12", "rowhouse_w12", "townhouse_w12", "house_w16"],
-		"production": ["inn_post_w12", "barn_w12", "stable_w12", "windmill_w6"],
-		"storage": ["shelter_w6", "hayloft_w8"],
+		"core": ["town_hall_w16"],
+		"market": ["rowhouse_w12", "tavern_w12", "bakery_w8", "shop_w8", "flower_shop_w8",
+			"guildhall_w12"],
+		"craft": ["smithy3_w8", "smithy4_w12", "alchemy_w8", "smithy2_w8"],
+		"living": ["townhouse_w12", "rowhouse_w12", "house_w16", "house_w8", "townhouse_w12",
+			"rowhouse_w12"],
+		"production": ["inn_post_w12", "barn_w12", "stable_w12", "coach_house_w12", "windmill_w6"],
+		"storage": ["waystation_w8", "inn_post_w12"],
 	},
 	"city": {
-		"core": ["guildhall_w12"],
-		"market": ["rowhouse_w12", "tavern_w12", "bakery_w8", "shop_w8", "flower_shop_w8"],
-		"craft": ["smithy1_w8", "smithy2_w8", "smithy3_w8", "smithy4_w12", "alchemy_w8"],
-		"living": ["house_w16", "house_w8", "townhouse_w12", "rowhouse_w12", "townhouse_w12",
-			"rowhouse_w12", "house_w16", "house_w8"],
-		"production": ["barn_w12", "stable_w12", "windmill_w6", "stable_w12"],
-		"storage": ["inn_post_w12", "warehouse_w16", "shelter_w6", "hayloft_w8"],
+		"core": ["town_hall_w16"],
+		"market": ["rowhouse_w12", "tavern_w12", "bakery_w8", "shop_w8", "flower_shop_w8",
+			"guildhall_w12", "flower_shop_w12", "rowhouse_w12"],
+		"craft": ["smithy4_w12", "smithy3_w8", "alchemy_w8", "smithy2_w8"],
+		"living": ["townhouse_w12", "rowhouse_w12", "house_w16", "rowhouse_w12", "townhouse_w12",
+			"house_w16", "house_w8", "house_w16"],
+		"production": ["barn_w12", "stable_w12", "coach_house_w12", "inn_post_w12", "windmill_w6"],
+		"storage": ["warehouse_w16", "inn_post_w12", "waystation_w8"],
 	},
 	"capital": {
-		"core": ["governor_palace_w16", "guildhall_w12"],
+		"core": ["governor_palace_w16"],
 		"market": ["rowhouse_w12", "bakery_w8", "tavern_w12", "rowhouse_w12", "shop_w8",
-			"tavern_w12", "flower_shop_w8", "rowhouse_w12", "bakery_w8"],
-		"craft": ["smithy4_w12", "smithy3_w8", "alchemy_w8", "coach_house_w12",
-			"smithy4_w12", "alchemy_w8", "coach_house_w12", "smithy3_w8"],
-		"living": ["townhouse_w12", "rowhouse_w12", "house_w16", "townhouse_w12",
-			"rowhouse_w12", "house_w16", "rowhouse_w12", "townhouse_w12",
-			"house_w16", "rowhouse_w12", "townhouse_w12", "house_w16",
+			"flower_shop_w8", "guildhall_w12", "rowhouse_w12", "flower_shop_w12", "tavern_w12",
+			"bakery_w8"],
+		"craft": ["smithy4_w12", "smithy3_w8", "alchemy_w8", "coach_house_w12", "smithy4_w12",
+			"alchemy_w8", "coach_house_w16", "smithy3_w8"],
+		"living": ["townhouse_w12", "rowhouse_w12", "townhouse_w12", "rowhouse_w12", "house_w16",
+			"rowhouse_w12", "townhouse_w12", "rowhouse_w12", "townhouse_w12", "house_w16",
 			"rowhouse_w12", "townhouse_w12"],
-		"production": ["barn_w12", "stable_w12", "coach_house_w16", "barn_w12",
-			"stable_w12", "coach_house_w16"],
-		"storage": ["warehouse_w16", "warehouse_w16", "inn_post_w12"],
+		"production": ["coach_house_w16", "stable_w12", "barn_w12", "inn_post_w16",
+			"coach_house_w12", "stable_w12"],
+		"storage": ["warehouse_w16", "inn_post_w12", "waystation_w8", "warehouse_w16"],
 	},
 	"metropolis": {
-		"core": ["imperial_palace_w16", "governor_palace_w16"],
-		"market": ["rowhouse_w12", "tavern_w12", "flower_shop_w8", "rowhouse_w12",
-			"bakery_w8", "rowhouse_w12", "tavern_w12", "flower_shop_w8", "rowhouse_w12",
-			"bakery_w8", "shop_w8", "rowhouse_w12", "tavern_w12"],
-		"craft": ["smithy4_w12", "alchemy_w8", "academy_w12", "smithy4_w12",
-			"alchemy_w8", "academy_w12", "coach_house_w16", "smithy4_w12",
-			"alchemy_w8", "academy_w12", "observatory_w8", "coach_house_w16",
-			"smithy4_w12"],
-		"living": ["townhouse_w12", "rowhouse_w12", "house_w16", "rowhouse_w12",
-			"townhouse_w12", "house_w16", "rowhouse_w12", "townhouse_w12",
-			"house_w16", "rowhouse_w12", "townhouse_w12", "house_w16",
-			"rowhouse_w12", "townhouse_w12", "rowhouse_w12", "townhouse_w12",
-			"house_w16", "rowhouse_w12", "townhouse_w12", "house_w16"],
-		"production": ["barn_w12", "stable_w12", "coach_house_w16", "inn_post_w12",
-			"stable_w12", "coach_house_w16", "inn_post_w12", "stable_w12"],
-		"storage": ["warehouse_w16", "warehouse_w16", "mint_w12", "warehouse_w16",
-			"inn_post_w16", "warehouse_w16"],
+		"core": ["imperial_palace_w16"],
+		"market": ["rowhouse_w12", "tavern_w12", "flower_shop_w8", "rowhouse_w12", "bakery_w8",
+			"guildhall_w12", "tavern_w12", "flower_shop_w12", "rowhouse_w12", "bakery_w8",
+			"shop_w8", "rowhouse_w12", "tavern_w12"],
+		"craft": ["smithy4_w12", "alchemy_w8", "smithy4_w12", "alchemy_w8", "coach_house_w16",
+			"smithy4_w12", "barracks_w12", "coach_house_w16"],
+		"living": ["townhouse_w12", "rowhouse_w12", "townhouse_w12", "rowhouse_w12", "townhouse_w12",
+			"rowhouse_w12", "townhouse_w12", "rowhouse_w12", "townhouse_w12", "rowhouse_w12",
+			"townhouse_w12", "rowhouse_w12", "house_w16", "rowhouse_w12", "townhouse_w12",
+			"rowhouse_w12", "townhouse_w12", "rowhouse_w12", "townhouse_w12", "house_w16"],
+		"production": ["barn_w12", "stable_w12", "coach_house_w16", "inn_post_w12", "inn_post_w16",
+			"stable_w12", "coach_house_w16"],
+		"storage": ["warehouse_w16", "inn_post_w16", "warehouse_w16", "waystation_w8",
+			"warehouse_w16"],
 	},
 }
 
-## 浮动建筑（不属分区，随机插位）：教堂 chapel（Lv1）/法师塔（平行不占级）/
-## 城防塔——窗口内按档取
+## 同区同名卡张数上限。民居/店铺/作坊在真实城镇里本就成片重复；旧口径"非 2 层卡
+## 每区 1 张、2 层卡 2 张"会把大档居住区名义 14 栋压到 5 栋（同名全被去重吞掉），
+## 城市因此稀疏。上限按"现实中会同款成片"的程度分档：民居 4、店铺作坊 2~3、
+## 地标类（未登记者）1。未登记的 def 上限 1。
+const DUP_CAP := {
+	"house": 4, "cottage": 4, "townhouse": 4, "rowhouse": 4, "hayloft": 2, "shelter": 2,
+	"shop": 2, "bakery": 2, "tavern": 3, "flower_shop": 2,
+	"smithy1": 2, "smithy2": 2, "smithy3": 2, "smithy4": 3, "alchemy": 2,
+	"barn": 3, "stable": 3, "windmill": 2, "warehouse": 3, "waystation": 2,
+	"inn_post": 3, "coach_house": 2, "academy": 2, "barracks": 2, "guildhall": 1,
+}
+
+
+## 卡名的每区重复上限（卡名去 `_wN` 后查 DUP_CAP，未登记 = 1）
+static func dup_cap(card: String) -> int:
+	return int(DUP_CAP.get(card.rsplit("_w", true, 1)[0], 1))
+
+
+## 浮动建筑（不属分区，随机插位）：教堂（Lv1 礼拜堂 cathedral[8] → town 起 Lv3
+## cathedral[16]）/ 修道院 / 法师塔（平行不占级）/ 城防塔，以及按窗口首现的公共
+## 建筑——兵营与图书馆 town 起、钟楼 city 起、学院/铸币厂/观星台 capital 起。
+## 同名重复书写 = 该档放 2 座（如首府/首都两座学院、首都两座法师塔）。
 const FLOAT_DEFS := {
 	"hamlet": ["cathedral_w8", "tower_w6"],
 	"village": ["abbey_w24", "cathedral_w8", "mage_tower_w8", "tower_w6"],
 	"townlet": ["abbey_w24", "cathedral_w8", "mage_tower_w8", "tower_w6"],
-	"town": ["cathedral_w16", "mage_tower_w8", "tower_w6"],
-	"burgh": ["cathedral_w16", "mage_tower_w8", "tower_w6"],
-	"city": ["cathedral_w16", "mage_tower_w8", "tower_w6", "library_w12"],
-	"capital": ["cathedral_w16", "mage_tower_w8", "tower_w6", "academy_w12",
-		"mint_w12", "belfry_w6"],
-	"metropolis": ["cathedral_w16", "mage_tower_w8", "tower_w6", "academy_w12",
+	"town": ["cathedral_w16", "mage_tower_w8", "tower_w6", "barracks_w12", "library_w12"],
+	"burgh": ["cathedral_w16", "mage_tower_w8", "tower_w6", "barracks_w12", "library_w12"],
+	"city": ["cathedral_w16", "mage_tower_w8", "tower_w6", "library_w12", "barracks_w12",
+		"belfry_w6"],
+	"capital": ["cathedral_w16", "mage_tower_w8", "tower_w6", "academy_w12", "academy_w16",
 		"mint_w12", "belfry_w6", "observatory_w8"],
+	"metropolis": ["cathedral_w16", "abbey_w24", "mage_tower_w8", "mage_tower_w8", "tower_w6",
+		"academy_w12", "academy_w16", "mint_w12", "mint_w16", "belfry_w6", "observatory_w8"],
 }
 
 ## 一格/两格空位：小概率塞入建筑序列的占格空档（不出任何卡）——街景偶尔
@@ -142,7 +180,7 @@ const GAP_SLOT_WIDE_CHANCE := 0.03
 ## 解法：按档配额保前排 2 层占比（townlet 2 / town 5 / burgh 8 / city 9 /
 ## capital 14 / metropolis 18，hamlet/village 村貌不上配额）。
 const TALL2_DEFS := ["tavern", "townhouse", "rowhouse", "inn_post",
-	"coach_house", "academy", "mint", "barracks", "library"]
+	"coach_house", "academy", "mint", "barracks", "library", "guildhall"]
 const TALL2_QUOTA := {"townlet": 2, "town": 5, "burgh": 8, "city": 9,
 	"capital": 14, "metropolis": 18}
 
@@ -177,17 +215,21 @@ static func _step_zone_queues(prof: Dictionary, pools: Dictionary,
 		sides[z] = s
 		load[s] = float(load[s]) + zload
 
-	# ── 2. 各区塞够建筑（池内顺位循环；未烘卡过滤；2 层卡每区放宽到 2 张
-	#    ——连排街屋本就同款相邻，配额靠它凑数）────────────────────────
+	# ── 2. 各区塞够建筑（未烘卡过滤 + 同名卡受 DUP_CAP 约束）
+	# 池长于配额 → 先洗牌再取前 n 张（按池内重复数加权的不放回抽样：同档不同
+	# seed 的楼群配比各异）；池不长于配额 → 按书写序循环。同名卡超出上限的
+	# 落选——上限表见 DUP_CAP（民居成片、地标唯一）。
 	var queues: Dictionary = {}
 	for z: String in zones:
 		var defs: Array = []
 		var n: int = int(prof["zones"].get(z, 0))
+		var src: Array = pools[z]
+		if src.size() > n:
+			src = src.duplicate()
+			_shuffle_rng(src, rng)
 		for i in n:
-			var d: String = str(pools[z][i % pools[z].size()])
-			var dup_ok: bool = TALL2_DEFS.has(d.rsplit("_w", true, 1)[0]) \
-					and defs.count(d) < 2
-			if widths.has(d) and (not d in defs or dup_ok):
+			var d: String = str(src[i % src.size()])
+			if widths.has(d) and defs.count(d) < dup_cap(d):
 				defs.append(d)
 		if defs.is_empty():
 			defs.append("house_w8")   # 池全未烘兜底（民居通用填充件）

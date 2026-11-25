@@ -139,17 +139,17 @@ func seed_drift(seed_value: int) -> void:
 	_rng.seed = seed_value
 
 
-## 成员入线（按主手武器分组：BOW=2/STAFF=4/MERIC=5 归远程组——SWL 层序
-## CASTERS/ARCHERS/HEALERS 皆后置；其余近战；守位/指挥单位由调用方过滤，
-## 不入线）。入线即建个性漂移账本（首漂零——短局几何断言稳定，首次换目标
-## 最早 DRIFT_SHIFT_MIN 后）。
+## 成员入线（按主手武器分组：BOW=2/STAFF=4/MERIC=5/CROSSBOW=10/SLING=11 归
+## 远程组——SWL 层序 CASTERS/ARCHERS/HEALERS 皆后置；其余近战；守位/指挥单位
+## 由调用方过滤，不入线）。入线即建个性漂移账本（首漂零——短局几何断言稳定，
+## 首次换目标最早 DRIFT_SHIFT_MIN 后）。
 func add_unit(u: Node) -> void:
 	if u == null or not is_instance_valid(u):
 		return
 	var w: Node = u.get_weapon() if u.has_method("get_weapon") else null
 	var wt: int = int(w.weapon_type) if w != null and "weapon_type" in w else -1
 	var iid: int = u.get_instance_id()
-	if wt == 2 or wt == 4 or wt == 5:
+	if wt == 2 or wt == 4 or wt == 5 or wt == 10 or wt == 11:
 		_ranged.append(u)
 	else:
 		_melee.append(u)

@@ -113,7 +113,10 @@ func _check_layout_1920() -> void:
 		var r := mm.get_global_rect()
 		_check(absf(r.get_center().x - zone_cx) < 2.0,
 				"Minimap 在 top_center 保留区内居中（center=%.1f / 区中 %.1f）" % [r.get_center().x, zone_cx])
-		_check(r.size.y == 120.0, "Minimap 体量高度 120（实际 %s）" % r.size)
+		# 高度上限 120（MAP_HEIGHT）；宽度被顶部空档截断时按同一比例尺压缩高度
+		# （下限 64），横纵比例尺一致由下方断言单独守。
+		_check(r.size.y >= 64.0 and r.size.y <= 120.5,
+				"Minimap 体量高度在 64..120 内按比例尺压缩（实际 %s）" % r.size)
 		_check(r.size.x >= 360.0, "Minimap 宽度不低于可读下限 360（实际 %.1f）" % r.size.x)
 		_check(r.size.x <= HudZoneLayout.top_center_map_max_width(vp.x) + 1.0,
 				"Minimap 宽度不超顶部空档上限 %.1f（实际 %.1f）"

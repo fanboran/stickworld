@@ -42,6 +42,8 @@ economy/
 
 - `tests/unit/test_settlement_sim.gd`：开局/锯木/施工/物流/移民/存档往返/样板 soak。
 - `tests/unit/test_economy_db.gd`：四表装载/完整性/映射。
+- `tests/unit/test_armor_production.gd`：护甲四档配方/停摆/工位/设备手艺门槛/采集副产/出库实例化。
+- `tests/dev/armor_chain_e2e.gd`：护甲产线端到端样板（采集→纤维/兽皮→布/皮革→军械坊→出库）。
 - `tests/dev/economy_smoke.gd`：headless 内核冒烟（开局/锯木/施工/物流/样板 600h）。
 - `tests/dev/economy_panel_shots.tscn`：四页截图（需显示运行）。
 
@@ -49,6 +51,6 @@ economy/
 
 - 焦点城 = 出生聚落 + 玩家所在城；离屏城仍走 `core/entities/world_ledger.gd` 账面 tick。
 - 场景村民 = 经济人口投影（`world/scripts/settlement_bridge.gd`）；在编岗位由 `world/scripts/settlement/` 投影到场景建筑工作点（`SettlementWorkPlanner` + `SettlementWorkforce` + `units` 的 `economy_work` 行为）：白天上班走到工作点播劳作动画、夜间归家，纯表现不推进产量；无场景实体的经济建筑走数值推进（口径见 `docs/技术/架构/场景与战斗/建筑与聚落.md` §4.3.5）。
-- 六厂数据/工序已齐；工序只由同名槽位的人推动，工厂默认库存目标 `满80` 且只停主产物工序（`sim_production.step_target_hit`）——样板 720h 木炭/铁锭/铁剑/药水稳定封顶、木材持续供燃料线（数值标定看 `tests/dev/economy_balance_probe.gd`）。
+- 七厂（六厂+军械坊第七产线）数据/工序已齐；工序只由同名槽位的人推动，工厂默认库存目标 `满80` 且只停主产物工序（`sim_production.step_target_hit`）——样板 720h 木炭/铁锭/铁剑/药水稳定封顶、木材持续供燃料线（数值标定看 `tests/dev/economy_balance_probe.gd`）。
 - 建筑解锁门禁：smithy→`tech_smithing`、alchemy→`tech_medicine`、academy→`tech_education`、barracks/training_ground→`tech_military_1`；里程碑在 `world/scripts/settlement_objectives.gd` 发放，`SettlementState.unlock_checker` 由 API 绑 `WorldState.has_unlock`（单测未注入=全放行）。
 - 旧 `town_life` 三职业与工时建造仍保留作 legacy 链路，正片入口走本模块面板。

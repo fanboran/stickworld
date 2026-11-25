@@ -14,9 +14,9 @@ const GameRootScene := preload("res://modules/world/scenes/game_root.tscn")
 const BOOT_TIMEOUT_FRAMES := 900
 ## 顶栏 HBox 子项（顺序 = 布局顺序；Spring 是撑开通栏的空件，其左右即两段按钮群边界）
 const TOP_BAR_CHILDREN: Array = [
-	"SettingsButton", "FormationButton", "OverviewButton", "TechButton",
-	"LogisticsButton", "CollectionButton", "CenteredButton",
-	"PlaceholderPreviewButton", "Spring", "OrgButton",
+	"SettingsButton", "SepLeft", "OrgButton", "FormationButton", "SepMid",
+	"OverviewButton", "TechButton", "LogisticsButton", "CollectionButton",
+	"CenteredButton", "Spring",
 ]
 ## 右上区（时钟/日时）
 const TOP_RIGHT_CHILDREN: Array = ["ClockWidget", "DayTimeLabel"]

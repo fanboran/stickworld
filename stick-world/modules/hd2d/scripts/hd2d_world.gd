@@ -836,7 +836,10 @@ func _build_world() -> void:
 		# 石板分段压其上（路面 y 0.02 / 台面 0.65 防 z-fight）；淡草色与远景
 		# 墙外段同色（2026-09-17：城外全程一个色调，近野/远条不断缝）
 		ground._add_ground_plane_at("grass_alb_128.png", 0.0, 600.0,
-			far_z, BAND_ROAD.y, 0.0, 8.0, Color(0.90, 0.93, 0.80))
+			far_z, BAND_ROAD.y, 0.0, 24.0, Color(0.90, 0.93, 0.80))
+		# 草地大尺度明暗（48 格周期）：草叶纹样 24 格一铺 + 明暗 48 格一铺，
+		# 两级尺度错开，治"一张小贴图铺满全屏"的重复感
+		ground._add_meadow_wear(600.0, far_z, BAND_ROAD.y, 0.001)
 		ground._add_ground_plane_at("band_road_stone_128.png", 0.0, wx * 2.0,
 			BAND_ROAD.x, BAND_ROAD.y, 0.02, 10.0, Color(0.86, 0.89, 0.96))
 		ground._add_street_wear(wx * 2.0, far_z, far_y)   # 脏旧叠加层（同材质内的大尺度明暗）

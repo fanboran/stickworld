@@ -126,6 +126,42 @@ func _wear_plane(mask: Texture2D, width: float, z0: float, z1: float, y: float) 
 	w._ground_root.add_child(mi)
 
 
+## 野外草地大尺度明暗（治"一张 128px 平铺到底"的重复感）：同一脏旧遮罩拉到
+## 48 格世界周期、低 alpha 暗绿压在草地上，给大片草地明暗起伏；不换材质、
+## 不新增贴图（遮罩缺图则整层不建，草地维持原样）。
+## 与街面 wear 的分工：街面 16 格压石板（明暗+脏），草地 48 格压草（只做远景/近景
+## 的大块色差，周期远大于草叶纹样才读作"地势起伏"而不是"又一层平铺"）。
+const MEADOW_TILE := 48.0
+
+
+func _add_meadow_wear(width: float, z0: float, z1: float, y: float) -> void:
+	var mask: Texture2D = w._tex_abs_soft(w._temp + w.GROUND_DIR + "wear_mask.png")
+	if mask == null:
+		return
+	var depth := z1 - z0
+	if depth <= 0.0:
+		return
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(width, depth)
+	var mi := MeshInstance3D.new()
+	mi.mesh = pm
+	mi.position = Vector3(0.0, y, (z0 + z1) * 0.5)
+	var gm := StandardMaterial3D.new()
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	# 暗绿而非纯黑：草地阴影带绿意，纯黑会发灰发脏
+	gm.albedo_color = Color(0.13, 0.19, 0.10, 1.0)
+	gm.albedo_texture = mask
+	gm.uv1_triplanar = true
+	gm.uv1_world_triplanar = true
+	gm.uv1_scale = Vector3.ONE / MEADOW_TILE
+	gm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mi.material_override = gm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.name = "MeadowWear"
+	w._ground_root.add_child(mi)
+
+
 func _add_ground_plane(tex_name: String, z0: float, z1: float, y: float,
 		tile: float, tint: Color) -> void:
 	var depth := z1 - z0

@@ -2,23 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { Game } from '@/app/game';
-import type { Platform } from '@/platform/types';
-
-function fake(start = 1_000_000): { platform: Platform; clock: { t: number } } {
-  const clock = { t: start };
-  const mem = new Map<string, string>();
-  return {
-    clock,
-    platform: {
-      storage: { get: k => mem.get(k) ?? null, set: (k, v) => void mem.set(k, v), remove: k => void mem.delete(k) },
-      now: () => clock.t,
-      vibrate: () => {},
-      showAd: async () => true,
-      onHide: () => () => {},
-      onShow: () => () => {},
-    },
-  };
-}
+import { fakePlatform } from './helpers/fakePlatform';
 
 const run = (g: Game, seconds: number, fps = 60): void => {
   for (let i = 0; i < seconds * fps; i++) g.update(1 / fps);
@@ -26,7 +10,7 @@ const run = (g: Game, seconds: number, fps = 60): void => {
 
 describe('游戏控制器', () => {
   it('固定步长推进：一秒一时，倍速只是多推几拍', () => {
-    const { platform } = fake();
+    const { platform } = fakePlatform();
     const g = Game.create(platform, 5);
     run(g, 10);
     expect(g.s.hours).toBeGreaterThan(9.7);
@@ -39,7 +23,7 @@ describe('游戏控制器', () => {
   });
 
   it('照做：成功弹确认，被拒把原因弹出来', () => {
-    const { platform } = fake();
+    const { platform } = fakePlatform();
     const g = Game.create(platform, 5);
     expect(g.act({ kind: 'ensureOrg', tpl: 'prod_bureau' }).ok).toBe(true);
     expect(g.tr.toast?.cls).toBe('good');
@@ -51,7 +35,7 @@ describe('游戏控制器', () => {
   });
 
   it('存档读档：状态接得上，离开的时间补算出来', () => {
-    const { platform, clock } = fake();
+    const { platform, clock } = fakePlatform();
     const g = Game.create(platform, 9);
     g.setSpeed(2);
     g.act({ kind: 'ensureOrg', tpl: 'prod_bureau' });
@@ -70,7 +54,7 @@ describe('游戏控制器', () => {
   });
 
   it('坏档当没有存档；离开不到半分钟不算离线', () => {
-    const { platform, clock } = fake();
+    const { platform, clock } = fakePlatform();
     platform.storage.set('stickminigame.save.v1', '{坏掉的存档');
     const a = Game.load(platform);
     expect(a.offline).toBeNull();

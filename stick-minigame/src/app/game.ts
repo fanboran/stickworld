@@ -7,6 +7,7 @@ import {
   type Act, type GameState, type ItemId, type Milestone, type Result,
 } from '../core';
 import type { Platform } from '../platform/types';
+import type { OfflineReport } from '../view/contracts';
 import { layoutTown, type Layout } from '../view/layout';
 import { newTracker, type Tracker } from '../view/hud';
 import { TownLife } from '../view/townLife';
@@ -19,7 +20,10 @@ const OFFLINE_CAP = 3 * 3600;
 /** 离线补算的墙钟预算（毫秒）：城镇大了补不满就算到哪算哪 */
 const OFFLINE_BUDGET = 1500;
 /** 一帧最多推多少拍：标签页睡醒后不许一口气追出几百拍 */
-const MAX_TICKS_PER_FRAME = 40;
+const MAX_TICKS_PER_FRAME = 60;
+/** 激励视频加速：看完一段，城镇运转加倍这么久（秒），且这段时间里不能再看 */
+const BOOST_SECONDS = 300;
+const BOOST_MULT = 2;
 
 /** 存档信封：状态本体之外，还要记住存档时刻（离线结算用）与跨帧才有的界面状态 */
 interface Envelope {
@@ -28,17 +32,6 @@ interface Envelope {
   state: string;
   speed: number;
   seen: string[];
-}
-
-/** 离线结算报告：给"你不在的时候"弹窗用 */
-export interface OfflineReport {
-  /** 真实离开折成的游戏时数、实际结算到的时数 */
-  away: number;
-  hours: number;
-  gains: { id: ItemId; name: string; amount: number }[];
-  people: number;
-  built: string[];
-  notes: string[];
 }
 
 const OK_TEXT: Record<Act['kind'], string> = {
@@ -105,7 +98,8 @@ export class Game {
   /** 每帧调一次。dtReal＝真实经过的秒数 */
   update(dtReal: number): void {
     const dt = Math.min(dtReal, 0.1);
-    this.acc += dt * this.tr.speed;
+    const boosted = this.life.clock < this.tr.boostUntil;
+    this.acc += dt * this.tr.speed * (boosted ? BOOST_MULT : 1);
     let n = 0;
     while (this.acc >= TICK_H && n < MAX_TICKS_PER_FRAME) {
       tick(this.s, TICK_H);
@@ -122,6 +116,15 @@ export class Game {
 
   setSpeed(n: number): void {
     this.tr.speed = n;
+  }
+
+  /** 看一段激励视频换一段加速；正在加速时不能再看。返回是否开始了 */
+  async watchBoost(): Promise<boolean> {
+    if (this.life.clock < this.tr.boostUntil) return false;
+    if (!(await this.platform.showAd())) return false;
+    this.tr.boostUntil = this.life.clock + BOOST_SECONDS;
+    this.toast(`加速 ${BOOST_SECONDS / 60} 分钟：城镇运转加倍`, 'good');
+    return true;
   }
 
   /** 照做：顾问或提示给出的动作。成功弹一句确认，被拒把原因弹出来 */

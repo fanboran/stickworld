@@ -1,0 +1,45 @@
+/* 外壳的端口——外壳只认这两张结构类型，不认具体实现：场景（渲染层）与界面（UI 层）各一。
+   子系统交付后各写一个薄适配器把自己接上来；测试用假端口把外壳整个无头跑一遍。 */
+
+import type { BuildCard, BuildingSheet, HudModel, OfflineReport, OrgCard, TownView } from '../view/contracts';
+
+/** 城镇场景：只收数据与镜头指令，自己不监听指针 */
+export interface ScenePort {
+  resize(w: number, h: number): void;
+  setView(view: TownView): void;
+  /** dt＝实时间秒 */
+  render(dt: number): void;
+  /** focusX、zoom 传 NaN＝回到自动取景 */
+  setCamera(focusX: number, zoom: number): void;
+  panBy(dxScreen: number, dyScreen: number): void;
+  zoomAt(factor: number, sx: number, sy: number): void;
+  screenToWorld(sx: number, sy: number): { x: number; y: number };
+  /** 点到了哪一格：建筑 key；点到小人 `person:${id}`；都没到 null */
+  pick(sx: number, sy: number): string | null;
+  focusOn(key: string): void;
+  /** 在某一格上炸一下（庆祝）。实现方可以不支持 */
+  burst?(key: string): void;
+  dispose(): void;
+}
+
+/** 抽屉或整页面板当前展示的内容 */
+export type SheetModel =
+  | { kind: 'building'; sheet: BuildingSheet }
+  | { kind: 'buildMenu'; cards: BuildCard[] }
+  | { kind: 'org'; orgs: OrgCard[] }
+  | { kind: 'warehouse' }
+  | { kind: 'placeholder'; title: string; text: string }
+  | { kind: 'offline'; report: OfflineReport };
+
+/** 界面：画在场景之上的一张透明画布 */
+export interface UiPort {
+  resize(w: number, h: number): void;
+  draw(model: HudModel, sheet: SheetModel | null, dt: number): void;
+  /** 这个屏幕点上有没有可交互的控件（含抽屉遮罩）——外壳据此决定触摸给谁 */
+  hitTest(sx: number, sy: number): boolean;
+  /** 当前页签（高亮用） */
+  setTab(id: HudModel['tabs'][number]['id']): void;
+  /** 里程碑横幅 */
+  celebrate(title: string, blurb: string): void;
+  dispose(): void;
+}

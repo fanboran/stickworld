@@ -37,10 +37,12 @@ export interface Tracker {
   samples: { t: number; res: Record<string, number> }[];
   toast: { text: string; cls: 'good' | 'bad' } | null;
   toastUntil: number;
+  /** 加速到什么时候（秒，与 now 同一时钟） */
+  boostUntil: number;
 }
 
 export function newTracker(): Tracker {
-  return { speed: 1, seen: new Set(), samples: [], toast: null, toastUntil: 0 };
+  return { speed: 1, seen: new Set(), samples: [], toast: null, toastUntil: 0, boostUntil: 0 };
 }
 
 const capOf = (s: GameState, id: ItemId): number | null => {
@@ -138,6 +140,7 @@ export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
       : null,
     clock: { day: Math.floor(s.hours / 24) + 1, hour: (7 + Math.floor(s.hours)) % 24 },
     toast: now < tr.toastUntil ? tr.toast : null,
+    boost: { active: now < tr.boostUntil, left: Math.max(0, tr.boostUntil - now) },
   };
 }
 

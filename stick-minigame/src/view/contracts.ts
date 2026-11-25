@@ -107,6 +107,17 @@ export interface TownView {
   bounds: { x0: number; x1: number };
 }
 
+/** 离线结算报告：给"你不在的时候"弹窗用 */
+export interface OfflineReport {
+  /** 真实离开折成的游戏时数、实际结算到的时数 */
+  away: number;
+  hours: number;
+  gains: { id: ItemId; name: string; amount: number }[];
+  people: number;
+  built: string[];
+  notes: string[];
+}
+
 /* ── 界面模型 ── */
 
 export interface ResChip {
@@ -236,4 +247,6 @@ export interface HudModel {
   clock: { day: number; hour: number };
   /** 上一次照做/点击的结果文案；没有为 null（界面弹出后回 null） */
   toast: { text: string; cls: 'good' | 'bad' } | null;
+  /** 加速：看完一段激励视频后一段时间里城镇运转加倍 */
+  boost: { active: boolean; /** 还剩几秒 */ left: number };
 }

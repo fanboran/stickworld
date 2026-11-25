@@ -11,7 +11,6 @@ extends Node
 ##   防样板批量落成刷屏；
 ## - 士兵入列：5s 窗口合并（"新兵入列 ×N"）。
 
-const EconomyDB := preload("res://modules/economy/scripts/economy_db.gd")
 ## 停摆去重冷却（秒）：同一组织同一原因不重复提示
 const STALL_COOLDOWN := 60.0
 ## 同类事件合并窗口（秒）：窗口内后续事件不即时发，到期合并补报
@@ -117,15 +116,15 @@ func _toast(title: String, body: String, level: String) -> void:
 
 
 func _building_name(building_type: String) -> String:
-	var d: Dictionary = EconomyDB.get_building(building_type)
-	var n := String(d.get("name_zh", ""))
-	return n if not n.is_empty() else building_type
+	if _api != null and _api.has_method("get_def_name"):
+		return String(_api.get_def_name("building", building_type))
+	return building_type
 
 
 func _org_name(template: String) -> String:
-	var d: Dictionary = EconomyDB.get_org(template)
-	var n := String(d.get("name_zh", ""))
-	return n if not n.is_empty() else template
+	if _api != null and _api.has_method("get_def_name"):
+		return String(_api.get_def_name("org", template))
+	return template
 
 
 func _org_name_by_id(org_id: String) -> String:

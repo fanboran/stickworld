@@ -90,6 +90,7 @@ const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_political_data.gd",
 	"res://tests/unit/test_political_mesh.gd",
 	"res://tests/unit/test_map_style_base.gd",
+	"res://tests/unit/test_map_style_coords.gd",
 	"res://tests/unit/test_province_politics.gd",
 	"res://tests/unit/test_project_render_settings.gd",
 	"res://tests/unit/test_profession_registry.gd",

@@ -172,8 +172,8 @@ func _region_center(data: L3WorldData, label: int) -> Vector2:
 			continue
 		var c: Variant = r.get("centroid", null)
 		if c is Array and (c as Array).size() >= 2:
-			# centroid 为 2048 级 [y, x]（l3_world.json 约定）→ 8192 级 [x, y]
-			return Vector2(float(c[1]), float(c[0])) * (float(data.size) / 2048.0)
+			# 地区质心 = 2048 级 [x, y]（l3_world.json；运行时 l3_map_renderer 同序）→ 8192 级 [x, y]
+			return Vector2(float(c[0]), float(c[1])) * (float(data.size) / 2048.0)
 	return Vector2(data.size, data.size) * 0.5
 
 

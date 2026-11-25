@@ -89,10 +89,12 @@ class Layer:
 
 # ══════════════════════════ 水体（海 + 湖）：整幅图的底 ══════════════════════════
 
-def paint_water(F, P):
+def paint_water(F, P, open_sea=False):
+    """open_sea = 按离岸极远处求值的外海色（给底图外圈用）：浅滩 / 浪线 / 白沫 / 近岸海冰
+    随离岸距离消失，纬度色与海面微波照常——同一份公式，不另写一套外海色。"""
     n = F.n
     S, L, C = P["sea"], P["lake"], P["coast"]
-    d = F.sea_d
+    d = np.full((n, n), OPEN_SEA_D, np.float32) if open_sea else F.sea_d
     fw = S["feather"]
     # 近岸浅滩一环（清晰分层）+ 外海连续加深（sqrt 缓动的宽渐变——分段硬带会读作等高线环）
     col = np.broadcast_to(hex_rgb(S["shallow"]), (n, n, 3)).copy()
@@ -275,22 +277,30 @@ def paint_relief(F, P, mid):
 
 def l2_world_origins(sm_dir):
     """L2 各地区 context 原点的世界坐标（8192 域 [x, y]）。
-    L2 视图包只存 context 局部坐标，没有世界原点字段；l3_city 的城块 anchor 是世界坐标
-    [y, x]。同一座城在两处的位置之差 = context 原点——对包内全部城取众数（城块 label =
-    settlement_city_NNN 的 NNN）。众数占比不足九成即数据错位，直接报错不写脏值。"""
+    L2 视图包只存 context 局部坐标，没有世界原点字段。同一座城在两处各有一份坐标：
+      l3_city.json  tiles[].anchor      世界坐标 **[x, y]**（与同文件的城块多边形 [y, x] 相反）
+      l2_world.json cities[].pos        context 坐标 **[y, x]**（运行时 l2_world_data.gd
+                                        归一化为 Vector2(pos[1], pos[0])）
+    所以 世界 x = 原点 x + pos[1]、世界 y = 原点 y + pos[0]，对包内全部城取众数（城块 label =
+    settlement_city_NNN 的 NNN）。两道闸门，任一不过即报错不写脏值：
+      ① 众数占比 ≥ 九成（城块 label 与城 id 错位时各城差值发散）；
+      ② 独立旁证——地区质心（l3_world.json，2048 级 [x, y]）须落在推出的 context 窗口内
+         （轴序写反时窗口会落到对角镜像的位置，仅靠 ① 拦不住）。"""
     with open(os.path.join(sm_dir, "l3_city.json"), encoding="utf-8") as f:
         anchor_of = {int(t["label"]): t["anchor"] for t in json.load(f)["tiles"] if "anchor" in t}
+    with open(os.path.join(sm_dir, "l3_world.json"), encoding="utf-8") as f:
+        centroid_of = {int(r["label"]): r["centroid"] for r in json.load(f)["regions"]}
     out = {}
     for r in range(1, 14):
         rid = "region_%03d" % r
         with open(os.path.join(sm_dir, "l2_packs", rid, "l2_world.json"), encoding="utf-8") as f:
-            cities = json.load(f)["cities"]
+            doc = json.load(f)
         diffs = Counter()
-        for c in cities:
+        for c in doc["cities"]:
             num = int(c["id"].rsplit("_", 1)[1])
             if num in anchor_of:
-                ay, ax = anchor_of[num]
-                diffs[(int(round(ax - c["pos"][0])), int(round(ay - c["pos"][1])))] += 1
+                ax, ay = anchor_of[num]
+                diffs[(int(round(ax - c["pos"][1])), int(round(ay - c["pos"][0])))] += 1
         if not diffs:
             raise SystemExit("L2 %s 无可匹配的城锚点，算不出 context 世界原点" % rid)
         (dx, dy), n = diffs.most_common(1)[0]
@@ -298,15 +308,22 @@ def l2_world_origins(sm_dir):
         if agree < 0.9:
             raise SystemExit("L2 %s context 世界原点众数占比仅 %.2f（%s）——城块 label 与城 id 错位？"
                              % (rid, agree, diffs.most_common(3)))
+        cx, cy = (int(v) * 8192 // 2048 for v in centroid_of[r])
+        w, h = doc["context_size"]
+        if not (dx <= cx < dx + w and dy <= cy < dy + h):
+            raise SystemExit("L2 %s 地区质心 (%d, %d) 落在推出的 context 窗口 (%d, %d)+(%d, %d) 之外——轴序写反？"
+                             % (rid, cx, cy, dx, dy, w, h))
         out[rid] = [dx, dy]
     return out
 
 
 def write_meta(out_dir, sm_dir):
     meta = {
-        "_comment": "风格化底图的坐标口径：world_size = 世界边长；底图 1 纹素 = world_size / base_size 世界像素；"
+        "_comment": "风格化底图的坐标口径：world_size = 世界边长；底图世界域 1 纹素 = world_size / 世界域边长 世界像素，"
+                    "世界域外再各向外加 margin 纹素外圈（世界外海洋色，世界纹素 (i, j) = 贴图纹素 (i + margin, j + margin)）；"
                     "l2_world_origin = L2 各地区 context 原点的世界坐标 [x, y]（世界 = context + 原点）",
         "world_size": 8192,
+        "margin": RING,
         "base_file": "world_style_4096.png",
         "relief_file": "world_relief_4096.png",
         "l2_world_origin": l2_world_origins(sm_dir),
@@ -328,6 +345,32 @@ def write_meta_or_warn(out_dir):
 
 def save_png(arr, path):
     Image.fromarray((np.clip(arr, 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)).save(path, optimize=True)
+
+
+# ══════════════════════════ 外圈：世界外海洋色 ══════════════════════════
+
+## 底图外圈的纹素数（元数据 margin 与运行时 WorldStyle.margin 同值）
+RING = 1
+## "离岸极远处"的离岸距离（远超 d_deep 与全部浪线 / 海冰的作用范围）
+OPEN_SEA_D = 1.0e4
+
+
+def ocean_ring(img, fringe):
+    """img（n×n）外扩 RING 纹素：外圈取 fringe（同幅的外海色图）的对应边缘。
+    地区 context 窗口越出世界域的部分沿世界边缘采样——边缘若是浅滩 / 陆地（贴边或近边的岛），
+    字面边缘纹素会被拉成横贯外海的色条；外圈只放外海色，世界外即外海。"""
+    n = img.shape[0]
+    out = np.zeros((n + 2 * RING, n + 2 * RING) + img.shape[2:], np.float32)
+    out[RING:-RING, RING:-RING] = img
+    out[:RING, RING:-RING] = fringe[0]
+    out[-RING:, RING:-RING] = fringe[-1]
+    out[RING:-RING, :RING] = fringe[:, 0][:, None, :]
+    out[RING:-RING, -RING:] = fringe[:, -1][:, None, :]
+    out[:RING, :RING] = fringe[0, 0]
+    out[:RING, -RING:] = fringe[0, -1]
+    out[-RING:, :RING] = fringe[-1, 0]
+    out[-RING:, -RING:] = fringe[-1, -1]
+    return out
 
 
 # ══════════════════════════ 预览 ══════════════════════════
@@ -355,8 +398,8 @@ def write_previews(F, base, relief, out_dir):
         label = int(r["label"])
         if label not in PREVIEW_REGIONS:
             continue
-        cy, cx = (int(v) for v in r["centroid"])
-        cy, cx = cy * F.n // 2048, cx * F.n // 2048
+        # 地区质心 = 2048 级 [x, y]（l3_world.json；运行时 l3_map_renderer 同序）
+        cx, cy = (int(v) * F.n // 2048 for v in r["centroid"])
         y0, x0 = max(0, min(F.n - 2 * half, cy - half)), max(0, min(F.n - 2 * half, cx - half))
         box = (x0, y0, x0 + 2 * half, y0 + 2 * half)
         full.crop(box).save(os.path.join(out_dir, "preview_r%03d.png" % label))
@@ -396,9 +439,11 @@ def main():
         print("预览 →", args.preview)
     if args.only in ("all", "install"):
         os.makedirs(out_dir, exist_ok=True)
-        n = F.n
-        save_png(base, os.path.join(out_dir, "world_style_%d.png" % n))
-        save_png(relief, os.path.join(out_dir, "world_relief_%d.png" % n))
+        n = F.n   # 文件名里的边长 = 世界域纹素数；图幅再各向外加 RING 纹素外圈
+        save_png(ocean_ring(base, paint_water(F, P, open_sea=True)),
+                 os.path.join(out_dir, "world_style_%d.png" % n))
+        save_png(np.pad(relief, ((RING, RING), (RING, RING), (0, 0))),
+                 os.path.join(out_dir, "world_relief_%d.png" % n))
         shutil.copyfile(os.path.join(HERE, "style_params.json"), os.path.join(out_dir, "style_params.json"))
         print("安装 →", out_dir)
     if args.only in ("all", "install", "meta"):

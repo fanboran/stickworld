@@ -1,12 +1,19 @@
 extends RefCounted
 ## char_rig_3d_skin.gd —— char_rig_3d 的装备皮肤子域（RefCounted，宿主回引 h）。
 ##
-## 职责：护甲 spec 归一化/幂等落地、换装后重收集可见部件与槽位重领、
-## 关节图集护甲格位补申报（全量恒申报，跨单位共享指纹）。
+## 职责：spec 归一化与幂等落地、换装后重收集可见部件与槽位重领、
+## 关节图集规格申报（规范序）。
 ##
-## 为什么图集恒含全量护甲格位：char_joint_atlas 每个 hd2d_world 一份、全场景
-## 共享指纹；按单位档位增减部件会让图集在布甲/锁甲单位间反复重烘并互相缺
-## 格位。可见件才写行（_collect_parts 过滤），隐藏件零行成本。
+## 为什么图集规格走规范序（身体件树序 + 护甲件部件表序，**与可见集无关**）：
+## char_joint_atlas 每个 hd2d_world 一份、全场景共享指纹，规格序列变 = 指纹变 =
+## 重烘。早先的申报序是「可见件在前、其余护甲追加在后」——可见集随换装变，
+## 序号跟着变，于是**每次换装都重烘一次**（实测单次 124~166ms 主线程卡顿：
+## 视口回读 + GDScript 逐像素白化 134 万像素）。图集本就恒含全量护甲格位
+## （全量常驻口径），申报序没有任何理由依赖可见集——改为固定序后指纹只随
+## 「格位集合」变（新增部件表条目、描边宽档切换），换装零重烘。
+##
+## 为什么图集恒含全量护甲格位：按单位档位增减部件会让图集在不同护甲的单位间
+## 反复重烘并互相缺格位。可见件才写行（_collect_parts 过滤），隐藏件零行成本。
 ##
 ## 生命周期：宿主成员持有（RefCounted 随宿主释放），状态 `_spec` 随之。
 
@@ -15,14 +22,14 @@ const Armor := preload("res://modules/stick_rig/api.gd").ARMOR_SCRIPT
 var _spec: Dictionary = {}
 
 
-## 部件覆盖序（行写序即绘制序）：behind 护甲（头盔壳等垫在身体下）→ 身体 →
-## 前层护甲。可见护甲件排到表尾恒压身体填充（与 2D 批渲染两遍扫描同语义）。
+## 部件覆盖序（行写序即绘制序）：behind 护甲（披风/背包/盔壳等垫在身体下）→
+## 身体 → 前层护甲。可见护甲件排到表尾恒压身体填充（与 2D 批渲染两遍扫描同语义）。
 static func reorder_parts(parts: Array) -> Array:
 	var behind: Array = []
 	var body: Array = []
 	var armor: Array = []
 	for p in parts:
-		if not String(p.cont.name).begins_with("sprite_armor_"):
+		if not String(p.cont.name).begins_with(Armor.PREFIX):
 			body.append(p)
 		elif p.cont.has_meta("armor_behind"):
 			behind.append(p)
@@ -31,6 +38,11 @@ static func reorder_parts(parts: Array) -> Array:
 	behind.append_array(body)
 	behind.append_array(armor)
 	return behind
+
+
+## 描边格位键（填充格位键 + "#s"；refresh_statics 与本域规格申报共用）
+static func stroke_key(name: String) -> String:
+	return name + "#s"
 
 
 ## 应用 spec（每帧 feed 幂等）：同 spec 直返；变化时落隐藏 rig + 重收集。
@@ -53,7 +65,9 @@ func apply(h, spec: Dictionary) -> void:
 
 
 ## 换装后重收集：可见护甲件增减 → 行段重新申报（还槽重领，写行强制全写）。
-## 图集规格重报幂等（指纹不变立即返回，不重烘）。
+## 槽块按新部件数重新领（容量校验在 RowBucket.slot_block：部件数变多时旧块
+## 装不下必须新拨，否则写入越界——单角色越过水位报错，多角色覆盖邻居行块）。
+## 图集规格重报幂等：规格与可见集无关（build_specs），首烘后立即返回，零重烘。
 func recollect(h) -> void:
 	h._collect_parts()
 	h._parts_statics_ver = -1
@@ -63,24 +77,35 @@ func recollect(h) -> void:
 		h._batch.force_dirty()
 	h._foot_pad_rig = h._line_pad()
 	if h._joint_atlas != null:
-		h._joint_atlas.ensure(h._build_specs())
+		h._joint_atlas.ensure(build_specs(h))
 
 
-## 护甲全量格位补申报（_build_specs 尾部调）：seen 里已有（可见件按自身尺寸
-## 登记过）的跳过；其余补未出场档位形状 + 描边格位。
-func append_atlas_specs(specs: Array, seen: Dictionary, eff: float) -> void:
-	for a in Armor.atlas_specs():
-		var n: String = str(a["name"])
-		if seen.has(n):
-			continue
-		seen[n] = true
-		if bool(a.get("circle", false)):
-			var r: float = float(a["r_fill"])
-			specs.append({"name": n, "circle": true, "r_fill": r})
-			specs.append({"name": n + "#s", "circle": true, "r_fill": r + eff})
+## 图集规格（规范序）：身体件（树序，取自已解析部件——身体件恒可见、几何构建期
+## 定格）+ 全量护甲件（部件表序）。每部件双格位：填充 + 描边（线宽 +2×eff /
+## 圆半径 +eff，画布 stroke 公式同款；格位居中契约保证描边环与填充同心）。
+## 契约见 char_joint_atlas.ensure 类头（name/circle + length,w_fill / r_fill）。
+static func build_specs(h) -> Array:
+	var specs := []
+	var eff := maxf(h._eff_q, 0.5)
+	for p in h._parts:
+		var n := String(p.cont.name)
+		if n.begins_with(Armor.PREFIX):
+			continue   # 护甲件一律走下方表序全量申报
+		if p.fill_p != null:
+			specs.append({"name": n, "circle": true, "r_fill": p.r_fill})
+			specs.append({"name": stroke_key(n), "circle": true, "r_fill": p.r_fill + eff})
 		else:
-			var length: float = float(a["length"])
-			var w: float = float(a["w_fill"])
-			specs.append({"name": n, "circle": false, "length": length, "w_fill": w})
-			specs.append({"name": n + "#s", "circle": false, "length": length,
-					"w_fill": w + eff * 2.0})
+			specs.append({"name": n, "circle": false, "length": p.length,
+					"w_fill": p.fill_l.width})
+			specs.append({"name": stroke_key(n), "circle": false, "length": p.length,
+					"w_fill": p.fill_l.width + eff * 2.0})
+	for a in Armor.atlas_specs():
+		var n := String(a["name"])
+		specs.append(a)
+		if bool(a.get("circle", false)):
+			specs.append({"name": stroke_key(n), "circle": true,
+					"r_fill": float(a["r_fill"]) + eff})
+		else:
+			specs.append({"name": stroke_key(n), "circle": false,
+					"length": float(a["length"]), "w_fill": float(a["w_fill"]) + eff * 2.0})
+	return specs

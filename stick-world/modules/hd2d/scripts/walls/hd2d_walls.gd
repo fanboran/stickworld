@@ -88,9 +88,9 @@ func _box(root: Node3D, mat: Material, size: Vector3, pos: Vector3) -> void:
 ## （z1>z0，近端更大）。返回段根 Node3D（调用方持有引用管理损毁 visible）。
 func spawn_wall_run(x_px: float, z0_px: float, z1_px: float, tier: int) -> Node3D:
 	var h: float = [2.7, 5.3, 8.0][clampi(tier, 1, 3) - 1]
-	var x: float = x_px / 24.0
-	var z0: float = (z0_px - 516.0) / 24.0
-	var z1: float = (z1_px - 516.0) / 24.0
+	var x: float = Hd2dPlacement.px_to_cells(x_px)
+	var z0: float = Hd2dPlacement.ground_z(z0_px)
+	var z1: float = Hd2dPlacement.ground_z(z1_px)
 	var mat := _wall_material(Color(0.85, 0.83, 0.79) if tier > 1 else Color(0.72, 0.64, 0.50))
 	var root := Node3D.new()
 	root.name = "SiegeWallT%d" % tier

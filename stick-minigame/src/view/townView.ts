@@ -35,7 +35,7 @@ export function buildTownView(s: GameState, layout: Layout, life: TownLife): Tow
 }
 
 function spotView(s: GameState, sp: Spot, life: TownLife): TownBuilding {
-  const fresh = (life.freshUntil.get(sp.key) ?? -1) > life.clock;
+  const fresh = life.fxs.isFresh(sp.key, life.clock);
   const order = s.buildOrders.find(o => (sp.b === 'plot' ? o.idx < 0 && o.side === sp.side : o.b === sp.b && o.idx === sp.idx));
   const build = order ? { progress: orderProgress(order), phase: orderPhase(order), waiting: orderWaiting(order) } : null;
   const base = { key: sp.key, x: sp.x, w: sp.w, build, fresh };

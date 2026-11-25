@@ -33,12 +33,15 @@ func get_ground_lift_world(x: float, z: float) -> float:
 ## 2D 画布域抬升（px，zoom=1 基准）：世界抬升 × 24 × cosθ——与角色 billboard
 ## 脚底抬升同源同值，宿主 remap_fx_pos 消费，青箱/FX/黄线随之贴到抬升后的地面
 func get_ground_lift_px(x_px: float, y_px: float) -> float:
-	var z: float = (y_px - 516.0) / 24.0
+	var z: float = Hd2dPlacement.ground_z(y_px)
 	return get_ground_lift_world(x_px / 24.0, z) * 24.0 * cos(deg_to_rad(w.TILT_DEG))
 
 
+## 铺地皮面（世界锚定三平面 UV）。tex_name = 游戏档贴图名（ground_tiles/ 下）；
+## mat 非空 = 调用方自带材质（如草皮合成材质），跳过本函数的材质装配。
 func _add_ground_plane_at(tex_name: String, cx: float, width: float,
-		z0: float, z1: float, y: float, tile: float, tint: Color) -> void:
+		z0: float, z1: float, y: float, tile: float, tint: Color,
+		mat: Material = null) -> void:
 	var depth := z1 - z0
 	if depth <= 0.0:
 		return
@@ -47,15 +50,31 @@ func _add_ground_plane_at(tex_name: String, cx: float, width: float,
 	var mi := MeshInstance3D.new()
 	mi.mesh = pm
 	mi.position = Vector3(cx, y, (z0 + z1) * 0.5)
+	if mat == null:
+		mi.material_override = _plane_material(tex_name, tile, tint)
+	else:
+		mi.material_override = mat
+	mi.name = "Seg_" + tex_name.get_basename()
+	w._ground_root.add_child(mi)
+	# 小地图地表账本（格口径；消费见门面 get_minimap_layout）
+	_ground_strips.append([cx, width, tex_name, tint])
+	w._minimap_layout_cache = {}
+
+
+## 地皮材质（世界锚定三平面 UV）：优先高清 albedo（src/<键>_alb.png = 512），否则
+## 退回游戏档贴图；法线只认高清变体（src/<键>_nrm.png / _nrm_512.png）——游戏档
+## 128 法线在俯角掠射下会被 mip 糊成噪斑。
+## 所有地皮采样同一张全球网格（创始人 2026-09-15：前后景地面必须连续对齐）——
+## 同材质跨带无缝续接、缩放全局一致；贴图每 tile 格重复一次，各带 tile 常量即
+## 该材质的表观纹样大小
+func _plane_material(tex_name: String, tile: float, tint: Color) -> StandardMaterial3D:
 	var gm := StandardMaterial3D.new()
-	# 优先高清 albedo（src/<key>_alb.png = 512），否则退回游戏档 <key>
 	var base := tex_name.get_basename().replace("_128", "")   # 高清图不带 _128 后缀
 	var t: Texture2D = w._tex_abs_soft(w._temp + w.GROUND_DIR + "src/" + base + "_alb.png")
 	if t == null:
 		t = w._tex_abs(w._temp + w.GROUND_DIR + tex_name)
 	if t != null:
 		gm.albedo_texture = t
-	# 法线（深度）：src/<key>_nrm.png
 	var nt: Texture2D = w._tex_abs_soft(w._temp + w.GROUND_DIR + "src/" + base + "_nrm.png")
 	if nt == null:
 		nt = w._tex_abs_soft(w._temp + w.GROUND_DIR + "src/" + base + "_nrm_512.png")
@@ -65,19 +84,57 @@ func _add_ground_plane_at(tex_name: String, cx: float, width: float,
 		gm.normal_scale = 1.0
 	gm.albedo_color = tint
 	gm.roughness = 0.95
-	# 世界坐标锚定三平面 UV（创始人 2026-09-15：前后景地面必须连续对齐）——
-	# 所有地皮采样同一张全球网格：同材质跨带无缝续接、缩放全局一致；
-	# 贴图每 tile 格重复一次，各带 tile 常量即该材质的表观纹样大小
 	gm.uv1_triplanar = true
 	gm.uv1_world_triplanar = true
 	gm.uv1_scale = Vector3.ONE / tile
 	gm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return gm
+
+
+## 街面脏旧遮罩的世界锚定平铺周期（格）：遮罩名义 8 格一张，拉大到 16 格——
+## 脏旧斑的尺度须明显大于石板/卵石贴图的纹样（5~10 格），才读作"大片地面有明暗"
+const WEAR_TILE := 16.0
+
+
+## 街面脏旧叠加层（单材质质感层次）：在城内石板地面（台面 + 背景地面带）与石板
+## 路面上各盖一层不受光的黑色 alpha 混合面，alpha = 管线导出的脏旧遮罩
+## （ground_tiles/wear_mask.png，与斑驳乘图同源；生成见 ground_tiles.export_wear_mask）。
+##
+## 地面仍是"城内一个材质"——本层只做**同一材质内**的大尺度明暗与脏旧变化，打断
+## 小贴图周期平铺的均匀感，不引入第二种铺装材质。遮罩各向同性、无方向性，不会叠
+## 出横贯的条带（条带图暗带每 tile 复现的教训见门面地面段的注）。走世界锚定三平面
+## UV，两块面共用同一张全球网格、跨带连续；小地图地表账不记这一层（地表材质归属
+## 不变）。遮罩缺失（未入库）则整层不建，地面维持原样。
+func _add_street_wear(width: float, far_z: float, plat_y: float) -> void:
+	var mask: Texture2D = w._tex_abs_soft(w._temp + w.GROUND_DIR + "wear_mask.png")
+	if mask == null:
+		return
+	_wear_plane(mask, width, far_z, w.BAND_SIDEWALK.y, plat_y + 0.006)
+	_wear_plane(mask, width, w.BAND_ROAD.x, w.BAND_ROAD.y, 0.026)
+
+
+func _wear_plane(mask: Texture2D, width: float, z0: float, z1: float, y: float) -> void:
+	var depth := z1 - z0
+	if depth <= 0.0:
+		return
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(width, depth)
+	var mi := MeshInstance3D.new()
+	mi.mesh = pm
+	mi.position = Vector3(0.0, y, (z0 + z1) * 0.5)
+	var gm := StandardMaterial3D.new()
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.albedo_color = Color(0.0, 0.0, 0.0, 1.0)
+	gm.albedo_texture = mask
+	gm.uv1_triplanar = true
+	gm.uv1_world_triplanar = true
+	gm.uv1_scale = Vector3.ONE / WEAR_TILE
+	gm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mi.material_override = gm
-	mi.name = "Seg_" + tex_name.get_basename()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.name = "StreetWear"
 	w._ground_root.add_child(mi)
-	# 小地图地表账本（格口径；消费见门面 get_minimap_layout）
-	_ground_strips.append([cx, width, tex_name, tint])
-	w._minimap_layout_cache = {}
 
 
 func _add_ground_plane(tex_name: String, z0: float, z1: float, y: float,

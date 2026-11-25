@@ -273,31 +273,16 @@ func _parse_part(cont: Node2D, widx: int) -> void:
 	_parts.append(p)
 
 
-## 从实建部件拼图集规格（char_joint_atlas.ensure 的输入契约见其类头）。
-## 几何两遍（裁决#24）：每部件双格位——填充 + 描边（线宽 +2×eff / 圆半径
-## +eff，画布 stroke 公式同款；格位居中契约保证描边环与填充同心，环带宽
-## 恒为 eff）。eff 用量化档（_eff_q），指纹随档稳定。
+## 从部件拼图集规格（char_joint_atlas.ensure 的输入契约见其类头）。
+## 本体在皮肤子域（规范序：身体件树序 + 护甲件部件表序，与可见集无关——
+## 换装零重烘，见 char_rig_3d_skin.build_specs）；几何两遍（裁决#24）：
+## 每部件双格位——填充 + 描边（线宽 +2×eff / 圆半径 +eff）。
 func _build_specs() -> Array:
-	var specs := []
-	var seen := {}
-	var eff := maxf(_eff_q, 0.5)
-	for p in _parts:
-		var n: String = p.cont.name
-		seen[n] = true
-		if p.fill_p != null:
-			specs.append({"name": n, "circle": true, "r_fill": p.r_fill})
-			specs.append({"name": _stroke_key(n), "circle": true, "r_fill": p.r_fill + eff})
-		else:
-			specs.append({"name": n, "circle": false, "length": p.length,
-					"w_fill": p.fill_l.width})
-			specs.append({"name": _stroke_key(n), "circle": false, "length": p.length,
-					"w_fill": p.fill_l.width + eff * 2.0})
-	_skin.append_atlas_specs(specs, seen, eff)
-	return specs
+	return _skin.build_specs(self)
 
 
 static func _stroke_key(name: String) -> String:
-	return name + "#s"
+	return SkinDomain.stroke_key(name)
 
 
 func _build_shadow() -> void:

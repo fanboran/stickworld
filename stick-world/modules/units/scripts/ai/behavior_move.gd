@@ -478,7 +478,7 @@ func _ranged_walk_by_shot(blocker: Node) -> bool:
 	if weapon == null or not is_instance_valid(weapon) or not ("weapon_type" in weapon):
 		return false
 	var wt: int = int(weapon.weapon_type)
-	if wt != ScriptBehaviorProfiles.BOW and wt != ScriptBehaviorProfiles.STAFF:
+	if not ScriptBehaviorProfiles.is_ranged(wt):
 		return false
 	var attack_range: float = weapon.attack_range if "attack_range" in weapon else 0.0
 	if entity.global_position.distance_to(blocker.global_position) > attack_range:

@@ -15,9 +15,12 @@ var _boil := SketchBoil.new()   # boiling 相位（种子+节拍公共件，_dra
 func _ready() -> void:
 	_boil.reset()
 	if direction == Dir.HORIZONTAL:
-		custom_minimum_size = Vector2(0, maxf(custom_minimum_size.y, 8.0))
+		custom_minimum_size = Vector2(custom_minimum_size.x, maxf(custom_minimum_size.y, 8.0))
 	else:
-		custom_minimum_size = Vector2(maxf(custom_minimum_size.x, 8.0), 0)
+		# 竖直分隔线必须保留高度：顶栏 HBox 里高度由 custom_minimum_size.y 撑起，
+		# 归零会让 size.y=0 画出一条反向短划（此前只有水平用法，竖直分支未踩到）。
+		custom_minimum_size = Vector2(maxf(custom_minimum_size.x, 2.0),
+				maxf(custom_minimum_size.y, 20.0))
 	resized.connect(queue_redraw)
 
 

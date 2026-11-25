@@ -11,29 +11,61 @@ extends RefCounted
 
 ## 武器类型 → 兵种数值 def（config/units/stickmen.tres 行 id）。
 ## 键 = WeaponMount.WeaponType 枚举值的本地等值整数（int 键查表与枚举键逐位等价）：
-##   SWORD=0, SPEAR=1, BOW=2, PICKAXE=3, STAFF=4, MERIC=5（NONE=6 无 def 不入表）。
+##   SWORD=0, SPEAR=1, BOW=2, PICKAXE=3, STAFF=4, MERIC=5, NONE=6（无 def 不入表），
+##   AXE=7, HAMMER=8, HALBERD=9, CROSSBOW=10, SLING=11（战斗线新武器）。
 ## 先例（behavior_profiles.gd）：本地常量避免跨类依赖。
-## P5 数值校准：HP/伤害/冷却以 SWL wiki Normal 模式面板值为真值落表，
+## P5 数值校准：HP/伤害/冷却以 SWL wiki Normal 模式面板值为锚点落表，
 ## 武器挂载在 _reload_weapons 时按此映射读 BalanceConfig 覆盖 @export 默认。
+## 战斗平衡批次重调：普通兵 3~4 刀死（HP/伤害比 0.25~0.33，战斗平衡表口径）。
 const WEAPON_DEF_ID: Dictionary = {
-	0: "stm_sword_001",  ## WeaponType.SWORD
-	1: "stm_spear_001",  ## WeaponType.SPEAR
-	2: "stm_bow_001",    ## WeaponType.BOW
-	3: "stm_miner_001",  ## WeaponType.PICKAXE
-	4: "stm_staff_001",  ## WeaponType.STAFF
-	5: "stm_meric_001",  ## WeaponType.MERIC
+	0: "stm_sword_001",     ## WeaponType.SWORD
+	1: "stm_spear_001",     ## WeaponType.SPEAR
+	2: "stm_bow_001",       ## WeaponType.BOW
+	3: "stm_miner_001",     ## WeaponType.PICKAXE
+	4: "stm_staff_001",     ## WeaponType.STAFF
+	5: "stm_meric_001",     ## WeaponType.MERIC
+	7: "stm_axe_001",       ## WeaponType.AXE
+	8: "stm_hammer_001",    ## WeaponType.HAMMER
+	9: "stm_halberd_001",   ## WeaponType.HALBERD
+	10: "stm_crossbow_001", ## WeaponType.CROSSBOW
+	11: "stm_slinger_001",  ## WeaponType.SLING
 }
 
 ## 冷却 vs 动画检查告警去重（每武器类型只告警一次，防逐单位刷屏）
 static var _cooldown_warned: Dictionary = {}
 
 
+## 武器身份落载（WeaponStats 表 → mount 运行时字段）：
+## 射程/二线/横扫人数与扇角/穿透族/破甲/击退倍率/眩晕/拒马。
+## 代码表无条件生效（BalanceConfig 未装载的测试场景同样吃武器身份）；
+## NONE = 徒手（射程归零不可攻击）。
+static func _apply_weapon_identity(mount) -> void:
+	var st: Dictionary = mount.ScriptWeaponStats.get_stats(int(mount.weapon_type))
+	var is_none: bool = int(mount.weapon_type) == 6  ## WeaponType.NONE（本地等值，先例本地常量）
+	mount.attack_range = 0.0 if is_none else float(st["range"])
+	mount.attack_range_second_line = 0.0 if is_none else float(st["second_line"])
+	mount.number_of_units_that_can_hit = 1 if is_none else int(st["sweep_count"])
+	mount.strike_arc_half_angle = float(st["sweep_half_angle"])
+	mount.pierce_max = 1 if is_none else int(st["pierce_max"])
+	mount.pierce_extra = float(st["pierce_extra"])
+	mount.pierce_falloff = float(st["pierce_falloff"])
+	mount.armor_pen = float(st["armor_pen"])
+	mount.knockback_mult = float(st["knockback_mult"])
+	mount.knockback_chain = bool(st["knockback_chain"])
+	mount.stun_time = float(st["stun_time"])
+	mount.anti_charge = float(st["anti_charge"])
+
+
 ## 从 BalanceConfig 读兵种数值并覆盖（读不到/未装载保持 @export 默认，零回归）。
-## 数据源：stickmen.tres SWL 校准行（P5 批次 2，namu wiki Normal 模式面板值）。
+## 数据源：stickmen.tres SWL 校准行（P5 批次 2 锚点 + 战斗平衡批次重调：
+## 普通兵 3~4 刀死，HP/伤害比 0.25~0.33——见 docs/项目/交接/战斗平衡表.md）。
 ## 整行读取（get_value(行路径) 返回行字典）——逐字段 get_value 会对缺列行刷警告。
+## 武器身份段（射程/横扫/穿透/破甲/眩晕/击退/拒马）来自 WeaponStats 代码表，
+## 无论 BalanceConfig 是否装载都落载（独立测试场景同样吃武器身份）。
 static func apply(mount) -> void:
+	_apply_weapon_identity(mount)
 	if BalanceConfig == null or BalanceConfig.data.is_empty():
-		return  # 独立测试场景未装载 BalanceConfig（system_setup 未跑），跳过避免刷警告
+		return  # 独立测试场景未装载 BalanceConfig（system_setup 未跑），伤害/冷却保持手工值
 	var def_id: String = str(WEAPON_DEF_ID.get(mount.weapon_type, ""))
 	if def_id.is_empty():
 		return
@@ -41,12 +73,18 @@ static func apply(mount) -> void:
 	if not (row_v is Dictionary):
 		return
 	var row: Dictionary = row_v
+	var wt: int = int(mount.weapon_type)
 	# Excel 空单元格经管线导出为 null：float(null) 会抛"Nonexistent float constructor"，
 	# 数值列统一先判 null 再转换，缺列/空值保持代码默认（零回归）
+	# 一次挥击伤害 = 兵种 base_attack × 武器威力乘子（威力差异归武器表）
 	if _num_or_zero(row, "base_attack") > 0.0:
-		mount.damage = _num_or_zero(row, "base_attack")
+		mount.damage = _num_or_zero(row, "base_attack") \
+				* float(mount.ScriptWeaponStats.get_stats(wt)["damage_mult"])
+	# 冷却：兵种行 attack_cooldown 优先（持阵/施法节奏锚点），缺列回落武器表基准
 	if _num_or_zero(row, "attack_cooldown") > 0.0:
 		mount.cooldown = _num_or_zero(row, "attack_cooldown")
+	else:
+		mount.cooldown = mount.ScriptWeaponStats.effective_cooldown(wt, 0.0)
 	if row.get("head_shot_bonus_damage") != null:
 		mount.head_shot_bonus_damage = _num_or_zero(row, "head_shot_bonus_damage")
 	if not mount._hp_calibrated and _num_or_zero(row, "base_hp") > 0.0:

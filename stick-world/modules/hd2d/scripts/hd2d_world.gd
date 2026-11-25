@@ -48,6 +48,7 @@ const Hd2dCards := preload("res://modules/hd2d/scripts/cards/hd2d_cards.gd")
 const Hd2dWindowMask := preload("res://modules/hd2d/scripts/cards/hd2d_window_mask.gd")
 const Hd2dStreetPlacer := preload("res://modules/hd2d/scripts/placer/hd2d_street_placer.gd")
 const Hd2dGround := preload("res://modules/hd2d/scripts/ground/hd2d_ground.gd")
+const Hd2dGrass := preload("res://modules/hd2d/scripts/ground/hd2d_grass.gd")
 const Hd2dWalls := preload("res://modules/hd2d/scripts/walls/hd2d_walls.gd")
 const Hd2dCharStage := preload("res://modules/hd2d/scripts/char_stage/hd2d_char_stage.gd")
 const Hd2dSkyCelestial := preload("res://modules/hd2d/scripts/sky/hd2d_sky_celestial.gd")
@@ -178,6 +179,7 @@ var _bf_ground_ratio := -1.0
 var cards := Hd2dCards.new()                 # 卡呈现域（材质/落位/接地影/画面宽）
 var placer := Hd2dStreetPlacer.new()         # 摆街域（前排求解/背景层/道具自然物）
 var ground := Hd2dGround.new()               # 地面域（分带/镶边/抬升/地表账本）
+var grass := Hd2dGrass.new()                 # 草地域（草皮材质合成/翻转变体宏图/草面铺设）
 var walls := Hd2dWalls.new()                 # 城墙域（墙板/门楼几何）
 var char_stage := Hd2dCharStage.new()        # 角色舞台域（关节烘焙装配）
 var sky := Hd2dSkyCelestial.new()            # 天幕天体域（天幕 quad/日月弧线/云牌装配）
@@ -273,6 +275,7 @@ func _ready() -> void:
 	placer.w = self
 	solids.w = self
 	ground.w = self
+	grass.w = self
 	walls.w = self
 	char_stage.w = self
 	sky.w = self
@@ -506,8 +509,7 @@ func get_gates() -> Array:
 	]
 
 
-## 墙线取值（格）：手摆主街 = WALL_X；布局驱动（算法村/生成器）= 布局半宽
-## ——城墙位置由布局宽度推导（城市扩建墙自动前移的运行时根基）。
+## 墙线取值（格）：手摆主街 = WALL_X；布局驱动 = 布局半宽（扩建墙自动前移）。
 func _wall_x() -> float:
 	if not _layout.is_empty():
 		var w: float = get_layout_width()
@@ -521,8 +523,7 @@ func get_wall_x() -> float:
 	return _wall_x()
 
 
-## 摆街域（前排求解器/道具卡装配/卡底留白与 base_cut 数学）随卡组件与摆街
-## 组件（cards / placer）——本面只留 duck 委托与数据消费口。
+## 摆街域（cards/placer 组件）——本面只留 duck 委托与数据消费口。
 
 
 ## 宿主按资源分布算法落卡（ResourceNode 点位 → 匹配自然物 PBR 卡，卡随点落）
@@ -530,36 +531,41 @@ func spawn_nature_card_at(card: String, x_px: float, y_px: float) -> void:
 	placer.spawn_nature_card_at(card, x_px, y_px)
 
 
-## 露天工位点（宿主转发给 TownLife 露天工位 duck）：台面上的铁砧=铁匠工位。
-## 返回 2D 行走带坐标（z → y 近似映射同 _place_nature）。
+## 落卡（攻城/工装 duck，Hd2dAPI 登记）：三库联合检索，本体在 cards 域。
+func spawn_card_at(card: String, x_px: float, y_px: float, opts: Dictionary = {}) -> Node3D:
+	return cards.spawn_card_at(card, x_px, y_px, opts)
+
+## 攻城城墙段（Hd2dAPI 登记）：生产同款石盒+垛口按档选高，本体在 walls 域。
+func spawn_wall_run(x_px: float, z0_px: float, z1_px: float, tier: int) -> Node3D:
+	return walls.spawn_wall_run(x_px, z0_px, z1_px, tier)
+
+
+## 露天工位点（TownLife duck）：台面铁砧；返回 2D 行走带坐标（同 _place_nature）。
 func get_open_work_sites() -> Array:
 	return placer.get_open_work_sites()
 
 
-## 布局道具表（宿主工位/NPC 出生点推导用；手摆模式返回空）
+## 布局道具表（工位/NPC 出生点推导用；手摆返回空）
 func get_layout_props() -> Array:
 	return placer.get_layout_props()
 
 
-## 布局驱动模式的街宽（格）；手摆主街返回 0（宿主用 tscn 边界）
+## 布局驱动模式的街宽（格）；手摆主街返回 0
 func get_layout_width() -> float:
 	return placer.get_layout_width()
 
 
-## 3D 街景横移（宿主按玩家 x 驱动；正交相机，视宽 74 格）
+## 3D 街景横移（宿主按玩家 x 驱动；正交相机）
 func set_cam_x(cx: float) -> void:
 	if _cam != null:
 		_cam.position.x = cx
 
 
-## 3D 相机缩放镜像——与 2D CameraRig **逐像素 1:1**（创始人：紫箱水平移动
-## 比角色快 / 蓝线与屏幕下边界不重合的根因 = 旧固定视宽 74 格在 1920 下
-## 25.9 px/格，与 2D 的 24 px/格差档，所有 2D 投影物相对 3D 世界漂移）。
-## 可视宽（格）= 2D 可视世界宽 px / 24 = DESIGN_HEIGHT·宽高比/(24·user_zoom)；
-## 纵向 px/格 随之同为 24。锚线 z_near 按"地面占屏幕下 1/3、天际线基线压
-## 1/3 线"的构图契约取值，缩放时钉死在屏幕底沿。
-## 推导：屏幕底沿地面 z = z_c + h_v/(2 sinθ)（z_c = P.z − P.y/tanθ，
-## h_v = DESIGN_HEIGHT/(24·user_zoom)）⇒ P.z = z_near − h_v/(2 sinθ) + P.y/tanθ。
+## 3D 相机缩放镜像——与 2D CameraRig **逐像素 1:1**（旧固定视宽 74 格在
+## 1920 下 25.9px/格 vs 2D 24px/格 差档 = 投影物漂移根因，创始人裁决）。
+## 可视宽（格）= DESIGN_HEIGHT·宽高比/(24·user_zoom)；纵向同为 24px/格。
+## 锚线 z_near 按"地面占屏下 1/3、天际线压 1/3 线"契约取值，缩放钉死底沿。
+## 推导：P.z = z_near − h_v/(2 sinθ) + P.y/tanθ（h_v = DESIGN_HEIGHT/(24·uz)）。
 func set_cam_zoom(user_zoom: float) -> void:
 	if _cam == null or user_zoom <= 0.05:
 		return
@@ -766,52 +772,28 @@ func _build_world() -> void:
 			else float(_bg_base_z.get(2, SKYLINE_Z - BG_LAYER_GAP * 2.0))
 	var wx: float = _wall_x()
 	var far_y: float = 0.0 if battlefield else PLAT_H
-	if battlefield:
-		# 战场地面：全幅绿草单一材质。近端铺到 z 210——缩放下限 0.25 档的
-		# 屏幕底沿锚线在 z 51.32/uz ≈ 205（set_cam_zoom 战场分支），铺到 115
-		# 会在深缩放档露出底沿外的天幕蓝条（创始人 2026-09-17 指认的"缩太小
-		# 出蓝条"在战场/资源图的另一半成因）；常态缩放档这段在画面外零开销。
-		# 木本杂物已清空
-			ground._add_ground_plane_at("grass_alb_128.png", 0.0, 600.0,
-				0.0, 210.0, 0.0, 8.0, GRASS_TINT)
-	else:
+	# 草地（全幅底层 + 街景墙外远景草带；战场全幅单面）：材质合成与铺设归草地域
+	grass.build(battlefield, far_z, maxf(wx + 30.0, _bg_span_x + 2.0), far_y, wx)
+	if not battlefield:
 		# 远景地面带（与台面同高 y=PLAT_H，**与台面同一块面、代码里同一段**）：
 		# 城内段 flagstone 石板从第三层楼根拉通到台面外缘（创始人 2026-09-16：
-		# 整个城内一个材质；2026-09-17：与台面合并成一块，不再分段），墙外段
-		# 草地条铺到第三排楼根外 2 格，全程淡草色与城外近野同色不断缝。材质用
+		# 整个城内一个材质；2026-09-17：与台面合并成一块，不再分段）。材质用
 		# flagstone 干净方板——band_shoulder_stone 是贴墙根条带图，顶缘墙根
 		# 暗带在世界锚定平铺下每 tile 复现成横贯的"污渍带"（创始人
 		# 2026-09-16 指认），平铺地皮一律不用条带图。
 		ground._add_ground_plane_at("flagstone_128.png", 0.0, wx * 2.0,
 			far_z, BAND_SIDEWALK.y, far_y, 5.0, Color(1.04, 1.00, 0.93))
-		var far_x: float = maxf(wx + 30.0, _bg_span_x + 2.0)
-		ground._add_ground_plane_at("grass_alb_128.png", (wx + far_x) * 0.5, far_x - wx,
-			far_z, BAND_SIDEWALK.x, far_y, 8.0, Color(0.90, 0.93, 0.80))
-		ground._add_ground_plane_at("grass_alb_128.png", -(wx + far_x) * 0.5, far_x - wx,
-			far_z, BAND_SIDEWALK.x, far_y, 8.0, Color(0.90, 0.93, 0.80))
 	# 兜底大地皮：分段没铺到的区域露脸时防"露天空"（创始人：缩太小下边界
 	# 出现虚空）。这层压在所有分段之下（y=-0.05），远端与远景地皮同深（第三
-	# 层楼根）。近端到 z=40 防前缘露底。材质=草（创始人 2026-09-16：城外全是
-	# 草地，兜底同步换草防边缘露夯土）
+	# 层楼根）。近端到 z=40 防前缘露底。材质=草皮合成材质（与草面同一世界网格，
+	# 露脸处不断缝）
 	var fb_near: float = 50.0 if battlefield else 40.0
-	var fb_far: float = 0.0 if battlefield else far_z
-	var fb_depth: float = fb_near - fb_far
 	var fb_mesh := PlaneMesh.new()
-	fb_mesh.size = Vector2(1200.0, fb_depth)
+	fb_mesh.size = Vector2(1200.0, fb_near - far_z)
 	var fb_mi := MeshInstance3D.new()
 	fb_mi.mesh = fb_mesh
-	var fb_mat := StandardMaterial3D.new()
-	var fb_tex := _tex_abs(_temp + GROUND_DIR + "grass_alb_128.png")
-	if fb_tex != null:
-		fb_mat.albedo_texture = fb_tex
-	# 战场与街景同用淡草档（草色一色，见 GRASS_TINT 注）
-	fb_mat.albedo_color = GRASS_TINT
-	fb_mat.roughness = 0.95
-	fb_mat.uv1_triplanar = true
-	fb_mat.uv1_world_triplanar = true
-	fb_mat.uv1_scale = Vector3.ONE / 6.0
-	fb_mi.material_override = fb_mat
-	fb_mi.position = Vector3(0.0, -0.05, (fb_far + fb_near) * 0.5)
+	fb_mi.material_override = grass.material()
+	fb_mi.position = Vector3(0.0, -0.05, (far_z + fb_near) * 0.5)
 	fb_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	fb_mi.name = "GroundFallback"
 	_ground_root.add_child(fb_mi)
@@ -829,16 +811,13 @@ func _build_world() -> void:
 	if not battlefield:
 		# 地面两态（创始人 2026-09-16：城内全部中心城区石板、城外全是草地；
 		# 城乡过渡材质与稀疏草土退役，口径详见 HD-2D街景系统.md §三点五）。
-		# 草底层全幅先铺（y=0，远端同远景地皮一块远退到地平线，不分段），城内
-		# 石板分段压其上（路面 y 0.02 / 台面 0.65 防 z-fight）；淡草色与远景
-		# 墙外段同色（2026-09-17：城外全程一个色调，近野/远条不断缝）
-		ground._add_ground_plane_at("grass_alb_128.png", 0.0, 600.0,
-			far_z, BAND_ROAD.y, 0.0, 8.0, Color(0.90, 0.93, 0.80))
+		# 草底层由草地域全幅先铺（y=0），城内石板分段压其上（路面 y 0.02 防
+		# z-fight）
 		ground._add_ground_plane_at("band_road_stone_128.png", 0.0, wx * 2.0,
 			BAND_ROAD.x, BAND_ROAD.y, 0.02, 10.0, Color(0.86, 0.89, 0.96))
+		ground._add_street_wear(wx * 2.0, far_z, far_y)   # 脏旧叠加层（同材质内的大尺度明暗）
 
-	# --- 灯笼点光源（暖光；让"真 3D 光照"这条线可验证）---
-	# 战场无街灯（野外夜档靠月光档，不沿街布灯）
+	# --- 灯笼点光源（暖光；验证真 3D 光照）——战场无街灯（野外夜档靠月光）---
 	_lamp_root = Node3D.new()
 	_lamp_root.name = "Lamps"
 	add_child(_lamp_root)

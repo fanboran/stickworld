@@ -23,6 +23,7 @@ const DemoSript := preload("res://modules/economy/scripts/settlement_demo.gd")
 const SaveScript := preload("res://modules/economy/scripts/api_save.gd")
 const ActionsScript := preload("res://modules/economy/scripts/api_actions.gd")
 const FollowersScript := preload("res://modules/economy/scripts/api_followers.gd")
+const DefsScript := preload("res://modules/economy/scripts/api_defs.gd")
 var state: RefCounted = StateScript.new()
 var followers: RefCounted = FollowersScript.new()
 var _feed_seen: int = 0
@@ -241,7 +242,7 @@ func get_stall_info(org_id: String) -> String:
 
 func get_slot_candidates(slot_name: String) -> Array:
 	var out: Array = []
-	for def in _all_org_defs():
+	for def in DefsScript.all_org_defs():
 		if String(def.get("host", "")) == slot_name:
 			out.append(def)
 	return out
@@ -249,7 +250,7 @@ func get_slot_candidates(slot_name: String) -> Array:
 
 func get_build_candidates() -> Array:
 	var out: Array = []
-	for def in _all_building_defs():
+	for def in DefsScript.all_building_defs():
 		if not bool(def.get("prebuilt", false)):
 			out.append(def)
 	return out
@@ -257,16 +258,6 @@ func get_build_candidates() -> Array:
 
 func can_pay(cost: Dictionary) -> bool:
 	return state.can_pay(cost)
-
-
-func _all_org_defs() -> Array:
-	var all = DB.all_orgs()
-	return all.values() if all is Dictionary else all
-
-
-func _all_building_defs() -> Array:
-	var all = DB.all_buildings()
-	return all.values() if all is Dictionary else all
 
 
 # ─────────────────────────── 玩家操作 ────────────────────────────
@@ -354,6 +345,12 @@ func get_person_by_entity(entity_id: String) -> Dictionary:
 		if String(p.get("entity_id", "")) == entity_id:
 			return p
 	return {}
+
+
+## def 中文名查询（反馈文案/UI 用；kind = "building" | "org"）。
+## 外部不得 preload economy_db 内部文件取名字——本方法是唯一出口。
+func get_def_name(kind: String, id: String) -> String:
+	return DefsScript.def_name(kind, id)
 
 
 func _after_action() -> void:

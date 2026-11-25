@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://cprobejproj7"]
+
+[ext_resource type="Script" path="res://tests/dev/probe_projection.gd" id="1_pp"]
+
+[node name="ProbeProjection" type="Node"]
+script = ExtResource("1_pp")

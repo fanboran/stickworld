@@ -7,6 +7,7 @@ signal test_done(code: int)
 ## 3. Hd2dStreetMap 覆写：mock 压缩率驱动真实地图方法（不入树、不装配 3D 世界），
 ##    验证 remap/unmap 互逆、悬浮框 billboard 几何（脚线锚定+深度缩放）、
 ##    _hd 未就绪回退 2D 恒等
+## 4. Hd2dPlacement 落位换算（画布域 ↔ 场景域 / 视觉域薄壳）：基线锚点、方向、卡面宽
 
 @warning_ignore("shadowed_global_identifier")
 const TestRunner := preload("res://tests/core/test_runner.gd")
@@ -29,6 +30,7 @@ func _ready() -> void:
 	_runner.add_test("压缩率: k=sinθ 锚点值", _test_squash_k)
 	_runner.add_test("round-trip: 正逆互为精确逆", _test_round_trip)
 	_runner.add_test("MapBase: 2D 恒等协议", _test_map_base_identity)
+	_runner.add_test("Hd2dPlacement: 画布域↔场景域锚点/方向/卡面宽/视觉域薄壳", _test_placement_anchors)
 	_runner.add_test("Hd2dStreetMap: remap/unmap 互逆（mock k）", _test_street_remap_round_trip)
 	_runner.add_test("Hd2dStreetMap: 悬浮框 billboard 几何", _test_street_hover_rect)
 	_runner.add_test("Hd2dStreetMap: _hd 未就绪回退 2D 恒等", _test_street_fallback_identity)
@@ -72,6 +74,37 @@ func _make_street_map() -> Hd2dStreetMap:
 	var map := Hd2dStreetMap.new()
 	map._hd = _runner.track_node(MockHd.new())
 	return map
+
+
+## 落位换算（契约 §一~§二）：G ↔ S 的基线锚点、往返恒等、三条方向断言、
+## 卡面宽换算、视觉域薄壳与地图基线同步——改相机/换轨/改基线时的防回归锚
+func _test_placement_anchors() -> void:
+	_runner.assert_approx(Hd2dPlacement.ground_z(516.0), 0.0, 0.0001, "基线 y=516 → z=0")
+	_runner.assert_approx(Hd2dPlacement.ground_z(1284.0), 32.0, 0.0001, "战场出生线 y=1284 → z=32")
+	_runner.assert_approx(Hd2dPlacement.ground_y(32.0), 1284.0, 0.0001, "z=32 → y=1284")
+	for z: float in [-6.73, 0.0, 18.94, 93.1]:
+		_runner.assert_approx(Hd2dPlacement.ground_z(Hd2dPlacement.ground_y(z)), z, 0.0001,
+				"往返恒等 z=%s" % z)
+	var s: Vector3 = Hd2dPlacement.to_3d(Vector2(400.0, 1284.0))
+	_runner.assert_approx(s.x, 400.0 / 24.0, 0.0001, "x = gx / 24")
+	_runner.assert_approx(s.y, 0.0, 0.0001, "缺省高度 0 = 踩地")
+	_runner.assert_true(Hd2dPlacement.to_3d(Vector2(480.0, 516.0)).x
+			> Hd2dPlacement.to_3d(Vector2(0.0, 516.0)).x, "画布 x 大 → 场景 x 大（屏幕右）")
+	_runner.assert_true(Hd2dPlacement.ground_z(1000.0) > Hd2dPlacement.ground_z(600.0),
+			"画布 y 大 → 场景 z 大（近 = 屏幕下）")
+	_runner.assert_approx(Hd2dPlacement.to_3d(Vector2(0.0, 516.0), 3.0).y, 3.0, 0.0001, "高度向上")
+	_runner.assert_approx(Hd2dPlacement.card_width_px(382.0), 286.5, 0.01, "house_w8 卡面宽 286.5px")
+	var p := Vector2(120.0, 900.0)
+	var m2 := MapBase.new()
+	_runner.assert_true(Hd2dPlacement.to_visual(m2, p) == p, "2D 图 to_visual 恒等")
+	m2.free()
+	var sm := _make_street_map()
+	_runner.assert_true(Hd2dPlacement.to_visual(sm, p) == sm.remap_fx_pos(p),
+			"HD-2D 图 to_visual = remap_fx_pos")
+	_runner.assert_approx(sm.depth_y_min, Hd2dPlacement.DEFAULT_BASE_PX, 0.0001, "地图纵深基线 = 换算基线")
+	_runner.assert_approx(sm.walk_back_y, Hd2dPlacement.DEFAULT_BASE_PX, 0.0001, "行走带深界 = 基线")
+	sm.free()
+	_runner.assert_true(Hd2dPlacement.to_screen(null, Vector3.ZERO) == Vector2.ZERO, "空相机 → 零")
 
 
 func _test_street_remap_round_trip() -> void:

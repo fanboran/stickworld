@@ -5,7 +5,11 @@ extends RefCounted
 ## 纯静态纯函数：入参状态、出参结果，rng 显式传参（种子驱动，确定性契约）。
 ## 属主常量：TIERS / ZONE_POOLS / FLOAT_DEFS / TALL2_* / GAP_*。
 
-## 八档链（§一）。建筑数取档位区间下限（密度随扩建增长）。
+## 八档链（§一）。zones 的分区栋数是该档的**上限**（同名卡去重后只会更少）。
+## 游戏内只走得到三档：主街/村B = townlet，l1_settlement_00/06 = town，其余
+## L1 聚落 = city（hd2d_street_map.gd 的 SETTLEMENT_TIERS 是唯一入口）；
+## hamlet/village/burgh/capital/metropolis 只有出图工位（city_tier_shots）可达，
+## 不进游戏——街上有几栋楼最终应由聚落真实拥有的建筑决定，不是档位表。
 ## zones: 各分区建筑数；admin: 行政阶梯候选（§二，按档升级——取第一张已烘卡：
 ## hamlet~townlet 议事小屋 → town 镇政厅 → burgh/city 城市政厅（脊上钟楼）→
 ## capital 总督府 → metropolis 帝国宫殿）；furniture: 街具数（街具组已删、
@@ -32,9 +36,10 @@ const TIERS := {
 ## 分区 def 池（按级别窗口表《聚落等级与建筑分级》§三取**已烘卡**；运行时按
 ## card_widths 过滤，未烘的自动跳过——资产侧补烘后即生效，生成器无需改码）。
 ##
-## 写法 = 带权名单：同一张卡重复书写即加权（配额长于池时按书写序循环；池长于
-## 配额时先洗牌再取前 n 张——同档不同 seed 的楼群配比各异）。同名卡每区张数
-## 另受 DUP_CAP 约束。
+## 写法 = 带权名单：同一张卡重复书写即加权。池长于配额时先洗牌再取前 n 张
+## （同档不同 seed 的楼群配比各异）。**同名卡每区只取一张，2 层卡至多 2 张**
+## （连排街屋本就同款相邻）——落选的名额不补不顺延：街不用重复的楼凑长，
+## 楼不够多样时宁可街短。
 ##
 ## 窗口要点：
 ##   · 铁匠 3 级封顶：smithy1=Lv1（hamlet~townlet）→ smithy2/3=Lv2（village~city）
@@ -146,39 +151,19 @@ const ZONE_POOLS := {
 	},
 }
 
-## 同区同名卡张数上限。民居/店铺/作坊在真实城镇里本就成片重复；旧口径"非 2 层卡
-## 每区 1 张、2 层卡 2 张"会把大档居住区名义 14 栋压到 5 栋（同名全被去重吞掉），
-## 城市因此稀疏。上限按"现实中会同款成片"的程度分档：民居 4、店铺作坊 2~3、
-## 地标类（未登记者）1。未登记的 def 上限 1。
-const DUP_CAP := {
-	"house": 4, "cottage": 4, "townhouse": 4, "rowhouse": 4, "hayloft": 2, "shelter": 2,
-	"shop": 2, "bakery": 2, "tavern": 3, "flower_shop": 2,
-	# 店种立面变体卡（载体 shop[8]）：专精店种同城至多 1~2 家
-	"shop_butchery": 2, "shop_carpenter": 2, "shop_tailor": 2, "shop_weapons": 2,
-	"shop_books": 1, "shop_jeweller": 1, "shop_apothecary": 1,
-	"smithy1": 2, "smithy2": 2, "smithy3": 2, "smithy4": 3, "alchemy": 2,
-	"barn": 3, "stable": 3, "windmill": 2, "warehouse": 3, "waystation": 2,
-	"inn_post": 3, "coach_house": 2, "academy": 2, "barracks": 2, "guildhall": 1,
-}
-
-
-## 卡名的每区重复上限（卡名去 `_wN` 后查 DUP_CAP，未登记 = 1）
-static func dup_cap(card: String) -> int:
-	return int(DUP_CAP.get(card.rsplit("_w", true, 1)[0], 1))
-
-
 ## 浮动建筑（不属分区，随机插位）：教堂（Lv1 礼拜堂 cathedral[8] → town 起 Lv3
-## cathedral[16]）/ 修道院 / 法师塔（平行不占级）/ 城防塔，以及按窗口首现的公共
-## 建筑——兵营与图书馆 town 起、钟楼 city 起、学院/铸币厂/观星台 capital 起。
-## 同名重复书写 = 该档放 2 座（如首府/首都两座学院、首都两座法师塔）。
+## cathedral[16]）/ 修道院 / 法师塔（平行不占级）/ 城防塔。游戏内三档的名单是
+## 既有口径，不按窗口往里加市政/科研/宗教/宫殿类——这类体量等级等《建筑规制与
+## 模块化拼接》定档后再接；burgh/capital/metropolis 只有出图工位可达（学院/
+## 铸币厂/观星台/钟楼/兵营的窗口首现只在那里成立）。
+## 同名重复书写 = 该档放 2 座（如首府两座学院、首都两座法师塔）。
 const FLOAT_DEFS := {
 	"hamlet": ["cathedral_w8", "tower_w6"],
 	"village": ["abbey_w24", "cathedral_w8", "mage_tower_w8", "tower_w6"],
 	"townlet": ["abbey_w24", "cathedral_w8", "mage_tower_w8", "tower_w6"],
-	"town": ["cathedral_w16", "mage_tower_w8", "tower_w6", "barracks_w12", "library_w12"],
+	"town": ["cathedral_w16", "mage_tower_w8", "tower_w6"],
 	"burgh": ["cathedral_w16", "mage_tower_w8", "tower_w6", "barracks_w12", "library_w12"],
-	"city": ["cathedral_w16", "mage_tower_w8", "tower_w6", "library_w12", "barracks_w12",
-		"belfry_w6"],
+	"city": ["cathedral_w16", "mage_tower_w8", "tower_w6", "library_w12"],
 	"capital": ["cathedral_w16", "mage_tower_w8", "tower_w6", "academy_w12", "academy_w16",
 		"mint_w12", "belfry_w6", "observatory_w8"],
 	"metropolis": ["cathedral_w16", "abbey_w24", "mage_tower_w8", "mage_tower_w8", "tower_w6",
@@ -233,10 +218,11 @@ static func _step_zone_queues(prof: Dictionary, pools: Dictionary,
 		sides[z] = s
 		load[s] = float(load[s]) + zload
 
-	# ── 2. 各区塞够建筑（未烘卡过滤 + 同名卡受 DUP_CAP 约束）
+	# ── 2. 各区塞够建筑（未烘卡过滤 + 同名卡去重）
 	# 池长于配额 → 先洗牌再取前 n 张（按池内重复数加权的不放回抽样：同档不同
-	# seed 的楼群配比各异）；池不长于配额 → 按书写序循环。同名卡超出上限的
-	# 落选——上限表见 DUP_CAP（民居成片、地标唯一）。
+	# seed 的楼群配比各异）；池不长于配额 → 按书写序循环。同名卡每区只取一张，
+	# 2 层卡（TALL2_DEFS，连排街屋本就同款相邻）放宽到 2 张；落选的名额不补、
+	# 不顺延——分区配额是上限，栋数不靠重复同名卡凑。
 	var queues: Dictionary = {}
 	for z: String in zones:
 		var defs: Array = []
@@ -247,7 +233,9 @@ static func _step_zone_queues(prof: Dictionary, pools: Dictionary,
 			_shuffle_rng(src, rng)
 		for i in n:
 			var d: String = str(src[i % src.size()])
-			if widths.has(d) and defs.count(d) < dup_cap(d):
+			var dup_ok: bool = TALL2_DEFS.has(d.rsplit("_w", true, 1)[0]) \
+					and defs.count(d) < 2
+			if widths.has(d) and (not d in defs or dup_ok):
 				defs.append(d)
 		if defs.is_empty():
 			defs.append("house_w8")   # 池全未烘兜底（民居通用填充件）

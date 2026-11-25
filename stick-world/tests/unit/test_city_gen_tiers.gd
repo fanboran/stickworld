@@ -15,6 +15,8 @@ signal test_done(code: int)
 ##   4. 街具零穿模 + 契约键（plan 结构）
 ##   5. 物化链：各档行政卡可物化为行政厅实体；池内映射表外的 def 均已显式登记
 ##      为纯视觉（选池换卡若换到映射表外，行政厅/工位宿主会被静默跳过）
+##   6. 游戏内链路：进图实际生成的街只用三档、浮动名单不扩、前排栋数不超上限
+##      （街的规模不由档位表/选池往上加）
 ##
 ## batch 准入：纯逻辑（CityGen 全静态纯函数读盘元数据），零 autoload 触碰。
 
@@ -43,6 +45,19 @@ const VISUAL_ONLY_DEFS: Array[String] = [
 	"shop_jeweller", "shop_tailor", "shop_weapons",
 ]
 
+## 游戏内各档前排栋数上限（不含两端城门楼）：回退"放开民居重复上限"后游戏内
+## 逐街实测的最大值。基线为 18/20/26，city 多的 1 栋来自选池里不同卡更多、去重
+## 落选更少，不是重复。街长不靠选池/浮动名单/重复同名卡往上加——楼不够多样时
+## 宁可街短；街的规模最终由聚落真实拥有的建筑决定。
+const INGAME_FRONT_CAP := {"townlet": 18, "town": 20, "city": 27}
+## 游戏内三档的浮动建筑名单（既有口径）：市政/科研/宗教/宫殿类的窗口首现不进
+## 游戏内，体量等级定档后再接。
+const INGAME_FLOATS := {
+	"townlet": ["abbey_w24", "cathedral_w8", "mage_tower_w8", "tower_w6"],
+	"town": ["cathedral_w16", "mage_tower_w8", "tower_w6"],
+	"city": ["cathedral_w16", "mage_tower_w8", "tower_w6", "library_w12"],
+}
+
 var _runner: TestRunner
 
 
@@ -55,6 +70,8 @@ func _ready() -> void:
 	_runner.add_test("产物: 8 档 × 3 seed 城门在两端 + 行政槽存在", _test_gates_and_admin)
 	_runner.add_test("物化: 各档行政槽可物化 + 池内映射表外 def 均已登记为纯视觉",
 			_test_materializable)
+	_runner.add_test("游戏内: 可达档 ⊆ 三档 + 浮动名单不扩 + 前排栋数不超上限",
+			_test_ingame_chain)
 	_runner.add_test("产物: 8 档 × 3 seed 街具同带互斥 + 契约键", _test_props_and_contract)
 	_runner.run()
 	print(_runner.summary())
@@ -217,6 +234,35 @@ func _test_materializable() -> void:
 		stray.sort()
 		_runner.assert_true(stray.is_empty(),
 				"%s 池内映射表外 def 均已登记为纯视觉: %s" % [t, ", ".join(stray)])
+
+
+## 游戏内链路口径：进图实际生成的街（map_id → 档 + hash 种子，与
+## Hd2dStreetMap._apply_hd_layout 同式）。① 可达的档只有三档——其余五档只有
+## 出图工位用；② 三档的浮动名单不扩；③ 每条街的前排栋数不超过 INGAME_FRONT_CAP。
+func _test_ingame_chain() -> void:
+	var props: Dictionary = CityGen.prop_names()
+	var streets: Array = []   # [map_id, tier]
+	for mid: String in Hd2dStreetMap.DIRECT_LAYOUT_MAP_IDS:
+		streets.append([mid, "townlet"])   # 壳场景默认档（主街/村B）
+	for mid: String in Hd2dStreetMap.SETTLEMENT_TIERS:
+		streets.append([mid, str(Hd2dStreetMap.SETTLEMENT_TIERS[mid])])
+	_runner.assert_false(streets.is_empty(), "游戏内街清单非空")
+	for s: Variant in streets:
+		var tier := str(s[1])
+		var cap: int = int(INGAME_FRONT_CAP.get(tier, 0))
+		_runner.assert_true(cap > 0, "游戏内可达的档已登记上限: %s（%s）" % [tier, s[0]])
+		var plan: Dictionary = CityGen.generate(tier, hash("city:" + str(s[0])), props)
+		var n := 0
+		for b: Variant in plan["buildings"]:
+			if int(b["row"]) == 0 and str(b["card"]) != StreetLayout.GATE_DEF:
+				n += 1
+		_runner.assert_true(n <= cap, "%s（%s）前排 %d 栋 ≤ 上限 %d" % [s[0], tier, n, cap])
+	for tier: String in INGAME_FLOATS:
+		var cur: Array = (SeqPlan.FLOAT_DEFS[tier] as Array).duplicate()
+		var want: Array = (INGAME_FLOATS[tier] as Array).duplicate()
+		cur.sort()
+		want.sort()
+		_runner.assert_true(cur == want, "%s 浮动名单 = 游戏内既有口径（实 %s）" % [tier, cur])
 
 
 func _test_props_and_contract() -> void:

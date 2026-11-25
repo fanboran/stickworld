@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
-# 世界地图风格化截图工装启动器：先做脚本语法门禁（解析失败即时退出，不让进程空跑挂到超时），
+# 世界地图风格化截图工装启动器：先过脚本门禁（解析 / 编译错误即时退出，不让进程空跑挂到超时），
 # 再起真实渲染窗口拍图。参数透传 WC_GROUP / WC_TAG / WC_OUT / WC_ZOOM 环境变量。
 # 用法：bash tests/dev/run_world_culture_shots.sh [group] [tag]
 #   group = map | flags | races | all（默认 map）；tag = 文件名前缀（默认 shot）
+#
+# 门禁口径（--check-only --script 对主脚本）：
+#   · Parse Error 一律拦——含 preload 缺失、类型推断失败、非常量表达式赋 const；
+#   · 依赖脚本的真实错误在主脚本上只表现为 "Failed to compile depended scripts"，所以连带拦；
+#   · 但该模式不加载 autoload，"Identifier not found: <autoload 名>" 是假阳性，
+#     按 project.godot 的 autoload 名单剔除后再判。
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT="$(cd "$HERE/../.." && pwd)"
@@ -10,16 +16,23 @@ GODOT="${GODOT:-F:/SteamLibrary/steamapps/common/Godot Engine/godot.windows.opt.
 export WC_GROUP="${1:-${WC_GROUP:-map}}"
 export WC_TAG="${2:-${WC_TAG:-shot}}"
 
-# 语法门禁：--check-only 只解析不运行；解析报错即非零退出
 CHECK_LOG="$(mktemp)"
-"$GODOT" --headless --path "$PROJECT" --check-only --script res://tests/dev/world_culture_shots.gd >"$CHECK_LOG" 2>&1 || true
-# --check-only 不加载 autoload：Compile Error（WorldState/DebugApi 未找到）是该模式假阳性，
-# 只认 Parse Error（语法/preload 缺失/类型推断失败——真正会让场景空跑挂死的那一类）
-if grep -qE "Parse Error" "$CHECK_LOG"; then
-  echo "SYNTAX CHECK FAILED:"; grep -E "Parse Error" "$CHECK_LOG" | head -20; rm -f "$CHECK_LOG"; exit 2
+"$GODOT" --headless --path "$PROJECT" --check-only --script res://tests/dev/world_culture_shots.gd \
+  >"$CHECK_LOG" 2>&1 || true
+
+# autoload 名单 → 正则（WorldState|DebugApi|...），用于剔除 check-only 的假阳性
+AUTOLOAD_RE="$(sed -n '/^\[autoload\]/,/^\[/p' "$PROJECT/project.godot" | grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' | tr -d '=' | paste -sd'|' -)"
+REAL_ERRORS="$(grep -E 'SCRIPT ERROR' "$CHECK_LOG" \
+  | grep -vE "Identifier not found: (${AUTOLOAD_RE})\$" \
+  | grep -vE 'Failed to compile depended scripts' || true)"
+if grep -qE 'Parse Error' "$CHECK_LOG" || [ -n "$REAL_ERRORS" ]; then
+  echo "SYNTAX CHECK FAILED:"
+  grep -E 'Parse Error' -A1 "$CHECK_LOG" | head -30
+  echo "$REAL_ERRORS" | head -30
+  rm -f "$CHECK_LOG"; exit 2
 fi
 rm -f "$CHECK_LOG"
 
-# 真实渲染（窗口摆屏外）；--quit-after 兜底防挂死（帧数上限，正常路径脚本自己 quit）
-"$GODOT" --path "$PROJECT" --audio-driver Dummy --resolution 1920x1080 --position -3200,-2000 \
+# 真实渲染（窗口摆屏外）；看门狗节点兜底防挂死（主脚本解析失败时它仍会到点退出）
+"$GODOT" --path "$PROJECT" --audio-driver Dummy --position -3200,-2000 \
   res://tests/dev/world_culture_shots.tscn 2>&1 | grep -vE "rl_core|FileAccess::exists|Unreferenced static string"

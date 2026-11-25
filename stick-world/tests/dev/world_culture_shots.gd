@@ -85,7 +85,8 @@ func _shot_l3() -> void:
 	var center := Vector2(data.size, data.size) * 0.5
 	# 地形层（政治关）：等底图异步解码
 	_renderer_set_layers(renderer, [])
-	await _wait_until(func(): return data.terrain_texture != null)
+	await _wait_until(func() -> bool:
+		return WorldStyle.is_ready() or WorldStyle.state() == WorldStyle.State.FAILED)
 	await _hold(10)
 	_place(cam, fit, center)
 	await _hold(8)
@@ -121,7 +122,8 @@ func _shot_l2() -> void:
 		var cam := _make_camera(renderer)
 		renderer.set_data(data)
 		_renderer_set_layers(renderer, [])
-		await _wait_until(func(): return data.terrain_texture != null)
+		await _wait_until(func() -> bool:
+			return WorldStyle.is_ready() or WorldStyle.state() == WorldStyle.State.FAILED)
 		var ctx := Vector2(float(data.context_size.x), float(data.context_size.y))
 		var fit: float = minf(_vp_size.x / ctx.x, _vp_size.y / ctx.y) * 0.92
 		await _hold(10)

@@ -679,12 +679,14 @@ func _fill_legend() -> void:
 	if MapModeManager.is_layer_on(MapModeManager.Layer.RESOURCE):
 		entries.append_array(_resource_legend_entries())
 	if entries.is_empty():
-		# 全关：底图（l1_terrain.png）自身的说明性条目
+		# 全关：底图自身的说明性条目（水色 = 风格化底图色板，资源缺失回退 MapTokens 常量）
 		entries = [
-			{"color": MapRenderer.OCEAN_COLOR, "text": "海洋"},
-			{"color": MapRenderer.LAKE_COLOR, "text": "湖泊"},
+			{"color": WorldStyle.legend_color("sea", "mid", MapRenderer.OCEAN_COLOR), "text": "海洋"},
+			{"color": WorldStyle.legend_color("lake", "far", MapRenderer.LAKE_COLOR), "text": "湖泊"},
 		]
-		entries.append_array(MapRenderer.BIOME_LEGEND)
+		# 群系图例色 = 风格化底图色板（WorldStyle，与地表同一参数表）；资源缺失回退 MapTokens 常量
+		var biome_legend: Array = WorldStyle.biome_legend()
+		entries.append_array(biome_legend if not biome_legend.is_empty() else MapRenderer.BIOME_LEGEND)
 	_legend.set_title(title)
 	_legend.set_entries(entries)
 

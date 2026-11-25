@@ -19,6 +19,10 @@ class_name L3MapRenderer
 
 enum DisplayMode { MODE_L1, MODE_CITY }
 
+## 底面层绘制件：风格化底图 → [政治层] 政权 fill → 浮雕叠层的次序编排，
+## 以及资源缺失时各视图原有的底面链（map_style_base.gd）
+const _StyleBase := preload("res://modules/world_map/scripts/style/map_style_base.gd")
+
 var _data: L3WorldData = null
 var _camera: MapCamera = null
 
@@ -87,13 +91,12 @@ var _political_result: Image = null
 var _political_layer: Sprite2D = null
 
 ## 政治矢量 fill（边界超分 S3 主路线：共享弧拓扑 earcut 三角网，顶点色直烘
-## PoliticalLut 最终 RGB——解析边界任意缩放零马赛克，L2/L3 同一几何源）。
+## PoliticalLut 最终色——解析边界任意缩放零马赛克，L2/L3 同一几何源）。
 ## ⚠️ 画进本渲染器 _draw（draw_mesh，fill 先画即垫底）——实测 d3d12 下
 ## ShaderMaterial canvas mesh 与各种 z/挂载组合在 L3 场景均不渲染（矩阵实验
 ## 十九轮），唯 draw_mesh/_draw 与无材质顶点色可靠。LUT 改色走信号重烘顶点色。
 ## 空数组 = mask 回退
 var _political_fill_meshes: Array = []
-var _political_fill_codes := PackedInt32Array()
 
 ## 政治模式界线缓存（R8 层2 建，feedback2 A/C 重构）：全部从城块共享边邻接提取
 ## （单一几何源）。国界 3px 实线（亮）= 两侧均政权且不同；地区界 2px 长虚线 =
@@ -116,6 +119,8 @@ func set_data(data: L3WorldData) -> void:
 	_build_static_meshes()
 	_build_glow_outlines()
 	_ensure_l1_index()
+	# 风格化底图（地表 + 海洋，按世界坐标采样）先于旧底图触发：资源在位时旧底图不再加载
+	WorldStyle.ensure(_StyleBase.on_style_state.bind(self))
 	_ensure_terrain()
 	_ensure_label_layer()
 	queue_redraw()
@@ -347,6 +352,7 @@ func _build_layer_mesh(tiles: Array) -> Array:
 
 func _process(delta: float) -> void:
 	_poll_async_loads()
+	WorldStyle.poll()
 	# 当前位置流动光动画：相位推进 + 每帧重绘（mesh 均为缓存一次性 draw 命令，成本低）
 	if visible and not _glow_outlines.is_empty():
 		_glow_time += delta
@@ -437,6 +443,9 @@ func _load_political_async() -> void:
 ## 异步加载：地形模式底图（B2 程序着色 l3_terrain.png，TERRAIN 为默认模式 → set_data 即触发）
 func _ensure_terrain() -> void:
 	if _data == null or _data.terrain_texture != null or _terrain_thread != null:
+		return
+	# 风格化底图资源在位（加载中 / 就绪）= 地表由它提供，旧底图不加载；加载失败的回调会回到这里
+	if WorldStyle.state() != WorldStyle.State.MISSING:
 		return
 	_terrain_thread = Thread.new()
 	_terrain_thread.start(_load_terrain_async)
@@ -545,10 +554,8 @@ func _build_political_fill_parts(lut: PoliticalLut) -> Array:
 	var idx: PackedInt32Array = pm.get("fill_idx", PackedInt32Array())
 	if verts.is_empty() or idx.is_empty() or codes.size() < verts.size():
 		return []
-	_political_fill_codes = codes
-	var parts: Array = MapMeshBuilder.build_political_fill_parts(verts, codes, idx, lut)
-	MapMeshBuilder.setup_rebake_offsets(parts)
-	return parts
+	return MapMeshBuilder.build_political_fill_parts(verts, codes, idx, lut,
+			MapMeshBuilder.active_see_through_codes())
 
 
 ## LUT 改色（PoliticalLut.set_state_color）→ 重烘 fill 顶点色（调试低频操作）
@@ -558,57 +565,22 @@ func _on_lut_color_changed(_sid: String, _col: Color) -> void:
 	var lut := PoliticalLut.shared_from_states(_data.states)
 	if lut == null:
 		return
-	MapMeshBuilder.rebake_colors(_political_fill_meshes, _political_fill_codes, lut)
+	MapMeshBuilder.rebake_colors(_political_fill_meshes, lut, MapMeshBuilder.active_see_through_codes())
 	queue_redraw()
 
 
 func _draw() -> void:
 	if _data == null:
 		return
-	# 政治层两条路线（边界超分 S3）：矢量 fill（MeshInstance2D 垫底，不含海洋区）
-	# 优先；mask（Sprite2D 垫底，含海洋色空区）回退。未就绪时照常画海洋底 + 回退现状着色
+	# 政治层两条路线（边界超分 S3）：矢量 fill 优先；mask（Sprite2D 垫底）回退。
+	# 两者都未就绪时底面层照常出图 + 回退现状着色
 	var political_on := _political_on()
 	var political_vector := political_on 			and not _political_fill_meshes.is_empty()
 	var political_ready := political_vector 			or (political_on and _political_layer != null)
-	if not political_ready or political_vector:
-		# 1. 海洋背景（mask 路线自带海洋色空区，矢量路线必须画）
-		draw_rect(Rect2(Vector2.ZERO, Vector2(float(_data.size), float(_data.size))), OCEAN_COLOR)
-	if not political_on and _data.terrain_texture != null:
-		# 政治层关 = 地形底图路线（B2）：程序着色底图铺满全图（2048 纹理拉伸到 8192 网格，
-		# 与 city_preview 同法）；异步加载完成前回退现状填充层，解码完成后 queue_redraw 自动切上
-		draw_texture_rect(_data.terrain_texture,
-			Rect2(Vector2.ZERO, Vector2(float(_data.size), float(_data.size))), false)
-	elif political_ready:
-		# 政治模式：矢量路线 draw_mesh fill（自带海洋底矩形，先画=垫底），
-		# 后续 _draw 内容（界线/光流/hover）自然压其上；mask 路线层已垫底
-		if political_vector:
-			for fm in _political_fill_meshes:
-				draw_mesh(fm, null)
-	elif political_on:
-		_ensure_political()
-		if display_mode == DisplayMode.MODE_CITY:
-			_ensure_city_preview()
-			if _data.city_preview_texture != null:
-				draw_texture_rect(_data.city_preview_texture,
-					Rect2(Vector2.ZERO, Vector2(float(_data.size), float(_data.size))), false)
-		else:
-			if _l1_mesh != null:
-				draw_mesh(_l1_mesh, null)
-			if _l1_holes_mesh != null:
-				draw_mesh(_l1_holes_mesh, null)
-	elif display_mode == DisplayMode.MODE_CITY:
-		# 城市模式：直接贴 city_preview 栅格图（花花绿绿、零剖分、快）
-		_ensure_city_preview()
-		if _data.city_preview_texture != null:
-			draw_texture_rect(_data.city_preview_texture,
-				Rect2(Vector2.ZERO, Vector2(float(_data.size), float(_data.size))), false)
-		# 城市贴图像素是 2048 级，L2 边界/ hover 坐标在 8192 级 → 贴图拉伸到 8192 自带对齐
-	else:
-		# 2. 老 L1 模式：矢量 mesh
-		if _l1_mesh != null:
-			draw_mesh(_l1_mesh, null)
-		if _l1_holes_mesh != null:
-			draw_mesh(_l1_holes_mesh, null)
+	# 1./2. 底面层：风格化底图（地表 + 海洋，整图一张、渲染坐标 = 世界坐标）→
+	#    [政治层] 政权 fill（只管陆地，海 / 湖透出底图水面）→ 浮雕叠层；资源缺失时为原底面链
+	_StyleBase.draw_l3(self, political_on, political_ready, political_vector,
+			display_mode == DisplayMode.MODE_CITY)
 	# 3. 界线（R8 层2 分级 + feedback2 统一几何源）：政治模式 = 国界 3px 实线（亮）
 	#    + 地区界 2px 长虚线 + 自由城邦界 1px 细灰短虚线（§7.3-6 规范表，城块邻接
 	#    同源提取）；其他模式 = L2 地区常驻描边（现状语义）

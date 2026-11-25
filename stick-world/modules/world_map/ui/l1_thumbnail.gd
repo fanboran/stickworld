@@ -4,8 +4,9 @@ class_name L1Thumbnail
 ##
 ## 顶部小地图区（A3 Tab 三态的"顶部小地图"态）双窗并列：
 ##   ① 本城市地图 = Minimap（ui_global）   ② 本窗 = 出生 L1 世界缩略
-## 内容 = config/strategic_map/l1_base.png（出生 L1 视图上下文底图，与 Tab 大图
-## 同源数据、同色系），静态缩放显示，零运行时生成。
+## 内容 = 出生 L1 视图上下文的地表缩略：风格化世界底图按出生包 context 窗口裁出
+## （WorldStyle，与 Tab 大图同一张底图、同一世界坐标口径）；资源缺失时回退
+## config/strategic_map/l1_base.png。静态缩放显示。
 ## 当前位置标记（A3 验收增补）：出生 L1 轮廓天蓝流动光描边 + 出生城市中心
 ## 标记（白点 + 蓝色脉冲扩散环）——数据来自 L1WorldData（装配层喂数）。
 ## 交互：左键点击 → 发 open_l1_requested（装配层接线切到"原 Tab 大图"态）。
@@ -27,8 +28,10 @@ const GAP := 8.0
 const BORDER_WIDTH := 2.0
 const BORDER_COLOR := Color(0.15, 0.15, 0.15, 0.9)
 
-## 底图路径（出生 L1 视图上下文，export_l1_view_context.py 产出）
+## 回退底图路径（风格化底图缺失时用；出生 L1 视图上下文，export_l1_view_context.py 产出）
 const BASE_TEXTURE_PATH := "res://config/strategic_map/l1_base.png"
+## 风格化缩略图边长（窗口 SIZE 的 2 倍：高分屏下仍清晰；贴图 ↔ 出生包 context 等比）
+const STYLE_THUMB_PX := 240
 
 ## 当前位置流动描边（双色不透明：天蓝 ↔ 深蓝，与 M 大世界同视觉语言）+ 出生城市
 ## 中心标记（白点 + 蓝色脉冲扩散环，周期秒）
@@ -98,7 +101,20 @@ func set_map_data(data: L1WorldData) -> void:
 			if tile.settlement != null \
 					and tile.settlement.settlement_id == data.spawn_settlement_id:
 				_spawn_pos = tile.settlement.position * scale
-				break
+			break
+	WorldStyle.ensure(_on_style_state)
+	queue_redraw()
+
+
+## 风格化底图就绪 / 失败回调：就绪 → 换上出生包 context 窗口的风格化缩略；失败 → 保持回退底图
+func _on_style_state() -> void:
+	if _map_data == null or not WorldStyle.is_ready():
+		return
+	var world := Rect2i(Vector2i(_map_data.world_origin), Vector2i(_map_data.context_size))
+	var img := WorldStyle.context_image(world, Vector2i(STYLE_THUMB_PX, STYLE_THUMB_PX))
+	if img == null:
+		return
+	_texture = ImageTexture.create_from_image(img)
 	queue_redraw()
 
 

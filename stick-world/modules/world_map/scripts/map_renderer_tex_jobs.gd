@@ -27,7 +27,9 @@ func ensure() -> void:
 ## 装载是数据层事实，画不画由层开关定；若按城市层门控，先关后开会因装载
 ## 已过点而永远缺贴图（层开关与装载队列的时序耦合，已根除）
 func queue_static() -> void:
-	if _h._base_tex == null:
+	# 风格化底图资源在位（加载中 / 就绪）= 底图由它按本包 context 裁出（就绪回调落位，
+	# 见 map_style_base.gd#apply_l1_base），旧底图不入队；加载失败的回调会回到这里补入队
+	if _h._base_tex == null and not WorldStyle.supplying():
 		_queue_file("base", -1, "%s/%s" % [_h._data.base_dir, _h.BASE_TEXTURE])
 	if not _h._blob_ready:
 		for ti in SettlementBlob.TIER_COUNT:
@@ -126,6 +128,7 @@ func join() -> void:
 ## 每帧检查后台线程（宿主 _process 调用）：解码完成 → wait_to_finish + 主线程建
 ## ImageTexture 按 slot 归档；blob 三档齐 → 档位对账；随后补启动下一个任务
 func poll() -> void:
+	WorldStyle.poll()
 	if _h._tex_thread != null and not _h._tex_thread.is_alive():
 		_h._tex_result = _h._tex_thread.wait_to_finish()
 		_h._tex_thread = null

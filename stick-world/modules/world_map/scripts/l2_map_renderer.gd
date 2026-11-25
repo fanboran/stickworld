@@ -13,11 +13,18 @@ class_name L2MapRenderer
 ##   海洋背景 -> 湖泊(浅蓝) -> 相邻地区(灰色) -> 当前地区城市贴图
 ##   -> 相邻地区分界线(深色) -> hover 描边
 ## 性能：全部几何加载时一次性三角剖分合并为 ArrayMesh，每帧零 CPU 剖分。
+## 底面 = 风格化世界底图按世界坐标裁切出本地区 context 窗口（WorldStyle，三视图同一张）；
+## 政治层开时政权 fill 只管陆地，海 / 湖透出底图水面，其上叠浮雕叠层——底面层编排在
+## map_style_base.gd。资源缺失时走本文件原有的海洋 / 旧底图 / 矢量回退链。
 
 enum DisplayMode { MODE_L1, MODE_CITY }
 
 var _data: L2WorldData = null
 var _camera: MapCamera = null
+
+## 底面层绘制件：风格化底图（按世界坐标裁切本地区 context 窗口）→ [政治层] 政权 fill →
+## 浮雕叠层的次序编排，以及资源缺失时原有的底面链（map_style_base.gd）
+const _StyleBase := preload("res://modules/world_map/scripts/style/map_style_base.gd")
 
 ## 政治层开关（读 MapModeManager 静态表；控制器在 layer_toggled 时调 set_layer_on 刷新）。
 ## 政治层开 = 政权着色路线（矢量 fill 优先 / mask 回退）；政治层关 = 地形底图路线。
@@ -80,7 +87,6 @@ var _political_layer: Sprite2D = null
 ## （draw_mesh，先画=垫底；渲染怪癖记录见 L3 渲染器与 MapMeshBuilder 注）。
 ## LUT 改色走信号重烘顶点色。空数组 = mask 回退
 var _political_fill_meshes: Array = []
-var _political_fill_codes := PackedInt32Array()
 
 ## 政治模式界线三级缓存：矢量路线（S3，弧源同源）= 国界 casing/主线 + 地区界长虚线
 ## + 自由城邦界短虚线，与 L3 同一语言同一几何源；mask 回退路线维持旧两级
@@ -104,6 +110,7 @@ func set_data(data: L2WorldData) -> void:
 	_ensure_political_layer()
 	_political_borders_built = false
 	_ensure_label_layer()
+	WorldStyle.ensure(_StyleBase.on_style_state.bind(self))
 	queue_redraw()
 
 
@@ -173,10 +180,8 @@ func _build_political_fill_parts(lut: PoliticalLut) -> Array:
 	var idx: PackedInt32Array = pm.get("idx", PackedInt32Array())
 	if verts.is_empty() or idx.is_empty() or codes.size() < verts.size():
 		return []
-	_political_fill_codes = codes
-	var parts: Array = MapMeshBuilder.build_political_fill_parts(verts, codes, idx, lut)
-	MapMeshBuilder.setup_rebake_offsets(parts)
-	return parts
+	return MapMeshBuilder.build_political_fill_parts(verts, codes, idx, lut,
+			MapMeshBuilder.active_see_through_codes())
 
 
 ## LUT 改色（PoliticalLut.set_state_color）→ 重烘 fill 顶点色（调试低频操作）
@@ -186,7 +191,7 @@ func _on_lut_color_changed(_sid: String, _col: Color) -> void:
 	var lut := PoliticalLut.shared_from_states(_data.states)
 	if lut == null:
 		return
-	MapMeshBuilder.rebake_colors(_political_fill_meshes, _political_fill_codes, lut)
+	MapMeshBuilder.rebake_colors(_political_fill_meshes, lut, MapMeshBuilder.active_see_through_codes())
 	queue_redraw()
 
 
@@ -247,6 +252,7 @@ func _make_mesh_from_baked(baked: Dictionary) -> ArrayMesh:
 
 
 func _process(_delta: float) -> void:
+	WorldStyle.poll()
 	if not visible or _data == null:
 		return
 	var viewport := get_viewport()
@@ -274,47 +280,14 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	if _data == null:
 		return
-	# 政治层关 = 地形底图路线（B2）：程序着色底图替代填充层（湖泊/海洋/邻居地形已在纹理内）
 	var political_on := _political_on()
-	var terrain := not political_on and _data.terrain_texture != null
-	# 政治层开两条路线（边界超分 S3）：
-	#   矢量 = _draw 内 draw_mesh fill（自带 code 0 海洋底矩形垫底）；
-	#   mask 回退 = _political_layer（ID mask 含海洋/湖泊/邻区保留码）垫底，跳过 1/2/3 层
 	var political_vector := political_on 			and not _political_fill_meshes.is_empty()
 	var political_mask := political_on 			and _political_layer != null
 	var political := political_vector or political_mask
-	# 1. 海洋背景（context 尺寸；地形纹理的虚空透明区透出此色）。
-	#    政治模式两条路线的垫底层都自带海洋色（mask 含海洋保留码空区 / 矢量 fill
-	#    首排 code 0 海洋底矩形），父绘海洋 rect 在 z=0 会盖住 z=-1 的 fill，跳过
-	if not political:
-		draw_rect(Rect2(Vector2.ZERO, _context_size), OCEAN_COLOR)
-	if terrain:
-		draw_texture_rect(_data.terrain_texture,
-			Rect2(Vector2.ZERO, _context_size), false)
-	elif political:
-		# 矢量路线 draw_mesh fill（自带海洋底矩形，先画=垫底），界线/河流/hover 自然压上
-		if political_vector:
-			for fm in _political_fill_meshes:
-				draw_mesh(fm, null)
-	else:
-		# 2. 湖泊（浅蓝）
-		if _lakes_mesh != null:
-			draw_mesh(_lakes_mesh, null)
-		# 3. 相邻地区（灰色）
-		if _neighbors_mesh != null:
-			draw_mesh(_neighbors_mesh, null)
-		if display_mode == DisplayMode.MODE_CITY:
-			# 城市模式：铺该地区城市蒙版贴图（tiles 区域填城市色，其余透明露底层）
-			if _data.city_preview_texture != null:
-				draw_texture_rect(_data.city_preview_texture,
-					Rect2(Vector2.ZERO, _context_size), false)
-		else:
-			# 4. 当前地区地块（彩色）
-			if _static_mesh != null:
-				draw_mesh(_static_mesh, null)
-			# 5. 当前地块洞（海洋色）
-			if _holes_mesh != null:
-				draw_mesh(_holes_mesh, null)
+	# 1.~4. 底面层：风格化底图（本地区 context 窗口，按世界坐标从整图裁切）→ [政治层] 政权 fill
+	#    → 浮雕叠层；资源缺失时为原底面链（海洋 / 旧底图 / 湖 / 邻区 / 城市贴图 / 地块）
+	var styled := _StyleBase.draw_l2(self, political, political_vector, true)
+	var terrain := not political and not styled and _data.terrain_texture != null
 	# 5.5 界线（R8 层2 分级 + 边界超分 S3 同源化）：
 	#     矢量路线 = 界线三级与 L3 同语言同几何源——国界（casing+墨线实线）/
 	#     地区界（2px 长虚线）/ 自由城邦界（灰短虚线），全部从共享弧两侧政权判定；
@@ -369,12 +342,12 @@ func _draw() -> void:
 				draw_line(seg[0], seg[1], BORDER_COLOR, bw, true)
 	# 6.5 湖泊绘制到最上层：覆盖灰色相邻地区/非地块区（湖是水域，不应被灰影盖住）。
 	# 地块内湖泊已作洞（5 步洞网格同色），此处再绘一次湖泊多边形，确保非地块区的湖也显现。
-	# 地形模式纹理已含湖色跳过；矢量政治层 fill 已含湖（code 254 同 LUT 色）也跳过。
-	if _lakes_mesh != null and not terrain and not political_vector:
+	# 地形模式纹理 / 风格化底图已含湖色跳过；矢量政治层 fill 已含湖（code 254）也跳过。
+	if _lakes_mesh != null and not terrain and not styled and not political_vector:
 		draw_mesh(_lakes_mesh, null)
-	# 6.6 河流矢量（B3）：POLITICAL 模式叠加（TERRAIN 底图已含河流，不重复画）。
-	# 画在湖泊上层之外的水系表达——河折线止于湖岸/海岸（生成端 mask 同源），画湖后即可。
-	if not terrain:
+	# 6.6 河流矢量（B3）：POLITICAL 模式叠加锐利主线（TERRAIN 底图 / 风格化底图已含河流，
+	# 不重复画）。河折线止于湖岸/海岸（生成端 mask 同源），画湖后即可。
+	if not terrain and (political or not styled):
 		for rv in _data.rivers:
 			var rpts: PackedVector2Array = rv.get("pts", PackedVector2Array())
 			if rpts.size() >= 2:

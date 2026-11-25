@@ -1,0 +1,60 @@
+{
+  "_comment": "风格化底图的坐标口径：world_size = 世界边长；底图 1 纹素 = world_size / base_size 世界像素；l2_world_origin = L2 各地区 context 原点的世界坐标 [x, y]（世界 = context + 原点）",
+  "world_size": 8192,
+  "base_file": "world_style_4096.png",
+  "relief_file": "world_relief_4096.png",
+  "l2_world_origin": {
+    "region_001": [
+      168,
+      1081
+    ],
+    "region_002": [
+      897,
+      3707
+    ],
+    "region_003": [
+      302,
+      2996
+    ],
+    "region_004": [
+      1010,
+      4791
+    ],
+    "region_005": [
+      3537,
+      1452
+    ],
+    "region_006": [
+      3672,
+      2682
+    ],
+    "region_007": [
+      1244,
+      508
+    ],
+    "region_008": [
+      1361,
+      0
+    ],
+    "region_009": [
+      -123,
+      2517
+    ],
+    "region_010": [
+      4604,
+      4657
+    ],
+    "region_011": [
+      4748,
+      1152
+    ],
+    "region_012": [
+      2693,
+      2673
+    ],
+    "region_013": [
+      2240,
+      4814
+    ]
+  }
+}

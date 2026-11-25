@@ -43,6 +43,11 @@ var selection := {"org": "", "slot": "", "building_type": "", "building_idx": -1
 var header_ops_seen := {}
 ## 两步确认布防表（{key: 到期毫秒}）：撤岗作废筹建 / 解散组织，见 Model.two_step
 var armed := {}
+## 页面自有的轻状态（进结构指纹，跨重建存活）：扩建菜单开在哪个扩建位 /
+## 悬停中的待建型 / 加层步进条是否展开
+var ui_state := {"city_menu": "", "placing_type": "", "floor_open": false}
+## ESC 的页面优先消费权（如先关扩建菜单再关面板）；返回 true = 已消费
+var escape_handler: Callable = Callable()
 
 var _tab_index := 0
 var _tab_strip: Control = null
@@ -144,6 +149,15 @@ func focus_building(building_type: String, idx: int) -> void:
 
 # ───────────────────────── 刷新编排 ─────────────────────────
 
+## ESC 先给页面消费（扩建菜单开着＝先关菜单），没消费才关面板。
+func _unhandled_input(event: InputEvent) -> void:
+	if visible and escape_handler.is_valid() and event is InputEventKey and event.pressed 			and not event.is_echo() and event.keycode == KEY_ESCAPE:
+		if bool(escape_handler.call()):
+			get_viewport().set_input_as_handled()
+			return
+	super._unhandled_input(event)
+
+
 func _process(delta: float) -> void:
 	if _notice_left > 0.0:
 		_notice_left -= delta
@@ -175,13 +189,17 @@ func _sync(instant: bool) -> void:
 	var tab_id := current_tab_id()
 	var states := Gate.all_tab_states(api)
 	_tab_strip.set_states(states, _badges())
-	var key := Model.structure_key(api, "%s|%s" % [tab_id, str(selection)])
+	var key := _key(tab_id)
 	if instant or key != _structure:
 		_rebuild(tab_id, instant)
 	else:
 		for updater in _bindings:
 			updater.call()
 	_update_veil(states)
+
+
+func _key(tab_id: String) -> String:
+	return Model.structure_key(api, "%s|%s|%s" % [tab_id, str(selection), str(ui_state)])
 
 
 ## 页签徽标：各页的要紧数（停摆数 / 施工排队与卡点），一眼看出哪页有事。
@@ -219,7 +237,7 @@ func _rebuild(tab_id: String, cross_fade: bool) -> void:
 	var scroll_y := _scroll.scroll_vertical if keep_scroll else 0
 	_page_gen += 1
 	var gen := _page_gen
-	_structure = Model.structure_key(api, "%s|%s" % [tab_id, str(selection)])
+	_structure = _key(tab_id)
 	_bindings.clear()
 	_clear_now(_header)
 	_clear_now(_page)

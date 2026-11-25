@@ -47,21 +47,36 @@ economy/
 ```
 ui/
 ├── settlement_panel.gd          # 宿主（StickWindow）：顶部操作区 / 门控页签条 / 页面区 / 锁页蒙版
-├── settlement_gate.gd            # 页签门控（裁决43）与共享只读查询：槽位在编判定 / 设计岗
-├── settlement_tab_strip.gd       # 门控页签条：锁页压暗加锁标、解锁渐变过渡、悬停示因
-├── settlement_model.gd           # 视图模型：结构指纹 / 组织分列 / 芯片聚合 / 构筑候选拒因
-├── settlement_header.gd          # 顶部操作区：时钟人口 / 库存芯片 / 下一步 / 随组织出现的操作位
-├── settlement_draw.gd            # 自绘小件库：手绘字排版 / 状态图形 / 芯片底
-├── settlement_chip.gd            # 独立芯片控件（容器内摆放的语义色小标签）
-├── settlement_view_org.gd        # 组织页：分列卡片（槽位板）+ 槽位操作条
-├── settlement_slot_row.gd        # 槽位行（整行自绘）：点空槽放人 / 筹建读条 / 先放人后构筑提示
-├── settlement_org_head.gd        # 组织卡头：入驻槽 / 所驻建筑 / 停摆徽标 / 解散两步确认
-├── settlement_org_side.gd        # 右栏：待业名册 / 选中组织的控制面板（指令面板 + 构筑候选）
-├── settlement_person_row.gd      # 待业名册行
-├── settlement_view_production.gd # 生产页
-├── settlement_view_city.gd       # 建造页
-├── settlement_view_stock.gd      # 运输页（仓库）
-└── settlement_view_overview.gd   # 情报页（总览）
+├── settlement_gate.gd           # 页签门控（裁决43）与共享只读查询：槽位在编判定 / 设计岗
+├── settlement_tab_strip.gd      # 门控页签条：锁页压暗加锁标、解锁渐变过渡、悬停示因
+├── settlement_model.gd          # 视图模型：结构指纹 / 组织分列 / 芯片聚合 / 构筑候选拒因 / 两步确认
+├── settlement_header.gd         # 顶部操作区：时钟人口 / 库存芯片 / 下一步 / 随组织出现的操作位
+├── settlement_draw.gd           # 自绘小件库：手绘字排版 / 状态图形 / 芯片底
+├── settlement_chip.gd           # 独立芯片控件（容器内摆放的语义色小标签）
+├── settlement_bar.gd            # 自绘进度/容量条（目标值逐帧逼近）
+│
+│  # 组织页
+├── settlement_view_org.gd       # 分列卡片（槽位板）+ 槽位操作条（派人 / 撤岗 / 筹建）
+├── settlement_slot_row.gd       # 槽位行（整行自绘，含工序态）：点空槽放人 / 筹建读条 / 先放人后构筑
+├── settlement_org_head.gd       # 组织卡头：入驻槽 / 所驻建筑 / 停摆徽标 / 解散两步确认
+├── settlement_org_side.gd       # 右栏：待业名册 / 选中组织的控制面板（指令面板 + 构筑候选）
+├── settlement_person_row.gd     # 待业名册行
+├── settlement_line_rows.gd      # 产线工序行组（厂卡：卡头 + 逐道工序行 + 操作条）
+│
+│  # 建造页
+├── settlement_view_city.gd      # 施工队列条 + 城市街带 + 扩建菜单 / 建筑详情 / 导览卡
+├── settlement_city_model.gd     # 建造视图模型：材质定层 / 街带布局 / 落位锚点 / 环节态 / 工序态 / 剖视布局
+├── settlement_city_strip.gd     # 城市街带（整条自绘）：建筑块 / 扩建位 / 落位预览（格线吸附 + 道路连接）
+├── settlement_build_menu.gd     # 扩建菜单：候选卡阵 + 开工
+├── settlement_build_card.gd     # 扩建候选卡：名 / 占宽·形制·材质 / 料单 / 工序链 / 拒因
+├── settlement_queue_bar.gd      # 施工队列条：队首逐环节态 + 进度 + 排队数 + 各工种在岗
+├── settlement_building_detail.gd # 建筑详情：加层六环节步进条 / 软装设施槽 / 产线配置
+├── settlement_cutaway.gd        # 剖视图：逐层内构格 + 设备块 + 工位人点（设计岗门控，否则锁卡）
+│
+│  # 其余页
+├── settlement_view_production.gd # 生产页：三线采集条 + 厂房线卡阵
+├── settlement_view_stock.gd      # 运输页（仓库）：收货政策 / 分类容量 / 货物瓦片 / 场地堆 / 载具磨损
+└── settlement_view_overview.gd   # 情报页（总览）：文书链与快照新鲜度 / 各线在编 / 技能台账 / 呈报流
 ```
 
 ## 测试/工装

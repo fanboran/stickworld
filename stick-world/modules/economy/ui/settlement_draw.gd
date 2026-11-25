@@ -193,7 +193,16 @@ static func glyph_play(c: CanvasItem, center: Vector2, r: float, color: Color) -
 			center + Vector2(-r * 0.6, -r * 0.8), center + Vector2(-r * 0.6, r * 0.8)]), color)
 
 
-## 竖条（层高示意：第 idx 层的小柱）
-static func glyph_floor_tick(c: CanvasItem, rect: Rect2, color: Color, fill_a: float) -> void:
-	c.draw_rect(rect, Color(color, fill_a))
-	c.draw_rect(rect, color, false, 1.2)
+## 施工环节态图形：完成 ✓ / 施工中 ▶ / 等料 ⚠ / 缺工种 ⛔ / 待前置·排队 空心点
+static func glyph_phase(c: CanvasItem, code: String, center: Vector2, r: float, color: Color) -> void:
+	match code:
+		"done":
+			glyph_check(c, center, r, color)
+		"run":
+			glyph_play(c, center, r, color)
+		"material":
+			glyph_warn(c, center, r, color)
+		"crew":
+			glyph_ban(c, center, r, color)
+		_:
+			glyph_dot(c, center, r * 0.8, color, false)

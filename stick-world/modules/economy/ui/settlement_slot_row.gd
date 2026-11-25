@@ -15,6 +15,7 @@ signal org_jump(org_id: String)
 
 const Model := preload("res://modules/economy/ui/settlement_model.gd")
 const Gate := preload("res://modules/economy/ui/settlement_gate.gd")
+const CityModel := preload("res://modules/economy/ui/settlement_city_model.gd")
 const Draw := preload("res://modules/economy/ui/settlement_draw.gd")
 
 const H := 28.0
@@ -29,6 +30,8 @@ var panel: Control = null
 var org: Dictionary = {}
 var slot_name := ""
 var selected := false
+## 工序槽行（产线配置用）：对应 org.steps 下标；-1 = 普通职能槽行
+var step_index := -1
 
 var _hover := false
 ## 命中区 [{rect, kind, tip}]：kind = chip / org / task / action
@@ -36,10 +39,11 @@ var _zones: Array = []
 var _boil := SketchBoil.new()   # boiling 相位（种子+节拍公共件，_draw 读 _boil.phase）
 
 
-func _init(p: Control, o: Dictionary, fn: String) -> void:
+func _init(p: Control, o: Dictionary, fn: String, step: int = -1) -> void:
 	panel = p
 	org = o
 	slot_name = fn
+	step_index = step
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size = Vector2(0, H)
 
@@ -156,6 +160,30 @@ func _draw() -> void:
 	if not count.is_empty():
 		Draw.text(self, Vector2(x, y), count, StickTokens.FONT_TINY, Color(StickTokens.TEXT_DIM, alpha), CHIP_H)
 		x += Draw.text_w(count, StickTokens.FONT_TINY) + 8.0
+	# 工序行：设备在位与否 + 本道产出的厂内半成品堆位
+	var step := {}
+	if step_index >= 0 and step_index < (org.get("steps", []) as Array).size():
+		step = (org.get("steps", []) as Array)[step_index]
+		var equip := String(step.get("equip", ""))
+		var has_equip: bool = api.state.org_equip(org, equip)
+		x += _put_chip(Vector2(x, y), equip, StickTokens.SUCCESS if has_equip else StickTokens.DANGER, "chip",
+				"设备已装在本组织所驻那座" if has_equip else "缺设备：这道工序没开工的机器——去软装里装「%s」" % equip) + CHIP_GAP
+		if has_equip:
+			Draw.glyph_check(self, Vector2(x - CHIP_GAP - 7.0, H * 0.5), 3.2, StickTokens.SUCCESS)
+		else:
+			Draw.glyph_cross(self, Vector2(x - CHIP_GAP - 7.0, H * 0.5), 3.0, StickTokens.DANGER)
+		var wip_id := String(step.get("wip", ""))
+		if not wip_id.is_empty():
+			var wip: Dictionary = api.get_wip().get(String(org.get("id", "")), {})
+			var amount := float(wip.get(wip_id, 0.0))
+			if amount > 0.01:
+				x += _put_chip(Vector2(x, y), "%s %.1f" % [Model.DB.goods_name(wip_id), amount], StickTokens.ACCENT,
+						"chip", "厂内半成品（不出厂）：堆到 20 本道满料停机——下道堵料或设备断链") + CHIP_GAP
+		# 配方：投入→产出（半成品为厂内物品）
+		var recipe := Model.step_recipe(step)
+		Draw.text(self, Vector2(x, y), Draw.fit(recipe, maxf(0.0, limit - x - 150.0), StickTokens.FONT_TINY),
+				StickTokens.FONT_TINY, Color(StickTokens.TEXT_FAINT, alpha), CHIP_H)
+		x += Draw.text_w(recipe, StickTokens.FONT_TINY) + 8.0
 	# ③ 芯片区（左起顺排）：机构 / 人员聚合 / 空槽——谁在编优先于提示文案占位；
 	#    有筹建读条时给读条让位；放不下的并成「+n」
 	var candidates: Array = api.get_slot_candidates(slot_name)
@@ -205,7 +233,11 @@ func _draw() -> void:
 	# ⑤ 职能提示（操作位左侧右对齐）：拒因 > 先放人后构筑 > 工序配方 / 产线 / 职能
 	var hint := ""
 	var hint_c := Color(StickTokens.TEXT_DIM, alpha)
-	if not locked.is_empty():
+	if not step.is_empty():
+		var code := CityModel.step_state(api, org, step)
+		hint = String(CityModel.STEP_STATE.get(code, code))
+		hint_c = Color(CityModel.step_state_color(code), alpha)
+	elif not locked.is_empty():
 		hint = locked
 		hint_c = Color(StickTokens.DANGER, alpha)
 	elif not candidates.is_empty() and persons.is_empty() and inst.is_empty():

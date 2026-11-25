@@ -13,7 +13,7 @@ const Gate := preload("res://modules/economy/ui/settlement_gate.gd")
 const Draw := preload("res://modules/economy/ui/settlement_draw.gd")
 
 const TAB_H := 38.0
-const TAB_W := 150.0
+const TAB_W := 176.0
 ## 解锁收敛速率（指数收敛系数/秒；≈0.3s 走完 95%）；上锁慢一拍，读得清变化
 const BLEND_UNLOCK := 10.0
 const BLEND_LOCK := 5.0

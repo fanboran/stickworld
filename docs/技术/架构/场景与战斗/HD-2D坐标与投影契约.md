@@ -4,8 +4,12 @@
 > 器械、特效、小地图）只写**地面坐标**，由本契约给出的 API 换算；禁止业务代码自己
 > 推导 z 或混用 px/格。此前攻城器械"飘在空中/出现在画面右侧"就是没有这份契约——
 > 业务侧各算各的。
-> 实现出口：[`hd2d_projection.gd`](../../../../stick-world/modules/hd2d/scripts/projection/hd2d_projection.gd)
-> （静态纯函数）；相机取景公式本体在 `hd2d_world.gd` 的 `_apply_cam_framing`。
+> 实现出口（两个，职责不同）：
+> - **俯角数学核** `Hd2dProjection`：`stick-world/modules/world/scripts/map/hd2d_projection.gd`
+>   （画布域↔视觉域压缩，compress_y/expand_y，既有实现）；
+> - **落位换算** `Hd2dPlacement`：`stick-world/modules/hd2d/scripts/projection/hd2d_placement.gd`
+>   （2D 世界 → 3D 场景坐标，ground_z/to_3d，L2 消费方用）。
+> 相机取景公式本体在 `hd2d_world.gd` 的 `_apply_cam_framing`。
 
 ## 一、坐标系（单位：格；1 格 = 24 世界 px）
 
@@ -19,7 +23,7 @@
 
 **唯一映射**：`z = (y2d − GROUND_BASE_PX) / 24`。`GROUND_BASE_PX` 是该地图的行走基线
 （主街为 516，来自 `WALK_FRONT_PX` 反推；战场为 arena 的 `_spawn_y` 同源基线）。
-换算一律走 `Hd2dProjection.ground_z(y2d, base_px)`。
+换算一律走 `Hd2dPlacement.ground_z(y2d, base_px)`。
 
 ## 二、相机契约（固定，不得各场景另调）
 
@@ -37,7 +41,7 @@
 
 | 对象 | 约定 |
 |---|---|
-| 单位/实体 | `pos3 = Hd2dProjection.to_3d(pos2d)`；脚底 = `y=0` |
+| 单位/实体 | `pos3 = Hd2dPlacement.to_3d(pos2d)`；脚底 = `y=0` |
 | 城墙线 | 战场中线 **+400px**（右守左攻：攻方在 `x < 墙线`，即屏幕左侧） |
 | 墙段纵深 | 沿 `z` 从近端（`z ≈ +50`）一直延伸到**地平线（`z ≤ 0`）**——贯穿整个画面，不是短段 |
 | 攻城器械 | 全部在 **`x < 墙线`（左侧城外）**，沿 `z` 排开成列；`y = 0` 压地 |
@@ -58,8 +62,9 @@
 - **坐标探针**（推荐第一步）：`Camera3D.unproject_position(pos3d)` 打印"世界→屏幕"，
   与截图对齐后再调布局；`tests/dev/probe_projection.gd` 提供现成探针。
 - **地面标尺**：临时在 `y=0` 铺网格/标尺截图，肉眼核对落地与方向。
-- **投影单测**：`Hd2dProjection` 的往返一致性（`to_3d` → 屏幕 y 随 y2d 单调递增）、
-  方向断言（x 大 → 屏幕右）。
+- **投影单测**：`Hd2dPlacement` 的往返一致性（`to_3d` → 屏幕 y 随 y2d 单调递增）、
+  方向断言（x 大 → 屏幕右）；`Hd2dProjection` 的 compress/expand 往返由既有
+  `tests/unit/test_hd2d_projection.gd` 锁死。
 
 ## 六、行业最佳实践（本契约的依据）
 

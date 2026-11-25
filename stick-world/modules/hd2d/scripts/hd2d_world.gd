@@ -93,7 +93,7 @@ const BF_HORIZON_Z := 0.0
 ## 深端行走界（2D y）：前后景分界线（黄线）+2px 防与 bg1 卡共面闪烁——前景
 ## 整段可行走，建筑 footprint/城墙带是真正障碍（创始人 2026-09-15：黄线以下
 ## 就是可行走地面范围，碰撞箱顶到黄线才停，不留肉眼可见的余量）
-const DEEP_WALK_Y := 516.0 + SKYLINE_Z * 24.0 + 1.5
+const DEEP_WALK_Y := Hd2dPlacement.DEFAULT_BASE_PX + SKYLINE_Z * 24.0 + 1.5
 const BG_LAYERS := 3                     # 背景层数（前排+三层后景；创始人 2026-09-14 定案三层背景，2026-09-17 恢复）
 ## 背景层距（格）：bg2 紧贴 bg1
 const BG_LAYER_GAP := 3.5
@@ -494,7 +494,7 @@ func bake_minimap_strip(world_x0: float, world_x1: float,
 ## （新地平线）是末排背景基线，在这条线更远更高处，勿混淆（创始人 2026-09-15）。
 ## F3 黄线（ground_line_drawer）在 HD-2D 图画这条世界线，缩放时跟着真实分界走
 func get_fg_bg_boundary_y() -> float:
-	return 516.0 + SKYLINE_Z * 24.0
+	return Hd2dPlacement.DEFAULT_BASE_PX + SKYLINE_Z * 24.0
 
 
 ## 城门洞表（x 格 / y px **全行走带**）——传送带贴整面墙（创始人：城墙即
@@ -504,8 +504,8 @@ func get_gates() -> Array:
 	if battlefield:
 		return []
 	return [
-		{"x": -_wall_x(), "y0": 516.0, "y1": WALK_FRONT_PX},
-		{"x": _wall_x(), "y0": 516.0, "y1": WALK_FRONT_PX},
+		{"x": -_wall_x(), "y0": Hd2dPlacement.DEFAULT_BASE_PX, "y1": WALK_FRONT_PX},
+		{"x": _wall_x(), "y0": Hd2dPlacement.DEFAULT_BASE_PX, "y1": WALK_FRONT_PX},
 	]
 
 

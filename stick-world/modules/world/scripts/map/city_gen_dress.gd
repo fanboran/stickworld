@@ -8,7 +8,9 @@ extends RefCounted
 ## 间距口径属主在排布域（产物级修复沿用同一间隙承诺）
 const StreetLayout := preload("res://modules/world/scripts/map/city_gen_layout.gd")
 
-const DOOR_DEFS := ["guildhall", "gatehouse", "shop", "tavern", "smithy1", "council_hall"]
+## 有门脸的建筑（门前短径 + 高件避让门脸）：店面/工坊/行政阶梯/驿站族
+const DOOR_DEFS := ["guildhall", "gatehouse", "shop", "tavern", "smithy1", "council_hall",
+	"town_hall", "governor_palace", "imperial_palace", "inn_post", "coach_house"]
 const GROUND_DEFS := ["barn", "cottage"]
 
 ## 街具（2026-09-16 创始人定案：小件全撤、常识重摆）——**每件道具必须有

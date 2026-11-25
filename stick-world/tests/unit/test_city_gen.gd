@@ -94,11 +94,9 @@ func _test_step_zone_queues() -> void:
 				_runner.assert_true(widths.has(d), "%s/%s 队列卡已烘: %s" % [tier, z, d])
 				seen[d] = int(seen.get(d, 0)) + 1
 			for d: String in seen:
-				if int(seen[d]) > 1:
-					# 重复只放行 2 层卡白名单成员，且每 def 上限 2 张
-					_runner.assert_true(SeqPlan.TALL2_DEFS.has(str(d).rsplit("_w", true, 1)[0]) \
-							and int(seen[d]) <= 2,
-							"%s/%s 重复卡必为 2 层白名单且 ≤2: %s×%d" % [tier, z, d, seen[d]])
+				# 同名卡张数 ≤ 该 def 的每区重复上限（DUP_CAP：民居成片、地标唯一）
+				_runner.assert_true(int(seen[d]) <= SeqPlan.dup_cap(d),
+						"%s/%s 同名卡 ≤ 重复上限: %s×%d" % [tier, z, d, seen[d]])
 
 
 func _test_step_build_sequences() -> void:

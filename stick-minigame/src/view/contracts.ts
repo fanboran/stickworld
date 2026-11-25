@@ -1,0 +1,239 @@
+/* 视图模型契约——核心状态派生出来、给表现层用的纯数据。表现层只读这些，不直接碰 GameState。
+   两份：TownView（城镇场景里有什么、在哪、谁在干什么）给渲染；界面模型见 hud.ts。
+   坐标：x 沿街向右，y 是"离街面的纵深"（越大越远，画得越靠上越小），单位都是火柴人身高 H。街面 y=0。 */
+
+import type { BuildingId, Form } from '../core/catalog/buildings';
+import type { ItemId } from '../core/catalog/items';
+import type { TerrainId } from '../core/catalog/terrain';
+import type { AttrKey } from '../core/state/types';
+
+export type Pose = 'idle' | 'walk' | 'carry' | 'chop' | 'mine' | 'hoe' | 'hammer' | 'saw' | 'forge' | 'lie';
+
+export type SpotStatus = 'ok' | 'stalled' | 'empty' | 'building';
+
+/** 街上的一格：落成的建筑、在建的工地、或空着的扩建位 */
+export interface TownBuilding {
+  /** `${建筑}#${下标}`；工地与扩建位是 `plot:${side}` */
+  key: string;
+  kind: BuildingId | 'plot';
+  /** 左边缘与占地宽 */
+  x: number;
+  w: number;
+  /** 建筑名；扩建位是"扩建位" */
+  name: string;
+  form: Form;
+  storeys: number;
+  maxStoreys: number;
+  /** 在建：总体进度与当前环节；落成为 null。扩建位也是 null */
+  build: { progress: number; phase: string; waiting: boolean } | null;
+  interiorCount: number;
+  interiorTotal: number;
+  /** 入驻的组织名；没有为空串 */
+  orgName: string;
+  /** 在岗人数／开工需要的最少人数 */
+  staffed: number;
+  staffNeed: number;
+  status: SpotStatus;
+  /** 一句话状态：卡住的原因、"空着——点这里成立组织"…… */
+  note: string;
+  /** 有人上工：亮灯、冒烟、出声 */
+  lit: boolean;
+  /** 刚落成或刚装好：让镜头和特效找得到 */
+  fresh: boolean;
+}
+
+/** 产地：树林、矿洞、耕地 */
+export interface TownSite {
+  kind: TerrainId;
+  name: string;
+  x: number;
+  w: number;
+  /** 场地堆里躺着的数量（各类之和） */
+  pile: number;
+  /** 堆有上限时的上限；没有上限为 null */
+  pileCap: number | null;
+  workers: number;
+  /** 最近一刻有人在这儿干活（斧声、镐声） */
+  active: boolean;
+}
+
+export interface TownAgent {
+  /** 人的 id */
+  id: number;
+  name: string;
+  x: number;
+  y: number;
+  facing: 1 | -1;
+  pose: Pose;
+  /** 这个姿态已经持续了几秒（动画相位用） */
+  poseT: number;
+  /** 走路相位 0~1 */
+  stride: number;
+  carrying: ItemId | null;
+  /** 待业 */
+  idle: boolean;
+  injured: boolean;
+  /** 所属组织名（头顶名字用）；待业为空串 */
+  orgName: string;
+  /** 衣服色相 0~360 */
+  hue: number;
+}
+
+export type FxKind = 'text' | 'burst' | 'dust' | 'spark' | 'puff';
+
+export interface TownFx {
+  id: number;
+  kind: FxKind;
+  x: number;
+  y: number;
+  text?: string;
+  /** 文字与光效的色调 */
+  cls: 'good' | 'warn' | 'bad' | 'plain';
+  /** 已存活秒数与寿命 */
+  age: number;
+  life: number;
+}
+
+export interface TownView {
+  /** 游戏内时数 */
+  t: number;
+  /** 0~1：一个昼夜里走到哪了（0＝清晨） */
+  dayPhase: number;
+  buildings: TownBuilding[];
+  sites: TownSite[];
+  agents: TownAgent[];
+  fx: TownFx[];
+  /** 街的两端（含产地）：镜头自动取景用 */
+  bounds: { x0: number; x1: number };
+}
+
+/* ── 界面模型 ── */
+
+export interface ResChip {
+  id: ItemId;
+  name: string;
+  amount: number;
+  /** 每时的净增减（采样估计；看不出方向为 0） */
+  rate: number;
+  /** 这一项的库存上限；没有上限为 null */
+  cap: number | null;
+  full: boolean;
+}
+
+export interface TabChip {
+  id: 'town' | 'org' | 'warehouse' | 'army' | 'map' | 'overview';
+  name: string;
+  unlocked: boolean;
+  /** 没解锁时：怎样才能解锁 */
+  why: string;
+  /** 角标：有待处理的事 */
+  badge: number;
+}
+
+export interface QueueChip {
+  name: string;
+  phase: string;
+  progress: number;
+  waiting: boolean;
+  /** 后面还排着几张 */
+  queued: number;
+}
+
+export interface PersonCard {
+  id: number;
+  name: string;
+  skills: string[];
+  injured: number;
+  attr: Record<AttrKey, number>;
+  /** 待业 */
+  idle: boolean;
+}
+
+export interface SlotRow {
+  id: string;
+  name: string;
+  desc: string;
+  kind: 'must' | 'semi' | 'gain';
+  on: number;
+  cap: number;
+  persons: PersonCard[];
+  /** 入驻的机构 */
+  inst: { id: number; name: string } | null;
+}
+
+export interface OrgCard {
+  id: number;
+  name: string;
+  tplName: string;
+  desc: string;
+  /** 没驻建筑（挂在上级的槽里） */
+  homeless: boolean;
+  slots: SlotRow[];
+  /** 卡住的原因；空数组＝正常 */
+  stalls: string[];
+}
+
+export interface FoundOption {
+  tpl: string;
+  name: string;
+  desc: string;
+  /** 现在成立不了的原因；能成立是空串 */
+  blocked: string;
+}
+
+export interface InteriorRow {
+  id: string;
+  name: string;
+  installed: boolean;
+  cost: { id: ItemId; name: string; need: number; have: number }[];
+  canInstall: boolean;
+  why: string;
+  effect?: string;
+}
+
+export interface BuildingSheet {
+  key: string;
+  name: string;
+  desc: string;
+  storeys: number;
+  maxStoreys: number;
+  status: SpotStatus;
+  note: string;
+  /** 在建时的进度 */
+  build: { progress: number; phase: string; waiting: boolean } | null;
+  org: OrgCard | null;
+  /** 建筑空着时可以在这里成立的组织 */
+  foundable: FoundOption[];
+  interior: InteriorRow[];
+}
+
+/** 建造菜单里的一张卡 */
+export interface BuildCard {
+  b: BuildingId;
+  name: string;
+  desc: string;
+  /** 盖好之后能成立什么 */
+  unlocks: string;
+  cost: { id: ItemId; name: string; need: number; have: number }[];
+  canBuild: boolean;
+  why: string;
+  owned: number;
+}
+
+export interface HudModel {
+  resources: ResChip[];
+  pop: { now: number; cap: number; idle: number };
+  speed: number;
+  speeds: readonly number[];
+  /** 下一步（开局引导）；走完引导后为 null */
+  step: import('../core/guide/advisor').Step | null;
+  tips: import('../core/guide/advisor').Tip[];
+  /** 最近的呈报，新的在前 */
+  feed: { t: number; text: string; cls: '' | 'good' | 'warn' | 'bad' }[];
+  tabs: TabChip[];
+  queue: QueueChip | null;
+  /** 第几天第几时 */
+  clock: { day: number; hour: number };
+  /** 上一次照做/点击的结果文案；没有为 null（界面弹出后回 null） */
+  toast: { text: string; cls: 'good' | 'bad' } | null;
+}

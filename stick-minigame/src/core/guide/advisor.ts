@@ -58,7 +58,7 @@ export interface Step {
 }
 
 /** 成立链上离根最近、还没成立的那一环：现在能不能筹建、卡在哪 */
-interface Link {
+export interface Link {
   tpl: OrgTplId;
   state: 'ready' | 'running' | 'blocked';
   why: string;
@@ -77,7 +77,7 @@ export function chainOf(tpl: OrgTplId): OrgTplId[] {
   return out;
 }
 
-function firstLink(s: GameState, tpl: OrgTplId): Link | null {
+export function orgLink(s: GameState, tpl: OrgTplId): Link | null {
   for (const t of chainOf(tpl)) {
     if (orgsOfTpl(s, t).length) continue;
     const parent = PARENT[t] as OrgTplId;
@@ -119,7 +119,7 @@ const orgStage = (id: string, goal: string, tpl: OrgTplId): Stage => ({
   goal,
   done: s => orgsOfTpl(s, tpl).length > 0,
   view: s => {
-    const link = firstLink(s, tpl);
+    const link = orgLink(s, tpl);
     if (!link) return BLANK;
     const name = ORGS[link.tpl].name;
     const h = link.host;
@@ -315,7 +315,7 @@ export function tips(s: GameState): Tip[] {
 export function applyAct(s: GameState, act: Act, spare = 0): Result {
   switch (act.kind) {
     case 'ensureOrg': {
-      const link = firstLink(s, act.tpl);
+      const link = orgLink(s, act.tpl);
       if (!link) return ok;
       if (link.state !== 'ready' || !link.host) return fail(link.why || '还在筹建');
       return dispatch(s, { type: 'org.found', host: link.host.id, slot: ORGS[link.tpl].host, tpl: link.tpl });

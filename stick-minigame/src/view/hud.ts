@@ -1,0 +1,228 @@
+/* 主界面模型——顶部资源条、人口、下一步、提示、呈报、页签、施工浮条、时钟，以及各张抽屉面板的内容。
+   全部由核心状态派生；只有"跨帧才看得出"的东西（流速、见过哪些资源、当前倍速、弹出的结果）记在 Tracker 里。
+   流速是采样估的：每隔一时记一次库存，拿十来时前的账和现在比。 */
+
+import { BUILDINGS, BUILDING_IDS, type BuildingId } from '../core/catalog/buildings';
+import { ITEMS, ITEM_IDS, type ItemId } from '../core/catalog/items';
+import { ORGS, ORG_TPL_IDS, type OrgTplId } from '../core/catalog/orgs';
+import { planTotal, buildBlocked } from '../core/sim/plan';
+import { advise, tips, orgLink } from '../core/guide/advisor';
+import { catRoom, housingCap, liveOrgs, resOf } from '../core/org/base';
+import { idlePeople, personById } from '../core/org/people';
+import { orgSlotDef, slotOrder } from '../core/org/base';
+import { slotCap } from '../core/org/ops';
+import { stallInfo, tabUnlocked, type TabId } from '../core/org/queries';
+import type { AttrKey, GameState, Org } from '../core/state/types';
+import type { BuildingSheet, BuildCard, FoundOption, HudModel, OrgCard, PersonCard, SlotRow, TabChip } from './contracts';
+import { orderPhase, orderProgress, orderWaiting } from './spots';
+
+/** 顶部资源条一直显示的基础原料；其余的见过才出现 */
+const ALWAYS: ItemId[] = ['log', 'iron_ore', 'crop'];
+/** 流速回看多少时 */
+const RATE_WINDOW = 12;
+const SPEEDS: readonly number[] = [1, 2, 3];
+const TABS: { id: TabId; name: string; why: string }[] = [
+  { id: 'town', name: '城镇', why: '' },
+  { id: 'org', name: '组织', why: '' },
+  { id: 'warehouse', name: '仓库', why: '成立运输队后解锁' },
+  { id: 'army', name: '军备', why: '市政厅的军事岗有人后解锁' },
+  { id: 'map', name: '地图', why: '市政厅的军事岗有人后解锁' },
+  { id: 'overview', name: '总览', why: '成立情报局后解锁' },
+];
+
+export interface Tracker {
+  speed: number;
+  /** 见过的资源（顶部条只列见过的） */
+  seen: Set<ItemId>;
+  samples: { t: number; res: Record<string, number> }[];
+  toast: { text: string; cls: 'good' | 'bad' } | null;
+  toastUntil: number;
+}
+
+export function newTracker(): Tracker {
+  return { speed: 1, seen: new Set(), samples: [], toast: null, toastUntil: 0 };
+}
+
+const capOf = (s: GameState, id: ItemId): number | null => {
+  const raw = ITEMS[id].cat === 'basic' || id === 'thatch';
+  return raw ? s.knobs.rawCap : null;
+};
+
+const card = (s: GameState, pid: number): PersonCard | null => {
+  const p = personById(s, pid);
+  if (!p) return null;
+  return {
+    id: p.id,
+    name: p.name || '村民',
+    skills: p.skills.map(k => k),
+    injured: p.injured,
+    attr: { ...p.attr },
+    idle: p.org === 0,
+  };
+};
+
+const orgCard = (s: GameState, org: Org): OrgCard => ({
+  id: org.id,
+  name: org.name,
+  tplName: ORGS[org.tpl]?.name ?? '',
+  desc: ORGS[org.tpl]?.desc ?? '',
+  homeless: !org.bldg && !!ORGS[org.tpl]?.bldg,
+  slots: slotOrder(org).flatMap((id): SlotRow[] => {
+    const seat = org.slots[id];
+    const def = orgSlotDef(org, id);
+    if (!seat || !def) return [];
+    return [{
+      id,
+      name: def.name,
+      desc: def.role,
+      kind: def.pos,
+      on: seat.persons.length,
+      cap: slotCap(s, org, def),
+      persons: seat.persons.flatMap(pid => {
+        const c = card(s, pid);
+        return c ? [c] : [];
+      }),
+      inst: seat.inst && s.orgs[seat.inst] ? { id: seat.inst, name: s.orgs[seat.inst].name } : null,
+    }];
+  }),
+  stalls: stallInfo(s, org),
+});
+
+const bill = (s: GameState, cost: Partial<Record<ItemId, number>>) =>
+  Object.entries(cost).map(([id, need]) => ({
+    id: id as ItemId,
+    name: ITEMS[id as ItemId].name,
+    need: need ?? 0,
+    have: Math.floor(resOf(s, id as ItemId)),
+  }));
+
+export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
+  const last = tr.samples[tr.samples.length - 1];
+  if (!last || s.hours - last.t >= 1) {
+    const snap: Record<string, number> = {};
+    for (const id of ITEM_IDS) snap[id] = resOf(s, id);
+    tr.samples.push({ t: s.hours, res: snap });
+    while (tr.samples.length > RATE_WINDOW + 2) tr.samples.shift();
+  }
+  const resources = ITEM_IDS.filter(id => ALWAYS.includes(id) || tr.seen.has(id)).map(id => {
+    const amount = resOf(s, id);
+    if (amount > 0.05) tr.seen.add(id);
+    const cap = capOf(s, id);
+    const old = tr.samples[0];
+    const span = old ? s.hours - old.t : 0;
+    return { id, name: ITEMS[id].name, amount, rate: old && span > 0.5 ? (amount - (old.res[id] ?? 0)) / span : 0, cap, full: cap !== null && amount >= cap - 0.5 };
+  });
+  const order = s.buildOrders[0];
+  const warnTips = tips(s).filter(t => t.cls === 'warn').length;
+  const tabs: TabChip[] = TABS.map(t => {
+    const unlocked = tabUnlocked(s, t.id);
+    return { id: t.id, name: t.name, unlocked, why: unlocked ? '' : t.why, badge: t.id === 'town' && warnTips ? warnTips : 0 };
+  });
+  return {
+    resources,
+    pop: { now: Object.keys(s.people).length, cap: housingCap(s), idle: idlePeople(s).length },
+    speed: tr.speed,
+    speeds: SPEEDS,
+    step: advise(s),
+    tips: tips(s),
+    feed: s.feed.slice(-6).reverse(),
+    tabs,
+    queue: order
+      ? {
+          name: order.kind === 'shell' ? BUILDINGS[order.b].name : order.kind === 'floor' ? `${BUILDINGS[order.b].name}加层` : `${BUILDINGS[order.b].name}的${BUILDINGS[order.b].interior.find(i => i.id === order.item)?.name ?? '软装'}`,
+          phase: orderPhase(order),
+          progress: orderProgress(order),
+          waiting: orderWaiting(order),
+          queued: s.buildOrders.length - 1,
+        }
+      : null,
+    clock: { day: Math.floor(s.hours / 24) + 1, hour: (7 + Math.floor(s.hours)) % 24 },
+    toast: now < tr.toastUntil ? tr.toast : null,
+  };
+}
+
+/** 点街上的建筑：这座是什么、谁在这儿、卡没卡、能装什么、空着时能成立什么 */
+export function buildingSheet(s: GameState, key: string): BuildingSheet | null {
+  if (key.startsWith('plot:')) {
+    const side = key.slice(5) as 'left' | 'right';
+    const order = s.buildOrders.find(o => o.idx < 0 && o.side === side);
+    const name = order ? BUILDINGS[order.b].name : '';
+    return {
+      key, name: '扩建位', desc: '在这里盖新房。街两头各有一个扩建位。', storeys: 0, maxStoreys: 0,
+      status: order ? 'building' : 'empty', note: name ? `正在盖${name}` : '',
+      build: order ? { progress: orderProgress(order), phase: orderPhase(order), waiting: orderWaiting(order) } : null,
+      org: null, foundable: [], interior: [],
+    };
+  }
+  const at = key.indexOf('#');
+  const b = key.slice(0, at) as BuildingId;
+  const idx = Number(key.slice(at + 1));
+  const def = BUILDINGS[b];
+  const inst = s.buildings[b][idx];
+  if (!def || !inst) return null;
+  const order = s.buildOrders.find(o => o.b === b && o.idx === idx);
+  const org = inst.org ? s.orgs[inst.org] : undefined;
+  const stalls = org ? stallInfo(s, org) : [];
+  const status: BuildingSheet['status'] = !org ? 'empty' : stalls.length ? 'stalled' : 'ok';
+  const foundable: FoundOption[] = !org
+    ? ORG_TPL_IDS.filter(t => ORGS[t].bldg === b).map((t): FoundOption => {
+        // 顺着成立链看卡在哪：上级没成立、没待业的人跑腿……能成立就是空串（上级由"成立"一键逐级补齐）
+        const link = orgLink(s, t);
+        return { tpl: t, name: ORGS[t].name, desc: ORGS[t].desc, blocked: !link ? '' : link.state === 'running' ? '筹建中' : link.why };
+      })
+    : [];
+  return {
+    key,
+    name: def.name,
+    desc: def.desc,
+    storeys: inst.storeys,
+    maxStoreys: def.floors,
+    status,
+    note: order ? `正在${orderPhase(order)}` : (stalls[0] ?? ''),
+    build: order ? { progress: orderProgress(order), phase: orderPhase(order), waiting: orderWaiting(order) } : null,
+    org: org ? orgCard(s, org) : null,
+    foundable,
+    interior: def.interior.map(d => {
+      const why = buildBlocked(s, 'interior', b, d.id, idx);
+      return { id: d.id, name: d.name, installed: !!inst.interior[d.id], cost: bill(s, d.cost), canInstall: !why, why: why ?? '', effect: d.effect, };
+    }),
+  };
+}
+
+/** 建造菜单：每种建筑一张卡——要什么料、库里有多少、盖好能干什么 */
+export function buildMenu(s: GameState): BuildCard[] {
+  return BUILDING_IDS.filter(b => b !== 'hall').map((b): BuildCard => {
+    const def = BUILDINGS[b];
+    const why = buildBlocked(s, 'shell', b) ?? '';
+    const cost = bill(s, planTotal('shell', b).cost);
+    const lacking = cost.some(c => c.have < c.need);
+    const orgs: OrgTplId[] = ORG_TPL_IDS.filter(t => ORGS[t].bldg === b);
+    return {
+      b,
+      name: def.name,
+      desc: def.desc,
+      unlocks: orgs.length ? `可成立：${orgs.map(t => ORGS[t].name).join('、')}` : def.housing ? `居住位 +${def.housing * def.floors}（住满才来移民）` : '仓库容量与搬运坑位',
+      cost,
+      // 料是各环节开工时才付的：料不够也能排队，缺的料标红，施工会等料
+      canBuild: !why,
+      why: why || (lacking ? '料还不齐，开工后会等料' : ''),
+      owned: s.buildings[b].length,
+    };
+  });
+}
+
+/** 组织页：所有组织的卡片，挂了机构的槽可以钻取 */
+export function orgCards(s: GameState): OrgCard[] {
+  return liveOrgs(s).map(o => orgCard(s, o));
+}
+
+/** 仓库页：按类别列出库存与余量 */
+export function warehouseRows(s: GameState): { cat: string; items: { id: ItemId; name: string; amount: number; room: number }[] }[] {
+  return (['basic', 'mat', 'prod'] as const).map(cat => ({
+    cat: cat === 'basic' ? '基础原料' : cat === 'mat' ? '材料' : '制品',
+    items: ITEM_IDS.filter(id => ITEMS[id].cat === cat).map(id => ({ id, name: ITEMS[id].name, amount: resOf(s, id), room: catRoom(s, cat) })),
+  }));
+}
+
+/** 一个人的属性名（个人卡用） */
+export const ATTR_LABEL: Record<AttrKey, string> = { str: '力', int: '智', agi: '敏', cft: '艺', cmd: '指挥' };

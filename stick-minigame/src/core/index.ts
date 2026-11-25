@@ -34,7 +34,7 @@ export { decodeGoal, encodeGoal, nextTopic } from './sim/learning';
 export { dispatch } from './api/dispatch';
 export { RECOMMENDED_JOBS, type Job } from './guide/jobs';
 export { Staffer } from './guide/staffing';
-export { advise, tips, applyAct, advisorSpare, chainOf, pickSide } from './guide/advisor';
+export { advise, tips, applyAct, advisorSpare, chainOf, orgLink, pickSide } from './guide/advisor';
 export type { Act, Focus, Step, Tip } from './guide/advisor';
 export type { Command, Result, Side } from './api/types';
 export { ok, fail } from './util/result';

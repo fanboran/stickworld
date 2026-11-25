@@ -13,6 +13,8 @@ signal test_done(code: int)
 ##   3. 产物几何（8 档 × 3 seed）：前排整格/零重叠/街宽内；背景两排零重叠/不越
 ##      街宽；街道两端是城门；行政槽在产物中
 ##   4. 街具零穿模 + 契约键（plan 结构）
+##   5. 物化链：各档行政卡可物化为行政厅实体；池内映射表外的 def 均已显式登记
+##      为纯视觉（选池换卡若换到映射表外，行政厅/工位宿主会被静默跳过）
 ##
 ## batch 准入：纯逻辑（CityGen 全静态纯函数读盘元数据），零 autoload 触碰。
 
@@ -22,10 +24,24 @@ const TestRunner := preload("res://tests/core/test_runner.gd")
 const CityGen := preload("res://modules/world/scripts/map/city_gen.gd")
 const SeqPlan := preload("res://modules/world/scripts/map/city_gen_seq.gd")
 const StreetLayout := preload("res://modules/world/scripts/map/city_gen_layout.gd")
+## plan 物化的管线 def → 运行时 def 反查（物化层与它同口；未收录 = 纯视觉卡）
+const _BuildingGenAPI := preload("res://modules/building_gen/api.gd")
 
 const TIERS: Array[String] = ["hamlet", "village", "townlet", "town",
 		"burgh", "city", "capital", "metropolis"]
 const SEEDS: Array[int] = [11, 22, 33]
+
+## 纯视觉管线 def：在选池里出现、但**按设计**不物化成实体的卡（店面/酒馆/教堂/
+## 城防/驿站等暂无运行时实体的族）。选池里新出现的映射表外 def 必须在此显式登记
+## ——要么它本就只做视觉，要么补 `building_gen/api.gd` 的 `_PIPELINE_DEF_MAP`；
+## 两者都不做，就会重演"行政阶梯换 town_hall 后镇政厅悄悄失去实体"。
+const VISUAL_ONLY_DEFS: Array[String] = [
+	"abbey", "academy", "bakery", "belfry", "cathedral", "coach_house", "flower_shop",
+	"gatehouse", "library", "mage_tower", "mint", "observatory", "stable", "tavern",
+	"tower", "waystation", "windmill",
+	"shop", "shop_apothecary", "shop_books", "shop_butchery", "shop_carpenter",
+	"shop_jeweller", "shop_tailor", "shop_weapons",
+]
 
 var _runner: TestRunner
 
@@ -37,6 +53,8 @@ func _ready() -> void:
 	_runner.add_test("产物: 8 档 × 3 seed 前排整格/零重叠/街宽内", _test_front_geometry)
 	_runner.add_test("产物: 8 档 × 3 seed 背景两排零重叠/不越街宽", _test_background_geometry)
 	_runner.add_test("产物: 8 档 × 3 seed 城门在两端 + 行政槽存在", _test_gates_and_admin)
+	_runner.add_test("物化: 各档行政槽可物化 + 池内映射表外 def 均已登记为纯视觉",
+			_test_materializable)
 	_runner.add_test("产物: 8 档 × 3 seed 街具同带互斥 + 契约键", _test_props_and_contract)
 	_runner.run()
 	print(_runner.summary())
@@ -168,6 +186,37 @@ func _test_gates_and_admin() -> void:
 					found = true
 					break
 			_runner.assert_true(found, "%s/%d 行政槽在产物中: %s" % [t, seed_v, admin])
+
+
+## 物化链不变量：plan 前排条目经 `def` 反查运行时 def 才会物化成 Building 实体
+## （工位/交互/注册表的宿主）。① 该档实际取用的行政卡必须能物化——行政厅是
+## hall 家族唯一的确定性场景宿主；② 选池/浮动/行政候选里映射表外的 def 必须在
+## VISUAL_ONLY_DEFS 里登记（静态全量检查，不靠 seed 取样）。
+func _test_materializable() -> void:
+	var widths: Dictionary = CityGen.card_widths()
+	for t: String in TIERS:
+		var admin := ""
+		for d: String in SeqPlan.TIERS[t]["admin"]:
+			if widths.has(d):
+				admin = d
+				break
+		var admin_def: String = admin.rsplit("_w", true, 1)[0]
+		_runner.assert_equal(_BuildingGenAPI.runtime_def_for_pipeline(admin_def), "grand_hall",
+				"%s 行政卡 %s 可物化为行政厅实体" % [t, admin])
+		var cards: Array = [StreetLayout.GATE_DEF]
+		for z: Variant in SeqPlan.ZONE_POOLS[t]:
+			cards.append_array(SeqPlan.ZONE_POOLS[t][z])
+		cards.append_array(SeqPlan.FLOAT_DEFS[t])
+		cards.append_array(SeqPlan.TIERS[t]["admin"])
+		var stray: Array[String] = []
+		for c: Variant in cards:
+			var def: String = str(c).rsplit("_w", true, 1)[0]
+			if _BuildingGenAPI.runtime_def_for_pipeline(def).is_empty() \
+					and not VISUAL_ONLY_DEFS.has(def) and not stray.has(def):
+				stray.append(def)
+		stray.sort()
+		_runner.assert_true(stray.is_empty(),
+				"%s 池内映射表外 def 均已登记为纯视觉: %s" % [t, ", ".join(stray)])
 
 
 func _test_props_and_contract() -> void:

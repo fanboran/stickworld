@@ -841,8 +841,7 @@ func _build_world() -> void:
 			BAND_ROAD.x, BAND_ROAD.y, 0.02, 10.0, Color(0.86, 0.89, 0.96))
 		ground._add_street_wear(wx * 2.0, far_z, far_y)   # 脏旧叠加层（同材质内的大尺度明暗）
 
-	# --- 灯笼点光源（暖光；让"真 3D 光照"这条线可验证）---
-	# 战场无街灯（野外夜档靠月光档，不沿街布灯）
+	# --- 灯笼点光源（暖光；验证真 3D 光照）——战场无街灯（野外夜档靠月光）---
 	_lamp_root = Node3D.new()
 	_lamp_root.name = "Lamps"
 	add_child(_lamp_root)

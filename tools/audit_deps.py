@@ -162,10 +162,14 @@ def read(path: str) -> str:
 
 # 1. 收集每个模块声明的 class_name
 class_name_owner = {}   # class_name -> (module, rel_path)
-for dirpath, _, files in os.walk(ROOT):
+for dirpath, dirs, files in os.walk(ROOT):
     # 跳过编辑器缓存与任务 worktree（.temp/<任务>/ 是独立分支的完整检出，
     # 在主线工作区跑审计不应把并行分支算进依赖图/越界清单）
-    if ".godot" in dirpath or "node_modules" in dirpath or os.sep + ".temp" + os.sep in dirpath + os.sep:
+    # .git 也跳过：主工作区 .git 对象库数 GB，遍历会让审计从秒级变分钟级
+    if (".godot" in dirpath or "node_modules" in dirpath
+            or os.sep + ".git" + os.sep in dirpath + os.sep
+            or os.sep + ".temp" + os.sep in dirpath + os.sep):
+        dirs[:] = []   # 剪枝：光 continue 不阻止 os.walk 下探，必须清 dirs
         continue
     for f in files:
         if not f.endswith(".gd"):
@@ -185,10 +189,14 @@ string_viol = []        # 裸字符串路径越界（非 preload 形式）
 preload_exempt = []     # 行内 audit-exempt 标记豁免的（rel_path, line, target）
 assembler_preloads = 0
 runtime_hits = defaultdict(set)  # (src_mod, tgt_mod) -> {rel_path} 注入模式命中
-for dirpath, _, files in os.walk(ROOT):
+for dirpath, dirs, files in os.walk(ROOT):
     # 跳过编辑器缓存与任务 worktree（.temp/<任务>/ 是独立分支的完整检出，
     # 在主线工作区跑审计不应把并行分支算进依赖图/越界清单）
-    if ".godot" in dirpath or "node_modules" in dirpath or os.sep + ".temp" + os.sep in dirpath + os.sep:
+    # .git 也跳过：主工作区 .git 对象库数 GB，遍历会让审计从秒级变分钟级
+    if (".godot" in dirpath or "node_modules" in dirpath
+            or os.sep + ".git" + os.sep in dirpath + os.sep
+            or os.sep + ".temp" + os.sep in dirpath + os.sep):
+        dirs[:] = []   # 剪枝：光 continue 不阻止 os.walk 下探，必须清 dirs
         continue
     for f in files:
         if not f.endswith(".gd"):

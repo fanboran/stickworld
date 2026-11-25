@@ -836,6 +836,7 @@ func _build_world() -> void:
 			far_z, BAND_ROAD.y, 0.0, 8.0, Color(0.90, 0.93, 0.80))
 		ground._add_ground_plane_at("band_road_stone_128.png", 0.0, wx * 2.0,
 			BAND_ROAD.x, BAND_ROAD.y, 0.02, 10.0, Color(0.86, 0.89, 0.96))
+		ground._add_street_wear(wx * 2.0, far_z, far_y)   # 脏旧叠加层（同材质内的大尺度明暗）
 
 	# --- 灯笼点光源（暖光；让"真 3D 光照"这条线可验证）---
 	# 战场无街灯（野外夜档靠月光档，不沿街布灯）

@@ -10,7 +10,9 @@ const StreetLayout := preload("res://modules/world/scripts/map/city_gen_layout.g
 
 ## 有门脸的建筑（门前短径 + 高件避让门脸）：店面/工坊/行政阶梯/驿站族
 const DOOR_DEFS := ["guildhall", "gatehouse", "shop", "tavern", "smithy1", "council_hall",
-	"town_hall", "governor_palace", "imperial_palace", "inn_post", "coach_house"]
+	"town_hall", "governor_palace", "imperial_palace", "inn_post", "coach_house",
+	"shop_butchery", "shop_carpenter", "shop_tailor", "shop_weapons", "shop_books",
+	"shop_jeweller", "shop_apothecary"]
 const GROUND_DEFS := ["barn", "cottage"]
 
 ## 街具（2026-09-16 创始人定案：小件全撤、常识重摆）——**每件道具必须有

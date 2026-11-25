@@ -11,6 +11,9 @@ extends Node
 ##     --out="F:/.../temp/city8tier" [--tiers=all|hamlet,town] \
 ##     [--seeds=11,22,33] [--cams=3] [--zoom=1.0]
 ##
+## 聚焦某张卡（新装配器/立面变体卡入库后的游戏内特写；产物名带卡名）::
+##   ... --focus=shop_books_w8 --tiers=town,burgh,city --cams=2
+##
 ## 依赖：烘卡元数据走 Hd2dAPI 检索链（temp 优先 → modules 随包镜像），无
 ## Blender 工作区也能出图；3D 世界与卡资产在 modules/hd2d/assets/tex/。
 
@@ -29,6 +32,9 @@ var _tiers: Array = []
 var _seeds: Array = []
 var _cams := 3
 var _zoom := 1.0
+## 聚焦卡名（--focus=<卡名>）：设了就不沿街等分取机位，改为逐个对准前排里该卡的
+## 建筑——新卡入库后的游戏内特写入口（每配置最多 _cams 张）
+var _focus := ""
 
 
 func _ready() -> void:
@@ -71,6 +77,8 @@ func _parse_args() -> void:
 			_cams = int(a.get_slice("=", 1))
 		elif a.begins_with("--zoom="):
 			_zoom = float(a.get_slice("=", 1))
+		elif a.begins_with("--focus="):
+			_focus = a.get_slice("=", 1)
 
 
 ## 单配置出图：生成 plan → 独立世界摆街 → 沿街机位截图 → 释放。
@@ -92,6 +100,26 @@ func _shoot_config(tier: String, seed_v: int, prop_set: Dictionary) -> int:
 	add_child(w)
 	await _settle(SETTLE_BUILD)
 	w.set_cam_zoom(_zoom)
+	if not _focus.is_empty():
+		# 聚焦模式：机位逐个对准前排里的目标卡（产物 = <tier>_s<seed>_<卡名>_x<格>.png）
+		var xs: Array = []
+		for b: Variant in plan["buildings"]:
+			if int(b["row"]) == 0 and str(b["card"]) == _focus:
+				xs.append(float(b["x"]))
+		if xs.is_empty():
+			print("[city8] %s seed=%d 前排无 %s，跳过" % [tier, seed_v, _focus])
+			remove_child(w)
+			w.free()
+			return 0
+		var nf := 0
+		for i in mini(_cams, xs.size()):
+			w.set_cam_x(xs[i])
+			await _settle(SETTLE_CAM)
+			await _shot("%s_s%d_%s_x%d" % [tier, seed_v, _focus, int(round(xs[i]))], _out_dir)
+			nf += 1
+		remove_child(w)
+		w.free()
+		return nf
 	# 机位：沿前排跨度等分取 _cams 个（视角半宽 40 格，两端各收半个视宽防出界）
 	var half: float = float(plan["width_cells"]) * 0.5
 	var lo: float = -half + VIEW_HALF_CELLS * 0.5

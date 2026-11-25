@@ -43,7 +43,9 @@ const TIERS := {
 ##   · 民居按层数律升档：hamlet/village 单层茅草-木骨 → townlet 起混入 3 层街屋
 ##     → town+ 以 townhouse/rowhouse 为主（大城市 2~3 层为主）；
 ##   · 驿站阶梯：waystation（hamlet~）→ inn_post（town~）→ coach_house（burgh~）；
-##   · 仓库 city 起；花店 town 起；行会厅 town 起进市场带（行政位另由 admin 承担）。
+##   · 仓库 city 起；花店 town 起；行会厅 town 起进市场带（行政位另由 admin 承担）；
+##   · 店种立面变体卡（载体 shop[8]，卡内 dress）：肉铺 village 起、裁缝铺/木匠铺
+##     townlet 起、书店/珠宝行 town 起（珠宝行为下限高族）、兵器铺/药剂店 burgh 起。
 const ZONE_POOLS := {
 	"hamlet": {
 		"core": ["council_hall_w8"],
@@ -55,7 +57,7 @@ const ZONE_POOLS := {
 	},
 	"village": {
 		"core": ["council_hall_w8"],
-		"market": ["shop_w8", "tavern_w12"],
+		"market": ["shop_w8", "shop_butchery_w8", "tavern_w12"],
 		"craft": ["smithy2_w8", "smithy1_w8"],
 		"living": ["house_w16", "house_w8", "house_w8", "cottage_w6", "hayloft_w8"],
 		"production": ["barn_w12", "windmill_w6", "stable_w12"],
@@ -63,8 +65,8 @@ const ZONE_POOLS := {
 	},
 	"townlet": {
 		"core": ["council_hall_w8"],
-		"market": ["shop_w8", "tavern_w12", "bakery_w8"],
-		"craft": ["smithy2_w8", "smithy1_w8", "alchemy_w8"],
+		"market": ["shop_w8", "shop_butchery_w8", "shop_tailor_w8", "tavern_w12", "bakery_w8"],
+		"craft": ["smithy2_w8", "smithy1_w8", "alchemy_w8", "shop_carpenter_w8"],
 		"living": ["house_w16", "house_w8", "townhouse_w12", "rowhouse_w12", "cottage_w6",
 			"hayloft_w8"],
 		"production": ["barn_w12", "stable_w12", "inn_post_w12", "windmill_w6"],
@@ -72,8 +74,9 @@ const ZONE_POOLS := {
 	},
 	"town": {
 		"core": ["town_hall_w12"],
-		"market": ["shop_w8", "bakery_w8", "tavern_w12", "flower_shop_w8", "rowhouse_w12"],
-		"craft": ["smithy2_w8", "smithy3_w8", "alchemy_w8"],
+		"market": ["shop_w8", "shop_books_w8", "shop_jeweller_w8", "bakery_w8", "tavern_w12",
+			"flower_shop_w8", "rowhouse_w12"],
+		"craft": ["smithy2_w8", "smithy3_w8", "alchemy_w8", "shop_carpenter_w8"],
 		"living": ["townhouse_w12", "rowhouse_w12", "house_w8", "house_w16", "townhouse_w12",
 			"rowhouse_w12"],
 		"production": ["inn_post_w12", "barn_w12", "stable_w12", "windmill_w6"],
@@ -81,9 +84,9 @@ const ZONE_POOLS := {
 	},
 	"burgh": {
 		"core": ["town_hall_w16"],
-		"market": ["rowhouse_w12", "tavern_w12", "bakery_w8", "shop_w8", "flower_shop_w8",
-			"guildhall_w12"],
-		"craft": ["smithy3_w8", "smithy4_w12", "alchemy_w8", "smithy2_w8"],
+		"market": ["rowhouse_w12", "tavern_w12", "bakery_w8", "shop_weapons_w8",
+			"shop_apothecary_w8", "shop_books_w8", "flower_shop_w8", "guildhall_w12"],
+		"craft": ["smithy3_w8", "smithy4_w12", "alchemy_w8", "smithy2_w8", "shop_carpenter_w8"],
 		"living": ["townhouse_w12", "rowhouse_w12", "house_w16", "house_w8", "townhouse_w12",
 			"rowhouse_w12"],
 		"production": ["inn_post_w12", "barn_w12", "stable_w12", "coach_house_w12", "windmill_w6"],
@@ -91,9 +94,10 @@ const ZONE_POOLS := {
 	},
 	"city": {
 		"core": ["town_hall_w16"],
-		"market": ["rowhouse_w12", "tavern_w12", "bakery_w8", "shop_w8", "flower_shop_w8",
+		"market": ["rowhouse_w12", "tavern_w12", "bakery_w8", "shop_weapons_w8",
+			"shop_apothecary_w8", "shop_jeweller_w8", "shop_tailor_w8", "flower_shop_w8",
 			"guildhall_w12", "flower_shop_w12", "rowhouse_w12"],
-		"craft": ["smithy4_w12", "smithy3_w8", "alchemy_w8", "smithy2_w8"],
+		"craft": ["smithy4_w12", "smithy3_w8", "alchemy_w8", "smithy2_w8", "shop_carpenter_w8"],
 		"living": ["townhouse_w12", "rowhouse_w12", "house_w16", "rowhouse_w12", "townhouse_w12",
 			"house_w16", "house_w8", "house_w16"],
 		"production": ["barn_w12", "stable_w12", "coach_house_w12", "inn_post_w12", "windmill_w6"],
@@ -101,11 +105,11 @@ const ZONE_POOLS := {
 	},
 	"capital": {
 		"core": ["governor_palace_w16"],
-		"market": ["rowhouse_w12", "bakery_w8", "tavern_w12", "rowhouse_w12", "shop_w8",
-			"flower_shop_w8", "guildhall_w12", "rowhouse_w12", "flower_shop_w12", "tavern_w12",
-			"bakery_w8"],
+		"market": ["rowhouse_w12", "bakery_w8", "tavern_w12", "rowhouse_w12", "shop_books_w8",
+			"shop_jeweller_w8", "shop_weapons_w8", "shop_apothecary_w8", "shop_tailor_w8",
+			"shop_butchery_w8", "guildhall_w12", "flower_shop_w12", "tavern_w12", "bakery_w8"],
 		"craft": ["smithy4_w12", "smithy3_w8", "alchemy_w8", "coach_house_w12", "smithy4_w12",
-			"alchemy_w8", "coach_house_w16", "smithy3_w8"],
+			"alchemy_w8", "coach_house_w16", "smithy3_w8", "shop_carpenter_w8"],
 		"living": ["townhouse_w12", "rowhouse_w12", "townhouse_w12", "rowhouse_w12", "house_w16",
 			"rowhouse_w12", "townhouse_w12", "rowhouse_w12", "townhouse_w12", "house_w16",
 			"rowhouse_w12", "townhouse_w12"],
@@ -116,10 +120,11 @@ const ZONE_POOLS := {
 	"metropolis": {
 		"core": ["imperial_palace_w16"],
 		"market": ["rowhouse_w12", "tavern_w12", "flower_shop_w8", "rowhouse_w12", "bakery_w8",
-			"guildhall_w12", "tavern_w12", "flower_shop_w12", "rowhouse_w12", "bakery_w8",
-			"shop_w8", "rowhouse_w12", "tavern_w12"],
+			"guildhall_w12", "tavern_w12", "flower_shop_w12", "rowhouse_w12", "shop_books_w8",
+			"shop_jeweller_w8", "rowhouse_w12", "shop_weapons_w8", "shop_apothecary_w8",
+			"shop_tailor_w8", "shop_butchery_w8", "tavern_w12"],
 		"craft": ["smithy4_w12", "alchemy_w8", "smithy4_w12", "alchemy_w8", "coach_house_w16",
-			"smithy4_w12", "barracks_w12", "coach_house_w16"],
+			"smithy4_w12", "barracks_w12", "coach_house_w16", "shop_carpenter_w8"],
 		"living": ["townhouse_w12", "rowhouse_w12", "townhouse_w12", "rowhouse_w12", "townhouse_w12",
 			"rowhouse_w12", "townhouse_w12", "rowhouse_w12", "townhouse_w12", "rowhouse_w12",
 			"townhouse_w12", "rowhouse_w12", "house_w16", "rowhouse_w12", "townhouse_w12",
@@ -138,6 +143,9 @@ const ZONE_POOLS := {
 const DUP_CAP := {
 	"house": 4, "cottage": 4, "townhouse": 4, "rowhouse": 4, "hayloft": 2, "shelter": 2,
 	"shop": 2, "bakery": 2, "tavern": 3, "flower_shop": 2,
+	# 店种立面变体卡（载体 shop[8]）：专精店种同城至多 1~2 家
+	"shop_butchery": 2, "shop_carpenter": 2, "shop_tailor": 2, "shop_weapons": 2,
+	"shop_books": 1, "shop_jeweller": 1, "shop_apothecary": 1,
 	"smithy1": 2, "smithy2": 2, "smithy3": 2, "smithy4": 3, "alchemy": 2,
 	"barn": 3, "stable": 3, "windmill": 2, "warehouse": 3, "waystation": 2,
 	"inn_post": 3, "coach_house": 2, "academy": 2, "barracks": 2, "guildhall": 1,

@@ -1646,5 +1646,243 @@
    -1.45
   ],
   "glow_mats": []
+ },
+ {
+  "card": "shop_books_w8",
+  "def": "shop_books",
+  "cells": 8,
+  "px": [
+   764,
+   891
+  ],
+  "zoom": 2.0,
+  "units": [
+   382.0,
+   445.5
+  ],
+  "anchor": [
+   2099.0,
+   55.171207427978516,
+   113.11773681640625
+  ],
+  "footprint": [
+   7.59,
+   1.33
+  ],
+  "footprint_full": [
+   11.31,
+   9.3
+  ],
+  "footprint_off": [
+   0.48,
+   -0.6
+  ],
+  "glow_mats": [
+   "glass"
+  ]
+ },
+ {
+  "card": "shop_weapons_w8",
+  "def": "shop_weapons",
+  "cells": 8,
+  "px": [
+   764,
+   900
+  ],
+  "zoom": 2.0,
+  "units": [
+   382.0,
+   450.0
+  ],
+  "anchor": [
+   2465.0,
+   54.255916595458984,
+   111.24111938476562
+  ],
+  "footprint": [
+   7.59,
+   1.33
+  ],
+  "footprint_full": [
+   11.31,
+   9.3
+  ],
+  "footprint_off": [
+   0.48,
+   -0.6
+  ],
+  "glow_mats": [
+   "glass"
+  ]
+ },
+ {
+  "card": "shop_apothecary_w8",
+  "def": "shop_apothecary",
+  "cells": 8,
+  "px": [
+   764,
+   891
+  ],
+  "zoom": 2.0,
+  "units": [
+   382.0,
+   445.5
+  ],
+  "anchor": [
+   2831.0,
+   55.17311096191406,
+   113.12163543701172
+  ],
+  "footprint": [
+   7.59,
+   1.33
+  ],
+  "footprint_full": [
+   11.31,
+   9.3
+  ],
+  "footprint_off": [
+   0.48,
+   -0.6
+  ],
+  "glow_mats": [
+   "glass"
+  ]
+ },
+ {
+  "card": "shop_tailor_w8",
+  "def": "shop_tailor",
+  "cells": 8,
+  "px": [
+   764,
+   811
+  ],
+  "zoom": 2.0,
+  "units": [
+   382.0,
+   405.5
+  ],
+  "anchor": [
+   3197.0,
+   63.95252990722656,
+   131.1221160888672
+  ],
+  "footprint": [
+   7.59,
+   1.33
+  ],
+  "footprint_full": [
+   11.31,
+   9.3
+  ],
+  "footprint_off": [
+   0.48,
+   -0.6
+  ],
+  "glow_mats": [
+   "glass"
+  ]
+ },
+ {
+  "card": "shop_carpenter_w8",
+  "def": "shop_carpenter",
+  "cells": 8,
+  "px": [
+   764,
+   888
+  ],
+  "zoom": 2.0,
+  "units": [
+   382.0,
+   444.0
+  ],
+  "anchor": [
+   3563.0,
+   55.584835052490234,
+   113.9657974243164
+  ],
+  "footprint": [
+   7.59,
+   1.33
+  ],
+  "footprint_full": [
+   11.31,
+   9.3
+  ],
+  "footprint_off": [
+   0.48,
+   -0.6
+  ],
+  "glow_mats": [
+   "glass"
+  ]
+ },
+ {
+  "card": "shop_butchery_w8",
+  "def": "shop_butchery",
+  "cells": 8,
+  "px": [
+   764,
+   922
+  ],
+  "zoom": 2.0,
+  "units": [
+   382.0,
+   461.0
+  ],
+  "anchor": [
+   3929.0,
+   51.772003173828125,
+   106.1483383178711
+  ],
+  "footprint": [
+   7.59,
+   1.33
+  ],
+  "footprint_full": [
+   11.31,
+   9.3
+  ],
+  "footprint_off": [
+   0.48,
+   -0.6
+  ],
+  "glow_mats": [
+   "glass"
+  ]
+ },
+ {
+  "card": "shop_jeweller_w8",
+  "def": "shop_jeweller",
+  "cells": 8,
+  "px": [
+   764,
+   893
+  ],
+  "zoom": 2.0,
+  "units": [
+   382.0,
+   446.5
+  ],
+  "anchor": [
+   4295.0,
+   54.93174743652344,
+   112.62677001953125
+  ],
+  "footprint": [
+   7.59,
+   1.33
+  ],
+  "footprint_full": [
+   11.31,
+   9.3
+  ],
+  "footprint_off": [
+   0.48,
+   -0.6
+  ],
+  "glow_mats": [
+   "glass"
+  ]
  }
 ]

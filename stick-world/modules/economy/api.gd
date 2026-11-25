@@ -356,6 +356,18 @@ func get_person_by_entity(entity_id: String) -> Dictionary:
 	return {}
 
 
+## def 中文名查询（反馈文案/UI 用；kind = "building" | "org"）。
+## 外部不得 preload economy_db 内部文件取名字——本方法是唯一出口。
+func get_def_name(kind: String, id: String) -> String:
+	var d: Dictionary = {}
+	if kind == "building":
+		d = DB.get_building(id)
+	elif kind == "org":
+		d = DB.get_org(id)
+	var n := String(d.get("name_zh", ""))
+	return n if not n.is_empty() else id
+
+
 func _after_action() -> void:
 	_flush_feed()
 	_signals.emit_diffs(self)

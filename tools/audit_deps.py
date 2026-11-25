@@ -38,6 +38,9 @@ ASSEMBLER = {"modules/world/scripts/setup/system_setup.gd"}
 # ── 棘轮基线（在册债务，只降不升；修复后应回填收缩）─────────────────────────
 # 二元环以字典序小者开头登记，与输出规范化一致
 KNOWN_CYCLES = {
+    # units 直接引用 combat 的 DamagePipeline/BattleSim/TeamAi（既有结构债；
+    # 审计 walk 剪枝修复后首次真实暴露，非本批引入；消环归 AR 批次，只降不升）
+    ("combat", "units"),
     ("organization", "world"),
     ("town_life", "units"),
     ("world", "world_map"),
@@ -163,12 +166,11 @@ def read(path: str) -> str:
 # 1. 收集每个模块声明的 class_name
 class_name_owner = {}   # class_name -> (module, rel_path)
 for dirpath, dirs, files in os.walk(ROOT):
-    # 跳过编辑器缓存与任务 worktree（.temp/<任务>/ 是独立分支的完整检出，
-    # 在主线工作区跑审计不应把并行分支算进依赖图/越界清单）
-    # .git 也跳过：主工作区 .git 对象库数 GB，遍历会让审计从秒级变分钟级
-    if (".godot" in dirpath or "node_modules" in dirpath
-            or os.sep + ".git" + os.sep in dirpath + os.sep
-            or os.sep + ".temp" + os.sep in dirpath + os.sep):
+    # 跳过编辑器缓存/任务 worktree/对象库。判断基准必须是**相对 ROOT 的路径**：
+    # 在 .temp/<任务>/ worktree 里跑时 ROOT 自身就含 .temp，按绝对路径判会把整仓跳过（假绿）。
+    rel_parts = os.path.relpath(dirpath, ROOT).replace("\\", "/").split("/")
+    if (".godot" in rel_parts or "node_modules" in rel_parts
+            or rel_parts[0] in (".git", ".temp")):
         dirs[:] = []   # 剪枝：光 continue 不阻止 os.walk 下探，必须清 dirs
         continue
     for f in files:
@@ -190,12 +192,11 @@ preload_exempt = []     # 行内 audit-exempt 标记豁免的（rel_path, line, 
 assembler_preloads = 0
 runtime_hits = defaultdict(set)  # (src_mod, tgt_mod) -> {rel_path} 注入模式命中
 for dirpath, dirs, files in os.walk(ROOT):
-    # 跳过编辑器缓存与任务 worktree（.temp/<任务>/ 是独立分支的完整检出，
-    # 在主线工作区跑审计不应把并行分支算进依赖图/越界清单）
-    # .git 也跳过：主工作区 .git 对象库数 GB，遍历会让审计从秒级变分钟级
-    if (".godot" in dirpath or "node_modules" in dirpath
-            or os.sep + ".git" + os.sep in dirpath + os.sep
-            or os.sep + ".temp" + os.sep in dirpath + os.sep):
+    # 跳过编辑器缓存/任务 worktree/对象库。判断基准必须是**相对 ROOT 的路径**：
+    # 在 .temp/<任务>/ worktree 里跑时 ROOT 自身就含 .temp，按绝对路径判会把整仓跳过（假绿）。
+    rel_parts = os.path.relpath(dirpath, ROOT).replace("\\", "/").split("/")
+    if (".godot" in rel_parts or "node_modules" in rel_parts
+            or rel_parts[0] in (".git", ".temp")):
         dirs[:] = []   # 剪枝：光 continue 不阻止 os.walk 下探，必须清 dirs
         continue
     for f in files:

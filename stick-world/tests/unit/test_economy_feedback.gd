@@ -17,6 +17,14 @@ class FakeEcon extends Node:
 	signal soldier_ready(person_id: String)
 	signal settlement_founded
 
+	## 与经济 API 同名的名字查询出口（反馈服务只经 api 取中文名，不 preload 内部文件）
+	func get_def_name(kind: String, id: String) -> String:
+		if kind == "building" and id == "house":
+			return "民居"
+		if kind == "org" and id == "production_bureau":
+			return "生产局"
+		return id
+
 
 var _runner: TestRunner
 var _toasts: Array = []

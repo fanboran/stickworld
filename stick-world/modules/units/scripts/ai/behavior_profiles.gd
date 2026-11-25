@@ -19,6 +19,20 @@ const BOW: int = 2
 const PICKAXE: int = 3
 const STAFF: int = 4
 const MERIC: int = 5
+const NONE: int = 6
+const AXE: int = 7
+const HAMMER: int = 8
+const HALBERD: int = 9
+const CROSSBOW: int = 10
+const SLING: int = 11
+
+## 远程武器判定（弹道种类非近战的武器族；消费方 behavior_attack/_w_is_ranged
+## 与 behavior_move 走射判定——弩/投石索与弓/杖同族远程行为）
+const RANGED_TYPES: Array = [BOW, STAFF, CROSSBOW, SLING]
+
+
+static func is_ranged(weapon_type: int) -> bool:
+	return weapon_type in RANGED_TYPES
 
 # ── AI 接管技能三档（SWL Personality.UserControlSkill 直译：LIMITED /
 #    USES_IT_BUT_NOT_WELL / PRO——原版 AI 单位按性格等级使用玩家同款技能，

@@ -9,6 +9,8 @@ const PanelScript := preload("res://modules/economy/ui/settlement_panel.gd")  # 
 const BridgeScript := preload("res://modules/world/scripts/settlement_bridge.gd")
 ## 经济岗位 → 场景工作点投影（E7 生产可见性；只驱动上下班/动作，产量仍归 economy tick）
 const WorkforceScript := preload("res://modules/world/scripts/settlement/settlement_workforce.gd")
+## 经济反馈：建造/组织/停摆/士兵/聚落信号 → 即时通知+音效（核心循环回声）
+const FeedbackScript := preload("res://modules/world/scripts/settlement/economy_feedback_service.gd")
 const ObjectivesScript := preload("res://modules/world/scripts/settlement_objectives.gd")
 const ChronicleScript := preload("res://modules/world/scripts/world_chronicle.gd")
 const ConquestRewardsScript := preload("res://modules/world/scripts/settlement_conquest_rewards.gd")
@@ -48,6 +50,13 @@ static func assemble(root: Node) -> Node:
 	workforce.name = "SettlementWorkforce"
 	root.add_child(workforce)
 	workforce.setup(root)
+	# 经济反馈：建造完成/组织就绪/生产停摆/士兵入列/聚落建立 → 通知+音效
+	# （此前这些信号只有内部消费，玩家在场景里看不到"刚才发生了什么"）
+	var feedback := Node.new()
+	feedback.set_script(FeedbackScript)
+	feedback.name = "EconomyFeedback"
+	root.add_child(feedback)
+	feedback.setup(root)
 	# 旧人口再生计时器退役：人口增长归经济内核（床位/移民），防双人口源。
 	var recruit_mgr: Node = root.get_node_or_null("RecruitManager")
 	if recruit_mgr != null:

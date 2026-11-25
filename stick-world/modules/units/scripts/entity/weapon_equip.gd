@@ -73,12 +73,9 @@ func _mount_weapons() -> void:
 		return
 	# HD-2D 图（billboard 视觉）：2D 骨架树不创建（entity.rig 为 null），武器/盾
 	# 模型由 billboard 宿主 set_weapon_type 镜像挂载，此处只保战斗数据——
-	# 射程按武器类型照常生效（此前随挂骨失败一并早退，WEAPON_RANGE 各档
-	# 在 HD-2D 图全员退化为默认 80，行为层交战距离全错）
+	# 射程等身份数值由 reload_weapons 尾部的 WeaponBalance.apply 统一落载
+	#（WeaponStats 表，两图同源；此前随挂骨失败一并早退的退化问题不复发）
 	if owner_entity.get("rig") == null:
-		_mount.attack_range = 0.0 if _mount.weapon_type == _mount.WeaponType.NONE \
-				else float(_mount.WEAPON_RANGE.get(_mount.weapon_type, _mount.attack_range))
-		_mount.attack_range_second_line = float(_mount.WEAPON_RANGE_SECOND_LINE.get(_mount.weapon_type, 0.0))
 		# 盾实例对 billboard 图放行（修"矛兵盾 100% 缺失→格挡从未发生"）：
 		# is_shield_blocking 第一重判定只认 _shield 实例存在，此前本分支早退
 		# 使 blockChance 0.35 在观察场从未掷出。2D 骨架未建 → 盾以隐藏逻辑
@@ -92,6 +89,7 @@ func _mount_weapons() -> void:
 		push_warning("[WeaponMount] 未找到主手骨骼（hand_inner），无法挂武器")
 		return
 	# NONE = 徒手（背包装备系统卸空主手）：不挂武器模型，射程归零不可攻击
+	#（射程/横扫/穿透等身份数值统一由 reload_weapons 尾部 WeaponBalance.apply 落载）
 	if _mount.weapon_type == _mount.WeaponType.NONE:
 		_mount.attack_range = 0.0
 		_mount.attack_range_second_line = 0.0
@@ -105,8 +103,6 @@ func _mount_weapons() -> void:
 			push_warning("[WeaponMount] 武器场景加载失败: %s" % scene_path)
 			return
 		_mount._weapon = _mount_one(scene, hand, "Weapon")
-		_mount.attack_range = _mount.WEAPON_RANGE.get(_mount.weapon_type, _mount.attack_range)
-		_mount.attack_range_second_line = float(_mount.WEAPON_RANGE_SECOND_LINE.get(_mount.weapon_type, 0.0))
 	# 副手盾牌（**绑定矛兵**：原版也只有 Spearton 持盾，其余兵种无盾——
 	# 曾给全员挂盾导致"人手一面盾"的怪相，用户决策回归原版；
 	# equipped_shield = 玩家背包副手装备盾，任意武器可配）

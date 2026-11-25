@@ -141,6 +141,8 @@ static func pick_heal_anim() -> String:
 	return HEAL_ANIMS[randi() % HEAL_ANIMS.size()]
 
 const ANIM_DIR := "res://modules/stick_rig/animations/"
+## 新武器动画身份子域（AXE/HAMMER/HALBERD/CROSSBOW/SLING 占位表，零回引）
+const ANIMS_EXT := preload("res://modules/stick_rig/scripts/stickman_anims_weapons.gd")
 
 ## 全部攻击动画（通用剑攻 + 各武器专属：矛刺/镐挥/法杖/拉弓；装填是弓攻
 ## 循环的冷却段——进本集只取状态机通用过渡，不进 WEAPON_ATTACK_ANIM，
@@ -163,31 +165,29 @@ const HEAL_ANIMS: Array[String] = [ANIM_HEAL_MERIC_1, ANIM_HEAL_MERIC_2]
 const WEAPON_ATTACK_ANIM: Dictionary = {
 	0: ANIM_ATTACK,          # SWORD：剑挥砍（Swordwrath-Attack1）
 	1: ANIM_ATTACK_SPEAR,    # SPEAR：矛刺（Spearton-Attack1）
-	2: ANIM_ATTACK_BOW_RELEASE,  # BOW：放箭（Archidon-Draw 释放段；拉弓段走
-	                         # ANIM_ATTACK_BOW_HOLD，由 WeaponMount 瞄准窗驱动）
+	2: ANIM_ATTACK_BOW_RELEASE,  # BOW：放箭（释放段；拉弓段走 attack_bow_hold，瞄准窗驱动）
 	3: ANIM_ATTACK_PICKAXE,  # PICKAXE：镐挥（Miner-Attack1）
 	4: ANIM_ATTACK_STAFF,    # STAFF：法杖施法（Magikill-Spell1）
 }
 
-## 取武器类型对应的攻击动画名（未知类型回落通用剑攻）
+## 取武器类型对应的攻击动画名（未知类型回落通用剑攻或新武器子域表）
 static func anim_for_weapon(weapon_type: int) -> String:
-	return WEAPON_ATTACK_ANIM.get(weapon_type, ANIM_ATTACK)
+	return WEAPON_ATTACK_ANIM.get(weapon_type, ANIMS_EXT.attack_for(weapon_type))
 
-## 武器类型 -> 持械站姿动画名（键序对齐 WeaponMount.WeaponType）。
-## 原版各兵种 Stand 动画：剑士 Swordwrath-Stand1/2、矛兵 Spearton-Stand1、
-## 弓手 Archidon-Stand1、矿工 Miner-Stand1、法师 Magikill-Stand1。
+## 武器类型 -> 持械站姿动画名（键序对齐 WeaponMount.WeaponType；原版各兵种
+## Stand 动画：Swordwrath/Spearton/Archidon/Miner/Magikill-Stand1）。
 const WEAPON_IDLE_ANIM: Dictionary = {
 	0: ANIM_IDLE,            # SWORD：持剑（变体池见 STAND_VARIANTS）
 	1: ANIM_IDLE_SPEAR,      # SPEAR：持矛
 	2: ANIM_IDLE_BOW,        # BOW：持弓
 	3: ANIM_IDLE_PICKAXE,    # PICKAXE：持镐
 	4: ANIM_IDLE_STAFF,      # STAFF：持杖
-	5: ANIM_IDLE_STAFF,      # MERIC：持杖（祭司专属站姿资产未转译前的回落——祭司持杖近观感，远好于持剑）
+	5: ANIM_IDLE_STAFF,      # MERIC：持杖（祭司专属站姿未转译前的回落）
 }
 
-## 取武器类型对应的站姿动画名（未知类型回落持剑）
+## 取武器类型对应的站姿动画名（未知类型回落持剑或新武器子域表）
 static func idle_for_weapon(weapon_type: int) -> String:
-	return WEAPON_IDLE_ANIM.get(weapon_type, ANIM_IDLE)
+	return WEAPON_IDLE_ANIM.get(weapon_type, ANIMS_EXT.idle_for(weapon_type))
 
 ## 武器类型 -> 持械行走动画名（键序对齐 WeaponMount.WeaponType；缺省 = 通用 walk）。
 ## 原版各兵种 Walk：剑士 Swordwrath-Walk（通用）、弓手 Archidon-Walk（下肢走步、

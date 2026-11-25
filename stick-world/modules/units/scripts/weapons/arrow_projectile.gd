@@ -55,9 +55,6 @@ var _target: Node = null
 var _traveled: float = 0.0
 ## 出射高度（落地判定基准）
 var _launch_y: float = 0.0
-## 出弓点脚线（画布域 y，0 = 未捕获）：视觉域偏移的地面分量起点。
-## _ready 时节点尚未定位，故在首帧 _apply_visual_offset 里惰性捕获（见该函数）。
-var _launch_ground_y: float = 0.0
 ## 已飞行时间（s；抛物线解算模式下与 _solve_time 比较判落地）
 var _flight_time: float = 0.0
 ## 解算飞行时间（s，>0 = 抛物线解算模式）：飞满后继续沿弹道下落到瞄准点地面线
@@ -85,10 +82,19 @@ var _target_collider: Node2D = null
 var _collision_shape: CollisionShape2D = null
 ## 插身宿主（_stick_into_deferred 换父后记录）：宿主死亡时箭脱离冻结（修乱飞）
 var _stuck_host: Node = null
-## 插身地面线基线差（画布域 y）：命中瞬间的弹道地面线 − 宿主脚线。插身态的
-## 地面线 = 宿主当前脚线 + 该差——插身瞬间与飞行线连续（零跳变），此后随宿主
-## 脚线逐帧刷新（与宿主 billboard 视觉锚同源同压缩，游移归零）
-var _stuck_line_offset: float = 0.0
+# ── 弹体武器身份（发射方 WeaponStats 落载；穿透=贯穿跳数/递减，钝击=击退倍率）
+var pierce_left: int = 0
+var pierce_falloff: float = 0.7
+var kb_mult: float = 1.0
+var armor_pen: float = 0.0
+var chain_flag: bool = false
+## 已命中目标（穿透路径防同一目标二次结算）
+var _hit_targets: Array = []
+## 视觉域/目标定位子域（wrap_root/apply_offset/ground_line_y/target_body_pos；
+## 出弓脚线/插身基线差状态随迁 _vis）
+var _vis: RefCounted = null
+## 插身动线子域（stick_into/freeze/host_is_dead；插身状态留宿主）
+var _stuck_mgr: RefCounted = null
 
 ## 发射参数：初速度矢量、伤害、射手、目标、拉弓力度（0~1）、重力（缺省 0=直线，兼容旧调用）、
 ## 解算飞行时间（>0 = 抛物线解算模式）、瞄准点地面线（solve_time 模式下插地判定线，
@@ -116,7 +122,9 @@ func _ready() -> void:
 	z_index = 900
 	body_entered.connect(_on_body_entered)
 	_launch_y = global_position.y
-	_wrap_visual_root()
+	_vis = preload("res://modules/units/scripts/weapons/arrow_visual.gd").new(self)
+	_vis.wrap_root()
+	_stuck_mgr = preload("res://modules/units/scripts/weapons/arrow_stuck.gd").new(self)
 	_setup_collision_shape()
 
 
@@ -141,66 +149,6 @@ func _setup_collision_shape() -> void:
 	_collision_shape.rotation = -rotation
 
 
-## ── HD-2D 视觉域偏移 ──────────────────────────────────────────────
-## 绘制子节点收进 VisualRoot（碰撞形状留在根上，Area2D 判定不动），逐帧按图协议
-## （`FxLibrary.remap_pos` → `remap_fx_pos`）把弹道地面线压进视觉域：箭的物理位置
-## 在画布域（Area2D 判定/命中距离都在画布域算），直接照画会落在 billboard 部队
-## 下方的草地上。**只压地面分量、弹道高度按原值保留**（身体纵向不压缩，
-## MapBase 视觉域协议铁律 2）——按融合值直映射会把弧高当纵深，箭飞进天里。
-## 2D 图 remap 恒等 → 偏移恒 0（零回归）。
-var _visual_root: Node2D = null
-
-func _wrap_visual_root() -> void:
-	_visual_root = Node2D.new()
-	_visual_root.name = "VisualRoot"
-	for ch in get_children():
-		if ch is CollisionShape2D or ch is CollisionPolygon2D:
-			continue   # 碰撞形状必须是 Area2D 直接子级，留在根上
-		remove_child(ch)
-		_visual_root.add_child(ch)
-	add_child(_visual_root)
-
-
-func _apply_visual_offset() -> void:
-	if _visual_root == null:
-		return
-	# 出弓点脚线（首帧位置 = 出弓位）：_ready 时节点还没定位，不能在 _ready 取
-	if _launch_ground_y == 0.0:
-		_launch_ground_y = global_position.y + 70.0
-	var ground := Vector2(global_position.x, _ground_line_y())
-	# 偏移 = 地面线的投影压缩量：箭在视觉域的落点 = 视觉地面线 − 原值弧高
-	# （弧高由 pos.y 与地面线的差隐含携带，此处不再单独减一次）
-	_visual_root.position = (FxLibrary.remap_pos(get_tree(), ground) - ground).rotated(-rotation)
-
-
-## 弹道地面线（画布域 y）：
-## - 插身态：跟宿主当前脚线（每帧重取宿主位置）——此前沿用出弓瞬间冻结的
-##   地面线做纵深换算（k=sin26°），宿主每在画布 y 移动 1px，箭视觉相对宿主
-##   billboard 漂移 (1−k)≈0.56px（诊断实测游移均值 27px / p90 67px，即"插身
-##   箭在身上乱飞"的主因）。基线差在 _stick_into 捕获，插身瞬间与飞行线连续。
-## - 飞行态：出弓点脚线 → 瞄准点脚线按飞行进度插值。
-##   出弓点 = 出弓位 + 70 回推脚线（weapon_ranged 的 from = 脚线 − 70）；
-##   瞄准点脚线 = 传入的插地线（aim_point + 65，aim_point 即目标脚线）回退 65。
-func _ground_line_y() -> float:
-	if _stuck:
-		if _stuck_host != null and is_instance_valid(_stuck_host) and _stuck_host is Node2D:
-			return (_stuck_host as Node2D).global_position.y + _stuck_line_offset
-		return _launch_ground_y  # 宿主已死脱离冻结：线收口在脱离瞬间的宿主位
-	if _solve_time <= 0.0 or _solve_ground_y <= 0.0:
-		return _launch_ground_y
-	return lerpf(_launch_ground_y, _solve_ground_y - 65.0, _ground_progress())
-
-
-## 飞行进度 [0,1]：按已飞距离 / 解算总程（抛物线模式下速度幅值近似恒定）
-func _ground_progress() -> float:
-	if _solve_time <= 0.0:
-		return 0.0
-	var total: float = _vel.length() * _solve_time
-	if total <= 1.0:
-		return 0.0
-	return clampf(_traveled / total, 0.0, 1.0)
-
-
 func _physics_process(delta: float) -> void:
 	var _pt := StickProf.t0()
 	_physics_tick(delta)
@@ -212,13 +160,13 @@ func _physics_tick(delta: float) -> void:
 	# 步长经 sim_delta 携带速度档（弹道积分随档位缩放）
 	if TimeManager != null:
 		delta = TimeManager.sim_delta(delta)
-	_apply_visual_offset()
+	_vis.apply_offset()
 	if _stuck:
 		# 宿主死亡冻结（修"乱飞"）：插身箭钉在宿主骨骼上随宿主走，宿主死亡
 		# 动画（倒地/抖动）会带着箭乱甩——宿主一死立即脱离回场景根，就地
 		# 冻结姿态沿用既有淡出计时（计时不清零，插身多久就淡出多久）
-		if _stuck_host != null and is_instance_valid(_stuck_host) and _host_is_dead(_stuck_host):
-			_freeze_stuck_arrow()
+		if _stuck_host != null and is_instance_valid(_stuck_host) and _stuck_mgr.host_is_dead(_stuck_host):
+			_stuck_mgr.freeze()
 		# 插地淡出（SWL fadeOutOver）
 		_stuck_timer += delta
 		if _stuck_timer >= STUCK_LIFETIME:
@@ -241,7 +189,7 @@ func _physics_tick(delta: float) -> void:
 	# HIT_RADIUS、y 半轴 HIT_Y_TOLERANCE（纵深轴按 1/k 加宽，见常量注释）。
 	# _target 是发射时锁定的敌方目标，无需阵营复查
 	if _target != null and is_instance_valid(_target):
-		var d: Vector2 = global_position - _target_body_pos(_target)
+		var d: Vector2 = global_position - _vis.target_body_pos(_target)
 		var nx: float = d.x / HIT_RADIUS
 		var ny: float = d.y / HIT_Y_TOLERANCE
 		if nx * nx + ny * ny <= 1.0:
@@ -264,31 +212,6 @@ func _physics_tick(delta: float) -> void:
 	if landed:
 		AudioManager.play_event("arrow_hit", global_position)
 		_stick_ground()
-
-
-## 目标身体（碰撞体）世界位置：Collider 节点优先，缺省回落 root + 典型偏移。
-## Collider 引用 setup 缓存（箭雨每物理帧数百次查询免 get_node 路径解析），
-## 缓存失效（未缓存/已释放）时回落实时查找并重新缓存。
-func _target_body_pos(target: Node) -> Vector2:
-	var col: Node2D = _target_collider
-	if (col == null or not is_instance_valid(col)) and target != null:
-		col = _body_collider(target)
-		_target_collider = col
-	return _body_pos_from(col, target)
-
-
-func _body_collider(target: Node) -> Node2D:
-	if target == null:
-		return null
-	return target.get_node_or_null("Collider") as Node2D
-
-
-## 身体位置空间换算（命中/近失两路共用）：碰撞体存在取其全局位，
-## 否则 root + 典型偏移
-func _body_pos_from(col: Node2D, target: Node) -> Vector2:
-	if col != null:
-		return col.global_position
-	return (target as Node2D).global_position + Vector2(8.5, 130)
 
 
 func _on_body_entered(body: Node2D) -> void:
@@ -324,7 +247,7 @@ func _is_enemy(body: Node) -> bool:
 ## 命中判定带已按纵深轴 1/k 加宽（视觉 1px 纵深 = 画布 2.28px），爆头阈值带
 ## 若仍是画布口径，纵深偏移的命中会被误判成爆头。数值待实测校准。
 func _is_headshot(target: Node, hit_pos: Vector2) -> bool:
-	var body_pos := _target_body_pos(target)
+	var body_pos: Vector2 = _vis.target_body_pos(target)
 	var dy_visual: float = (body_pos.y - hit_pos.y) / DEPTH_SQUASH_K
 	return dy_visual > BODY_HEIGHT * HEADSHOT_Y_RATIO
 
@@ -339,6 +262,8 @@ func _hit(target: Node) -> void:
 	var p := DamagePipeline.Params.new(_damage * (0.6 + 0.4 * _draw_power), _shooter)
 	p.direction = _vel.normalized()
 	p.type = DamagePipeline.DAMAGE_TYPE.RANGED
+	p.armor_pen = armor_pen
+	p.knockback_chain = chain_flag
 	# 爆头：箭命中点在目标上部（causesHeadShotAnimation 语义）
 	p.is_head_shot = _is_headshot(target, global_position)
 	# 爆头加值/暴击参数取自射手的武器配置（原版 Unit.headShotBonusDamage 等字段
@@ -357,71 +282,25 @@ func _hit(target: Node) -> void:
 		if battle != null and is_instance_valid(battle) and battle.has_method("register_attacker"):
 			battle.register_attacker(target, _shooter)
 	if dealt > 0.0 and target.has_method("apply_hit_reaction"):
-		target.apply_hit_reaction(_vel.normalized(), dealt * KNOCKBACK_PER_DAMAGE)
+		target.apply_hit_reaction(_vel.normalized(), dealt * KNOCKBACK_PER_DAMAGE * kb_mult)
+	# 穿透（贯穿一直线，弩）：弹体继续飞，伤害递减，同一目标不二次结算——
+	# 锁定目标已中即清（后续目标走 Area2D 物理碰撞路径），跳数耗尽才停
+	if pierce_left > 0 and not _hit_targets.has(target):
+		_hit_targets.append(target)
+		pierce_left -= 1
+		_damage *= pierce_falloff
+		if _target == target:
+			_target = null
+			_registered_target = null
+			_target_collider = null
+		return
 	# doesStickIn：箭钉在受击者身上随其移动，停留后淡出；否则就地消失
 	if does_stick_in and is_instance_valid(target):
-		_stick_into(target)
+		_stuck_mgr.stick_into(target)
 	else:
 		queue_free()
 
 
-## 插在受击者身上：停用碰撞，换父到目标节点（保持世界位姿——箭钉在命中点，
-## 跟随单位移动），复用插地淡出计时。目标被释放时箭随场景树一并消失。
-## 调用链在物理回调内（_on_body_entered）：碰撞开关与换父必须 call_deferred，
-## 否则报 "Removing a CollisionObject node during a physics callback"。
-func _stick_into(target: Node) -> void:
-	# 插身地面线基线差（先于 _stuck 置位取飞行线）：命中瞬间的弹道地面线与
-	# 宿主脚线的差——此后地面线 = 宿主当前脚线 + 该差（见 _ground_line_y）
-	var host_pos: Vector2 = (target as Node2D).global_position if target is Node2D \
-			else global_position
-	_stuck_line_offset = _ground_line_y() - host_pos.y
-	_stuck = true
-	_stuck_timer = 0.0
-	set_deferred("monitoring", false)
-	_stick_into_deferred.call_deferred(target)
-
-
-func _stick_into_deferred(target: Node) -> void:
-	if not is_instance_valid(target):
-		queue_free()
-		return
-	var xf: Transform2D = global_transform
-	var parent: Node = get_parent()
-	if parent != null:
-		parent.remove_child(self)
-	target.add_child(self)
-	global_transform = xf
-	_stuck_host = target
-
-
-## 宿主死亡判定：有 is_dead() 的实体按其真值；测试桩等无此方法的宿主
-## 永不触发冻结（保持旧行为，兼容）
-func _host_is_dead(host: Node) -> bool:
-	return host.has_method("is_dead") and bool(host.is_dead())
-
-
-## 宿主死亡冻结（修"落地后乱飞"）：插身箭 reparent 在宿主骨骼下，宿主死亡
-## 动画（倒地/翻滚/消散抖动）会带着箭满屏甩——宿主一死立即脱离回场景根，
-## 就地冻结插身瞬间的世界位姿，沿用既有淡出计时（_stuck_timer 不重置）。
-## SWL 对照：原作箭挂受击者骨骼（UpdateStuckInArrow），尸体被 Remove 时箭
-## 一并回收，不存在"钉在乱动尸体上"的观感；本作死亡动画期较长，脱离冻结
-## 是等效语义。调用点在 _physics_process（非物理回调），可直接改树。
-func _freeze_stuck_arrow() -> void:
-	# 冻结线收口：把当前跟随宿主的地面线写回出弓线，再清宿主引用——脱离后
-	# _ground_line_y 回落到该值，视觉偏移不因脱离宿主跳变
-	_launch_ground_y = _ground_line_y()
-	_stuck_host = null
-	var xf: Transform2D = global_transform
-	# 先取场景根再拔箭：remove_child 后本节点不在树上，get_tree() 会是 null
-	var tree := get_tree()
-	if tree == null:
-		return
-	var root: Node = tree.current_scene if tree.current_scene != null else tree.root
-	var parent: Node = get_parent()
-	if parent != null:
-		parent.remove_child(self)
-	root.add_child(self)
-	global_transform = xf
 
 
 ## 读取节点上的数值属性（属性不存在或类型不符时返回缺省值）。

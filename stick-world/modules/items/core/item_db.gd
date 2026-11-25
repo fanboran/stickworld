@@ -94,6 +94,10 @@ static func _build_defs() -> void:
 			{"damage_reduction": 0.18, "speed_penalty": 0.94, "weight": 6, "armor_tier": 3})
 	_def("arm_legs_mail", "锁子护腿", ItemDef.Category.ARMOR_LEGS, 1, "锁子护腿_64.png",
 			{"damage_reduction": 0.14, "speed_penalty": 0.96, "weight": 4, "armor_tier": 3})
+	# ── 板（tier 4，军械坊铆接位出品；军械坊货物 plate_armor 的实例化目标）──
+	# 减伤/重量沿布0.05→皮0.10→锁0.18梯度外推；暂无成品图标走简笔兜底
+	_def("arm_chest_plate", "板甲", ItemDef.Category.ARMOR_CHEST, 1, "",
+			{"damage_reduction": 0.26, "speed_penalty": 0.90, "weight": 9, "armor_tier": 4})
 	# ── 消耗品 ──
 	_def("con_bandage", "绷带", ItemDef.Category.CONSUMABLE, 99, "绷带_64.png",
 			{"heal_amount": 30.0}, -1, false,

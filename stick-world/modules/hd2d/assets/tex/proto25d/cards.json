@@ -1986,5 +1986,3230 @@
   "glow_mats": [
    "glass"
   ]
+ },
+ {
+  "card": "shell_thatch_f1_w8",
+  "def": "shell_thatch",
+  "cells": 8,
+  "px": [
+   764,
+   714
+  ],
+  "zoom": 2.0,
+  "units": [
+   382.0,
+   357.0
+  ],
+  "anchor": [
+   457.0,
+   51.35874938964844,
+   105.30104064941406
+  ],
+  "footprint": [
+   8.0,
+   6.47
+  ],
+  "footprint_full": [
+   11.31,
+   9.44
+  ],
+  "footprint_off": [
+   0.0,
+   -3.17
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "thatch",
+  "floors": 1,
+  "width": 8,
+  "openings": "door_win",
+  "build_materials": {
+   "timber": 8,
+   "thatch": 6
+  },
+  "max_floors": 1,
+  "joint": {
+   "base_h": 205.0,
+   "storey_h": 0.0,
+   "roof_rise": 96.0,
+   "roof_t": 18.0,
+   "roof_h": 114.0,
+   "floor_units": [
+    205.0
+   ],
+   "split_units": [
+    205.0
+   ],
+   "split_y": [
+    -88.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "top"
+   ],
+   "segment_source": null
+  }
+ },
+ {
+  "card": "shell_wood_f1_w8",
+  "def": "shell_wood",
+  "cells": 8,
+  "px": [
+   764,
+   769
+  ],
+  "zoom": 2.0,
+  "units": [
+   382.0,
+   384.5
+  ],
+  "anchor": [
+   2247.0,
+   57.401817321777344,
+   117.69116973876953
+  ],
+  "footprint": [
+   8.31,
+   6.62
+  ],
+  "footprint_full": [
+   11.31,
+   9.48
+  ],
+  "footprint_off": [
+   0.0,
+   -3.25
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "wood",
+  "floors": 1,
+  "width": 8,
+  "openings": "door_win",
+  "build_materials": {
+   "plank": 8,
+   "stone": 2,
+   "nail": 1
+  },
+  "max_floors": 3,
+  "joint": {
+   "base_h": 221.0,
+   "storey_h": 200.0,
+   "roof_rise": 112.0,
+   "roof_t": 14.0,
+   "roof_h": 126.0,
+   "floor_units": [
+    221.0
+   ],
+   "split_units": [
+    221.0
+   ],
+   "split_y": [
+    -88.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "top"
+   ],
+   "segment_source": "shell_wood_f3_w8"
+  }
+ },
+ {
+  "card": "shell_wood_f2_w8",
+  "def": "shell_wood",
+  "cells": 8,
+  "px": [
+   764,
+   1125
+  ],
+  "zoom": 2.0,
+  "units": [
+   382.0,
+   562.5
+  ],
+  "anchor": [
+   4037.0,
+   96.41801452636719,
+   197.68621826171875
+  ],
+  "footprint": [
+   8.31,
+   6.62
+  ],
+  "footprint_full": [
+   11.31,
+   9.73
+  ],
+  "footprint_off": [
+   0.0,
+   -3.25
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "wood",
+  "floors": 2,
+  "width": 8,
+  "openings": "door_win",
+  "build_materials": {
+   "plank": 8,
+   "stone": 2,
+   "nail": 1
+  },
+  "max_floors": 3,
+  "joint": {
+   "base_h": 221.0,
+   "storey_h": 200.0,
+   "roof_rise": 112.0,
+   "roof_t": 14.0,
+   "roof_h": 126.0,
+   "floor_units": [
+    221.0,
+    421.0
+   ],
+   "split_units": [
+    221.0,
+    421.0
+   ],
+   "split_y": [
+    -100.0,
+    -96.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_wood_f3_w8"
+  }
+ },
+ {
+  "card": "shell_wood_f3_w8",
+  "def": "shell_wood",
+  "cells": 8,
+  "px": [
+   764,
+   1484
+  ],
+  "zoom": 2.0,
+  "units": [
+   382.0,
+   742.0
+  ],
+  "anchor": [
+   5827.0,
+   135.8185577392578,
+   278.4693298339844
+  ],
+  "footprint": [
+   8.31,
+   6.62
+  ],
+  "footprint_full": [
+   11.31,
+   9.73
+  ],
+  "footprint_off": [
+   0.0,
+   -3.25
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "wood",
+  "floors": 3,
+  "width": 8,
+  "openings": "door_win",
+  "build_materials": {
+   "plank": 8,
+   "stone": 2,
+   "nail": 1
+  },
+  "max_floors": 3,
+  "joint": {
+   "base_h": 221.0,
+   "storey_h": 200.0,
+   "roof_rise": 112.0,
+   "roof_t": 14.0,
+   "roof_h": 126.0,
+   "floor_units": [
+    221.0,
+    421.0,
+    621.0
+   ],
+   "split_units": [
+    221.0,
+    421.0,
+    621.0
+   ],
+   "split_y": [
+    -100.0,
+    -100.0,
+    -96.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_wood_f3_w8"
+  }
+ },
+ {
+  "card": "shell_stone_f2_w8",
+  "def": "shell_stone",
+  "cells": 8,
+  "px": [
+   764,
+   1164
+  ],
+  "zoom": 2.0,
+  "units": [
+   382.0,
+   582.0
+  ],
+  "anchor": [
+   7341.0,
+   99.7127914428711,
+   204.4415283203125
+  ],
+  "footprint": [
+   8.31,
+   6.78
+  ],
+  "footprint_full": [
+   11.31,
+   9.48
+  ],
+  "footprint_off": [
+   0.0,
+   -3.33
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "stone",
+  "floors": 2,
+  "width": 8,
+  "openings": "door_win",
+  "build_materials": {
+   "stone": 10,
+   "lime": 2
+  },
+  "max_floors": 4,
+  "joint": {
+   "base_h": 237.0,
+   "storey_h": 205.0,
+   "roof_rise": 110.0,
+   "roof_t": 14.0,
+   "roof_h": 124.0,
+   "floor_units": [
+    237.0,
+    442.0
+   ],
+   "split_units": [
+    237.0,
+    442.0
+   ],
+   "split_y": [
+    -92.0,
+    -88.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_stone_f3_w8"
+  }
+ },
+ {
+  "card": "shell_stone_f3_w8",
+  "def": "shell_stone",
+  "cells": 8,
+  "px": [
+   764,
+   1532
+  ],
+  "zoom": 2.0,
+  "units": [
+   382.0,
+   766.0
+  ],
+  "anchor": [
+   8855.0,
+   140.09835815429688,
+   287.24420166015625
+  ],
+  "footprint": [
+   8.31,
+   6.78
+  ],
+  "footprint_full": [
+   11.31,
+   9.48
+  ],
+  "footprint_off": [
+   0.0,
+   -3.33
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "stone",
+  "floors": 3,
+  "width": 8,
+  "openings": "door_win",
+  "build_materials": {
+   "stone": 10,
+   "lime": 2
+  },
+  "max_floors": 4,
+  "joint": {
+   "base_h": 237.0,
+   "storey_h": 205.0,
+   "roof_rise": 110.0,
+   "roof_t": 14.0,
+   "roof_h": 124.0,
+   "floor_units": [
+    237.0,
+    442.0,
+    647.0
+   ],
+   "split_units": [
+    237.0,
+    442.0,
+    647.0
+   ],
+   "split_y": [
+    -92.0,
+    -92.0,
+    -88.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_stone_f3_w8"
+  }
+ },
+ {
+  "card": "shell_stone_f4_w8",
+  "def": "shell_stone",
+  "cells": 8,
+  "px": [
+   764,
+   1901
+  ],
+  "zoom": 2.0,
+  "units": [
+   382.0,
+   950.5
+  ],
+  "anchor": [
+   10369.0,
+   180.48390197753906,
+   370.04681396484375
+  ],
+  "footprint": [
+   8.31,
+   6.78
+  ],
+  "footprint_full": [
+   11.31,
+   9.48
+  ],
+  "footprint_off": [
+   0.0,
+   -3.33
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "stone",
+  "floors": 4,
+  "width": 8,
+  "openings": "door_win",
+  "build_materials": {
+   "stone": 10,
+   "lime": 2
+  },
+  "max_floors": 4,
+  "joint": {
+   "base_h": 237.0,
+   "storey_h": 205.0,
+   "roof_rise": 110.0,
+   "roof_t": 14.0,
+   "roof_h": 124.0,
+   "floor_units": [
+    237.0,
+    442.0,
+    647.0,
+    852.0
+   ],
+   "split_units": [
+    237.0,
+    442.0,
+    647.0,
+    852.0
+   ],
+   "split_y": [
+    -92.0,
+    -92.0,
+    -92.0,
+    -88.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "storey",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_stone_f3_w8"
+  }
+ },
+ {
+  "card": "shell_brick_f2_w8",
+  "def": "shell_brick",
+  "cells": 8,
+  "px": [
+   764,
+   1188
+  ],
+  "zoom": 2.0,
+  "units": [
+   382.0,
+   594.0
+  ],
+  "anchor": [
+   11883.0,
+   102.36006164550781,
+   209.86923217773438
+  ],
+  "footprint": [
+   8.31,
+   6.78
+  ],
+  "footprint_full": [
+   11.31,
+   9.48
+  ],
+  "footprint_off": [
+   0.0,
+   -3.33
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "brick",
+  "floors": 2,
+  "width": 8,
+  "openings": "door_win",
+  "build_materials": {
+   "brick": 10,
+   "tile": 4,
+   "lime": 2
+  },
+  "max_floors": 5,
+  "joint": {
+   "base_h": 240.0,
+   "storey_h": 205.0,
+   "roof_rise": 118.0,
+   "roof_t": 15.0,
+   "roof_h": 133.0,
+   "floor_units": [
+    240.0,
+    445.0
+   ],
+   "split_units": [
+    240.0,
+    445.0
+   ],
+   "split_y": [
+    -92.0,
+    -88.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_brick_f3_w8"
+  }
+ },
+ {
+  "card": "shell_brick_f3_w8",
+  "def": "shell_brick",
+  "cells": 8,
+  "px": [
+   764,
+   1556
+  ],
+  "zoom": 2.0,
+  "units": [
+   382.0,
+   778.0
+  ],
+  "anchor": [
+   13397.0,
+   142.74560546875,
+   292.671875
+  ],
+  "footprint": [
+   8.31,
+   6.78
+  ],
+  "footprint_full": [
+   11.31,
+   9.48
+  ],
+  "footprint_off": [
+   0.0,
+   -3.33
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "brick",
+  "floors": 3,
+  "width": 8,
+  "openings": "door_win",
+  "build_materials": {
+   "brick": 10,
+   "tile": 4,
+   "lime": 2
+  },
+  "max_floors": 5,
+  "joint": {
+   "base_h": 240.0,
+   "storey_h": 205.0,
+   "roof_rise": 118.0,
+   "roof_t": 15.0,
+   "roof_h": 133.0,
+   "floor_units": [
+    240.0,
+    445.0,
+    650.0
+   ],
+   "split_units": [
+    240.0,
+    445.0,
+    650.0
+   ],
+   "split_y": [
+    -92.0,
+    -92.0,
+    -88.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_brick_f3_w8"
+  }
+ },
+ {
+  "card": "shell_brick_f4_w8",
+  "def": "shell_brick",
+  "cells": 8,
+  "px": [
+   764,
+   1925
+  ],
+  "zoom": 2.0,
+  "units": [
+   382.0,
+   962.5
+  ],
+  "anchor": [
+   14911.0,
+   183.13116455078125,
+   375.47454833984375
+  ],
+  "footprint": [
+   8.31,
+   6.78
+  ],
+  "footprint_full": [
+   11.31,
+   9.48
+  ],
+  "footprint_off": [
+   0.0,
+   -3.33
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "brick",
+  "floors": 4,
+  "width": 8,
+  "openings": "door_win",
+  "build_materials": {
+   "brick": 10,
+   "tile": 4,
+   "lime": 2
+  },
+  "max_floors": 5,
+  "joint": {
+   "base_h": 240.0,
+   "storey_h": 205.0,
+   "roof_rise": 118.0,
+   "roof_t": 15.0,
+   "roof_h": 133.0,
+   "floor_units": [
+    240.0,
+    445.0,
+    650.0,
+    855.0
+   ],
+   "split_units": [
+    240.0,
+    445.0,
+    650.0,
+    855.0
+   ],
+   "split_y": [
+    -92.0,
+    -92.0,
+    -92.0,
+    -88.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "storey",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_brick_f3_w8"
+  }
+ },
+ {
+  "card": "shell_brick_f5_w8",
+  "def": "shell_brick",
+  "cells": 8,
+  "px": [
+   764,
+   2293
+  ],
+  "zoom": 2.0,
+  "units": [
+   382.0,
+   1146.5
+  ],
+  "anchor": [
+   16425.0,
+   223.51670837402344,
+   458.27716064453125
+  ],
+  "footprint": [
+   8.31,
+   6.78
+  ],
+  "footprint_full": [
+   11.31,
+   9.48
+  ],
+  "footprint_off": [
+   0.0,
+   -3.33
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "brick",
+  "floors": 5,
+  "width": 8,
+  "openings": "door_win",
+  "build_materials": {
+   "brick": 10,
+   "tile": 4,
+   "lime": 2
+  },
+  "max_floors": 5,
+  "joint": {
+   "base_h": 240.0,
+   "storey_h": 205.0,
+   "roof_rise": 118.0,
+   "roof_t": 15.0,
+   "roof_h": 133.0,
+   "floor_units": [
+    240.0,
+    445.0,
+    650.0,
+    855.0,
+    1060.0
+   ],
+   "split_units": [
+    240.0,
+    445.0,
+    650.0,
+    855.0,
+    1060.0
+   ],
+   "split_y": [
+    -92.0,
+    -92.0,
+    -92.0,
+    -92.0,
+    -88.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "storey",
+    "storey",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_brick_f3_w8"
+  }
+ },
+ {
+  "card": "shell_thatch_f1_w8_open_stall",
+  "def": "shell_thatch",
+  "cells": 8,
+  "px": [
+   764,
+   688
+  ],
+  "zoom": 2.0,
+  "units": [
+   382.0,
+   344.0
+  ],
+  "anchor": [
+   19691.0,
+   54.145206451416016,
+   111.01412200927734
+  ],
+  "footprint": [
+   8.0,
+   5.53
+  ],
+  "footprint_full": [
+   11.31,
+   9.44
+  ],
+  "footprint_off": [
+   0.0,
+   -2.73
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "thatch",
+  "floors": 1,
+  "width": 8,
+  "openings": "open_stall",
+  "build_materials": {
+   "timber": 8,
+   "thatch": 6
+  },
+  "max_floors": 1,
+  "joint": {
+   "base_h": 205.0,
+   "storey_h": 0.0,
+   "roof_rise": 96.0,
+   "roof_t": 18.0,
+   "roof_h": 114.0,
+   "floor_units": [
+    205.0
+   ],
+   "split_units": [
+    205.0
+   ],
+   "split_y": [
+    -88.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "top"
+   ],
+   "segment_source": null
+  }
+ },
+ {
+  "card": "shell_wood_f2_w8_door_forge",
+  "def": "shell_wood",
+  "cells": 8,
+  "px": [
+   764,
+   1147
+  ],
+  "zoom": 2.0,
+  "units": [
+   382.0,
+   573.5
+  ],
+  "anchor": [
+   18305.0,
+   98.79048919677734,
+   202.55052185058594
+  ],
+  "footprint": [
+   8.31,
+   6.62
+  ],
+  "footprint_full": [
+   11.31,
+   9.73
+  ],
+  "footprint_off": [
+   0.0,
+   -3.25
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "wood",
+  "floors": 2,
+  "width": 8,
+  "openings": "door_forge",
+  "build_materials": {
+   "plank": 8,
+   "stone": 2,
+   "nail": 1
+  },
+  "max_floors": 3,
+  "joint": {
+   "base_h": 221.0,
+   "storey_h": 200.0,
+   "roof_rise": 112.0,
+   "roof_t": 14.0,
+   "roof_h": 126.0,
+   "floor_units": [
+    221.0,
+    421.0
+   ],
+   "split_units": [
+    221.0,
+    421.0
+   ],
+   "split_y": [
+    -100.0,
+    -96.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_wood_f3_w8"
+  }
+ },
+ {
+  "card": "shell_wood_f2_w8_gate",
+  "def": "shell_wood",
+  "cells": 8,
+  "px": [
+   764,
+   1130
+  ],
+  "zoom": 2.0,
+  "units": [
+   382.0,
+   565.0
+  ],
+  "anchor": [
+   20057.0,
+   95.84150695800781,
+   196.50421142578125
+  ],
+  "footprint": [
+   8.31,
+   6.81
+  ],
+  "footprint_full": [
+   11.31,
+   9.73
+  ],
+  "footprint_off": [
+   0.0,
+   -3.34
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "wood",
+  "floors": 2,
+  "width": 8,
+  "openings": "gate",
+  "build_materials": {
+   "plank": 8,
+   "stone": 2,
+   "nail": 1
+  },
+  "max_floors": 3,
+  "joint": {
+   "base_h": 221.0,
+   "storey_h": 200.0,
+   "roof_rise": 112.0,
+   "roof_t": 14.0,
+   "roof_h": 126.0,
+   "floor_units": [
+    221.0,
+    421.0
+   ],
+   "split_units": [
+    221.0,
+    421.0
+   ],
+   "split_y": [
+    -100.0,
+    -96.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_wood_f3_w8"
+  }
+ },
+ {
+  "card": "shell_stone_f2_w12_gate",
+  "def": "shell_stone",
+  "cells": 12,
+  "px": [
+   1052,
+   1179
+  ],
+  "zoom": 2.0,
+  "units": [
+   526.0,
+   589.5
+  ],
+  "anchor": [
+   20495.0,
+   98.07936096191406,
+   201.0924835205078
+  ],
+  "footprint": [
+   12.31,
+   7.81
+  ],
+  "footprint_full": [
+   15.81,
+   10.98
+  ],
+  "footprint_off": [
+   0.0,
+   -3.84
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "stone",
+  "floors": 2,
+  "width": 12,
+  "openings": "gate",
+  "build_materials": {
+   "stone": 10,
+   "lime": 2
+  },
+  "max_floors": 4,
+  "joint": {
+   "base_h": 237.0,
+   "storey_h": 205.0,
+   "roof_rise": 110.0,
+   "roof_t": 14.0,
+   "roof_h": 124.0,
+   "floor_units": [
+    237.0,
+    442.0
+   ],
+   "split_units": [
+    237.0,
+    442.0
+   ],
+   "split_y": [
+    -108.0,
+    -104.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_stone_f3_w12"
+  }
+ },
+ {
+  "card": "shell_thatch_f1_w8_door_forge",
+  "def": "shell_thatch",
+  "cells": 8,
+  "px": [
+   764,
+   736
+  ],
+  "zoom": 2.0,
+  "units": [
+   382.0,
+   368.0
+  ],
+  "anchor": [
+   17939.0,
+   53.77130889892578,
+   110.24752044677734
+  ],
+  "footprint": [
+   8.0,
+   6.47
+  ],
+  "footprint_full": [
+   11.31,
+   9.44
+  ],
+  "footprint_off": [
+   0.0,
+   -3.17
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "thatch",
+  "floors": 1,
+  "width": 8,
+  "openings": "door_forge",
+  "build_materials": {
+   "timber": 8,
+   "thatch": 6
+  },
+  "max_floors": 1,
+  "joint": {
+   "base_h": 205.0,
+   "storey_h": 0.0,
+   "roof_rise": 96.0,
+   "roof_t": 18.0,
+   "roof_h": 114.0,
+   "floor_units": [
+    205.0
+   ],
+   "split_units": [
+    205.0
+   ],
+   "split_y": [
+    -88.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "top"
+   ],
+   "segment_source": null
+  }
+ },
+ {
+  "card": "shell_thatch_f1_w6",
+  "def": "shell_thatch",
+  "cells": 6,
+  "px": [
+   584,
+   700
+  ],
+  "zoom": 2.0,
+  "units": [
+   292.0,
+   350.0
+  ],
+  "anchor": [
+   136.0,
+   52.8961067199707,
+   108.45308685302734
+  ],
+  "footprint": [
+   6.0,
+   5.47
+  ],
+  "footprint_full": [
+   8.5,
+   7.62
+  ],
+  "footprint_off": [
+   0.0,
+   -2.67
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "thatch",
+  "floors": 1,
+  "width": 6,
+  "openings": "door_win",
+  "build_materials": {
+   "timber": 8,
+   "thatch": 6
+  },
+  "max_floors": 1,
+  "joint": {
+   "base_h": 205.0,
+   "storey_h": 0.0,
+   "roof_rise": 96.0,
+   "roof_t": 18.0,
+   "roof_h": 114.0,
+   "floor_units": [
+    205.0
+   ],
+   "split_units": [
+    205.0
+   ],
+   "split_y": [
+    -72.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "top"
+   ],
+   "segment_source": null
+  }
+ },
+ {
+  "card": "shell_thatch_f1_w12",
+  "def": "shell_thatch",
+  "cells": 12,
+  "px": [
+   1052,
+   728
+  ],
+  "zoom": 2.0,
+  "units": [
+   526.0,
+   364.0
+  ],
+  "anchor": [
+   895.0,
+   49.82139587402344,
+   102.14900207519531
+  ],
+  "footprint": [
+   12.0,
+   7.47
+  ],
+  "footprint_full": [
+   15.81,
+   10.94
+  ],
+  "footprint_off": [
+   0.0,
+   -3.67
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "thatch",
+  "floors": 1,
+  "width": 12,
+  "openings": "door_win",
+  "build_materials": {
+   "timber": 8,
+   "thatch": 6
+  },
+  "max_floors": 1,
+  "joint": {
+   "base_h": 205.0,
+   "storey_h": 0.0,
+   "roof_rise": 96.0,
+   "roof_t": 18.0,
+   "roof_h": 114.0,
+   "floor_units": [
+    205.0
+   ],
+   "split_units": [
+    205.0
+   ],
+   "split_y": [
+    -104.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "top"
+   ],
+   "segment_source": null
+  }
+ },
+ {
+  "card": "shell_thatch_f1_w16",
+  "def": "shell_thatch",
+  "cells": 16,
+  "px": [
+   1308,
+   742
+  ],
+  "zoom": 2.0,
+  "units": [
+   654.0,
+   371.0
+  ],
+  "anchor": [
+   1469.0,
+   48.2840461730957,
+   98.99696350097656
+  ],
+  "footprint": [
+   16.0,
+   8.47
+  ],
+  "footprint_full": [
+   19.81,
+   11.94
+  ],
+  "footprint_off": [
+   0.0,
+   -4.17
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "thatch",
+  "floors": 1,
+  "width": 16,
+  "openings": "door_win",
+  "build_materials": {
+   "timber": 8,
+   "thatch": 6
+  },
+  "max_floors": 1,
+  "joint": {
+   "base_h": 205.0,
+   "storey_h": 0.0,
+   "roof_rise": 96.0,
+   "roof_t": 18.0,
+   "roof_h": 114.0,
+   "floor_units": [
+    205.0
+   ],
+   "split_units": [
+    205.0
+   ],
+   "split_y": [
+    -120.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "top"
+   ],
+   "segment_source": null
+  }
+ },
+ {
+  "card": "shell_wood_f1_w6",
+  "def": "shell_wood",
+  "cells": 6,
+  "px": [
+   584,
+   755
+  ],
+  "zoom": 2.0,
+  "units": [
+   292.0,
+   377.5
+  ],
+  "anchor": [
+   1926.0,
+   58.93917465209961,
+   120.84321594238281
+  ],
+  "footprint": [
+   6.31,
+   5.62
+  ],
+  "footprint_full": [
+   8.5,
+   7.67
+  ],
+  "footprint_off": [
+   0.0,
+   -2.75
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "wood",
+  "floors": 1,
+  "width": 6,
+  "openings": "door_win",
+  "build_materials": {
+   "plank": 8,
+   "stone": 2,
+   "nail": 1
+  },
+  "max_floors": 3,
+  "joint": {
+   "base_h": 221.0,
+   "storey_h": 200.0,
+   "roof_rise": 112.0,
+   "roof_t": 14.0,
+   "roof_h": 126.0,
+   "floor_units": [
+    221.0
+   ],
+   "split_units": [
+    221.0
+   ],
+   "split_y": [
+    -72.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "top"
+   ],
+   "segment_source": "shell_wood_f3_w6"
+  }
+ },
+ {
+  "card": "shell_wood_f1_w12",
+  "def": "shell_wood",
+  "cells": 12,
+  "px": [
+   1052,
+   783
+  ],
+  "zoom": 2.0,
+  "units": [
+   526.0,
+   391.5
+  ],
+  "anchor": [
+   2685.0,
+   55.864463806152344,
+   114.53913116455078
+  ],
+  "footprint": [
+   12.31,
+   7.62
+  ],
+  "footprint_full": [
+   15.81,
+   10.98
+  ],
+  "footprint_off": [
+   0.0,
+   -3.75
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "wood",
+  "floors": 1,
+  "width": 12,
+  "openings": "door_win",
+  "build_materials": {
+   "plank": 8,
+   "stone": 2,
+   "nail": 1
+  },
+  "max_floors": 3,
+  "joint": {
+   "base_h": 221.0,
+   "storey_h": 200.0,
+   "roof_rise": 112.0,
+   "roof_t": 14.0,
+   "roof_h": 126.0,
+   "floor_units": [
+    221.0
+   ],
+   "split_units": [
+    221.0
+   ],
+   "split_y": [
+    -104.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "top"
+   ],
+   "segment_source": "shell_wood_f3_w12"
+  }
+ },
+ {
+  "card": "shell_wood_f1_w16",
+  "def": "shell_wood",
+  "cells": 16,
+  "px": [
+   1308,
+   797
+  ],
+  "zoom": 2.0,
+  "units": [
+   654.0,
+   398.5
+  ],
+  "anchor": [
+   3259.0,
+   54.32711410522461,
+   111.3870849609375
+  ],
+  "footprint": [
+   16.31,
+   8.62
+  ],
+  "footprint_full": [
+   19.81,
+   11.98
+  ],
+  "footprint_off": [
+   0.0,
+   -4.25
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "wood",
+  "floors": 1,
+  "width": 16,
+  "openings": "door_win",
+  "build_materials": {
+   "plank": 8,
+   "stone": 2,
+   "nail": 1
+  },
+  "max_floors": 3,
+  "joint": {
+   "base_h": 221.0,
+   "storey_h": 200.0,
+   "roof_rise": 112.0,
+   "roof_t": 14.0,
+   "roof_h": 126.0,
+   "floor_units": [
+    221.0
+   ],
+   "split_units": [
+    221.0
+   ],
+   "split_y": [
+    -120.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "top"
+   ],
+   "segment_source": "shell_wood_f3_w16"
+  }
+ },
+ {
+  "card": "shell_wood_f2_w6",
+  "def": "shell_wood",
+  "cells": 6,
+  "px": [
+   584,
+   1111
+  ],
+  "zoom": 2.0,
+  "units": [
+   292.0,
+   555.5
+  ],
+  "anchor": [
+   3716.0,
+   97.95536804199219,
+   200.83827209472656
+  ],
+  "footprint": [
+   6.31,
+   5.62
+  ],
+  "footprint_full": [
+   8.5,
+   7.92
+  ],
+  "footprint_off": [
+   0.0,
+   -2.75
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "wood",
+  "floors": 2,
+  "width": 6,
+  "openings": "door_win",
+  "build_materials": {
+   "plank": 8,
+   "stone": 2,
+   "nail": 1
+  },
+  "max_floors": 3,
+  "joint": {
+   "base_h": 221.0,
+   "storey_h": 200.0,
+   "roof_rise": 112.0,
+   "roof_t": 14.0,
+   "roof_h": 126.0,
+   "floor_units": [
+    221.0,
+    421.0
+   ],
+   "split_units": [
+    221.0,
+    421.0
+   ],
+   "split_y": [
+    -84.0,
+    -80.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_wood_f3_w6"
+  }
+ },
+ {
+  "card": "shell_wood_f2_w12",
+  "def": "shell_wood",
+  "cells": 12,
+  "px": [
+   1052,
+   1139
+  ],
+  "zoom": 2.0,
+  "units": [
+   526.0,
+   569.5
+  ],
+  "anchor": [
+   4475.0,
+   94.88066101074219,
+   194.5341796875
+  ],
+  "footprint": [
+   12.31,
+   7.62
+  ],
+  "footprint_full": [
+   15.81,
+   11.23
+  ],
+  "footprint_off": [
+   0.0,
+   -3.75
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "wood",
+  "floors": 2,
+  "width": 12,
+  "openings": "door_win",
+  "build_materials": {
+   "plank": 8,
+   "stone": 2,
+   "nail": 1
+  },
+  "max_floors": 3,
+  "joint": {
+   "base_h": 221.0,
+   "storey_h": 200.0,
+   "roof_rise": 112.0,
+   "roof_t": 14.0,
+   "roof_h": 126.0,
+   "floor_units": [
+    221.0,
+    421.0
+   ],
+   "split_units": [
+    221.0,
+    421.0
+   ],
+   "split_y": [
+    -116.0,
+    -112.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_wood_f3_w12"
+  }
+ },
+ {
+  "card": "shell_wood_f2_w16",
+  "def": "shell_wood",
+  "cells": 16,
+  "px": [
+   1308,
+   1153
+  ],
+  "zoom": 2.0,
+  "units": [
+   654.0,
+   576.5
+  ],
+  "anchor": [
+   5049.0,
+   93.34330749511719,
+   191.38214111328125
+  ],
+  "footprint": [
+   16.31,
+   8.62
+  ],
+  "footprint_full": [
+   19.81,
+   12.23
+  ],
+  "footprint_off": [
+   0.0,
+   -4.25
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "wood",
+  "floors": 2,
+  "width": 16,
+  "openings": "door_win",
+  "build_materials": {
+   "plank": 8,
+   "stone": 2,
+   "nail": 1
+  },
+  "max_floors": 3,
+  "joint": {
+   "base_h": 221.0,
+   "storey_h": 200.0,
+   "roof_rise": 112.0,
+   "roof_t": 14.0,
+   "roof_h": 126.0,
+   "floor_units": [
+    221.0,
+    421.0
+   ],
+   "split_units": [
+    221.0,
+    421.0
+   ],
+   "split_y": [
+    -132.0,
+    -128.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_wood_f3_w16"
+  }
+ },
+ {
+  "card": "shell_wood_f3_w6",
+  "def": "shell_wood",
+  "cells": 6,
+  "px": [
+   584,
+   1470
+  ],
+  "zoom": 2.0,
+  "units": [
+   292.0,
+   735.0
+  ],
+  "anchor": [
+   5506.0,
+   137.3559112548828,
+   281.621337890625
+  ],
+  "footprint": [
+   6.31,
+   5.62
+  ],
+  "footprint_full": [
+   8.5,
+   7.92
+  ],
+  "footprint_off": [
+   0.0,
+   -2.75
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "wood",
+  "floors": 3,
+  "width": 6,
+  "openings": "door_win",
+  "build_materials": {
+   "plank": 8,
+   "stone": 2,
+   "nail": 1
+  },
+  "max_floors": 3,
+  "joint": {
+   "base_h": 221.0,
+   "storey_h": 200.0,
+   "roof_rise": 112.0,
+   "roof_t": 14.0,
+   "roof_h": 126.0,
+   "floor_units": [
+    221.0,
+    421.0,
+    621.0
+   ],
+   "split_units": [
+    221.0,
+    421.0,
+    621.0
+   ],
+   "split_y": [
+    -84.0,
+    -84.0,
+    -80.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_wood_f3_w6"
+  }
+ },
+ {
+  "card": "shell_wood_f3_w12",
+  "def": "shell_wood",
+  "cells": 12,
+  "px": [
+   1052,
+   1498
+  ],
+  "zoom": 2.0,
+  "units": [
+   526.0,
+   749.0
+  ],
+  "anchor": [
+   6265.0,
+   134.2812042236328,
+   275.3172607421875
+  ],
+  "footprint": [
+   12.31,
+   7.62
+  ],
+  "footprint_full": [
+   15.81,
+   11.23
+  ],
+  "footprint_off": [
+   0.0,
+   -3.75
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "wood",
+  "floors": 3,
+  "width": 12,
+  "openings": "door_win",
+  "build_materials": {
+   "plank": 8,
+   "stone": 2,
+   "nail": 1
+  },
+  "max_floors": 3,
+  "joint": {
+   "base_h": 221.0,
+   "storey_h": 200.0,
+   "roof_rise": 112.0,
+   "roof_t": 14.0,
+   "roof_h": 126.0,
+   "floor_units": [
+    221.0,
+    421.0,
+    621.0
+   ],
+   "split_units": [
+    221.0,
+    421.0,
+    621.0
+   ],
+   "split_y": [
+    -116.0,
+    -116.0,
+    -112.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_wood_f3_w12"
+  }
+ },
+ {
+  "card": "shell_wood_f3_w16",
+  "def": "shell_wood",
+  "cells": 16,
+  "px": [
+   1308,
+   1513
+  ],
+  "zoom": 2.0,
+  "units": [
+   654.0,
+   756.5
+  ],
+  "anchor": [
+   6839.0,
+   132.7438507080078,
+   272.16522216796875
+  ],
+  "footprint": [
+   16.31,
+   8.62
+  ],
+  "footprint_full": [
+   19.81,
+   12.23
+  ],
+  "footprint_off": [
+   0.0,
+   -4.25
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "wood",
+  "floors": 3,
+  "width": 16,
+  "openings": "door_win",
+  "build_materials": {
+   "plank": 8,
+   "stone": 2,
+   "nail": 1
+  },
+  "max_floors": 3,
+  "joint": {
+   "base_h": 221.0,
+   "storey_h": 200.0,
+   "roof_rise": 112.0,
+   "roof_t": 14.0,
+   "roof_h": 126.0,
+   "floor_units": [
+    221.0,
+    421.0,
+    621.0
+   ],
+   "split_units": [
+    221.0,
+    421.0,
+    621.0
+   ],
+   "split_y": [
+    -132.0,
+    -132.0,
+    -128.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_wood_f3_w16"
+  }
+ },
+ {
+  "card": "shell_stone_f2_w12",
+  "def": "shell_stone",
+  "cells": 12,
+  "px": [
+   1052,
+   1178
+  ],
+  "zoom": 2.0,
+  "units": [
+   526.0,
+   589.0
+  ],
+  "anchor": [
+   7779.0,
+   98.1754379272461,
+   201.2894744873047
+  ],
+  "footprint": [
+   12.31,
+   7.78
+  ],
+  "footprint_full": [
+   15.81,
+   10.98
+  ],
+  "footprint_off": [
+   0.0,
+   -3.83
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "stone",
+  "floors": 2,
+  "width": 12,
+  "openings": "door_win",
+  "build_materials": {
+   "stone": 10,
+   "lime": 2
+  },
+  "max_floors": 4,
+  "joint": {
+   "base_h": 237.0,
+   "storey_h": 205.0,
+   "roof_rise": 110.0,
+   "roof_t": 14.0,
+   "roof_h": 124.0,
+   "floor_units": [
+    237.0,
+    442.0
+   ],
+   "split_units": [
+    237.0,
+    442.0
+   ],
+   "split_y": [
+    -108.0,
+    -104.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_stone_f3_w12"
+  }
+ },
+ {
+  "card": "shell_stone_f2_w16",
+  "def": "shell_stone",
+  "cells": 16,
+  "px": [
+   1308,
+   1192
+  ],
+  "zoom": 2.0,
+  "units": [
+   654.0,
+   596.0
+  ],
+  "anchor": [
+   8353.0,
+   96.63809204101562,
+   198.137451171875
+  ],
+  "footprint": [
+   16.31,
+   8.78
+  ],
+  "footprint_full": [
+   19.81,
+   12.05
+  ],
+  "footprint_off": [
+   0.0,
+   -4.33
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "stone",
+  "floors": 2,
+  "width": 16,
+  "openings": "door_win",
+  "build_materials": {
+   "stone": 10,
+   "lime": 2
+  },
+  "max_floors": 4,
+  "joint": {
+   "base_h": 237.0,
+   "storey_h": 205.0,
+   "roof_rise": 110.0,
+   "roof_t": 14.0,
+   "roof_h": 124.0,
+   "floor_units": [
+    237.0,
+    442.0
+   ],
+   "split_units": [
+    237.0,
+    442.0
+   ],
+   "split_y": [
+    -124.0,
+    -120.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_stone_f3_w16"
+  }
+ },
+ {
+  "card": "shell_stone_f3_w12",
+  "def": "shell_stone",
+  "cells": 12,
+  "px": [
+   1052,
+   1546
+  ],
+  "zoom": 2.0,
+  "units": [
+   526.0,
+   773.0
+  ],
+  "anchor": [
+   9293.0,
+   138.56100463867188,
+   284.0921630859375
+  ],
+  "footprint": [
+   12.31,
+   7.78
+  ],
+  "footprint_full": [
+   15.81,
+   10.98
+  ],
+  "footprint_off": [
+   0.0,
+   -3.83
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "stone",
+  "floors": 3,
+  "width": 12,
+  "openings": "door_win",
+  "build_materials": {
+   "stone": 10,
+   "lime": 2
+  },
+  "max_floors": 4,
+  "joint": {
+   "base_h": 237.0,
+   "storey_h": 205.0,
+   "roof_rise": 110.0,
+   "roof_t": 14.0,
+   "roof_h": 124.0,
+   "floor_units": [
+    237.0,
+    442.0,
+    647.0
+   ],
+   "split_units": [
+    237.0,
+    442.0,
+    647.0
+   ],
+   "split_y": [
+    -108.0,
+    -108.0,
+    -104.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_stone_f3_w12"
+  }
+ },
+ {
+  "card": "shell_stone_f3_w16",
+  "def": "shell_stone",
+  "cells": 16,
+  "px": [
+   1308,
+   1560
+  ],
+  "zoom": 2.0,
+  "units": [
+   654.0,
+   780.0
+  ],
+  "anchor": [
+   9867.0,
+   137.0236358642578,
+   280.9400939941406
+  ],
+  "footprint": [
+   16.31,
+   8.78
+  ],
+  "footprint_full": [
+   19.81,
+   12.05
+  ],
+  "footprint_off": [
+   0.0,
+   -4.33
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "stone",
+  "floors": 3,
+  "width": 16,
+  "openings": "door_win",
+  "build_materials": {
+   "stone": 10,
+   "lime": 2
+  },
+  "max_floors": 4,
+  "joint": {
+   "base_h": 237.0,
+   "storey_h": 205.0,
+   "roof_rise": 110.0,
+   "roof_t": 14.0,
+   "roof_h": 124.0,
+   "floor_units": [
+    237.0,
+    442.0,
+    647.0
+   ],
+   "split_units": [
+    237.0,
+    442.0,
+    647.0
+   ],
+   "split_y": [
+    -124.0,
+    -124.0,
+    -120.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_stone_f3_w16"
+  }
+ },
+ {
+  "card": "shell_stone_f4_w12",
+  "def": "shell_stone",
+  "cells": 12,
+  "px": [
+   1052,
+   1915
+  ],
+  "zoom": 2.0,
+  "units": [
+   526.0,
+   957.5
+  ],
+  "anchor": [
+   10807.0,
+   178.94654846191406,
+   366.8948059082031
+  ],
+  "footprint": [
+   12.31,
+   7.78
+  ],
+  "footprint_full": [
+   15.81,
+   10.98
+  ],
+  "footprint_off": [
+   0.0,
+   -3.83
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "stone",
+  "floors": 4,
+  "width": 12,
+  "openings": "door_win",
+  "build_materials": {
+   "stone": 10,
+   "lime": 2
+  },
+  "max_floors": 4,
+  "joint": {
+   "base_h": 237.0,
+   "storey_h": 205.0,
+   "roof_rise": 110.0,
+   "roof_t": 14.0,
+   "roof_h": 124.0,
+   "floor_units": [
+    237.0,
+    442.0,
+    647.0,
+    852.0
+   ],
+   "split_units": [
+    237.0,
+    442.0,
+    647.0,
+    852.0
+   ],
+   "split_y": [
+    -108.0,
+    -108.0,
+    -108.0,
+    -104.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "storey",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_stone_f3_w12"
+  }
+ },
+ {
+  "card": "shell_stone_f4_w16",
+  "def": "shell_stone",
+  "cells": 16,
+  "px": [
+   1308,
+   1929
+  ],
+  "zoom": 2.0,
+  "units": [
+   654.0,
+   964.5
+  ],
+  "anchor": [
+   11381.0,
+   177.4091796875,
+   363.74273681640625
+  ],
+  "footprint": [
+   16.31,
+   8.78
+  ],
+  "footprint_full": [
+   19.81,
+   12.05
+  ],
+  "footprint_off": [
+   0.0,
+   -4.33
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "stone",
+  "floors": 4,
+  "width": 16,
+  "openings": "door_win",
+  "build_materials": {
+   "stone": 10,
+   "lime": 2
+  },
+  "max_floors": 4,
+  "joint": {
+   "base_h": 237.0,
+   "storey_h": 205.0,
+   "roof_rise": 110.0,
+   "roof_t": 14.0,
+   "roof_h": 124.0,
+   "floor_units": [
+    237.0,
+    442.0,
+    647.0,
+    852.0
+   ],
+   "split_units": [
+    237.0,
+    442.0,
+    647.0,
+    852.0
+   ],
+   "split_y": [
+    -124.0,
+    -124.0,
+    -124.0,
+    -120.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "storey",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_stone_f3_w16"
+  }
+ },
+ {
+  "card": "shell_brick_f2_w12",
+  "def": "shell_brick",
+  "cells": 12,
+  "px": [
+   1052,
+   1202
+  ],
+  "zoom": 2.0,
+  "units": [
+   526.0,
+   601.0
+  ],
+  "anchor": [
+   12321.0,
+   100.82271575927734,
+   206.7172088623047
+  ],
+  "footprint": [
+   12.31,
+   7.78
+  ],
+  "footprint_full": [
+   15.81,
+   10.98
+  ],
+  "footprint_off": [
+   0.0,
+   -3.83
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "brick",
+  "floors": 2,
+  "width": 12,
+  "openings": "door_win",
+  "build_materials": {
+   "brick": 10,
+   "tile": 4,
+   "lime": 2
+  },
+  "max_floors": 5,
+  "joint": {
+   "base_h": 240.0,
+   "storey_h": 205.0,
+   "roof_rise": 118.0,
+   "roof_t": 15.0,
+   "roof_h": 133.0,
+   "floor_units": [
+    240.0,
+    445.0
+   ],
+   "split_units": [
+    240.0,
+    445.0
+   ],
+   "split_y": [
+    -108.0,
+    -104.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_brick_f3_w12"
+  }
+ },
+ {
+  "card": "shell_brick_f2_w16",
+  "def": "shell_brick",
+  "cells": 16,
+  "px": [
+   1308,
+   1216
+  ],
+  "zoom": 2.0,
+  "units": [
+   654.0,
+   608.0
+  ],
+  "anchor": [
+   12895.0,
+   99.28536224365234,
+   203.56515502929688
+  ],
+  "footprint": [
+   16.31,
+   8.78
+  ],
+  "footprint_full": [
+   19.81,
+   12.11
+  ],
+  "footprint_off": [
+   0.0,
+   -4.33
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "brick",
+  "floors": 2,
+  "width": 16,
+  "openings": "door_win",
+  "build_materials": {
+   "brick": 10,
+   "tile": 4,
+   "lime": 2
+  },
+  "max_floors": 5,
+  "joint": {
+   "base_h": 240.0,
+   "storey_h": 205.0,
+   "roof_rise": 118.0,
+   "roof_t": 15.0,
+   "roof_h": 133.0,
+   "floor_units": [
+    240.0,
+    445.0
+   ],
+   "split_units": [
+    240.0,
+    445.0
+   ],
+   "split_y": [
+    -124.0,
+    -120.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_brick_f3_w16"
+  }
+ },
+ {
+  "card": "shell_brick_f3_w12",
+  "def": "shell_brick",
+  "cells": 12,
+  "px": [
+   1052,
+   1570
+  ],
+  "zoom": 2.0,
+  "units": [
+   526.0,
+   785.0
+  ],
+  "anchor": [
+   13835.0,
+   141.20826721191406,
+   289.51983642578125
+  ],
+  "footprint": [
+   12.31,
+   7.78
+  ],
+  "footprint_full": [
+   15.81,
+   10.98
+  ],
+  "footprint_off": [
+   0.0,
+   -3.83
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "brick",
+  "floors": 3,
+  "width": 12,
+  "openings": "door_win",
+  "build_materials": {
+   "brick": 10,
+   "tile": 4,
+   "lime": 2
+  },
+  "max_floors": 5,
+  "joint": {
+   "base_h": 240.0,
+   "storey_h": 205.0,
+   "roof_rise": 118.0,
+   "roof_t": 15.0,
+   "roof_h": 133.0,
+   "floor_units": [
+    240.0,
+    445.0,
+    650.0
+   ],
+   "split_units": [
+    240.0,
+    445.0,
+    650.0
+   ],
+   "split_y": [
+    -108.0,
+    -108.0,
+    -104.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_brick_f3_w12"
+  }
+ },
+ {
+  "card": "shell_brick_f3_w16",
+  "def": "shell_brick",
+  "cells": 16,
+  "px": [
+   1308,
+   1584
+  ],
+  "zoom": 2.0,
+  "units": [
+   654.0,
+   792.0
+  ],
+  "anchor": [
+   14409.0,
+   139.67091369628906,
+   286.3677978515625
+  ],
+  "footprint": [
+   16.31,
+   8.78
+  ],
+  "footprint_full": [
+   19.81,
+   12.11
+  ],
+  "footprint_off": [
+   0.0,
+   -4.33
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "brick",
+  "floors": 3,
+  "width": 16,
+  "openings": "door_win",
+  "build_materials": {
+   "brick": 10,
+   "tile": 4,
+   "lime": 2
+  },
+  "max_floors": 5,
+  "joint": {
+   "base_h": 240.0,
+   "storey_h": 205.0,
+   "roof_rise": 118.0,
+   "roof_t": 15.0,
+   "roof_h": 133.0,
+   "floor_units": [
+    240.0,
+    445.0,
+    650.0
+   ],
+   "split_units": [
+    240.0,
+    445.0,
+    650.0
+   ],
+   "split_y": [
+    -124.0,
+    -124.0,
+    -120.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_brick_f3_w16"
+  }
+ },
+ {
+  "card": "shell_brick_f4_w12",
+  "def": "shell_brick",
+  "cells": 12,
+  "px": [
+   1052,
+   1939
+  ],
+  "zoom": 2.0,
+  "units": [
+   526.0,
+   969.5
+  ],
+  "anchor": [
+   15349.0,
+   181.59381103515625,
+   372.322509765625
+  ],
+  "footprint": [
+   12.31,
+   7.78
+  ],
+  "footprint_full": [
+   15.81,
+   10.98
+  ],
+  "footprint_off": [
+   0.0,
+   -3.83
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "brick",
+  "floors": 4,
+  "width": 12,
+  "openings": "door_win",
+  "build_materials": {
+   "brick": 10,
+   "tile": 4,
+   "lime": 2
+  },
+  "max_floors": 5,
+  "joint": {
+   "base_h": 240.0,
+   "storey_h": 205.0,
+   "roof_rise": 118.0,
+   "roof_t": 15.0,
+   "roof_h": 133.0,
+   "floor_units": [
+    240.0,
+    445.0,
+    650.0,
+    855.0
+   ],
+   "split_units": [
+    240.0,
+    445.0,
+    650.0,
+    855.0
+   ],
+   "split_y": [
+    -108.0,
+    -108.0,
+    -108.0,
+    -104.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "storey",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_brick_f3_w12"
+  }
+ },
+ {
+  "card": "shell_brick_f4_w16",
+  "def": "shell_brick",
+  "cells": 16,
+  "px": [
+   1308,
+   1953
+  ],
+  "zoom": 2.0,
+  "units": [
+   654.0,
+   976.5
+  ],
+  "anchor": [
+   15923.0,
+   180.0564727783203,
+   369.17047119140625
+  ],
+  "footprint": [
+   16.31,
+   8.78
+  ],
+  "footprint_full": [
+   19.81,
+   12.11
+  ],
+  "footprint_off": [
+   0.0,
+   -4.33
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "brick",
+  "floors": 4,
+  "width": 16,
+  "openings": "door_win",
+  "build_materials": {
+   "brick": 10,
+   "tile": 4,
+   "lime": 2
+  },
+  "max_floors": 5,
+  "joint": {
+   "base_h": 240.0,
+   "storey_h": 205.0,
+   "roof_rise": 118.0,
+   "roof_t": 15.0,
+   "roof_h": 133.0,
+   "floor_units": [
+    240.0,
+    445.0,
+    650.0,
+    855.0
+   ],
+   "split_units": [
+    240.0,
+    445.0,
+    650.0,
+    855.0
+   ],
+   "split_y": [
+    -124.0,
+    -124.0,
+    -124.0,
+    -120.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "storey",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_brick_f3_w16"
+  }
+ },
+ {
+  "card": "shell_brick_f5_w12",
+  "def": "shell_brick",
+  "cells": 12,
+  "px": [
+   1052,
+   2307
+  ],
+  "zoom": 2.0,
+  "units": [
+   526.0,
+   1153.5
+  ],
+  "anchor": [
+   16863.0,
+   221.9793701171875,
+   455.1251525878906
+  ],
+  "footprint": [
+   12.31,
+   7.78
+  ],
+  "footprint_full": [
+   15.81,
+   10.98
+  ],
+  "footprint_off": [
+   0.0,
+   -3.83
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "brick",
+  "floors": 5,
+  "width": 12,
+  "openings": "door_win",
+  "build_materials": {
+   "brick": 10,
+   "tile": 4,
+   "lime": 2
+  },
+  "max_floors": 5,
+  "joint": {
+   "base_h": 240.0,
+   "storey_h": 205.0,
+   "roof_rise": 118.0,
+   "roof_t": 15.0,
+   "roof_h": 133.0,
+   "floor_units": [
+    240.0,
+    445.0,
+    650.0,
+    855.0,
+    1060.0
+   ],
+   "split_units": [
+    240.0,
+    445.0,
+    650.0,
+    855.0,
+    1060.0
+   ],
+   "split_y": [
+    -108.0,
+    -108.0,
+    -108.0,
+    -108.0,
+    -104.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "storey",
+    "storey",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_brick_f3_w12"
+  }
+ },
+ {
+  "card": "shell_brick_f5_w16",
+  "def": "shell_brick",
+  "cells": 16,
+  "px": [
+   1308,
+   2322
+  ],
+  "zoom": 2.0,
+  "units": [
+   654.0,
+   1161.0
+  ],
+  "anchor": [
+   17437.0,
+   220.4420166015625,
+   451.9731140136719
+  ],
+  "footprint": [
+   16.31,
+   8.78
+  ],
+  "footprint_full": [
+   19.81,
+   12.11
+  ],
+  "footprint_off": [
+   0.0,
+   -4.33
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "brick",
+  "floors": 5,
+  "width": 16,
+  "openings": "door_win",
+  "build_materials": {
+   "brick": 10,
+   "tile": 4,
+   "lime": 2
+  },
+  "max_floors": 5,
+  "joint": {
+   "base_h": 240.0,
+   "storey_h": 205.0,
+   "roof_rise": 118.0,
+   "roof_t": 15.0,
+   "roof_h": 133.0,
+   "floor_units": [
+    240.0,
+    445.0,
+    650.0,
+    855.0,
+    1060.0
+   ],
+   "split_units": [
+    240.0,
+    445.0,
+    650.0,
+    855.0,
+    1060.0
+   ],
+   "split_y": [
+    -124.0,
+    -124.0,
+    -124.0,
+    -124.0,
+    -120.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "storey",
+    "storey",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_brick_f3_w16"
+  }
+ },
+ {
+  "card": "shell_stone_f2_w12_door_forge",
+  "def": "shell_stone",
+  "cells": 12,
+  "px": [
+   1052,
+   1177
+  ],
+  "zoom": 2.0,
+  "units": [
+   526.0,
+   588.5
+  ],
+  "anchor": [
+   18743.0,
+   99.09900665283203,
+   203.18307495117188
+  ],
+  "footprint": [
+   12.31,
+   7.62
+  ],
+  "footprint_full": [
+   15.81,
+   10.98
+  ],
+  "footprint_off": [
+   0.0,
+   -3.75
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "stone",
+  "floors": 2,
+  "width": 12,
+  "openings": "door_forge",
+  "build_materials": {
+   "stone": 10,
+   "lime": 2
+  },
+  "max_floors": 4,
+  "joint": {
+   "base_h": 237.0,
+   "storey_h": 205.0,
+   "roof_rise": 110.0,
+   "roof_t": 14.0,
+   "roof_h": 124.0,
+   "floor_units": [
+    237.0,
+    442.0
+   ],
+   "split_units": [
+    237.0,
+    442.0
+   ],
+   "split_y": [
+    -108.0,
+    -104.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_stone_f3_w12"
+  }
+ },
+ {
+  "card": "shell_brick_f3_w12_door_forge",
+  "def": "shell_brick",
+  "cells": 12,
+  "px": [
+   1052,
+   1566
+  ],
+  "zoom": 2.0,
+  "units": [
+   526.0,
+   783.0
+  ],
+  "anchor": [
+   19253.0,
+   141.6886749267578,
+   290.5048522949219
+  ],
+  "footprint": [
+   12.31,
+   7.62
+  ],
+  "footprint_full": [
+   15.81,
+   10.98
+  ],
+  "footprint_off": [
+   0.0,
+   -3.75
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "brick",
+  "floors": 3,
+  "width": 12,
+  "openings": "door_forge",
+  "build_materials": {
+   "brick": 10,
+   "tile": 4,
+   "lime": 2
+  },
+  "max_floors": 5,
+  "joint": {
+   "base_h": 240.0,
+   "storey_h": 205.0,
+   "roof_rise": 118.0,
+   "roof_t": 15.0,
+   "roof_h": 133.0,
+   "floor_units": [
+    240.0,
+    445.0,
+    650.0
+   ],
+   "split_units": [
+    240.0,
+    445.0,
+    650.0
+   ],
+   "split_y": [
+    -108.0,
+    -108.0,
+    -104.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_brick_f3_w12"
+  }
+ },
+ {
+  "card": "shell_brick_f3_w12_gate",
+  "def": "shell_brick",
+  "cells": 12,
+  "px": [
+   1052,
+   1571
+  ],
+  "zoom": 2.0,
+  "units": [
+   526.0,
+   785.5
+  ],
+  "anchor": [
+   21005.0,
+   141.1121826171875,
+   289.3228454589844
+  ],
+  "footprint": [
+   12.31,
+   7.81
+  ],
+  "footprint_full": [
+   15.81,
+   10.98
+  ],
+  "footprint_off": [
+   0.0,
+   -3.84
+  ],
+  "glow_mats": [
+   "glass"
+  ],
+  "material": "brick",
+  "floors": 3,
+  "width": 12,
+  "openings": "gate",
+  "build_materials": {
+   "brick": 10,
+   "tile": 4,
+   "lime": 2
+  },
+  "max_floors": 5,
+  "joint": {
+   "base_h": 240.0,
+   "storey_h": 205.0,
+   "roof_rise": 118.0,
+   "roof_t": 15.0,
+   "roof_h": 133.0,
+   "floor_units": [
+    240.0,
+    445.0,
+    650.0
+   ],
+   "split_units": [
+    240.0,
+    445.0,
+    650.0
+   ],
+   "split_y": [
+    -108.0,
+    -108.0,
+    -104.0
+   ],
+   "uniform_storey": true,
+   "segments": [
+    "base",
+    "storey",
+    "storey",
+    "top"
+   ],
+   "segment_source": "shell_brick_f3_w12"
+  }
  }
 ]

@@ -20,6 +20,13 @@
     "icon": "🌾",
     "desc": "耕地产出——入药与纤维（搓绳）原料；进食可选增益、无饥饿（机制后续）"
   },
+  "hide": {
+    "id": "hide",
+    "name_zh": "兽皮",
+    "category": "basic",
+    "icon": "🦌",
+    "desc": "狩猎/牧场副产（林间采集线带出）——鞣制皮革的原料"
+  },
   "thatch": {
     "id": "thatch",
     "name_zh": "茅草",
@@ -104,6 +111,27 @@
     "icon": "🪢",
     "desc": "木器坊搓绳（农作物纤维）——绑扎/索具"
   },
+  "fiber": {
+    "id": "fiber",
+    "name_zh": "纤维",
+    "category": "mat",
+    "icon": "🧶",
+    "desc": "农作物加工副产（与搓绳同源）——织布原料"
+  },
+  "cloth": {
+    "id": "cloth",
+    "name_zh": "布",
+    "category": "mat",
+    "icon": "🧵",
+    "desc": "军械坊织造（纤维×2）——布袍主材"
+  },
+  "leather": {
+    "id": "leather",
+    "name_zh": "皮革",
+    "category": "mat",
+    "icon": "🟤",
+    "desc": "军械坊鞣制（兽皮+绳索）——皮甲主材"
+  },
   "iron_sword": {
     "id": "iron_sword",
     "name_zh": "铁剑",
@@ -180,6 +208,34 @@
     "category": "prod",
     "icon": "🛡️",
     "desc": "木器坊制盾——近战防护"
+  },
+  "cloth_robe": {
+    "id": "cloth_robe",
+    "name_zh": "布袍",
+    "category": "prod",
+    "icon": "🧥",
+    "desc": "军械坊织造位出品（布×2）——布甲，轻便防护"
+  },
+  "leather_vest": {
+    "id": "leather_vest",
+    "name_zh": "皮甲",
+    "category": "prod",
+    "icon": "🦺",
+    "desc": "军械坊鞣制位出品（皮革×2+绳索）——皮甲，轻甲主力"
+  },
+  "chain_mail": {
+    "id": "chain_mail",
+    "name_zh": "锁子甲",
+    "category": "prod",
+    "icon": "⛓️",
+    "desc": "军械坊制环位出品（铁锭×2+铁钉）——锁子甲，环环相扣"
+  },
+  "plate_armor": {
+    "id": "plate_armor",
+    "name_zh": "板甲",
+    "category": "prod",
+    "icon": "⬛",
+    "desc": "军械坊铆接位出品（铁板×2+铁钉×2）——板甲，重装防护"
   },
   "coin": {
     "id": "coin",

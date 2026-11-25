@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://csiegearena1"]
+
+[ext_resource type="Script" path="res://tests/dev/siege_arena.gd" id="1_siege"]
+
+[node name="SiegeArena" type="Node"]
+script = ExtResource("1_siege")

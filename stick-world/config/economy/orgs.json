@@ -592,6 +592,125 @@
       }
     ]
   },
+  "armorer_shop": {
+    "id": "armorer_shop",
+    "name_zh": "军械坊",
+    "host": "军械",
+    "bldg": "armorer",
+    "slots": [
+      {
+        "fn": "织造",
+        "n": 1,
+        "pos": "semi",
+        "lead": true,
+        "step": 0,
+        "role": "纤维织造成布（织造位）"
+      },
+      {
+        "fn": "裁缝",
+        "n": 1,
+        "pos": "semi",
+        "step": 1,
+        "role": "布裁剪缝制成袍（织造位）"
+      },
+      {
+        "fn": "鞣制",
+        "n": 1,
+        "pos": "semi",
+        "step": 2,
+        "role": "兽皮配绳鞣成皮革（鞣制位）"
+      },
+      {
+        "fn": "缝甲",
+        "n": 1,
+        "pos": "semi",
+        "step": 3,
+        "role": "皮革配绳缝成皮甲（鞣制位）"
+      },
+      {
+        "fn": "制环",
+        "n": 1,
+        "pos": "semi",
+        "step": 4,
+        "role": "铁锭拉丝制环、编链成锁子甲（制环位）"
+      },
+      {
+        "fn": "铆接",
+        "n": 1,
+        "pos": "semi",
+        "step": 5,
+        "role": "铁板配铁钉铆接成形板甲（铆接位）"
+      }
+    ],
+    "steps": [
+      {
+        "name": "织造",
+        "equip": "织机",
+        "in_city": {
+          "fiber": 2
+        },
+        "out_city": {
+          "cloth": 1
+        }
+      },
+      {
+        "name": "裁缝",
+        "equip": "裁缝台",
+        "in_city": {
+          "cloth": 2
+        },
+        "out_city": {
+          "cloth_robe": 1
+        }
+      },
+      {
+        "name": "鞣制",
+        "equip": "鞣制池",
+        "in_city": {
+          "hide": 2,
+          "rope": 1
+        },
+        "out_city": {
+          "leather": 2
+        }
+      },
+      {
+        "name": "缝甲",
+        "equip": "裁缝台",
+        "in_city": {
+          "leather": 2,
+          "rope": 1
+        },
+        "out_city": {
+          "leather_vest": 1
+        }
+      },
+      {
+        "name": "制环",
+        "equip": "制环钳",
+        "in_city": {
+          "iron_ingot": 2,
+          "nail": 1
+        },
+        "out_city": {
+          "chain_mail": 1
+        },
+        "art": "锻造"
+      },
+      {
+        "name": "铆接",
+        "equip": "铆接台",
+        "in_city": {
+          "iron_plate": 2,
+          "nail": 2
+        },
+        "out_city": {
+          "plate_armor": 1
+        },
+        "art": "锻造"
+      }
+    ]
+  },
   "alchemy_shop": {
     "id": "alchemy_shop",
     "name_zh": "药剂坊",
@@ -667,7 +786,7 @@
         "n": 1,
         "pos": "semi",
         "step": 1,
-        "role": "农作物纤维搓成绳索"
+        "role": "农作物搓成绳索，梳出的纤维副产归仓"
       },
       {
         "fn": "装配",
@@ -708,7 +827,8 @@
           "crops": 2
         },
         "out_city": {
-          "rope": 1
+          "rope": 1,
+          "fiber": 1
         }
       },
       {

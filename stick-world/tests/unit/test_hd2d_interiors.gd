@@ -90,6 +90,13 @@ func _test_catalog_unknown() -> void:
 	_runner.assert_equal(Catalog.def_of_card("house_w16", {"def": "house"}), "house",
 		"meta.def 字段优先")
 	_runner.assert_equal(Catalog.def_of_card("shop", {}), "shop", "无 _w 卡名原样")
+	_runner.assert_equal(Catalog.def_of_card("house_f2_w8", {}), "house",
+		"层数变体卡名剥 _f<层>")
+	_runner.assert_equal(Catalog.def_of_card("shell_wood_f2_w8", {}), "shell_wood",
+		"壳体卡名剥 _f<层>")
+	_runner.assert_equal(
+		Catalog.def_of_card("shell_wood_f2_w8_door_forge", {}), "shell_wood",
+		"壳体卡名带开口后缀仍可解析")
 
 
 ## ── 3. 状态机：进区 ──

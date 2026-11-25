@@ -102,24 +102,19 @@ var BLOCK_DAMAGE_FACTOR: float = 0.15
 var BLOCK_RESET_INTERVAL: float = 0.6
 ## 正面格挡判定：来袭方向与朝向夹角余弦大于此值才算"正面"（≈ ±75° 扇区）。
 var BLOCK_FRONT_DOT: float = 0.25
-## 各武器攻击射程（px）——SWL 序列化真值直译（翻译档 §7.1.1：attackRange
-## 世界单位 × 52px/u，取整十）：剑/矛/镐 attackRange 1.5u≈78→80，杖（Magikill
-## 施法距离）7u≈364→360，弓 range 15u≈780。接近停步/出手门按 SWL 方法体系数
-## 折算（0.7/0.8，见 behavior_attack），本表只存序列化原值口径。
-const WEAPON_RANGE: Dictionary = {
-	WeaponType.SWORD: 80.0,
-	WeaponType.SPEAR: 80.0,
-	WeaponType.BOW: 780.0,
-	WeaponType.PICKAXE: 80.0,
-	WeaponType.STAFF: 360.0,
-	WeaponType.MERIC: 400.0,  ## heal_range 兜底语义（唯一真相源仍为行为档案 heal_range，待实测校准）
-}
-## 二线射程（px，SWL attackRangeSecondLine 直译）：矛兵在编队第二列（前排后有
-## 友军遮挡）时用 2.5u≈130 隔排刺击（SWL colInFormation==1 语义；其余兵种
-## secondLine==attackRange 无行为差异，不设）。0 = 无二线。
-const WEAPON_RANGE_SECOND_LINE: Dictionary = {
-	WeaponType.SPEAR: 130.0,
-}
+## 各武器身份数值（射程/横扫/穿透/破甲/眩晕/击退/拒马）唯一真相源 =
+## weapon_stats.gd；重挂时由 WeaponBalance.apply 落到下方运行时字段。
+const ScriptWeaponStats := preload("res://modules/units/scripts/entity/weapon_stats.gd")
+# 武器身份运行时字段（默认 = 剑基线）：破甲=无视护甲减伤比例；穿透族=贯穿
+# 一直线的跳数/延伸/递减；击退倍率/连锁=撞飞后排；眩晕=硬直覆盖；拒马=守阵反击
+var armor_pen: float = 0.0
+var pierce_max: int = 1
+var pierce_extra: float = 0.0
+var pierce_falloff: float = 0.5
+var knockback_mult: float = 1.0
+var knockback_chain: bool = false
+var stun_time: float = 0.0
+var anti_charge: float = 0.0
 ## HitStop 参数（命中顿帧）
 var HITSTOP_TIME_SCALE: float = 0.05
 var HITSTOP_DURATION: float = 0.06
@@ -385,10 +380,10 @@ func _physics_tick(delta: float) -> void:
 		if is_instance_valid(_pending_ranged_target):
 			_bow_fire_timer -= delta
 			if _bow_fire_timer <= 0.0:
-				if weapon_type == WeaponType.BOW:
-					_ranged.fire_arrow(_pending_ranged_target)
-				else:
+				if weapon_type == WeaponType.STAFF:
 					_ranged.cast_magic(_pending_ranged_target)
+				else:
+					_ranged.fire_arrow(_pending_ranged_target)
 				_pending_ranged_target = null
 		else:
 			_pending_ranged_target = null
@@ -490,8 +485,9 @@ func perform_attack(target: Node) -> Dictionary:
 	if target == null or not is_instance_valid(target):
 		result["reason"] = "invalid_target"
 		return result
-	# 弓：发射箭矢（命中由箭矢决定）；杖：延迟施法结算（本体下沉 weapon_ranged.gd）
-	if weapon_type == WeaponType.BOW or weapon_type == WeaponType.STAFF:
+	# 远程（弹道非近战）：弓/弩/投石索发射弹体（命中由弹体决定）；
+	# 杖：延迟施法结算（本体下沉 weapon_ranged.gd）。分派判据在 WeaponStats。
+	if ScriptWeaponStats.is_ranged_cast(int(weapon_type)):
 		var ranged_result: Dictionary = _ranged.attack_ranged(target)
 		# 弓出手成功 → 收瞄准表现窗并播释放段（"绷住→放"衔接；拉弓保持段是
 		# 持瞄期的事，出手这拍不再回撤重拉）。kite 分支不调 play_attack，

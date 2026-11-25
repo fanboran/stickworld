@@ -230,16 +230,19 @@ def assemble_shell(material="thatch", width_cells=8, floors=1,
     jt = m["jetty"]
 
     # 逐层高度（zs[i] = 第 i 层地面；y_face/y_center/depth 为外挑后的外皮/体块中心/进深）
+    # **外挑是常数**：地面层 flush，所有上层统一前挑 jetty（不是逐层递进）——
+    # §八"标准层段重复"要求每个上层段的面完全相同；逐层递进会让每层投影高差
+    # ~3px，标准层段就拼不齐。
     zs = [plinth_h]
     for h in storeys:
         zs.append(zs[-1] + h)
     yf0 = -D / 2.0
-    y_face = [yf0 - jt * i for i in range(floors)]
-    depth = [D + jt * i for i in range(floors)]
+    y_face = [yf0] + [yf0 - jt] * (floors - 1)
+    depth = [D] + [D + jt] * (floors - 1)
     y_center = [(y_face[i] + D / 2.0) / 2.0 for i in range(floors)]
 
     b = B.Builder(shell_name(material, floors, width_cells, opening))
-    B.contact_shadow(b, W, D + jt * (floors - 1), spread=30.0)
+    B.contact_shadow(b, W, D + jt, spread=30.0)
     front, extra, ground_wins = _ground_front(b, m, W, D, plinth_h, door_w, bays,
                                               opening, yf0)
 
@@ -408,27 +411,28 @@ def assemble_shell(material="thatch", width_cells=8, floors=1,
         "chimney_x": ch_x,
         "material_desc": m["desc"],
         # §八 竖向拼接预留：标准层段重复 + 端头收口一次。base = 地面段（含勒脚/开口），
-        # storey = 标准上层段（同高重复），top = 顶层 + 檐口/屋面收口。卡本身仍是整图，
-        # 运行时可按 floor_units 的像素行裁段（或 L4 改成分段出图）；此处只登记口径。
+        # storey = 标准上层段（同高、同外挑，可重复），top = 檐口/屋面收口（不含整层）。
+        # n 层 = base + (n-1)×storey + top；卡本身仍是整图，运行时按 split_units 裁段。
         "joint": {
             "base_h": plinth_h + storeys[0],
             "storey_h": (storeys[1] if len(storeys) > 1
                          else (m["storeys"][1] if len(m["storeys"]) > 1 else 0.0)),
-            "top_storey_h": storeys[-1],
             "roof_rise": m["rise"],
             "roof_t": m["roof_thickness"],
+            "roof_h": m["rise"] + m["roof_thickness"],
             "floor_units": [round(z, 1) for z in zs[1:]],
-            "split_units": [round(z, 1) for z in zs[1:-1]],
+            "split_units": [round(z, 1) for z in zs[1:]],
+            # 分界处前墙外皮 y：中间层取上层腰线前脸（-4），檐口取顶层墙外皮。
+            # 运行时按 cam_axes 投影算裁段像素行（wood 常数外挑也让上层段投影同高）。
+            "split_y": ([round(y_face[k + 1] - 4.0, 1) for k in range(floors - 1)]
+                        + [round(y_face[floors - 1], 1)]),
             "uniform_storey": all(
                 abs(h - (storeys[1] if len(storeys) > 1 else h)) < 1e-6
                 for h in storeys[1:]),
-            # base = 地面段；storey = 可重复标准上层段；top = 顶层 + 屋顶收口。
-            # 2 层 = base+top；n 层 = base + (n-2)×storey + top。
-            "segments": (["base"] + ["storey"] * max(0, floors - 2) + ["top"]
-                         if floors > 1 else ["base", "top"]),
+            "segments": ["base"] + ["storey"] * (floors - 1) + ["top"],
             "segment_source": (shell_name(material, min(3, m["max_floors"]),
                                           width_cells, DEFAULT_OPENING)
-                               if floors > 1 else None),
+                               if m["max_floors"] > 1 else None),
         },
     })
     return b.to_object(), spec

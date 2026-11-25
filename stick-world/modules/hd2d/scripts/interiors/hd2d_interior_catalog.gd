@@ -66,7 +66,8 @@ static func def_of_card(card: String, meta: Dictionary) -> String:
 	if not d.is_empty():
 		return d
 	var base := card
-	var wi := base.find("_w")
+	# 从右找 `_w<格>`：材质名 shell_wood 自身含 `_w`，find() 会把它当宽度分隔符
+	var wi := base.rfind("_w")
 	if wi >= 0:
 		base = base.substr(0, wi)
 	var fi := base.rfind("_f")

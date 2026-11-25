@@ -37,12 +37,12 @@ const SIZE_CLASS: Dictionary = {
 	"warehouse": [3, 13.0, 22.0], "barn": [3, 13.0, 22.0], "granary": [3, 13.0, 22.0],
 	"stable": [3, 13.0, 22.0], "windmill": [3, 13.0, 22.0], "guildhall": [3, 13.0, 22.0],
 	"alchemy": [3, 13.0, 22.0],
-	"town_hall": [4, 22.0, 40.0], "city_hall": [4, 22.0, 40.0], "academy": [4, 22.0, 40.0],
-	"library": [4, 22.0, 40.0], "barracks": [4, 22.0, 40.0], "market_hall": [4, 22.0, 40.0],
-	"cathedral": [4, 15.0, 40.0], "church": [4, 15.0, 40.0], "mint": [4, 22.0, 40.0],
-	"observatory": [4, 22.0, 40.0], "theatre": [4, 22.0, 40.0], "bathhouse": [4, 22.0, 40.0],
-	"governor_palace": [5, 50.0, 120.0], "imperial_palace": [5, 50.0, 120.0],
-	"arena": [5, 50.0, 120.0],
+	"town_hall": [4, 25.0, 60.0], "city_hall": [4, 25.0, 60.0], "academy": [4, 25.0, 60.0],
+	"library": [4, 25.0, 60.0], "barracks": [4, 25.0, 60.0], "market_hall": [4, 25.0, 60.0],
+	"cathedral": [4, 25.0, 60.0], "church": [4, 25.0, 60.0], "mint": [4, 25.0, 60.0],
+	"observatory": [4, 25.0, 60.0], "theatre": [4, 25.0, 60.0], "bathhouse": [4, 25.0, 60.0],
+	"governor_palace": [5, 60.0, 150.0], "imperial_palace": [5, 60.0, 150.0],
+	"arena": [5, 60.0, 150.0],
 }
 ## 城防与塔类：不以面宽论，不计入 T2
 const UNRANGED: Array = ["gatehouse", "tower", "belfry", "mage_tower", "lighthouse", "dock"]

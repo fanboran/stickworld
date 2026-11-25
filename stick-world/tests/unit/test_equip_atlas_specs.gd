@@ -71,8 +71,9 @@ func _test_specs_skin_invariant() -> void:
 		{"head": 1, "chest": 1, "legs": 1},
 		{"head": 2, "chest": 2, "legs": 2},
 		{"head": 3, "chest": 3, "legs": 3},
-		{"head": 3, "chest": 0, "legs": 0},
-		{"head": 0, "chest": 2, "legs": 3},
+		{"head": 4, "shoulder": 4, "chest": 4, "hands": 4, "legs": 4, "feet": 4, "back": 4},
+		{"head": 2, "head_kind": 1, "shoulder": 1, "shoulder_kind": 1,
+			"chest": 3, "chest_kind": 1, "back": 2, "back_kind": 1},
 	]
 	var first := ""
 	for skin: Dictionary in skins:
@@ -130,8 +131,8 @@ func _test_ensure_bakes_once_per_set() -> void:
 
 ## ── 4. 稳定 ──
 func _test_specs_deterministic() -> void:
-	var a := str(SkinDomain.build_specs(_make_host({"head": 3, "chest": 3, "legs": 2})))
-	var b := str(SkinDomain.build_specs(_make_host({"head": 3, "chest": 3, "legs": 2})))
+	var a := str(SkinDomain.build_specs(_make_host({"shoulder": 4, "hands": 4, "back": 3})))
+	var b := str(SkinDomain.build_specs(_make_host({"shoulder": 4, "hands": 4, "back": 3})))
 	_runner.assert_true(a == b, "同一皮肤两次收集逐字相同")
 
 
@@ -194,11 +195,7 @@ func _body_circle(part_name: String) -> FakePart:
 	cont.name = part_name
 	var fill := Polygon2D.new()
 	fill.name = "fill"
-	# 圆顶点自备（不依赖护甲脚本内部助手；40 边、首顶点在 +x）
-	var pts := PackedVector2Array()
-	for i in range(40):
-		pts.append(Vector2(cos(TAU * float(i) / 40.0), sin(TAU * float(i) / 40.0)) * 23.0)
-	fill.polygon = pts
+	fill.polygon = Armor._circle_points(23.0)
 	cont.add_child(fill)
 	var p := FakePart.new()
 	p.cont = cont

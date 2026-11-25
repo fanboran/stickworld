@@ -22,7 +22,7 @@ const Armor := preload("res://modules/stick_rig/api.gd").ARMOR_SCRIPT
 var _spec: Dictionary = {}
 
 
-## 部件覆盖序（行写序即绘制序）：behind 护甲（披风/背包/盔壳等垫在身体下）→
+## 部件覆盖序（行写序即绘制序）：behind 护甲（披风/背包/箭袋等垫在身体下）→
 ## 身体 → 前层护甲。可见护甲件排到表尾恒压身体填充（与 2D 批渲染两遍扫描同语义）。
 static func reorder_parts(parts: Array) -> Array:
 	var behind: Array = []
@@ -49,13 +49,8 @@ static func stroke_key(name: String) -> String:
 func apply(h, spec: Dictionary) -> void:
 	if h._pure_sim:
 		return
-	var norm := {
-		"head": clampi(int(spec.get("head", 0)), 0, 3),
-		"chest": clampi(int(spec.get("chest", 0)), 0, 3),
-		"legs": clampi(int(spec.get("legs", 0)), 0, 3),
-		"shield": clampi(int(spec.get("shield", 0)), 0, 3),
-		"weapon": clampi(int(spec.get("weapon", 0)), 0, 3),
-	}
+	# Armor 经 api 常量链取得，静态返回值对分析器是 Variant——显式标注
+	var norm: Dictionary = Armor.normalize_spec(spec)
 	if norm == _spec:
 		return
 	_spec = norm
@@ -65,8 +60,7 @@ func apply(h, spec: Dictionary) -> void:
 
 
 ## 换装后重收集：可见护甲件增减 → 行段重新申报（还槽重领，写行强制全写）。
-## 槽块按新部件数重新领（容量校验在 RowBucket.slot_block：部件数变多时旧块
-## 装不下必须新拨，否则写入越界——单角色越过水位报错，多角色覆盖邻居行块）。
+## 槽块按新部件数重新领（容量校验在 RowBucket.slot_block）。
 ## 图集规格重报幂等：规格与可见集无关（build_specs），首烘后立即返回，零重烘。
 func recollect(h) -> void:
 	h._collect_parts()

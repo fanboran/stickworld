@@ -15,6 +15,7 @@ extends StickScreen
 ## 分类标题（ItemDef.Category 序 → 中文；仅 UI 分组）
 const CATEGORY_NAMES: Array[String] = [
 	"武器", "盾", "头部护甲", "胸部护甲", "腿部护甲", "消耗品", "材料", "弹药",
+	"肩部护甲", "手部护甲", "脚部护甲", "背部",
 ]
 ## 属性键 → 中文名（GDD §6.1 个体属性标签）
 const ATTR_NAMES: Dictionary = {

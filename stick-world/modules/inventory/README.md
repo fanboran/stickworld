@@ -1,7 +1,8 @@
 # inventory：玩家背包与装备（L2，消费 items 域）
 
 > 背包跟着玩家走，不跟火柴人：**列表制背包（无总数量限制，唯一上限=每类
-> max_stack）** + 5 装备槽 + Hotbar 指派（10 格，仅武器/工具/消耗品）。
+> max_stack）** + 9 装备槽（主手/副手 + 头肩胸手腿脚背七部位）+ Hotbar 指派
+> （10 格，仅武器/消耗品）。
 > 装备变化实时落地到当前接管实体（weapon_type/盾/护甲聚合/武器 stats 乘子），
 > 脱离接管恢复原状；NPC 不感知背包。
 > 物品定义/容器/转移原语在 [modules/items/](../items/README.md)（L1 物品域）；
@@ -15,8 +16,9 @@
 modules/inventory/
 ├── api.gd                       # 对外契约（InventoryAPI）：static get_service() 取全局背包服务 + 信号清单
 ├── scripts/
-│   ├── player_inventory.gd      # 纯数据模型：列表制背包（items 域 ItemContainer 组合）/ 装备规则（双手锁副手）
-│   │                            #   / Hotbar 指派与滚轮循环切武器（wield 共用路径）/ to_dict
+│   ├── player_inventory.gd      # 纯数据模型：列表制背包（items 域 ItemContainer 组合）/ 9 装备槽
+│   │                            #   （SlotType + SLOT_KEYS 槽位词汇；物品按 ItemDef.equip_slot 入槽）
+│   │                            #   / 逐槽聚合减伤与移速 / Hotbar 指派与滚轮循环切武器 / to_dict
 │   ├── inventory_service.gd     # 运行时中枢（GameRoot 子节点）：接管桥接（weapon_type/盾/护甲/stats 乘子）
 │   │                            #   / 消耗品治疗 / 开局发放 / world_state 表存档（module_name="inventory"）
 │   └── ui/

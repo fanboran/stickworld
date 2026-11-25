@@ -73,9 +73,25 @@ static func _build_defs() -> void:
 	_def("shd_wood_001", "木盾", ItemDef.Category.SHIELD, 1, "圆盾_64.png",
 			{"weight": 6}, -1, false,
 			"左手圆盾。按住右键举盾格挡正面来袭。")
-	# ── 护甲（damage_reduction 单件减伤率 / speed_penalty 移速乘子 /
-	#    armor_tier 外观材质档：1 布 / 2 皮 / 3 锁子——皮肤分档的单一真相源，
-	#    视觉层只读本字段（ItemsAPI.armor_visual_tier），不按 def_id 猜材质）──
+	# ── 护甲（9 槽里的 7 个护甲槽；damage_reduction 单件减伤率 / speed_penalty
+	#    移速乘子）──
+	#    id = arm_<slot>_<material>[_<variant>]
+	#      slot     = head shoulder chest hands legs feet back
+	#      material = 四档材质词，与跨线契约《装备材质与生产链》§一 一一对应：
+	#                 cloth 布 ← 主材 cloth / leather 皮 ← leather /
+	#                 mail 锁子 ← iron_ingot / plate 板 ← iron_plate（没有第五种）
+	#      variant  = 同槽的备选件后缀（hood / cape / robe / quiver）
+	#    外观与减伤分开配置：
+	#      armor_tier  外观材质档 1 布 / 2 皮 / 3 锁子 / 4 板——皮肤分档的单一
+	#                  真相源，视觉层只读本字段（ItemsAPI.armor_visual_tier），
+	#                  不按 def_id 猜材质。纯外观件（披风/背包/箭袋）也填，决定取色
+	#      armor_kind  同槽的备选件形态（1 = 备选，缺省 0 = 默认件）
+	#    减伤口径：头/胸/腿三大件是既有的平衡锚点（布 0.13 / 皮 0.26 / 锁子 0.46；
+	#    板甲三件 0.66 顶到封顶 0.6）。部位化新增的小件（肩/手/脚）只加边际防护
+	#    ——皮 +0.04、锁子 +0.07；上乘全套锁子 0.65 同样由 ItemQuality 的封顶兜住。
+	#    小件数值为占位梯度，待战斗线校准。
+	#    产出：只有 chest 四档进了经济产线（军械坊，见 ItemsAPI.GEAR_ITEM_BY_GOODS）；
+	#    其余槽位暂无产线，原型期靠开局发放可得（InventoryService.STARTER_PACK）。
 	_def("arm_head_cloth", "布头巾", ItemDef.Category.ARMOR_HEAD, 1, "布头巾_64.png",
 			{"damage_reduction": 0.04, "speed_penalty": 1.0, "weight": 1, "armor_tier": 1})
 	_def("arm_chest_cloth", "布衣", ItemDef.Category.ARMOR_CHEST, 1, "布衣_64.png",
@@ -94,10 +110,62 @@ static func _build_defs() -> void:
 			{"damage_reduction": 0.18, "speed_penalty": 0.94, "weight": 6, "armor_tier": 3})
 	_def("arm_legs_mail", "锁子护腿", ItemDef.Category.ARMOR_LEGS, 1, "锁子护腿_64.png",
 			{"damage_reduction": 0.14, "speed_penalty": 0.96, "weight": 4, "armor_tier": 3})
-	# ── 板（tier 4，军械坊铆接位出品；军械坊货物 plate_armor 的实例化目标）──
-	# 减伤/重量沿布0.05→皮0.10→锁0.18梯度外推；暂无成品图标走简笔兜底
+	# ── 板（档 4，军械坊铆接位出品；军械坊货物 plate_armor 的实例化目标）──
+	# 减伤/重量沿布0.05→皮0.10→锁0.18梯度外推
 	_def("arm_chest_plate", "板甲", ItemDef.Category.ARMOR_CHEST, 1, "",
 			{"damage_reduction": 0.26, "speed_penalty": 0.90, "weight": 9, "armor_tier": 4})
+	# ── 部位化补位（chest 四档之外的槽 × 材质；暂无产线，开局发放可得）──
+	# 头/腿板甲档沿各自 布→皮→锁 梯度按胸甲的 锁→板 比例外推。
+	_def("arm_head_plate", "铁盔", ItemDef.Category.ARMOR_HEAD, 1, "头盔_64.png",
+			{"damage_reduction": 0.20, "speed_penalty": 0.94, "weight": 5, "armor_tier": 4})
+	_def("arm_legs_plate", "板甲护腿", ItemDef.Category.ARMOR_LEGS, 1, "",
+			{"damage_reduction": 0.20, "speed_penalty": 0.93, "weight": 6, "armor_tier": 4})
+	_def("arm_shoulder_cloth", "布护肩", ItemDef.Category.ARMOR_SHOULDER, 1, "",
+			{"damage_reduction": 0.01, "speed_penalty": 1.0, "weight": 1, "armor_tier": 1})
+	_def("arm_shoulder_leather", "皮护肩", ItemDef.Category.ARMOR_SHOULDER, 1, "",
+			{"damage_reduction": 0.02, "speed_penalty": 0.99, "weight": 2, "armor_tier": 2})
+	_def("arm_shoulder_mail", "锁子护肩", ItemDef.Category.ARMOR_SHOULDER, 1, "",
+			{"damage_reduction": 0.03, "speed_penalty": 0.98, "weight": 3, "armor_tier": 3})
+	_def("arm_shoulder_plate", "板甲护肩", ItemDef.Category.ARMOR_SHOULDER, 1, "",
+			{"damage_reduction": 0.04, "speed_penalty": 0.97, "weight": 4, "armor_tier": 4})
+	_def("arm_hands_cloth", "布护腕", ItemDef.Category.ARMOR_HANDS, 1, "",
+			{"damage_reduction": 0.01, "speed_penalty": 1.0, "weight": 1, "armor_tier": 1})
+	_def("arm_hands_leather", "皮护腕", ItemDef.Category.ARMOR_HANDS, 1, "",
+			{"damage_reduction": 0.01, "speed_penalty": 1.0, "weight": 1, "armor_tier": 2})
+	_def("arm_hands_mail", "锁子护腕", ItemDef.Category.ARMOR_HANDS, 1, "",
+			{"damage_reduction": 0.02, "speed_penalty": 0.99, "weight": 1, "armor_tier": 3})
+	_def("arm_hands_plate", "板甲护手", ItemDef.Category.ARMOR_HANDS, 1, "",
+			{"damage_reduction": 0.03, "speed_penalty": 0.98, "weight": 2, "armor_tier": 4})
+	_def("arm_feet_cloth", "布靴", ItemDef.Category.ARMOR_FEET, 1, "",
+			{"damage_reduction": 0.01, "speed_penalty": 1.0, "weight": 1, "armor_tier": 1})
+	_def("arm_feet_leather", "皮靴", ItemDef.Category.ARMOR_FEET, 1, "",
+			{"damage_reduction": 0.01, "speed_penalty": 1.0, "weight": 1, "armor_tier": 2})
+	_def("arm_feet_mail", "锁子靴", ItemDef.Category.ARMOR_FEET, 1, "",
+			{"damage_reduction": 0.02, "speed_penalty": 0.99, "weight": 2, "armor_tier": 3})
+	_def("arm_feet_plate", "板甲靴", ItemDef.Category.ARMOR_FEET, 1, "",
+			{"damage_reduction": 0.03, "speed_penalty": 0.98, "weight": 3, "armor_tier": 4})
+	# 背部件纯外观（不减伤；品质只点亮缀色）
+	_def("arm_back_cloth", "布背包", ItemDef.Category.BACK, 1, "背包_64.png",
+			{"damage_reduction": 0.0, "speed_penalty": 1.0, "weight": 1, "armor_tier": 1})
+	_def("arm_back_leather", "皮背包", ItemDef.Category.BACK, 1, "背包_64.png",
+			{"damage_reduction": 0.0, "speed_penalty": 1.0, "weight": 2, "armor_tier": 2})
+	# ── 同槽备选件（armor_kind = 1：与该槽默认件互斥，一件占一槽）──
+	_def("arm_head_cloth_hood", "兜帽", ItemDef.Category.ARMOR_HEAD, 1, "布头巾_64.png",
+			{"damage_reduction": 0.02, "speed_penalty": 1.0, "weight": 1, "armor_tier": 1,
+			"armor_kind": 1},
+			-1, false, "布兜帽。与头盔同占头部，换成它就是另一副打扮。")
+	_def("arm_chest_cloth_robe", "布罩袍", ItemDef.Category.ARMOR_CHEST, 1, "布衣_64.png",
+			{"damage_reduction": 0.05, "speed_penalty": 1.0, "weight": 2, "armor_tier": 1,
+			"armor_kind": 1},
+			-1, false, "垂到膝上的布袍，腰间束带。")
+	_def("arm_shoulder_cloth_cape", "布披风", ItemDef.Category.ARMOR_SHOULDER, 1, "",
+			{"damage_reduction": 0.0, "speed_penalty": 1.0, "weight": 1, "armor_tier": 1,
+			"armor_kind": 1},
+			-1, false, "披在肩后的布披风。不挡刀，只是好看。")
+	_def("arm_back_leather_quiver", "箭袋", ItemDef.Category.BACK, 1, "箭矢_64.png",
+			{"damage_reduction": 0.0, "speed_penalty": 1.0, "weight": 1, "armor_tier": 2,
+			"armor_kind": 1},
+			-1, false, "背在身后的箭袋，露出一束箭羽。")
 	# ── 消耗品 ──
 	_def("con_bandage", "绷带", ItemDef.Category.CONSUMABLE, 99, "绷带_64.png",
 			{"heal_amount": 30.0}, -1, false,

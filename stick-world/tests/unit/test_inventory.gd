@@ -10,6 +10,8 @@ signal test_done(code: int)
 ##   ④ wield 换装 / 序列化 roundtrip / 徒手 NONE / 初始套装 / 矿物堆叠限量
 ##   ⑤ stats 乘子：weapon_mount effective_damage / 冷却乘 speed_mult
 ##   ⑥ 状态效果 list_active（沿袭旧套件）
+##   ⑦ 9 槽部位化：肩/手/脚/背入槽 / 逐槽聚合减伤与移速（纯外观件不计）/
+##      9 槽 roundtrip 与旧档（5 槽）兼容
 
 @warning_ignore("shadowed_global_identifier")
 const TestRunner := preload("res://tests/core/test_runner.gd")
@@ -31,6 +33,9 @@ func _ready() -> void:
 	_runner.add_test("卸装-列表制恒成功", _test_unequip_always_ok)
 	_runner.add_test("护甲-聚合减伤与移速", _test_armor_aggregate)
 	_runner.add_test("护甲-减伤封顶", _test_armor_cap)
+	_runner.add_test("9槽-肩/手/脚/背入槽与卸下（槽位词汇=物品域）", _test_nine_slot_equip)
+	_runner.add_test("9槽-逐槽聚合减伤与移速（小件边际/纯外观件不计）", _test_nine_slot_stats)
+	_runner.add_test("9槽-roundtrip 与旧档兼容", _test_nine_slot_roundtrip)
 	_runner.add_test("Hotbar-指派/取消/去重/护甲拒绝", _test_hotbar_assign)
 	_runner.add_test("Hotbar-数字格武器换装与消耗品使用", _test_use_hotbar_slot)
 	_runner.add_test("Hotbar-滚轮循环切武器", _test_cycle_weapon)
@@ -156,6 +161,125 @@ func _test_armor_cap() -> void:
 			"锁子三件=0.46（cap 0.6 为硬闸，现档不触顶）")
 
 
+# ─────────────────────────────── ⑦ 9 槽部位化 ────────────────────────────────
+
+func _test_nine_slot_equip() -> void:
+	var Slot := ScriptPlayerInventory.SlotType
+	# 9 槽齐全；槽名（= 物品域槽位词汇）互不重复
+	_runner.assert_equal(Slot.size(), 9, "装备槽 9 个")
+	_runner.assert_equal(ScriptPlayerInventory.SLOT_KEYS.size(), 9, "序列化槽名 9 个")
+	var seen := {}
+	for key in ScriptPlayerInventory.SLOT_KEYS:
+		_runner.assert_false(seen.has(key), "槽名不重复: " + key)
+		seen[key] = true
+	# 既有 5 槽序号不移位（旧代码/测试按序号引用）；新槽只在尾部追加
+	_runner.assert_equal(int(Slot.HEAD), 0, "HEAD 序号不动")
+	_runner.assert_equal(int(Slot.CHEST), 1, "CHEST 序号不动")
+	_runner.assert_equal(int(Slot.LEGS), 2, "LEGS 序号不动")
+	_runner.assert_equal(int(Slot.MAIN_HAND), 3, "MAIN_HAND 序号不动")
+	_runner.assert_equal(int(Slot.OFF_HAND), 4, "OFF_HAND 序号不动")
+	# 物品按自己的槽位名入槽（ItemDef.equip_slot），同槽备选件互斥
+	var inv := _make_inv()
+	var cases: Dictionary = {
+		&"arm_shoulder_leather": Slot.SHOULDER, &"arm_hands_mail": Slot.HANDS,
+		&"arm_feet_plate": Slot.FEET, &"arm_back_cloth": Slot.BACK,
+		&"arm_head_cloth_hood": Slot.HEAD,
+	}
+	for id: StringName in cases:
+		inv.add_item(id, 1)
+		_runner.assert_equal(inv.slot_for(id), int(cases[id]), "%s 入对应槽" % id)
+		_runner.assert_true(inv.can_equip(id), "%s 可装备" % id)
+		_runner.assert_true(inv.equip_from_backpack(id), "%s 装备成功" % id)
+		_runner.assert_equal(inv.count_of(id), 0, "%s 离开背包进槽" % id)
+		var worn: ItemStack = inv.get_equipped(cases[id])
+		_runner.assert_true(worn != null and worn.def_id == id, "%s 在槽里" % id)
+	# 同槽备选件顶掉默认件：旧件带品质回包
+	inv.add_item(&"arm_back_leather_quiver", 1, 2)
+	_runner.assert_true(inv.equip_from_backpack(&"arm_back_leather_quiver", 2), "箭袋装备")
+	_runner.assert_equal(inv.count_of(&"arm_back_cloth"), 1, "被顶下的布背包回包")
+	_runner.assert_equal(inv.get_equipped(Slot.BACK).qual, 2, "穿上的是指定的精良箭袋")
+	# 卸下：回背包、外观键消失
+	_runner.assert_true(inv.unequip(Slot.BACK), "卸下箭袋")
+	_runner.assert_equal(inv.count_of(&"arm_back_leather_quiver", 2), 1, "箭袋精良档回包")
+	_runner.assert_true(inv.get_equipped(Slot.BACK) == null, "背槽空")
+	_runner.assert_false(inv.unequip(Slot.BACK), "空槽再卸返回 false")
+	# 新槽护甲不可指派 Hotbar（护甲无高频切换语义）
+	_runner.assert_false(inv.hotbar_assignable(&"arm_shoulder_leather"), "护肩不可指派")
+
+
+func _test_nine_slot_stats() -> void:
+	var inv := _make_inv()
+	for id in [&"arm_head_mail", &"arm_chest_mail", &"arm_legs_mail"]:
+		inv.add_item(id, 1)
+		inv.equip_from_backpack(id)
+	_runner.assert_approx(inv.armor_damage_reduction(), 0.46, 0.0001, "锁子三大件 0.46")
+	# 小件边际防护：护肩 0.03 + 护腕 0.02 + 锁子靴 0.02 = +0.07
+	for id in [&"arm_shoulder_mail", &"arm_hands_mail", &"arm_feet_mail"]:
+		inv.add_item(id, 1)
+		inv.equip_from_backpack(id)
+	_runner.assert_approx(inv.armor_damage_reduction(), 0.53, 0.0001,
+			"全套锁子 0.46 + 小件 0.07 = 0.53")
+	_runner.assert_approx(inv.armor_speed_factor(), 0.96 * 0.94 * 0.96 * 0.98 * 0.99 * 0.99, 0.0001,
+			"移速 = 六件 speed_penalty 连乘")
+	# 纯外观件：上乘皮背包不减伤，也不吃品质加值（真挡刀的件才有品质加值）
+	inv.add_item(&"arm_back_leather", 1, 3)
+	inv.equip_from_backpack(&"arm_back_leather", 3)
+	_runner.assert_approx(inv.armor_damage_reduction(), 0.53, 0.0001, "上乘背包不进减伤")
+	# 上乘全套锁子：六件各 +0.02 = 0.65，封顶 0.6 兜住
+	var inv2 := _make_inv()
+	for id in [&"arm_head_mail", &"arm_chest_mail", &"arm_legs_mail",
+			&"arm_shoulder_mail", &"arm_hands_mail", &"arm_feet_mail"]:
+		inv2.add_item(id, 1, 3)
+		inv2.equip_from_backpack(id, 3)
+	_runner.assert_approx(inv2.armor_damage_reduction(), 0.60, 0.0001,
+			"上乘全套锁子 0.65 → 封顶 0.6")
+	# 皮甲全套：三大件 0.26 + 小件 0.04
+	var inv3 := _make_inv()
+	for id in [&"arm_head_leather", &"arm_chest_leather", &"arm_legs_leather",
+			&"arm_shoulder_leather", &"arm_hands_leather", &"arm_feet_leather"]:
+		inv3.add_item(id, 1)
+		inv3.equip_from_backpack(id)
+	_runner.assert_approx(inv3.armor_damage_reduction(), 0.30, 0.0001, "全套皮甲 0.30")
+
+
+func _test_nine_slot_roundtrip() -> void:
+	var Slot := ScriptPlayerInventory.SlotType
+	var inv := _make_inv()
+	var worn: Dictionary = {
+		&"wpn_sword_001": Slot.MAIN_HAND, &"shd_wood_001": Slot.OFF_HAND,
+		&"arm_head_mail": Slot.HEAD, &"arm_chest_leather": Slot.CHEST,
+		&"arm_legs_cloth": Slot.LEGS, &"arm_shoulder_plate": Slot.SHOULDER,
+		&"arm_hands_mail": Slot.HANDS, &"arm_feet_leather": Slot.FEET,
+		&"arm_back_leather_quiver": Slot.BACK,
+	}
+	for id: StringName in worn:
+		inv.add_item(id, 1, 2)
+		_runner.assert_true(inv.equip_from_backpack(id, 2), "%s 装备" % id)
+	var d := inv.to_dict()
+	_runner.assert_equal((d["equipped"] as Dictionary).size(), 9, "9 槽全部落档")
+	var back := _make_inv()
+	back.from_dict(d)
+	for id: StringName in worn:
+		var s: ItemStack = back.get_equipped(worn[id])
+		_runner.assert_true(s != null and s.def_id == id and s.qual == 2, "读回 %s（精良保真）" % id)
+	# 旧档（只有 5 槽、且无新槽名）照常读入：新槽留空
+	var old_save := {
+		"items": {}, "hotbar": [], "hotbar_selected": 0,
+		"equipped": {
+			"main_hand": {"id": "wpn_sword_001", "count": 1, "qual": 1},
+			"off_hand": {"id": "shd_wood_001", "count": 1, "qual": 1},
+			"head": {"id": "arm_head_cloth", "count": 1, "qual": 1},
+		},
+	}
+	var old_inv := _make_inv()
+	old_inv.from_dict(old_save)
+	_runner.assert_equal(old_inv.get_main_weapon().def_id, &"wpn_sword_001", "旧档主手")
+	_runner.assert_true(old_inv.has_shield(), "旧档副手")
+	_runner.assert_equal(old_inv.get_equipped(Slot.HEAD).def_id, &"arm_head_cloth", "旧档头")
+	_runner.assert_true(old_inv.get_equipped(Slot.SHOULDER) == null, "旧档无肩")
+	_runner.assert_true(old_inv.get_equipped(Slot.BACK) == null, "旧档无背")
+
+
 # ─────────────────────────────── ③ Hotbar ────────────────────────────────
 
 func _test_hotbar_assign() -> void:
@@ -269,7 +393,14 @@ func _test_starter_kit() -> void:
 	_runner.assert_true(_has_exactly(inv, &"wpn_pickaxe_001", 1), "背包铁镐")
 	_runner.assert_true(_has_exactly(inv, &"wpn_staff_001", 1), "背包法杖")
 	_runner.assert_true(_has_exactly(inv, &"con_bandage", 5), "背包绷带 5")
-	_runner.assert_approx(inv.armor_damage_reduction(), 0.13, 0.0001, "布三件 0.04+0.05+0.04")
+	_runner.assert_approx(inv.armor_damage_reduction(), 0.13 + 0.01, 0.0001,
+			"开局布头/胸/腿/靴 0.04+0.05+0.04+0.01")
+	_runner.assert_not_null(inv.get_equipped(ScriptPlayerInventory.SlotType.FEET), "开局布靴")
+	# 部位化四槽的件随包（这四槽没有产线，开局发放是玩家拿到它们的渠道）
+	for id in [&"arm_shoulder_leather", &"arm_hands_leather", &"arm_feet_leather",
+			&"arm_back_leather", &"arm_head_cloth_hood", &"arm_shoulder_cloth_cape",
+			&"arm_back_leather_quiver"]:
+		_runner.assert_true(_has_exactly(inv, id, 1), "背包部位化件 %s" % id)
 	# Hotbar 预指派（1-6：五武器+绷带）
 	_runner.assert_equal(inv.hotbar[0], &"wpn_sword_001", "预指派 1=铁剑")
 	_runner.assert_equal(inv.hotbar[3], &"wpn_pickaxe_001", "预指派 4=铁镐")

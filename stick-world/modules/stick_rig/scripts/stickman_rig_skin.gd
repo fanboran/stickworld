@@ -22,15 +22,10 @@ func install(h) -> void:
 
 
 ## 应用 spec（归一化 + 幂等）：未建骨时只记下，install 时重放。
+## 归一化唯一入口 = Armor.normalize_spec（9 槽 × 档/形态/品质，三处皮肤子域共用）。
 ## 批渲染路径重建实例表（可见护甲件增减）；矢量路径只改节点显隐/颜色。
 func apply(h, spec: Dictionary) -> void:
-	var norm := {
-		"head": clampi(int(spec.get("head", 0)), 0, 3),
-		"chest": clampi(int(spec.get("chest", 0)), 0, 3),
-		"legs": clampi(int(spec.get("legs", 0)), 0, 3),
-		"shield": clampi(int(spec.get("shield", 0)), 0, 3),
-		"weapon": clampi(int(spec.get("weapon", 0)), 0, 3),
-	}
+	var norm := Armor.normalize_spec(spec)
 	if norm == _spec:
 		return
 	_spec = norm

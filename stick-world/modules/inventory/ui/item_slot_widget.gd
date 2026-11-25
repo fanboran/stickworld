@@ -193,7 +193,7 @@ func _draw_quality_pips() -> void:
 				HORIZONTAL_ALIGNMENT_LEFT, -1, StickTokens.FONT_TINY, col)
 
 
-## 无贴图物品的程序简笔占位（护甲/消耗品；武器盾都有战斗贴图）
+## 无贴图物品的程序简笔占位（护甲/消耗品/背部件；武器盾都有战斗贴图）
 func _draw_category_glyph(category: int, r: Rect2) -> void:
 	var c := Vector2(r.position.x + r.size.x * 0.5, r.position.y + r.size.y * 0.5)
 	var ink: Color = Color(0.85, 0.82, 0.75, 0.8)
@@ -217,6 +217,25 @@ func _draw_category_glyph(category: int, r: Rect2) -> void:
 			draw_line(c + Vector2(6, -13), c + Vector2(6, 13), ink, w)
 			draw_line(c + Vector2(-12, -13), c + Vector2(0, -13), ink, w)
 			draw_line(c + Vector2(0, -13), c + Vector2(12, -13), ink, w)
+		ItemDef.Category.ARMOR_SHOULDER:
+			# 斜置圆头护垫（护肩）
+			draw_line(c + Vector2(-9, -8), c + Vector2(9, 8), ink, 7.0)
+		ItemDef.Category.ARMOR_HANDS:
+			# 袖口方框 + 中缝（护腕）
+			draw_rect(Rect2(c + Vector2(-10, -8), Vector2(20, 16)), ink, false, w)
+			draw_line(c + Vector2(-10, 0), c + Vector2(10, 0), ink, w)
+		ItemDef.Category.ARMOR_FEET:
+			# 靴筒 + 鞋头 + 鞋底轮廓（靴）
+			var boot := PackedVector2Array([
+				c + Vector2(-5, -12), c + Vector2(-5, 6), c + Vector2(9, 6),
+				c + Vector2(11, 12), c + Vector2(-10, 12), c + Vector2(-10, 0),
+			])
+			draw_polyline(boot, ink, w, true)
+		ItemDef.Category.BACK:
+			# 背包方身 + 盖缝 + 提手（背包/箭袋）
+			draw_rect(Rect2(c + Vector2(-9, -6), Vector2(18, 18)), ink, false, w)
+			draw_line(c + Vector2(-9, 0), c + Vector2(9, 0), ink, w)
+			draw_arc(c + Vector2(0, -6), 5.0, PI, TAU, 8, ink, w)
 		ItemDef.Category.CONSUMABLE:
 			# 医疗十字
 			draw_rect(Rect2(c + Vector2(-3, -11), Vector2(6, 22)), ink)

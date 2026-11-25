@@ -26,8 +26,8 @@ func _init(p_region_id: String = "", p_backend: RegionStorageBackend = null) -> 
 
 # ─────────────────────────────── ItemContainer 协议（ContainerScreen 消费）────
 
-## 存入（玩家往村仓放资源品）：非资源品全量退回
-func add(def_id: StringName, count: int = 1) -> int:
+## 存入（玩家往村仓放资源品）：非资源品全量退回。资源无品质概念，qual 忽略。
+func add(def_id: StringName, count: int = 1, _qual: int = ItemQuality.NORMAL) -> int:
 	var res_id: StringName = ItemsAPI.resource_id_for(def_id)
 	if res_id == &"" or count <= 0 or _backend == null:
 		return count
@@ -35,8 +35,8 @@ func add(def_id: StringName, count: int = 1) -> int:
 	return 0
 
 
-## 取出（玩家从村仓取资源品）：库存不足整体失败
-func remove(def_id: StringName, count: int = 1) -> bool:
+## 取出（玩家从村仓取资源品）：库存不足整体失败。资源恒为普通档，qual 忽略。
+func remove(def_id: StringName, count: int = 1, _qual: int = 0) -> bool:
 	var res_id: StringName = ItemsAPI.resource_id_for(def_id)
 	if res_id == &"" or count <= 0 or _backend == null:
 		return false
@@ -46,8 +46,8 @@ func remove(def_id: StringName, count: int = 1) -> bool:
 	return bool(r.get("ok", false))
 
 
-## 当前存量（float 台账取整；非资源品 0）
-func count_of(def_id: StringName) -> int:
+## 当前存量（float 台账取整；非资源品 0）。资源无品质分档，qual 忽略。
+func count_of(def_id: StringName, _qual: int = 0) -> int:
 	var res_id: StringName = ItemsAPI.resource_id_for(def_id)
 	if res_id == &"" or _backend == null:
 		return 0
@@ -55,7 +55,7 @@ func count_of(def_id: StringName) -> int:
 
 
 ## 区域仓储不设实质上限（大宗语义）
-func room_for(_def_id: StringName) -> int:
+func room_for(_def_id: StringName, _qual: int = ItemQuality.NORMAL) -> int:
 	return REGION_STACK_CAP
 
 
@@ -74,7 +74,7 @@ func entries() -> Array:
 			continue
 		var def: ItemDef = ItemDB.get_def(def_id)
 		if def != null:
-			out.append({"def_id": def_id, "count": n, "def": def})
+			out.append({"def_id": def_id, "qual": ItemQuality.NORMAL, "count": n, "def": def})
 	return out
 
 

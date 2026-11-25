@@ -46,6 +46,12 @@ SIZE_BASELINE = {
     # 登记（工作树有其进行中的未提交拆分，现值更低——提交后跑 --regen 回填收缩）。
     "core/autoload/save_manager.gd": 573,
     "core/autoload/world_state.gd": 455,
+    # 入册理由：战争账本本体（W7 开战判定 + W8 离屏拉锯 + FOCUS 真实守城
+    # 状态机与广播收口）。纯算法已拆 world_war_ledger_combat（战力/损耗）与
+    # world_war_ledger_focus（FOCUS 判定/投影/收场规则）两子域；本体只剩状态表
+    # 读写与 EventBus/休战/灭国次序——这些次序必须在一处收口，再拆会变成跨文件
+    # 隐形契约。后续增行须先拆战争生命周期（capture/end/elimination）子域。
+    "core/entities/world_war_ledger.gd": 486,
     "core/services/audio_manager.gd": 901,
     "core/services/music_director.gd": 947,
     "modules/building_gen/buildings/building_exterior.gd": 783,
@@ -71,7 +77,7 @@ SIZE_BASELINE = {
     "modules/fx/scripts/crystal_sparkles.gd": 519,
     "modules/hd2d/scripts/char_rig_3d.gd": 790,
     "modules/hd2d/scripts/hd2d_world.gd": 945,
-    "modules/hd2d/scripts/placer/hd2d_street_placer.gd": 523,
+    "modules/hd2d/scripts/placer/hd2d_street_placer.gd": 468,
     "modules/organization/api.gd": 421,
     "modules/organization/scripts/organization_manager.gd": 734,
     "modules/organization/ui/command_chain_board.gd": 682,
@@ -80,7 +86,6 @@ SIZE_BASELINE = {
     "modules/organization/ui/strategic_overview_panel.gd": 789,
     "modules/stick_rig/scripts/crowd_renderer.gd": 579,
     "modules/stick_rig/scripts/crowd_renderer_buckets.gd": 460,
-    "modules/stick_rig/scripts/health_bar_indicator.gd": 568,
     "modules/stick_rig/scripts/stickman_anims.gd": 566,
     "modules/stick_rig/scripts/stickman_batch_rig.gd": 712,
     "modules/stick_rig/scripts/stickman_rig.gd": 949,
@@ -92,19 +97,21 @@ SIZE_BASELINE = {
     "modules/ui_global/scripts/panels/settings_menu_panel.gd": 516,
     "modules/ui_global/scripts/sketch/sketch_cloud.gd": 453,
     "modules/units/scripts/ai/ai_controller.gd": 816,
-    "modules/units/scripts/ai/behavior_attack.gd": 902,
+    "modules/units/scripts/ai/behavior_attack.gd": 848,
     "modules/units/scripts/ai/behavior_move.gd": 490,
-    "modules/units/scripts/entity/entity_motion.gd": 404,
     "modules/units/scripts/entity/interaction_controller.gd": 462,
     "modules/units/scripts/entity/visual_controller.gd": 503,
     "modules/units/scripts/entity/weapon_mount.gd": 930,
-    "modules/units/scripts/stickman_entity.gd": 1332,
+    "modules/units/scripts/stickman_entity.gd": 1330,
     "modules/units/scripts/weapons/arrow_projectile.gd": 454,
     "modules/world/scripts/camera/camera_rig.gd": 673,
     "modules/world/scripts/game_root.gd": 786,
     "modules/world/scripts/map/hd2d_map_base.gd": 951,
     "modules/world/scripts/setup/save_handler.gd": 515,
     "modules/world/scripts/setup/system_setup.gd": 474,
+    # 入册理由：装配助手域合并承重（战斗/资源/组织/编队/战术/指挥/征伏/上报九域 +
+    # 指挥传输辅助），长期贴 400 线运行——入册冻结现值，后续增行须显式拆子域
+    "modules/world/scripts/setup/system_setup_core_systems.gd": 397,
     "modules/world/scripts/setup/system_setup_strategic_map.gd": 402,
     "modules/world_map/api.gd": 628,
     "modules/world_map/data/l2_world_data.gd": 412,
@@ -114,6 +121,13 @@ SIZE_BASELINE = {
     "modules/world_map/scripts/map_renderer.gd": 772,
     "modules/world_map/scripts/map_renderer_geo.gd": 433,
     "modules/world_map/scripts/strategic_map_controller.gd": 745,
+    # 入册理由：完整版聚落经济内核首版——sim.js（1500 行活体草案）逐条回铸，
+    # 组织/生产/施工/物流/人口按域分文件后仍略超 400（跨域共享状态与调用链
+    # 使边界不可再切）；本批冻结现值，下一轮内容扩容前按域再拆。
+    "modules/economy/scripts/settlement_sim.gd": 439,
+    "modules/economy/api.gd": 388,
+    "modules/economy/scripts/sim/sim_orgs.gd": 463,
+    "modules/economy/scripts/sim/sim_production.gd": 405,
 }
 
 

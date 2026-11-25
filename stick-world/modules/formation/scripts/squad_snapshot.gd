@@ -26,18 +26,39 @@ func _init(host) -> void:
 
 ## 导出全部编队快照（跨图携带用，travel 前由 GameRoot 收集）。
 ## 返回 Array[Dictionary]：{"name", "preset_id", "work_types", "leader_iid",
-##                           "members": [{"iid", "role"}]}
+##                           "members": [{"iid", "role", "def_id", "weapon_type",
+##                                        "faction_id", "is_villager"}]}
+## 成员装具字段（2026-11 全流程 QA）：只带编队不带装备会让士兵过图后赤手空拳，
+## 出征链形同虚设；字段按 duck 读取（非战斗实体存默认），恢复端逐项可选。
 func export_squads() -> Array:
 	var result: Array = []
 	for squad_id in _host._squads.keys():
 		var s: Dictionary = _host._squads[squad_id]
 		var members: Array = []
 		for u in s["units"]:
-			if is_instance_valid(u):
-				members.append({
-					"iid": u.get_instance_id(),
-					"role": u.get_role() if u.has_method("get_role") else "",
-				})
+			if not is_instance_valid(u):
+				continue
+			var def_id: Variant = u.get("stickman_def_id")
+			var faction_id: Variant = u.get("faction_id")
+			var is_villager: Variant = u.get("is_villager")
+			var weapon := -1
+			var mount: Variant = u.get("weapon_mount")
+			if mount != null and is_instance_valid(mount):
+				var wt: Variant = mount.get("weapon_type")
+				if wt != null:
+					weapon = int(wt)
+			members.append({
+				"iid": u.get_instance_id(),
+				"role": u.get_role() if u.has_method("get_role") else "",
+				"def_id": String(def_id) if def_id != null else "",
+				"weapon_type": weapon,
+				"faction_id": int(faction_id) if faction_id != null else 0,
+				"is_villager": bool(is_villager) if is_villager != null else false,
+				# 经济人口锚（C6）：士兵跨图后 economy person.entity_id 失效，
+				# 带 person_id 在新图实体上重建 meta，兵役桥据此回绑。
+				"person_id": String(u.get_meta("economy_person_id", "")),
+				"economy_soldier": u.has_meta("economy_soldier"),
+			})
 		var leader_iid: int = 0
 		if s["leader"] != null and is_instance_valid(s["leader"]):
 			leader_iid = s["leader"].get_instance_id()

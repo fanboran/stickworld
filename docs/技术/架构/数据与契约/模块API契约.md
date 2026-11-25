@@ -138,7 +138,7 @@ static func apply_thatch_cpu(polygon) -> void
 
 ---
 
-## 二、技能模块 `modules/skill/api.gd`（技能台账：结构已接线、内容待策划）
+## 二、技能模块 `modules/skill/api.gd`（技能台账：结构+内容已接线，K 面板消费）
 
 > 技能本位（04-科技系统 v2）：科技=长在具体火柴人身上的技能（制造/使用/组织
 > 三类，会/不会二元）；无阵营科技池——"我国会什么"是台账的派生查询。
@@ -172,6 +172,27 @@ static func load_save_data(data: Dictionary) -> void
 static func reset_for_new_run() -> void
 static func prime() -> void   # 装配 priming：建单例挂存档订阅（boot 读档回调不丢）
 ```
+
+---
+
+## 三-B、经济模块 `modules/economy/api.gd`
+
+> 焦点聚落实体经济门面（完整版蓝图 §3.3；契约详档见 [`聚落经济内核.md`](聚落经济内核.md)）。
+> 外部只经本 api 或 `EventBus` 交互；规则在 `scripts/sim/*`。
+
+**信号**：`settlement_changed` / `feed_posted(text, level)` / `organization_ready(org_id, template)` /
+`building_completed(building_id, type)` / `person_joined(person_id)` / `person_left(person_id)` /
+`production_stalled(org_id, reason)` / `soldier_ready(person_id)` / `soldiers_demobilized(person_ids)` /
+`settlement_founded`
+
+**方法（节选）**：
+- 生命周期：`setup(seed, origin)` / `load_demo()` / `advance(dt)` / `to_dict()/from_dict()`
+- 查询：`get_stocks/get_buffers/get_wip/get_buildings/get_orgs/get_people/get_rates/get_snapshot/get_city_layout`
+- 玩家操作：`queue_shell/queue_floor/install_equipment/cancel_build/dismantle`
+- 组织：`start_org_task/put_best/put_person/pull_persons/disband_org/set_setting/set_intake`
+- 进程/兵役：`recruit_soldier/demobilize_soldiers/remove_person/found_settlement/apply_conquest_rewards`
+- 账本支出：`spend_stock(goods_id, amount) -> float`（不足按现有量扣、返回实扣；死亡惩罚等玩家侧扣款出口）
+- 时间驱动：`_process` 读 `WorldState.game_time` 小时差（0.25h 步长，暂停/倍速自动）
 
 ---
 
@@ -479,24 +500,34 @@ static func reset_for_new_run() -> void
 
 ---
 
-## 八、成就模块 `modules/achievement/api.gd`（骨架占位：结构已接线、逐枚清单待创始人）
+## 八、成就模块 `modules/achievement/api.gd`（图章在役：真实清单 + 事件驱动解锁 + 图章墙）
 
-> 骨架做实：平权手工清单占位表（07 号）+ 幂等解锁记录
-> （获得时刻 + 帝国状态快照）。图章存档绑定。机制面（条件判定、图章墙 UI
-> 的灰暗剪影、Steam 同步）待逐枚清单定稿后实装。设计真相源
+> 平权手工清单（config/achievements/achievements.tres，15 枚〔提案/待定〕，无稀有度）
+> + 幂等解锁记录（获得时刻 + 帝国状态快照，图章存档绑定）+ 事件计数器（随档）。
+> 条件判定归 achievement_service（订阅 EventBus territory_captured/battle_settled/
+> user_control_started + economy api 组信号 + WorldState 账面，经
+> AchievementConditions 纯评估）；图章墙挂 EMPIRE_PANEL 模态层（运行时接管
+> 顶栏「成就」/K 键的 "collection" 预设）。Steam 同步待后续批次。设计真相源
 > [`../../../设计/系统/07-成就系统.md`](../../../设计/系统/07-成就系统.md)。
 
 ```gdscript
+# 装配解锁服务（world 组合根调用一次；幂等）：EventBus/经济订阅 + 图章墙入口登记
+static func mount(root: Node) -> void
+
 # 解锁一枚图章（幂等：已获得再调用 = 无操作不重发信号——收藏不膨胀）
 static func unlock(def_id: String, empire_snapshot: Dictionary = {}) -> Dictionary
-# [P] def_id 在占位表注册
+# [P] def_id 在图章清单注册
 # [Q] 首次成功：记录追加（快照存副本）+ manager 发 achievement_unlocked；重复返回 {"ok": true, "already": true}
 
 # 查询
 static func is_unlocked(def_id: String) -> bool
-static func get_achievement_defs() -> Array     # 占位表全行
+static func get_achievement_defs() -> Array     # 图章清单全行（含 cond/threshold/icon）
 static func get_achievement_def(def_id: String) -> Dictionary
 static func get_records() -> Array              # AchievementRecord（def_id/时刻/快照）
+
+# 事件计数器（战斗胜利/占领等累计值，随档保存——阈值类成就读档不重数）
+static func increment_counter(key: String, amount := 1) -> void
+static func get_counter(key: String) -> int
 
 # 存档（模块自订阅 game_saving/game_loaded 直写 world_state 模块行 'achievement'）
 static func get_save_data() -> Dictionary
@@ -700,6 +731,11 @@ func set_layer_on(layer: int, on: bool) -> void
 func is_layer_on(layer: int) -> bool
 # [Q] 返回该层当前开关态；默认 政治=开 城市=开 交通=关 资源=关
 
+# 世界账面只读视图（M2 观测与消费侧：WorldState.cities/factions 聚合出口）
+func get_world_view() -> WorldStateView
+# [Q] 返回模块内共享的 WorldStateView（零写）；UI 与外部模块经它查
+#     城市账面/政权聚合/排序行，不散落访问 WorldState 字典
+
 # 模块本地信号
 signal settlement_clicked(settlement_id: String)
 signal settlement_activated(settlement_id: String)
@@ -784,12 +820,23 @@ release() -> void
 
 ## 十四、环境模块 `modules/environment/api.gd`（EnvironmentAPI）
 
-> P0 阶段仅实现时间→光照映射（CanvasModulate 按 LIGHT_KEYFRAMES 插值）；天空/天气/地面震动/生物群系为 P1 规划。
+> 时间→光照映射（CanvasModulate 按 LIGHT_KEYFRAMES 插值）+ 天气状态机已实现；天空演出/地面震动/生物群系未做。
 
 ```gdscript
 const HOURS_PER_DAY: int = 24
 const LIGHT_KEYFRAMES: Array  # 时间[小时] -> CanvasModulate.color（深夜/黎明/早晨/正午/下午/黄昏/入夜 共 8 关键帧）
+
+# 天气（EnvironmentSystem 节点成员；信号 weather_changed(weather, intensity)）
+const WEATHER_TYPES: Array          # 已登记天气名：["clear", "rain"]（雪/雾在此扩）
+const INTENSITY_PRESETS: Dictionary # 强度档：light=0.35 / normal=0.65 / heavy=1.0
+func set_weather(name: String, intensity: Variant = "normal") -> void  # intensity 传档名或 0~1 数值；幂等；未登记名警告忽略
+func set_weather_auto(enabled: bool) -> void  # 自动轮换开关（默认开：晴 8~16h ↔ 雨 3~7h）
+func get_weather() -> String
+func get_weather_intensity() -> float   # clear 恒 0
+func get_weather_hours_left() -> float  # 自动轮换倒计时（游戏小时）
 ```
+
+> 雨的**视觉**由 hd2d 雨层消费（`environment_system` 组轮询，见 hd2d/api.gd 天气段）；雨的**声音**由 EnvironmentSystem 直驱 AudioManager 天气循环播放器（`rain_loop.wav`，淡入淡出 2s）。默认按游戏小时自动在晴/雨间轮换（`weather_auto`，同局种子确定序列）；`set_weather` 抢占一个完整天气时段，`set_weather_auto(false)` 后完全交给剧本/调试面板。
 
 ---
 

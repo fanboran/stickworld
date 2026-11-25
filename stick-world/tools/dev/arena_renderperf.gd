@@ -14,12 +14,15 @@ var _t0: float = 0.0
 var _prev_usec: int = 0
 var _win_ms: PackedFloat32Array = PackedFloat32Array()
 var _hosts: Array = []
-const COVER_WAIT_FRAMES := 4200
+## 揭幕等待上限（墙钟秒）：低帧档按帧数等不可达——96 档 2-7fps 下 4200 帧
+## = 10 分钟以上，boot 遮罩撤除实际只需 ~30-60s 墙钟
+const COVER_WAIT_SECS := 90.0
 
 
 func run(_tag: String, _preset: int, secs: int, every: int) -> void:
 	var waited := false
-	for i in COVER_WAIT_FRAMES:
+	var cover_deadline := Time.get_ticks_msec() + int(COVER_WAIT_SECS * 1000.0)
+	while Time.get_ticks_msec() < cover_deadline:
 		await get_tree().process_frame
 		var arena := get_tree().current_scene
 		if arena != null and is_instance_valid(arena) \

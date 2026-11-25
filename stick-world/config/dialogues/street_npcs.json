@@ -1,0 +1,127 @@
+{
+  "_status": "提案/待定——全部人名、身份与台词为 AI 撰写，待创始人定稿",
+  "_doc": {
+    "用途": "主街/聚落里有名字的人物：身份介绍 + 随聚落状态变化的只读台词。",
+    "字段": {
+      "id": "对话人物 id（也是 meta dialogue_npc_id）",
+      "name": "玩家看到的称呼（通用描述性称谓，禁武侠雅名）",
+      "identity": "一句身份介绍（窗口抬头下的固定行）",
+      "spot": "落脚语义点：anvil / market / west_gate / east_street / hall",
+      "match": "与经济人口对应：unique_id=独特追随者 id；person_name=既有聚落角色名",
+      "anchor": "true=本人不在人口里时，主街放一个常驻街头人物；false=只认已有实体（不复制人口）",
+      "lines": "按声明顺序取前 4 条命中的台词；requires 全真且 forbids 全假才算命中"
+    },
+    "可用状态旗标": {
+      "settlement_missing": "尚无市政厅（流浪队伍）",
+      "smithy_missing": "没有锻造坊",
+      "smithy_built": "有锻造坊",
+      "smithy_staffed": "锻造坊组织已派人",
+      "alchemy_missing": "没有药剂坊",
+      "alchemy_built": "有药剂坊",
+      "alchemy_staffed": "药剂坊组织已派人",
+      "barracks_missing": "没有兵营",
+      "barracks_built": "有兵营",
+      "army_missing": "尚未筹建常备军",
+      "army_staffed": "常备军军事岗有人",
+      "soldiers_zero": "在役士兵为 0",
+      "soldiers_low": "在役士兵不足 3",
+      "iron_ore_low": "铁矿不足 6",
+      "timber_low": "木材不足 8",
+      "crops_low": "农作物不足 8",
+      "potion_low": "药水不足 2",
+      "iron_sword_low": "铁剑不足 2",
+      "renown_tier_1": "人望达到 8",
+      "renown_tier_2": "人望达到 20",
+      "renown_tier_3": "人望达到 40",
+      "population_20": "聚落人口达到 20",
+      "population_30": "聚落人口达到 30",
+      "mobilized": "聚落处于动员状态",
+      "at_war": "玩家政权在战争中",
+      "owns_city": "玩家政权名下至少一座城",
+      "owns_multiple_cities": "玩家政权名下至少两座城",
+      "hire_candidate_waiting": "聚落门口有人求见"
+    }
+  },
+  "npcs": [
+    {
+      "id": "unique_smith_zhou",
+      "name": "周铁匠",
+      "identity": "聚落铁匠，会锻造和冶炼",
+      "spot": "anvil",
+      "match": { "unique_id": "unique_smith_zhou" },
+      "anchor": true,
+      "lines": [
+        { "requires": ["settlement_missing"], "text": "连个市政厅都没有，我总不能蹲在野地里打铁。先把聚落立起来，再谈炉子。" },
+        { "requires": ["smithy_missing"], "text": "想要家伙用，得先有座锻造坊。木头、铁矿石备齐，让工程队列排上。" },
+        { "requires": ["smithy_built"], "forbids": ["smithy_staffed"], "text": "锻造坊的架子立起来了，炉子还没人看。聚落管理里把锻造坊的岗派上人。" },
+        { "requires": ["smithy_staffed", "iron_ore_low"], "text": "矿洞那边这两天没进来铁矿。炉子空转，我拿什么给你打剑？" },
+        { "requires": ["smithy_staffed", "timber_low"], "text": "木炭和木材快见底了。熔炉要烧，光有矿石没用。" },
+        { "requires": ["smithy_staffed"], "forbids": ["iron_ore_low", "timber_low"], "text": "炉子这几天没停过。铁剑一把把往外出，军需那边该来领了。" },
+        { "requires": ["renown_tier_1"], "text": "你在外面的事，街上都传开了。我这种手艺人，愿意跟有奔头的人干活。" },
+        { "requires": ["at_war"], "text": "听说外头打起来了。铁剑和铁钉都得多备，真打到家门口，现打来不及。" },
+        { "text": "我在这条街打铁有些年头了。你手上那家伙要是卷了刃，拿来我看看。" },
+        { "text": "打铁这行，矿和柴缺一样都开不了炉。" },
+        { "text": "城里要是缺人，去聚落管理里看看哪道工序空着。" }
+      ]
+    },
+    {
+      "id": "unique_herbalist_lin",
+      "name": "林药师",
+      "identity": "聚落药师，会制药和识字",
+      "spot": "market",
+      "match": { "unique_id": "unique_herbalist_lin" },
+      "anchor": true,
+      "lines": [
+        { "requires": ["alchemy_missing"], "text": "药不能等病了才想。药剂坊该有一间，农作物和药草都能进去。" },
+        { "requires": ["alchemy_built"], "forbids": ["alchemy_staffed"], "text": "药剂坊盖好了，采药和炮制的岗还空着。人是药方的一半。" },
+        { "requires": ["alchemy_staffed", "crops_low"], "text": "仓里的农作物不多了。没有原料，药炉只能烧空锅。" },
+        { "requires": ["potion_low"], "text": "药水瓶见底了。出征的人回来，我连伤口都洗不干净。" },
+        { "requires": ["renown_tier_2"], "text": "你在外面闯出的名头，比你带回来的伤还显眼。" },
+        { "requires": ["at_war"], "text": "打仗的时候，药水比铁剑更缺。前头的人不等人。" },
+        { "text": "有病看病，没病也坐一会儿。这条街上的人，我大多都认得。" },
+        { "text": "药材要人采，药炉要人看。光有房子开不了方子。" },
+        { "text": "你要是带人出门，记得给每人留一瓶药。" }
+      ]
+    },
+    {
+      "id": "unique_veteran_oneeye",
+      "name": "独眼老兵",
+      "identity": "聚落老兵，会锻造，打过几场硬仗",
+      "spot": "east_street",
+      "match": { "unique_id": "unique_veteran_oneeye" },
+      "anchor": true,
+      "lines": [
+        { "requires": ["barracks_missing"], "text": "你要带人出去打，先得有兵营。没营房，招来的兵睡哪里？" },
+        { "requires": ["army_missing"], "text": "兵营有了，还得在军事岗把常备军立起来。散兵游勇不叫队伍。" },
+        { "requires": ["army_staffed", "soldiers_low"], "text": "队伍刚拉起来，人还少。训练场派人带，新兵才顶得住。" },
+        { "requires": ["soldiers_zero"], "text": "一个兵都没有，战略图上点得再准也没用。先招人，再谈出征。" },
+        { "requires": ["iron_sword_low"], "text": "库里的铁剑不够分。空手上阵，那是送人去死。" },
+        { "requires": ["at_war"], "text": "又打起来了。记住，守城看的是粮和药，不是谁嗓门大。" },
+        { "requires": ["owns_multiple_cities"], "text": "城拿下来了，守不守得住是另一回事。守军、粮道，哪样都不能空。" },
+        { "requires": ["renown_tier_3"], "text": "你现在的名头能压住场子。可名头不能替人挡刀。" },
+        { "text": "我这条命是捡回来的。看人打仗，比看人吹牛准。" },
+        { "text": "要出门，先把家里的事交代清楚：谁守家，谁看仓，谁修墙。" },
+        { "text": "兵不在多，在于有人管饭、有人发家伙、有人告诉他们往哪走。" }
+      ]
+    },
+    {
+      "id": "mobilization_officer",
+      "name": "动员官",
+      "identity": "聚落动员官，管军事岗和征兵事务",
+      "spot": "west_gate",
+      "match": { "person_name": "动员官" },
+      "anchor": false,
+      "lines": [
+        { "requires": ["settlement_missing"], "text": "队伍还没落脚。先找地方建聚落，军事岗才有意义。" },
+        { "requires": ["army_missing"], "text": "军事岗还空着。想有兵，先在聚落管理里把常备军立起来。" },
+        { "requires": ["army_staffed", "barracks_missing"], "text": "队伍有了，营房没有。兵营该排进施工队列了。" },
+        { "requires": ["army_staffed", "soldiers_zero"], "text": "队伍立起来了，人还得招。武器和铜币备上，按兵营的招兵入口办。" },
+        { "requires": ["mobilized"], "text": "已经动员过了，产线会紧一紧。打完记得把动员关掉。" },
+        { "requires": ["at_war"], "text": "战事起来了。出征前先看战略图，别拿一支没吃饱的队伍去撞城墙。" },
+        { "text": "我就是给聚落跑腿的。组织、征兵、出征，按部就班来。" },
+        { "text": "出门之前，把家里的岗位排满，回来才有热饭吃。" },
+        { "text": "想扩队伍，先看仓库里铁剑够不够。" }
+      ]
+    }
+  ]
+}

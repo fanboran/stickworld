@@ -26,6 +26,9 @@ const HEALTH_BAR_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/hea
 const CROWD_RENDERER_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/crowd_renderer.gd")
 ## 骨架定义脚本（StickmanSkeleton：骨骼拓扑/部件参数/颜色与描边常量）
 const SKELETON_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/stickman_skeleton.gd")
+## 装备皮肤脚本（StickmanArmor：护甲/头盔分档程序化部件 + atlas 规格；units 喂 spec，
+## hd2d 关节烘焙链申报格位——跨模块消费一律经本常量）
+const ARMOR_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/stickman_armor.gd")
 ## crowd 预烘库（部件 4 桶表/骨骼拓扑——hd2d 直渲桶与 crowd 共用的部件数学）
 const CROWD_BAKE_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/crowd_renderer_bake.gd")
 ## 批渲染骨架脚本（StickmanBatchRig：wobble 网格/静态网格与常量，直渲血条桶消费）
@@ -35,8 +38,12 @@ const RIG_SCENE_PATH: String = "res://modules/stick_rig/scenes/stickman_test.tsc
 
 
 ## 武器类型枚举（装备状态的数值口径；units WeaponMount 与 hd2d billboard 镜像共用——
-## 真相源在此，WeaponMount 经 const 转发保持旧引用点不变）
-enum WeaponType { SWORD, SPEAR, BOW, PICKAXE, STAFF, MERIC, NONE }
+## 真相源在此，WeaponMount 经 const 转发保持旧引用点不变）。
+## 0~6 为既有段；战斗线新增武器按枚举序追加在 NONE 之后（7~11）——NONE=6 的
+## 序列化值不得移位（已存档的装备记录按整数落库）。新武器视觉为占位复用
+## （斧/锤=镐、戟=矛、弩/投石索=弓的现成组件场景），专属贴图另批替换。
+enum WeaponType { SWORD, SPEAR, BOW, PICKAXE, STAFF, MERIC, NONE,
+		AXE, HAMMER, HALBERD, CROSSBOW, SLING }
 
 ## 武器表现组件场景路径（贴图由 tools/baking/extract_weapons.gd 从解包图集裁剪）。
 ## 消费方（weapon_mount 等）经本组常量取路径，不在自己文件里持有跨模块字面量。
@@ -49,6 +56,8 @@ const WEAPON_MERICSTAFF_PATH: String = "res://modules/stick_rig/scenes/component
 const WEAPON_SHIELD_PATH: String = "res://modules/stick_rig/scenes/components/weapon_shield.tscn"
 
 ## 武器类型 -> 武器表现组件场景路径
+## 新武器（AXE/HAMMER/HALBERD/CROSSBOW/SLING）暂复用形近武器的现成组件场景
+## 占位（斧/锤→镐劈、戟→矛、弩/投石索→弓），专属贴图由装备线后续替换。
 const WEAPON_SCENE_PATHS: Dictionary = {
 	WeaponType.SWORD: WEAPON_SWORD_PATH,
 	WeaponType.SPEAR: WEAPON_SPEAR_PATH,
@@ -56,4 +65,9 @@ const WEAPON_SCENE_PATHS: Dictionary = {
 	WeaponType.PICKAXE: WEAPON_PICKAXE_PATH,
 	WeaponType.STAFF: WEAPON_MAGICSTAFF_PATH,
 	WeaponType.MERIC: WEAPON_MERICSTAFF_PATH,
+	WeaponType.AXE: WEAPON_PICKAXE_PATH,
+	WeaponType.HAMMER: WEAPON_PICKAXE_PATH,
+	WeaponType.HALBERD: WEAPON_SPEAR_PATH,
+	WeaponType.CROSSBOW: WEAPON_BOW_PATH,
+	WeaponType.SLING: WEAPON_BOW_PATH,
 }

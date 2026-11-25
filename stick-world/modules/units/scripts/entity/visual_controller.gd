@@ -30,6 +30,9 @@ const IDLE_THRESHOLD: float = 5.0
 
 ## 实体引用（注入）
 var _entity: Node2D = null
+## 实体 is_dead 方法存在性缓存（setup 时定；play 每次调用都判，热路径
+## 免逐次字符串反射——规模化批）
+var _entity_has_is_dead: bool = false
 ## 头顶动作进度条节点
 var _action_progress_indicator: Node2D = null
 ## 举盾姿态（盾姿态分层，计划 5）：true 时 walk/idle 换持盾变体、attack 走持盾池。
@@ -141,6 +144,7 @@ func _start_oneshot_mirror(state_name: String, base_anim: String,
 
 func setup(entity: Node2D) -> void:
 	_entity = entity
+	_entity_has_is_dead = entity.has_method("is_dead")
 	# 连接 rig 动画结束信号（攻击播完回切等；反编译参考实装 C）
 	_connect_rig_finished()
 
@@ -189,20 +193,16 @@ func play(anim_name: String) -> void:
 	# 在 0.25s 内覆盖成"尸体站起来"。A1 修正（审计 2026-10-14）：口径与
 	# rig 侧（begins_with("dead")）对齐——旧精确名匹配把变体池拦在门外
 	#（普通死池 50%、爆头池 87.5% 被拦 = "站着死"地上无躺尸的主因）
-	if _entity.has_method("is_dead") and _entity.is_dead() \
+	if _entity_has_is_dead and _entity.is_dead() \
 			and not anim_name.begins_with("dead"):
 		return
 	# 动作锁定时保持当前动作动画（如 build），不切走
 	if _entity._action_locked:
 		return
-	# 同名幂等（churn 治理，战场观感重构）：**循环动画**同名 play 直接吞掉——
-	# 否则调用方边沿检测失效时（限位环里速度绕阈值振荡、姿态翻转重入）每帧
-	# 重入，_mirror_seq 逐帧+1 → billboard 镜像每帧重播同名动画（实测原地
-	# 抽搐）+ 逐帧强制重烘（出生大色块的放大器）。**单次动画（attack/hit/
-	# arrive/block…）例外**：同名重播 = 合法的第二刀/再次受击，必须重新起播
-	#（rig.play 的 start() 分支；tests/integration/test_anim_finished 锁死该
-	# 语义）。play_attack/play_hit 显式重播通道不受影响，与 2D rig 的
-	# travel-同名空操作语义一致
+	# 同名幂等（churn 治理）：**循环动画**同名 play 直接吞掉——否则边沿检测
+	# 失效时每帧重入，_mirror_seq 逐帧+1 → billboard 镜像每帧重播同名动画
+	# （原地抽搐）。**单次动画（attack/hit/arrive/block…）例外**：同名重播 =
+	# 合法的第二刀/再次受击，必须重新起播（test_anim_finished 锁死该语义）
 	if anim_name == _entity._current_anim and not Anims.rigless_is_oneshot(anim_name):
 		return
 	# 搬运状态：walk/idle 映射为 walk_carry（手搬姿势）

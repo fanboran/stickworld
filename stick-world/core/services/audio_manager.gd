@@ -55,7 +55,6 @@ var _master_before_mute: float = 1.0
 var _duck_requests: Dictionary = {}
 var _duck_tween: Tween = null
 
-
 # ─────────────────────────────── 生命周期 ────────────────────────────────
 
 func _ready() -> void:
@@ -68,6 +67,7 @@ func _ready() -> void:
 	_weather_player.bus = BUS_SFX
 	_weather_player.name = "_WeatherPlayer"
 	add_child(_weather_player)
+	_weather_channel = AudioWeatherChannel.new(_weather_player)
 
 	_apply_initial_volumes()
 
@@ -85,7 +85,6 @@ func _ready() -> void:
 	# SFX 事件接线（战斗/存档生命周期；音效资产未就位时静默）
 	_wire_event_bus()
 
-
 func _apply_initial_volumes() -> void:
 	if not ConfigManager:
 		return
@@ -97,11 +96,9 @@ func _apply_initial_volumes() -> void:
 				_volumes[ch] = float(raw)
 	_apply_volumes_to_buses()
 
-
 func _on_volume_changed(channel: String, value: float) -> void:
 	_volumes[channel] = value
 	_apply_volumes_to_buses()
-
 
 ## 确保 BGM / SFX 总线存在并路由到 Master（默认工程只有 Master 一条总线）。
 func _ensure_buses() -> void:
@@ -114,7 +111,6 @@ func _ensure_buses() -> void:
 		AudioServer.set_bus_send(idx, BUS_MASTER)
 	_ensure_sfx_limiter()
 	_ensure_bgm_sidechain()
-
 
 ## BGM 总线侧链压缩机：**检测源 = SFX 总线**——音效一密，音乐自动让路；
 ## 音效一停，音乐自动回来。压的量随音效实际能量连续变化，不需要调
@@ -313,29 +309,21 @@ func _discard_sfx_player(player: Node) -> void:
 
 # ─────────────────────────────── 天气环境层（雨声等循环）────────────────────────────────
 
-## 循环播放天气音（雨声）；volume_linear 随强度刷新，切 asset 幂等
-func play_weather(path: String, volume_linear: float = 0.5) -> void:
-	if _weather_player == null or not ResourceLoader.exists(path):
-		return
-	var stream: AudioStream = _weather_player.stream
-	if stream == null or stream.resource_path != path:
-		stream = load(path)
-		if stream == null:
-			return
-		if stream is AudioStreamWAV:
-			# WAV 无缝循环：loop_end=帧数（16bit 单声道 → 字节数/2）
-			(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
-			(stream as AudioStreamWAV).loop_begin = 0
-			(stream as AudioStreamWAV).loop_end = (stream as AudioStreamWAV).data.size() / 2
-		_weather_player.stream = stream
-	_weather_player.volume_db = _to_db(clampf(volume_linear, 0.001, 1.0))
-	if not _weather_player.playing:
-		_weather_player.play()
+## 天气循环通道（子域助手 audio_weather_channel.gd：无缝循环设档 + 淡入/淡出补间）。
+## _weather_player 节点仍归本面：SFX 总线挂载、暂停 stream_paused 处置、
+## 测试经 get("_weather_player") 观测，都在 AudioManager 上。
+const AudioWeatherChannel := preload("res://core/services/audio_weather_channel.gd")
+var _weather_channel: RefCounted = null
 
 
-func stop_weather() -> void:
-	if _weather_player != null and _weather_player.playing:
-		_weather_player.stop()
+## 循环播放天气音（雨声）；volume_linear 随强度刷新，fade_s > 0 走音量补间淡入
+func play_weather(path: String, volume_linear: float = 0.5, fade_s: float = 0.0) -> void:
+	_weather_channel.play(path, volume_linear, fade_s)
+
+
+## 停天气音；fade_s > 0 先淡出到静音再 stop（转晴雨声不戛然而止），0 = 立即停
+func stop_weather(fade_s: float = 0.0) -> void:
+	_weather_channel.stop(fade_s)
 
 
 # ─────────────────────────────── 失焦静音 ────────────────────────────────
@@ -391,6 +379,9 @@ const SFX_EVENTS := {
 	"game_started":       "res://assets/audio/sfx/game_started.wav",
 	"game_saved":         "res://assets/audio/sfx/game_saved.wav",
 	"build_complete":     "res://assets/audio/sfx/build_complete.wav",
+	# 建筑升级：**无专属资产【提案/待定】**，暂复用 game_saved 的两音上行铃
+	#（轻快的"成了"，与 build_complete 的落定+五度铃区分开）。专属升级音就位后只改这行。
+	"build_upgraded":     "res://assets/audio/sfx/game_saved.wav",
 	"quest_done":         "res://assets/audio/sfx/quest_done.wav",
 	"victory_fanfare":    "res://assets/audio/sfx/victory_fanfare.wav",
 	"battle_started":     "res://assets/audio/sfx/battle_started.wav",
@@ -439,21 +430,20 @@ const SFX_EVENTS := {
 		"res://assets/audio/sfx/magikill_blast_a.wav",
 		"res://assets/audio/sfx/magikill_blast_b.wav",
 	],
-	# 弓放弦 / 镐敲击（攻击动画的 Spine 源暂无 Sound 事件数据，触发点由
-	# 武器动画音效桥补位，见 modules/world/scripts/weapon_anim_sfx_bridge.gd）。
-	# 资产先复用在册变体池（分键不与近战挥击/采集互掐；专门的放弦音/触镐音
-	# 由音效资产批次产出后换指向即可，键名是契约不动调用点）：
-	# 弓=放弦风声（swoosh 池），镐=石/木材质敲击（harvest_hit 池，同 build_hit 先例）
+	# 弓放弦/镐敲击/箭命中：Spine 源暂无 Sound 数据的攻击动画由武器动画音效桥补位
+	# （weapon_anim_sfx_bridge.gd）；资产 gen_sfx.py 自研，登记见音效资产登记与来源.md
 	"weapon_bow_fire": [
-		"res://assets/audio/sfx/swoosh_a.wav",
-		"res://assets/audio/sfx/swoosh_b.wav",
-		"res://assets/audio/sfx/swoosh_c.wav",
-		"res://assets/audio/sfx/swoosh_d.wav",
+		"res://assets/audio/sfx/weapon_bow_fire_a.wav", "res://assets/audio/sfx/weapon_bow_fire_b.wav",
 	],
 	"weapon_pick_hit": [
-		"res://assets/audio/sfx/harvest_hit_a.wav",
-		"res://assets/audio/sfx/harvest_hit_b.wav",
-		"res://assets/audio/sfx/harvest_hit_c.wav",
+		"res://assets/audio/sfx/weapon_pick_hit_a.wav",
+		"res://assets/audio/sfx/weapon_pick_hit_b.wav",
+		"res://assets/audio/sfx/weapon_pick_hit_c.wav",
+	],
+	"arrow_hit": [
+		"res://assets/audio/sfx/arrow_hit_a.wav",
+		"res://assets/audio/sfx/arrow_hit_b.wav",
+		"res://assets/audio/sfx/arrow_hit_c.wav",
 	],
 	# ── L4 环境（整片天空/世界，故意不做定位）────────────────────
 	"bird_chirp": [
@@ -479,6 +469,7 @@ const SFX_POLICY := {
 	"game_started":      {"prio": 10, "min_ms": 1000, "merge_slots": 1, "jitter": 0.00, "spatial": false, "instant": true},
 	"game_saved":        {"prio": 10, "min_ms": 500,  "merge_slots": 1, "jitter": 0.00, "spatial": false, "instant": true},
 	"build_complete":    {"prio": 10, "min_ms": 400,  "merge_slots": 1, "jitter": 0.00, "spatial": true,  "instant": true},
+	"build_upgraded":    {"prio": 10, "min_ms": 400,  "merge_slots": 1, "jitter": 0.00, "spatial": true,  "instant": true},
 	"quest_done":        {"prio": 10, "min_ms": 500,  "merge_slots": 1, "jitter": 0.00, "spatial": false, "instant": true},
 	"victory_fanfare":   {"prio": 10, "min_ms": 3000, "merge_slots": 1, "jitter": 0.00, "spatial": false, "instant": true},
 	"battle_started":    {"prio": 10, "min_ms": 2000, "merge_slots": 1, "jitter": 0.00, "spatial": false, "instant": true},
@@ -491,12 +482,13 @@ const SFX_POLICY := {
 	"unit_hurt":         {"prio":  7, "min_ms": 90,   "merge_slots": 2, "jitter": 0.12, "spatial": true},
 	"weapon_swoosh":     {"prio":  4, "min_ms": 50,   "merge_slots": 2, "jitter": 0.12, "spatial": true},
 	"weapon_thump":      {"prio":  7, "min_ms": 120,  "merge_slots": 2, "jitter": 0.10, "spatial": true},
-	"weapon_clang":      {"prio":  4, "min_ms": 1500, "merge_slots": 2, "jitter": 0.08, "spatial": true},
+	"weapon_clang":      {"prio":  4, "min_ms": 400,  "merge_slots": 2, "jitter": 0.08, "spatial": true},
 	"weapon_fall":       {"prio":  7, "min_ms": 120,  "merge_slots": 1, "jitter": 0.08, "spatial": true},
 	"weapon_headbutt":   {"prio":  7, "min_ms": 120,  "merge_slots": 1, "jitter": 0.08, "spatial": true},
 	"weapon_blast":      {"prio":  7, "min_ms": 150,  "merge_slots": 2, "jitter": 0.08, "spatial": true},
 	"weapon_bow_fire":   {"prio":  4, "min_ms": 80,   "merge_slots": 2, "jitter": 0.12, "spatial": true},
 	"weapon_pick_hit":   {"prio":  4, "min_ms": 60,   "merge_slots": 2, "jitter": 0.10, "spatial": true},
+	"arrow_hit":         {"prio":  4, "min_ms": 60,   "merge_slots": 2, "jitter": 0.10, "spatial": true},
 	"bird_chirp":        {"prio":  1, "min_ms": 1200, "merge_slots": 1, "jitter": 0.05, "spatial": false, "instant": true},
 }
 

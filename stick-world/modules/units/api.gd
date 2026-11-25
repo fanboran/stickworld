@@ -49,3 +49,5 @@ extends RefCounted
 
 ## 火柴人实体场景资源（外部模块实例化实体应使用此常量，替代直接 preload 内部路径）
 const STICKMAN_ENTITY_SCENE: PackedScene = preload("res://modules/units/scenes/stickman_entity.tscn")
+## 地面掉落物（死亡/惩罚落物；world 组件经本契约取场景，不直连内部路径）
+const GROUND_ITEM_SCENE: PackedScene = preload("res://modules/units/scenes/components/ground_item.tscn")

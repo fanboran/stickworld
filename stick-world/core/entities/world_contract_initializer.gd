@@ -93,6 +93,15 @@ const GARRISON_JITTER := 0.25
 const GARRISON_MIN := 2
 const GARRISON_MAX := 12
 
+## 人口容量头寸抖动域（M2 账面 tick 消费：headroom ∈ [LO, HI] 均匀确定性取值；
+## 量级设计——村 62×3.6=223 刚过镇下沿 222（村→镇为少数事件）、顶级城
+## 1596×3.6=5746 越帝都下沿 5002（4/5 档涌现且稀缺））
+const POP_CAP_HEADROOM_LO := 1.4
+const POP_CAP_HEADROOM_HI := 3.6
+
+## 账面财富初值系数（人口 × 系数；饱和 pop×10 由 WorldLedger 口径持有）
+const WEALTH_SEED_PER_POP := 2.0
+
 ## 兵种档案 id（config/units/stickmen.tres 实存行 id，勿造不存在的 id）
 const PROFILE_SPEAR := "stm_spear_001"
 const PROFILE_SWORD := "stm_sword_001"
@@ -134,17 +143,24 @@ static func build_initial_contract(run_seed: int) -> Dictionary:
 		if label <= 0:
 			push_warning("[WorldContractInitializer] city_owners 键非生成端格式，跳过: %s" % sid)
 			continue
-		var base_ps := float(scores.get(label, 0.0))
 		# 原址复种点（不在 l3_city tiles → scores 无此 label）只占地块不建城实体；
 		# 复种入场时由玩法层注册，避免空点被 level_from_score(0) 误判为村
 		if not scores.has(label):
 			continue
+		var m := scores[label] as Dictionary
+		var base_ps := float(m.get("ps", 0.0))
 		var c := CityState.new()
 		c.settlement_id = sid
 		c.tile_key = "city_%03d" % label
 		c.owner_state_id = str(owners[settlement_id])
+		# 出生聚落 = 玩家所在焦点城：账本 tick 跳过，实体经济内核接管（模拟分档）
+		if sid == spawn_id:
+			c.sim_tier = CityState.SimTier.FOCUS
 		c.level = level_from_score(base_ps)
 		c.population = derive_population(base_ps, sid, run_seed, sid == spawn_id)
+		c.pop_capacity = derive_pop_capacity(c.population, sid, run_seed)
+		c.wealth = maxi(1, roundi(float(c.population) * WEALTH_SEED_PER_POP))
+		c.anchor = (scores[label] as Dictionary).get("centroid", Vector2.ZERO)
 		c.garrison = derive_garrison(c.level, c.population, sid, run_seed)
 		cities_out[sid] = c
 	return {"cities": cities_out, "factions": factions_out}
@@ -187,6 +203,16 @@ static func derive_population(base_ps: float, settlement_id: String, run_seed: i
 	return roundi(lerpf(float(band[2]), float(band[3]), t))
 
 
+## 由初始人口推人口容量头寸（确定性抖动；盐值与人口/守军两序列区分，
+## 同城三路抖动互不相关）。头寸语义与量级设计见 POP_CAP_HEADROOM 注释。
+static func derive_pop_capacity(population: int, settlement_id: String, run_seed: int) -> int:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(settlement_id) * 17 + run_seed + 0x27D4EB2F
+	var headroom: float = rng.randf_range(POP_CAP_HEADROOM_LO, POP_CAP_HEADROOM_HI)
+	# 上界 = POP_BANDS 5 档带人口上沿（与档带表同源防漂移）；下界至少 +1 保可成长
+	return clampi(roundi(float(population) * headroom), population + 1, int(POP_BANDS[5][3]))
+
+
 ## 由档位 + 人口推导弹药账面守军初值 {profile_id: int}（规则全文见头注；
 ## 各档编成保证无 0 计数条目，最小总兵力 GARRISON_MIN）
 static func derive_garrison(level: int, population: int, settlement_id: String, run_seed: int) -> Dictionary:
@@ -222,14 +248,26 @@ static func _read_political_data() -> Dictionary:
 	return parsed if parsed is Dictionary else {}
 
 
-## l3_city 的 label → population_score 表（bin 优先，见 _read_data_dict；
-## 缺该城条目回退 0.0 → 1 档带下沿，当前真源 1036 城全有该字段）
+## l3_city 的 label → {ps: population_score, centroid: Vector2} 表（bin 优先，
+## 见 _read_data_dict；缺该城条目回退 ps 0.0 → 1 档带下沿，当前真源 1036 城
+## 全有该字段。centroid 轴序与多边形相反但全表一致——迁移压力流只取相对距离，
+## 故原样装载不换序）
 static func _read_city_scores() -> Dictionary:
 	var data := _read_data_dict(L3_CITY_PATH)
 	var out: Dictionary = {}
 	for t in (data.get("tiles", []) as Array):
 		var td: Dictionary = t
-		out[int(td.get("label", 0))] = float(td.get("population_score", 0.0))
+		var centroid := Vector2.ZERO
+		var cv: Variant = td.get("centroid")
+		# bin 往返可能给 PackedFloat32Array、JSON 给 Array——两类都收
+		if typeof(cv) == TYPE_ARRAY or typeof(cv) == TYPE_PACKED_FLOAT32_ARRAY \
+				or typeof(cv) == TYPE_PACKED_FLOAT64_ARRAY:
+			if cv.size() >= 2:
+				centroid = Vector2(float(cv[0]), float(cv[1]))
+		out[int(td.get("label", 0))] = {
+			"ps": float(td.get("population_score", 0.0)),
+			"centroid": centroid,
+		}
 	return out
 
 

@@ -4,6 +4,7 @@
 - 创始人指出执行错误纠正后先停下对齐再执行：复述理解 + 拟执行动作给创始人过目，确认后才动手；过目内容对应他所纠正/询问的事，不夹带无关项。
 - 纠正即模型对齐：创始人纠正认知/建模类错误时，默认连带审计文档与代码注释里的误导源头（带偏措辞、缺失断言）并同批修正——防同一误解在后续会话复发，不止当场改答案。
 - Godot路径：`F:\SteamLibrary\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe`
+- **启动游戏一律静音且移出屏幕外**（创始人 2026-11-23 要求）：带窗跑一律加 `--audio-driver Dummy --position -3200,-2000`（最好用 `--headless`；必须出图时也先移屏外再截图）——禁止开发机外放声音、禁止游戏窗口抢焦点。
 - **打正式包前先核导入缓存**：`.import` 参数（如压缩模式）变更后，`--headless --import` 不一定触发重导入，会把 `.godot/imported/` 里的陈旧 ctex 原样打进 pck（实测虚胖到 511M）——改动过压缩参数后须删 `.godot/imported/`（可连带 `.godot/exported/`）再 `--import` 重建，打出的包才真实。
 - 主动沟通：当任务描述不清晰或与架构原则冲突时，积极主动提问，不做危险假设。但可从系统一致性推导的实现细节（如某系统接入另一系统的方式、宏观涌现类机制的节奏）**不问创始人**——自行推导并落档；只把真正需要创始人定方向、定了会改做法的分歧拿出来问。
 - 设计先行：实现任何模块前，须先用 Read 工具读取对应的设计文档（`docs/设计/系统/<模块名>.md` ）。如果 GDD 标记了 `[待补充]`，须向用户确认。
@@ -49,7 +50,7 @@
 - 长任务（多阶段实施类）跨多个对话会话推进。当上下文过长、判断质量可能下降时，主动建议用户开新对话，不要硬撑。
 - 交接前更新该任务的交接文档（进度 / 下一步任务分解 / 关键决策 / 新会话恢复指引）并 git 提交。
 - 用户说「继续 <任务名>」时，先读[活跃任务登记](docs/项目/交接/活跃任务登记.md)找到对应交接档并恢复上下文，再开始干活，不重新摸底。
-- 任务分支可以用独立 worktree：`git worktree add .temp/<任务名> -b agent/<后缀>`，任务会话在对应 worktree 内干活；主工作区（仓库根）留给 `main`，禁止在主工作区checkout 任务分支（多会话并行共用仓库，占主工作区会把其他会话的提交混进自己的分支）。注意各 worktree 的 `temp/`（gitignored）互相独立，渲染产物/验收档案不共享。收线后 `git worktree remove` + 合并/删分支。
+- 任务分支可以用独立 worktree：`git worktree add .temp/<任务名> -b agent/<后缀>`，任务会话在对应 worktree 内干活；主工作区（仓库根）留给 `main`，禁止在主工作区checkout 任务分支（多会话并行共用仓库，占主工作区会把其他会话的提交混进自己的分支）。注意各 worktree 的 `temp/`（gitignored）互相独立，渲染产物/验收档案不共享。收线后 `git worktree remove` + 合并/删分支。**新 worktree 首跑 headless 前先拷热缓存**：从主工作区复制 `stick-world/.godot/`（约 574M，gitignored 各自独立）——不拷则全量资产导入 10 分钟起步，测试/工装全被拖死。
 - 交接档统一放 `docs/项目/交接/`（索引＝[活跃任务登记](docs/项目/交接/活跃任务登记.md)，目录不设 README）；任务收官的移入 `docs/项目/交接/归档/`；审计报告放 `docs/项目/审计/`（过期移其 `归档/`）；用完即删的快照类不进归档。
 - 给创始人看的产物必须给完整绝对路径：凡「需要创始人看/听/点开」的东西（渲染图、试听样带、报告、存档、可执行产物），在对话与交接文档里都要写出**完整 Windows 绝对路径并带盘符**，让他能直接粘贴进文件资源管理器跳过去。
 - 视觉产物直接贴进对话：涉及"给创始人看图"的汇报，最终消息里用 markdown 图片语法**直接嵌图**（Read 上传产生的图链或本地绝对路径），不要只给路径让他自己去开；嵌图外仍附绝对路径（对话链接会过期，路径是持久入口）。
@@ -98,7 +99,7 @@
 1. **文件夹结构**：模块一级目录按功能划分（`/modules/`、`/core/`），新功能 = 新模块，互不干扰，保证高可扩展性；模块内二级目录按类型划分（scenes/、scripts/、assets/ 等），找场景去 scenes/、找脚本去 scripts/，保证高速定位。功能定边界、类型定导航，两级结合。
 2. **耦合原则**：模块间通信优先使用 `core/autoload/event_bus.gd` 的全局事件总线，或通过模块的 `api.gd` 定义信号。不要跨模块 `get_node` 或引用非 API 内部方法。
 3. **接口契约**：模块对外交互须通过其根目录下的 `api.gd` 文件。
-4. **依赖分层**：只允许高层依赖低层——L0 `core/` → L1 基础设施（items/ui_global/fx/texture_gen/building_gen/environment/hd2d/stick_rig）→ L2 玩法（combat/formation/tactics/units/construction/organization/resources/inventory/player_control/world_map/debug_gui/town_life/logistics/skill/achievement/blueprint）→ L3 组装（world 唯一 composition root）。stick_rig = 火柴人唯一视觉骨架（L1），tactics = 目标选择/战术号令共享词汇（L2，零出向）；items 为物品域 L1（ItemDef/ItemContainer 列表制/ItemTransfer，零出向），inventory 为其玩家侧消费者；logistics/achievement/blueprint 三模块为程序先行骨架占位（零出向、零装配、内容待策划，见各模块 api.gd 头注）；skill 台账已有生产消费（组织明面前提 + 训练写入，装配步 priming）；organization 内含槽位板子域（scripts/slots/，组织即制度的挂点）。改动跨模块结构后跑 `python tools/audit_deps.py` 自检（零依赖环；跨模块 preload 仅限 api.gd 或行内 `audit-exempt` 标记+理由）。架构收敛工作项（AR 系列）见 `docs/项目/待办事项.md`。
+4. **依赖分层**：只允许高层依赖低层——L0 `core/` → L1 基础设施（items/ui_global/fx/texture_gen/building_gen/environment/hd2d/stick_rig）→ L2 玩法（combat/formation/tactics/units/construction/organization/economy/resources/inventory/player_control/world_map/debug_gui/town_life/logistics/skill/achievement/blueprint）→ L3 组装（world 唯一 composition root）。stick_rig = 火柴人唯一视觉骨架（L1），tactics = 目标选择/战术号令共享词汇（L2，零出向）；items 为物品域 L1（ItemDef/ItemContainer 列表制/ItemTransfer，零出向），inventory 为其玩家侧消费者；logistics/achievement/blueprint 三模块为程序先行骨架占位（零出向、零装配、内容待策划，见各模块 api.gd 头注）；skill 台账已有生产消费（组织明面前提 + 训练写入，装配步 priming）；economy 为焦点聚落实体经济（生产/施工/物流/人口/组织回铸，对外 api.gd + B 键面板）；organization 内含槽位板子域（scripts/slots/，组织即制度的挂点）。改动跨模块结构后跑 `python tools/audit_deps.py` 自检（零依赖环；跨模块 preload 仅限 api.gd 或行内 `audit-exempt` 标记+理由）。架构收敛工作项（AR 系列）见 `docs/项目/待办事项.md`。
 5. **新代码落点约定**：模块内单文件分四角色——**编排根/宿主**（状态字典+信号+公共 API+节拍编排，不新增成块逻辑，新域只落状态字段+API 壳）/ **子域助手**（`scripts/<域>/` 目录或 `<host>_<域>.gd`，RefCounted 持宿主回引，或状态自持组件）/ **纯算法** static 库 / **开发工装**（只准 `tools/dev/` 与 `tests/dev/`）。操作判据：单文件一次新增逻辑预计超约 100 行且功能域可命名 → 当场落子域助手文件，与功能同批提交，不等审计点名（行数棘轮 `python tools/file_size_ratchet.py` 拦 ≥400 新文件与在册增行）。
 
 **解耦核心策略**：

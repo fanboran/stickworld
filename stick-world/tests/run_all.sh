@@ -82,6 +82,7 @@ INTEGRATION_SUITES=(
 	"tests/integration/test_combat_control.tscn"
 	"tests/integration/test_menu_navigation.tscn"
 	"tests/integration/test_modal_stack.tscn"
+	"tests/integration/test_empire_panels.tscn"
 	"tests/integration/test_esc_key_input.tscn"
 	"tests/integration/test_ui_layout.tscn"
 	"tests/integration/test_battle_ui.tscn"
@@ -97,7 +98,11 @@ INTEGRATION_SUITES=(
 	"tests/integration/test_save_roundtrip.tscn"
 	"tests/integration/test_save_completeness.tscn"
 	"tests/integration/test_save_migration.tscn"
+	"tests/integration/test_economy_roundtrip.tscn"
+	"tests/integration/test_economy_work_presence.tscn"
 	"tests/integration/test_anim_finished.tscn"
+	"tests/integration/test_equip_skin.tscn"
+	"tests/integration/test_item_quality.tscn"
 	"tests/integration/test_settings_apply.tscn"
 	"tests/integration/test_notification_feed.tscn"
 	"tests/integration/test_debug_api.tscn"
@@ -106,9 +111,16 @@ INTEGRATION_SUITES=(
 	"tests/integration/test_town_life_worksite.tscn"
 	"tests/integration/test_music_director.tscn"
 	"tests/integration/test_sfx_policy.tscn"
+	"tests/integration/test_audio_coverage.tscn"
 	"tests/integration/test_weapon_sfx_bridge.tscn"
 	"tests/integration/test_battle_ambience.tscn"
 	"tests/integration/test_sim_tree_order.tscn"
+	"tests/integration/test_conquest_entry.tscn"
+	"tests/integration/test_capture_pipeline.tscn"
+	"tests/integration/test_occupation_sync.tscn"
+	"tests/integration/test_full_campaign.tscn"
+	"tests/integration/test_focus_defense_flow.tscn"
+	"tests/integration/test_npc_dialogue.tscn"
 )
 SMOKE_SUITES=(
 	"tests/smoke/test_new_game_smoke.tscn"
@@ -139,6 +151,8 @@ declare -A SUITE_TIMEOUT=(
 	["tests/integration/test_combat_control.tscn"]=90
 	["tests/integration/test_menu_navigation.tscn"]=95
 	["tests/integration/test_modal_stack.tscn"]=95
+	# 真 GameRoot boot + 三面板打开/关闭（~10s，给 boot 余量）
+	["tests/integration/test_empire_panels.tscn"]=120
 	["tests/integration/test_esc_key_input.tscn"]=150
 	["tests/integration/test_ui_layout.tscn"]=90
 	["tests/integration/test_battle_ui.tscn"]=90
@@ -150,6 +164,9 @@ declare -A SUITE_TIMEOUT=(
 	["tests/integration/test_save_completeness.tscn"]=240
 	# 存储层专项（无 GameRoot boot）：迁移链 + fixture 全量回归，数秒完成
 	["tests/integration/test_save_migration.tscn"]=90
+	# 全流程通关：真 GameRoot boot + 招募 + 旅行 + 战斗收敛 + 终局（最长套件）
+	# 预算 = boot 45 + 抵达 60 + 战斗 150 + 终局 30，另留并行争用余量
+	["tests/integration/test_full_campaign.tscn"]=360
 )
 DEFAULT_TIMEOUT=90
 
@@ -192,7 +209,10 @@ affected_suites() {
 			stick-world/modules/world_map/*)
 				picked["tests/integration/test_strategic_map_p0.tscn"]=1
 				picked["tests/integration/test_l2_strategic_map.tscn"]=1
-				picked["tests/integration/test_l3_strategic_map.tscn"]=1 ;;
+				picked["tests/integration/test_l3_strategic_map.tscn"]=1
+				picked["tests/integration/test_strategic_map_ui.tscn"]=1
+				picked["tests/integration/test_capture_pipeline.tscn"]=1
+				picked["tests/integration/test_occupation_sync.tscn"]=1 ;;
 			stick-world/modules/town_life/*|stick-world/config/town_life/*)
 				picked["tests/integration/test_town_life_harvest.tscn"]=1
 				picked["tests/integration/test_town_life_worksite.tscn"]=1 ;;
@@ -388,7 +408,20 @@ if [ "$run_unit" -eq 1 ]; then
 	t0=$(date +%s%3N)
 	# 只数清单条目行（行首缩进后紧跟带引号的 res:// 路径），避免注释/代码里的路径字样虚增
 	unit_count=$(grep -cE '^[[:space:]]*"res://tests/unit/' "$SCRIPT_DIR/batch_runner.gd")
+	unit_rc=0
 	if "$GODOT" --headless --path "$PROJECT_DIR_WIN" res://tests/batch_runner.tscn >"$TMP_DIR/unit.out" 2>"$TMP_DIR/unit.err"; then
+		unit_rc=0
+	else
+		unit_rc=$?
+	fi
+	# Windows headless 已知退出期段错误（exit 139）：汇总行全绿且无 BATCH-FAIL
+	# 时按通过处理（进程在 get_tree().quit 后引擎 teardown 崩，不影响断言结果；
+	# 根因登记 docs/项目/待办/测试假失败与不稳定项.md）。
+	if [ "$unit_rc" -eq 139 ] 			&& ! grep -aq "BATCH-FAIL" "$TMP_DIR/unit.out" 			&& grep -aE '^=== 批量汇总: [0-9]+ / [0-9]+ 通过' "$TMP_DIR/unit.out" 				| tail -1 | awk '{exit !($3 == $5)}'; then
+		echo "[WARN] unit 批量退出期段错误（exit 139，汇总全绿，按通过处理）"
+		unit_rc=0
+	fi
+	if [ "$unit_rc" -eq 0 ]; then
 		t1=$(date +%s%3N)
 		total_pass=$((total_pass + 1))
 		unit_secs=$(awk "BEGIN{printf \"%.1f\", ($t1-$t0)/1000}")
@@ -437,6 +470,13 @@ if [ ${#pool[@]} -gt 0 ]; then
 		wait "$pid" 2>/dev/null; code=$?
 		kill "$killer" 2>/dev/null; wait "$killer" 2>/dev/null
 		t1=$(date +%s%3N); ms=$((t1 - t0))
+		# Windows headless 已知退出期段错误（exit 139）：断言汇总全绿且无 [FAIL]
+		# 时按通过处理（与 unit 批量同口径，根因登记测试假失败档）——139 也是
+		# >=137，必须先于 TIMEOUT 分支判定。
+		if [ "$code" -eq 139 ] && grep -aqE '^=== 测试汇总: [0-9]+ / [0-9]+ 通过' "$out" \
+				&& ! grep -aq '\[FAIL\]' "$out"; then
+			echo "PASS $ms exit139" >"$res"; return 0
+		fi
 		if [[ "$code" =~ ^[0-9]+$ ]] && [ "$code" -ge 137 ]; then
 			echo "TIMEOUT $ms" >"$res"; return 0
 		fi
@@ -468,6 +508,9 @@ if [ ${#pool[@]} -gt 0 ]; then
 		case "$result" in
 			PASS)
 				total_pass=$((total_pass + 1))
+				if [ "${extra:-}" = "exit139" ]; then
+					echo "[WARN] $scene [${secs}s] 退出期段错误（exit 139，汇总全绿按通过）"
+				fi
 				echo "[PASS] $scene [${secs}s]"
 				report_entries+=("{\"suite\":\"$scene\",\"result\":\"pass\",\"seconds\":$secs}") ;;
 			TIMEOUT)

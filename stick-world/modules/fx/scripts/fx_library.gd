@@ -2,10 +2,12 @@ class_name FxLibrary
 extends RefCounted
 ## 粒子特效配置库 —— 效果 ID → GPUParticles2D 参数（纯代码构建，零外部资产）。
 ##
-## 只含非战斗粒子：建造尘土 / 采集飘屑 / 环境星光。**战斗不产粒子特效**——
-## 打击火花、法术爆炸一类命中反馈在混战里糊住火柴人剪影、且与俯角投影域
-## 互相错位，战斗表现改由命中帧动画与血条承担（战斗观感口径见
-## docs/技术/架构/建筑管线/HD-2D街景系统.md）。
+## 逐击命中反馈（2026-11-24 可读性批）：命中点火花/脚点尘土/兵器光三件——
+## 方向性、量小短命、池化 + 全局预算节流（FxPool），只做"命中点一闪"而非
+## 爆炸：混战剪影可读性优先。受击动画/红闪/血条/伤害飘字仍是主反馈层。
+## **死亡瞬间**是低频高价值节点，补一层克制的血雾 + 落地尘土（池化 + 每效果
+## 硬上限 16；96v96 也只在阵亡拍发射，靠"低频 + 短命 + 淡出"同时保住反馈
+## 层次与混战剪影可读性）。
 ##
 ## ⚠️ PLACEHOLDER 素材（2026-08-22）：全部视觉参数为程序化占位实现，
 ## 替换清单见 docs/项目/待办事项.md「PLACEHOLDER 素材替换」——
@@ -15,8 +17,21 @@ extends RefCounted
 ## 一次性爆发生效 ID
 const BUILD_DUST := "build_dust"      ## 建造完工尘土
 const GATHER_DEBRIS := "gather_debris" ## 采集/收割飘屑
+const DEATH_BLOOD := "death_blood"    ## 阵亡血雾（低频；不逐击发射）
+const DEATH_DUST := "death_dust"      ## 阵亡落地尘土（脚点，贴地扩散）
+## ── 命中反馈三件（2026-11-24 可读性批）──
+## 方向性、克制、池化：只做"命中点闪光"而非爆炸——混战剪影可读性优先
+##（旧口径"逐击不出粒子"放宽为"低量短命 + 全局节流预算"，见 FxPool）。
+const HIT_SPARK := "hit_spark"        ## 命中火花（受击点、朝伤害方向溅射）
+const HIT_DUST := "hit_dust"          ## 命中脚点尘土（贴地扩散，压住脚部穿插）
+const WEAPON_GLINT := "weapon_glint"  ## 兵器光（命中瞬间沿兵刃方向的一道短光）
 ## 环境闪光源 ID（AmbientSparkleSpawner 用，非 burst 语义）
 const AMBIENT_SPARKLE := "ambient_sparkle"
+
+## 命中反馈三件参数子域（fx_hit_configs.gd，行数棘轮拆出）
+const HIT_CONFIGS := preload("res://modules/fx/scripts/fx_hit_configs.gd")
+## 环境闪光配置子域（fx_sparkle_configs.gd，行数棘轮拆出）
+const SPARKLE_CONFIGS := preload("res://modules/fx/scripts/fx_sparkle_configs.gd")
 
 ## 软圆点贴图缓存：{直径: ImageTexture}
 ## 生命周期：纯派生缓存（键=直径，值=运行时生成贴图），不持场景节点——
@@ -36,8 +51,18 @@ static func create_burst(effect_id: String) -> GPUParticles2D:
 			_config_dust(p)
 		GATHER_DEBRIS:
 			_config_debris(p)
+		DEATH_BLOOD:
+			_config_death_blood(p)
+		DEATH_DUST:
+			_config_death_dust(p)
+		HIT_SPARK:
+			HIT_CONFIGS.spark(p, _dot(8))
+		HIT_DUST:
+			HIT_CONFIGS.dust(p, _dot(20))
+		WEAPON_GLINT:
+			HIT_CONFIGS.glint(p)
 		AMBIENT_SPARKLE:
-			_config_sparkle(p)
+			SPARKLE_CONFIGS.config(p)
 		_:
 			push_warning("[Fx] 未知特效 ID: %s" % effect_id)
 			# 未知 ID 不返回节点：刚 new 出的粒子未入树也无引用，不释放会成为孤儿
@@ -92,58 +117,48 @@ static func _config_debris(p: GPUParticles2D) -> void:
 	p.process_material = m
 
 
-## ── 配置：环境闪光（四角星芒 twinkle，对齐《药剂工艺》CrystalSparks 视觉）──
-static func _config_sparkle(p: GPUParticles2D) -> void:
-	p.amount = 2
-	p.lifetime = 0.55
-	p.explosiveness = 0.9
-	p.texture = _star4(24)
+## ── 配置：阵亡血雾（暗红细点，短命下坠；只在死亡瞬间爆一次）──
+static func _config_death_blood(p: GPUParticles2D) -> void:
+	p.amount = 10
+	p.lifetime = 0.45
+	p.explosiveness = 1.0
+	p.texture = _dot(10)
 	var m := ParticleProcessMaterial.new()
 	m.direction = Vector3(0, -1, 0)
-	m.spread = 30.0
-	m.initial_velocity_min = 8.0
-	m.initial_velocity_max = 20.0
-	m.gravity = Vector3(0, -6, 0)
-	m.scale_min = 0.8
-	m.scale_max = 1.4
-	m.color = Color(1.0, 0.97, 0.88, 1.0)
+	m.spread = 62.0
+	m.initial_velocity_min = 36.0
+	m.initial_velocity_max = 86.0
+	m.gravity = Vector3(0, 420, 0)
+	m.scale_min = 0.7
+	m.scale_max = 1.5
+	m.color = Color(0.42, 0.07, 0.07, 0.9)
 	var grad := Gradient.new()
-	# 星芒节奏：快速亮起 → 峰值 → 缓慢消隐到琥珀
-	grad.set_color(0, Color(1, 1, 1, 0.0))
-	grad.set_color(0.18, Color(1, 1, 1, 1.0))
-	grad.set_color(0.55, Color(1, 0.95, 0.8, 0.85))
-	grad.set_color(1, Color(1, 0.72, 0.3, 0.0))
+	grad.set_color(0, Color(1, 1, 1, 0.95))
+	grad.set_color(1, Color(1, 1, 1, 0.0))
 	m.color_ramp = _ramp_tex(grad)
 	p.process_material = m
 
 
-## 四角星芒贴图：中心亮点 + 横竖光臂（原版药剂工艺水晶闪光的核心视觉）
-## ⚠️ PLACEHOLDER：程序化近似；替换项 P1 换手绘十字光斑（可加衍射芒线）
-## 按直径缓存（同尺寸消费方共享一张：池多次扩容/多特效同径重复生成纯浪费）
-## 生命周期：同 _dot_cache——纯派生缓存，进程级常驻无清理出口。
-static var _star4_cache: Dictionary = {}
-
-static func _star4(diameter: int) -> Texture2D:
-	if _star4_cache.has(diameter):
-		return _star4_cache[diameter]
-	var img := Image.create(diameter, diameter, false, Image.FORMAT_RGBA8)
-	var c := float(diameter) * 0.5
-	for y in diameter:
-		for x in diameter:
-			var dx := x - c + 0.5
-			var dy := y - c + 0.5
-			var r := sqrt(dx * dx + dy * dy) / c
-			# 中心亮点（软核）
-			var core: float = clampf(1.0 - r, 0.0, 1.0)
-			# 横竖光臂：靠近轴的像素亮度随距离衰减
-			var arm_x: float = clampf(1.0 - absf(dy) / maxf(c * 0.22, 1.0), 0.0, 1.0) * clampf(1.0 - r, 0.0, 1.0)
-			var arm_y: float = clampf(1.0 - absf(dx) / maxf(c * 0.22, 1.0), 0.0, 1.0) * clampf(1.0 - r, 0.0, 1.0)
-			var base: float = pow(core, 1.5) + pow(arm_x + arm_y, 1.8) * 1.4
-			var a: float = clampf(base, 0.0, 1.0)
-			img.set_pixel(x, y, Color(1, 1, 1, a))
-	var tex := ImageTexture.create_from_image(img)
-	_star4_cache[diameter] = tex
-	return tex
+## ── 配置：阵亡落地尘土（脚点向两侧低抛，压在地面上不遮挡剪影）──
+static func _config_death_dust(p: GPUParticles2D) -> void:
+	p.amount = 12
+	p.lifetime = 0.7
+	p.explosiveness = 1.0
+	p.texture = _dot(28)
+	var m := ParticleProcessMaterial.new()
+	m.direction = Vector3(0, -1, 0)
+	m.spread = 88.0
+	m.initial_velocity_min = 28.0
+	m.initial_velocity_max = 66.0
+	m.gravity = Vector3(0, 90, 0)
+	m.scale_min = 0.9
+	m.scale_max = 2.0
+	m.color = Color(0.56, 0.51, 0.42, 0.55)
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1, 1, 1, 0.7))
+	grad.set_color(1, Color(1, 1, 1, 0.0))
+	m.color_ramp = _ramp_tex(grad)
+	p.process_material = m
 
 
 # ─────────────────────────────── 演员特效配置（原版药剂工艺 IngredientVisualEffect 数据等价）────────────────────────────────
@@ -165,7 +180,7 @@ static func _ensure_ingredient_effects() -> void:
 	if ambient_sparkle_effect != null:
 		return
 	# 多方向星芒帧（水平/垂直/对角），4 帧
-	_star_frames = [_star4(24), _star4(26), _star4(22), _star4(24)]
+	_star_frames = [SPARKLE_CONFIGS.star4(24), SPARKLE_CONFIGS.star4(26), SPARKLE_CONFIGS.star4(22), SPARKLE_CONFIGS.star4(24)]
 	ambient_sparkle_effect = IngredientVisualEffect.new()
 	ambient_sparkle_effect.sprites = _star_frames
 	ambient_sparkle_effect.color = Color(0.95, 0.93, 0.75, 0.95)

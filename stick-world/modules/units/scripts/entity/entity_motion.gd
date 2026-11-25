@@ -4,10 +4,10 @@ extends RefCounted
 ## 职责：
 ## - 地形/持盾移速倍率查询（_terrain_speed_mult / _blocking_speed_mult）
 ## - 加速/减速与移动动画公式（_handle_acceleration / _handle_deceleration）
-## - AI 驱动移动与群体分离转向力（_handle_ai_input / _apply_separation；
+## - AI 驱动移动（_handle_ai_input）与班内归队转向
+##   分离/让路/站定侧移推力在子域 entity_separation.gd（行数棘轮拆出）；
 ##   位置互推已退役——固体碰撞语义见 battle_sim._clip_axis 与非 sim 链
-##   stickman_entity._update_solid_collision_mask）
-## - 群体让路（9k，RTS 式：友军挡路给横向绕行分量，_sim_ally_yield / _ally_yield_lateral）
+##   stickman_entity._update_solid_collision_mask
 ## - 统一移动处理（_apply_movement：方向 → 朝向/加速/奔跑 → velocity，sim 分支逐行保留）
 ##
 ## 速度/朝向/AI 意图状态字段（_current_speed/_is_running/_facing/_ai_move_dir/
@@ -16,13 +16,17 @@ extends RefCounted
 
 ## 实体回引（构造注入；Node 不参与引用计数，无循环持有）
 var _entity: Node = null
-## 让路绕行缓存（9k，sim 链）：与 AI 决策同拍重算、帧间持有——免逐帧邻居查询
-## 分配，且偏航方向帧间稳定不抖；移动意图归零即清（重开会重算）
-var _yield_cache: Vector2 = Vector2.ZERO
+## 群体分离/让路子域（行数棘轮拆出；状态缓存随助手）
+const ScriptSeparation := preload("res://modules/units/scripts/entity/entity_separation.gd")
+## 让路常量转发（behavior_move 经 ScriptEntityMotion.YIELD_* 读取的跨文件口径）
+const YIELD_AHEAD_DOT: float = ScriptSeparation.YIELD_AHEAD_DOT
+const YIELD_LATERAL_FORCE: float = ScriptSeparation.YIELD_LATERAL_FORCE
+var _separation: RefCounted = null
 
 
 func _init(entity: Node) -> void:
 	_entity = entity
+	_separation = ScriptSeparation.new(entity)
 
 
 # ─────────────────────────────── 运动常量 ────────────────────────────────
@@ -39,27 +43,10 @@ const RUN_ANIM_BASE: float = 320.0
 const ANIM_SPEED_MULT: float = 1.0
 ## 切到 idle 的速度阈值（减速停止判定；原实体常量随减速公式迁入）
 const IDLE_THRESHOLD: float = 5.0
-## 分离检测半径（px）：与友军/任何单位过近时互相推开。数值与不变式（体宽 <
-## 半径 < 编队间距）唯一维护在 formation 模块 formation_spacing.gd——历史上本处
-## 与实体壳/批模拟各持一份副本，换轨漏改导致分离力对抗槽位、阵型挤散
-const SEPARATION_RADIUS: float = preload("res://modules/formation/api.gd").SEPARATION_RADIUS
-## 椭圆分离双轴（纵半径 = 前排间距量级——创始人 2026-10-11 裁决：垂直碰撞
-## 箱设成前排那么大，接战战团靠碰撞自然展开，不需要阵型算法管接战期间距；
-## 单一真相源 formation_spacing，消费方判定已全部改椭圆口径）
+## 编队接口（归队同业与分离椭圆真相源共用）
 const _FormationAPI := preload("res://modules/formation/api.gd")
-const SEPARATION_RADIUS_X: float = _FormationAPI.SEPARATION_RADIUS_X
-const SEPARATION_RADIUS_Y: float = _FormationAPI.SEPARATION_RADIUS_Y
-## 椭圆外接圆扫描半径（=max 两轴）：邻域查询用圆盒不漏人，逐对判定再走椭圆
-const SEPARATION_SCAN_RADIUS: float = maxf(SEPARATION_RADIUS_X, SEPARATION_RADIUS_Y)
 ## 聚拢转向混入系数（班内一次性归队方向向量的混入权重；待实测校准）
 const COHESION_STEER_FORCE: float = 0.8
-## 分离推力系数（叠加到 AI 移动方向）
-const SEPARATION_FORCE: float = 1.6
-## 让路触发门槛：友军相对移动意图方向的前向点积 ≥ 此值才算"挡在去路上"（9k）。
-## 身旁/身后的友军走常规分离不算挡路；收拢末段友军偏出锥面，绕行权重随点积衰减归零
-const YIELD_AHEAD_DOT: float = 0.35
-## 让路横向绕行强度上限（叠加进移动方向的垂直分量权重；0.9 ≈ 最大偏航约 42°）
-const YIELD_LATERAL_FORCE: float = 0.9
 
 
 ## 获取当前脚下地形的移动速度倍率（土路=1.0，非土路=0.8）。
@@ -173,57 +160,30 @@ func _handle_deceleration(delta: float) -> void:
 ##（接近槽位/到位后绕行分量归零）。
 func _handle_ai_input(delta: float) -> void:
 	var dir: Vector2 = _entity._ai_move_dir
-	if dir != Vector2.ZERO:
-		dir = _apply_separation(dir)
-	elif _yield_cache != Vector2.ZERO:
-		_yield_cache = Vector2.ZERO
+	var _ptS := StickProf.t0()
+	dir = _separation.apply(dir)
+	StickProf.t1("分离转向", _ptS)
 	dir = _apply_cohesion(dir)
 	_apply_movement(delta, dir, _entity._ai_running, false)
 
 
-## 让路开关（裁决#32）：友军让路横织只属非战斗赶路（村民穿行/旅行）——
-## 战斗期接敌方向被友军挡住时靠分离椭圆对推开（SWL PushApart 语义：推挤
-## 穿过而非侧织绕行），横向织行在战场观感上就是"绕来绕去不打"。
-func _yield_enabled() -> bool:
-	if not _entity.has_method("get_battle_instance"):
-		return true
-	var bi: Node = _entity.get_battle_instance()
-	return bi == null or not is_instance_valid(bi) \
-			or not bi.has_method("is_active") or not bi.is_active()
+## 固体互撞层切换（裁决#40b 非 sim 战斗链；sim 链由 battle_sim._clip_axis 承担）：
+## 战斗活跃期 collision_mask 开单位层（2）——move_and_slide 贴边停/滑动，站定
+## 单位 kinematic 不被推动 = 任何单位不被他人位移；聚落期关闭（只撞地形），
+## 劳作穿行保持原软分离观感。状态变化才 set（免每帧触发引擎重排）。
+func update_solid_collision_mask() -> void:
+	var bi: Node = _entity._battle_instance
+	var active: bool = bi != null and is_instance_valid(bi) 			and (not bi.has_method("is_active") or bi.is_active())
+	var want: int = 1 | (2 if active else 0)
+	if want == _entity.collision_mask and not _entity._solid_mask_dirty:
+		return
+	_entity._solid_mask_dirty = false
+	_entity.collision_mask = want
 
 
-## 椭圆分离归一距离（1.0=椭圆边界，<1 过近）：横向/纵深双轴口径——
-## 与旧圆形 (1-dist/r) 权重语义同构，直接替换比较基准
-func _sep_ellipse_d(offset: Vector2, rx: float, ry: float) -> float:
-	var ex: float = offset.x / rx
-	var ey: float = offset.y / ry
-	return sqrt(ex * ex + ey * ey)
-
-
-## 分离半径解析（战斗域超级大档，2026-10-14 创始人裁决「碰撞体积再大一圈、
-## 尤其垂直开到超级大」）：战斗活跃期用战斗域 56/220（Y = 立绘视觉足印
-## ≈屏高 97/投影压缩 0.44，球阵被物理摊成宽浅横列），城镇/劳作维持基础值
-## 48/110——工位间距 96 < 超级大纵轴，全局放大 = 全镇互推乱套
-func _sep_radii() -> Vector2:
-	if _entity.has_method("get_battle_instance"):
-		var bi: Node = _entity.get_battle_instance()
-		if bi != null and is_instance_valid(bi) \
-				and bi.has_method("is_active") and bi.is_active():
-			return Vector2(_FormationAPI.SEPARATION_RADIUS_X_BATTLE,
-					_FormationAPI.SEPARATION_RADIUS_Y_BATTLE)
-	return Vector2(SEPARATION_RADIUS_X, SEPARATION_RADIUS_Y)
-
-
-## 分离不反转意图（批3 治"分离推挤换边"）：SWL PushApart 推的是刚体位置、
-## 从不反转移动意图——归一混合下逆意图分量一旦压过意图本身，单位就会倒着走
-## （朝向翻转/热锅蚂蚁源头之一）。反向推力压过走力 = **零速顶住**（SWL 走力
-## 对抗推力的失速观感；velocity=0 自动落进卡死看门狗的无意图豁免，压阵单位
-## 不再被误判卡死吃随机推力）；否则按横向分量偏航全速前进。前向/顶住二值，
-## 硬重叠交给静态分离的位置修正。
+## 分离不反转意图薄壳（test_combat_feedback 经 GDScript 静态直调契约）
 static func _sep_no_reverse(mixed: Vector2, dir_n: Vector2) -> Vector2:
-	if mixed.dot(dir_n) < 0.0:
-		return Vector2.ZERO
-	return mixed.normalized()
+	return ScriptSeparation._sep_no_reverse(mixed, dir_n)
 
 
 ## 班内一次性归队（SWL 滞回+节流直译；内核 formation/squad_cohesion——
@@ -231,130 +191,24 @@ static func _sep_no_reverse(mixed: Vector2, dir_n: Vector2) -> Vector2:
 ## 非归队态内核返回 ZERO（零施力：不打扰任务执行——站桩不拉、行军不扰、
 ## 接战不吸）；归队态返回指向锚点的方向向量，此处归一混入移动意图
 ## （掉队站桩单位由此获得一次归队移动，落定后回原任务）。
+## 规模化批：归队转向建议按 AI 决策拍重算，拍间复用（查询链含行为反射）
+var _cohesion_cache := Vector2.ZERO
+
 func _apply_cohesion(dir: Vector2) -> Vector2:
 	var host: Node = _FormationAPI.get_active_host()
 	if host == null or not is_instance_valid(host):
 		return dir
-	var steer: Vector2 = host.get_unit_cohesion_steer(_entity)
+	if _entity._ai_tick_counter % _entity._ai_rate_div == _entity._ai_phase % _entity._ai_rate_div:
+		_cohesion_cache = host.get_unit_cohesion_steer(_entity)
+	var steer: Vector2 = _cohesion_cache
 	if steer == Vector2.ZERO:
 		return dir
 	return (dir + steer.normalized() * COHESION_STEER_FORCE).normalized()
 
 
-## 群体分离：扫描附近过近的单位（地图空间网格邻域查询），
-## 距离越近推力越强，叠加到移动方向（RTS 单位移动标准做法，参考
-## StickmanEntity 的 soft-body separation：位置推开 + 速度修正）。
-## 9k 群体让路：友军挡在移动意图方向上时叠加横向绕行分量（_ally_yield_lateral），
-## 纵队蛇形穿过友军密集区，而不是顶着分离力与人群对顶。
-func _apply_separation(dir: Vector2) -> Vector2:
-	var dir_n := dir.normalized()
-	# sim 模式：走 sim 网格快照的内联推力查询（无逐邻居 Node 遍历）
-	if _entity._sim_active():
-		var result := dir
-		var push_sim: Vector2 = _entity._sim.separation_push_ellipse(_entity._sim_sid)
-		if push_sim != Vector2.ZERO:
-			result = _sep_no_reverse(result + push_sim * SEPARATION_FORCE, dir_n)
-		# 让路扫描与 AI 决策同拍（相位错峰，免逐帧邻居查询分配）；帧间持有缓存向量
-		#（战斗期让路关闸 = 缓存清零，见 _yield_enabled）
-		if not _yield_enabled():
-			_yield_cache = Vector2.ZERO
-		elif _entity._ai_tick_counter % _entity._ai_rate_div == _entity._ai_phase % _entity._ai_rate_div:
-			_yield_cache = _sim_ally_yield(dir_n)
-		if _yield_cache != Vector2.ZERO:
-			result = (result + _yield_cache).normalized()
-		return result
-	var map_ref: Node2D = _entity._map_ref
-	if map_ref == null or not is_instance_valid(map_ref) or not _entity._map_has_query:
-		return dir
-	# 帧率优化：分离扫描隔物理帧跑（与静态分离共用帧计数）；
-	# 相位按实例奇偶错开（批3 错峰）——全场不再同刻同拍扫描修正
-	if _entity._sep_frame_counter % _entity._sep_rate_div != _entity._sep_phase:
-		return dir
-	var push := Vector2.ZERO
-	var yield_side: float = 0.0
-	var yield_mag: float = 0.0
-	var yield_on: bool = _yield_enabled()
-	var radii: Vector2 = _sep_radii()
-	var scan: float = maxf(radii.x, radii.y)
-	for e in map_ref.query_neighbors(_entity.global_position, scan):
-		if e == _entity or not is_instance_valid(e):
-			continue
-		if not (e is CharacterBody2D):
-			continue
-		if e.has_method("is_dead") and e.is_dead():
-			continue
-		var offset: Vector2 = _entity.global_position - e.global_position
-		var dist: float = offset.length()
-		var ed: float = _sep_ellipse_d(offset, radii.x, radii.y)
-		if ed >= 1.0 or dist <= 0.001:
-			continue
-		# 越近推力越大（椭圆归一距离的 1-ed 线性权重）
-		push += offset.normalized() * (1.0 - ed)
-		# 9k 让路（非战斗态）：仅友军计入"挡路"（同阵营 + 前向锥面内；权重随椭圆距离×前向点积衰减）
-		if yield_on and "faction_id" in e and e.faction_id == _entity.faction_id:
-			var ahead: float = -offset.normalized().dot(dir_n)
-			if ahead > YIELD_AHEAD_DOT:
-				var w: float = (1.0 - ed) * ahead
-				yield_mag += w
-				# cross(意图方向, 挡路者相对位)：判挡路者偏意图向哪一侧（Godot 2D y 向下）
-				yield_side += signf(dir_n.x * -offset.y - dir_n.y * -offset.x) * w
-	if push == Vector2.ZERO and yield_mag <= 0.0:
-		return dir
-	var result := dir
-	if push != Vector2.ZERO:
-		result = _sep_no_reverse(result + push * SEPARATION_FORCE, dir_n)
-	if yield_mag > 0.0:
-		result = (result + _ally_yield_lateral(dir_n, yield_side, yield_mag)).normalized()
-	return result
-
-
-## sim 链让路扫描（9k）：BattleSim 批数据直读（query_neighbor_ids/get_pos/get_faction，
-## 与 separation_push/set_intent 同一注入引用的既有公共面），免 Node 遍历。
-## 返回横向绕行分量（无友军挡路 = 零向量）。
-func _sim_ally_yield(dir_n: Vector2) -> Vector2:
-	var sim = _entity._sim
-	var my_pos: Vector2 = sim.get_pos(_entity._sim_sid)
-	var my_faction: int = _entity.faction_id
-	var side: float = 0.0
-	var mag: float = 0.0
-	var radii: Vector2 = _sep_radii()
-	for oid in sim.query_neighbor_ids(my_pos, maxf(radii.x, radii.y)):
-		if sim.get_faction(oid) != my_faction:
-			continue
-		var to: Vector2 = sim.get_pos(oid) - my_pos
-		var dist: float = to.length()
-		var ed: float = _sep_ellipse_d(to, radii.x, radii.y)
-		if dist <= 0.001 or ed >= 1.0:
-			continue
-		var ahead: float = to.dot(dir_n) / dist
-		if ahead <= YIELD_AHEAD_DOT:
-			continue
-		var w: float = (1.0 - ed) * ahead
-		mag += w
-		side += signf(dir_n.x * to.y - dir_n.y * to.x) * w
-	if mag <= 0.0:
-		return Vector2.ZERO
-	return _ally_yield_lateral(dir_n, side, mag)
-
-
-## 由挡路累计（强度 mag / 左右偏向 side）解出横向绕行分量（9k）。
-## 不变式红线（formation_spacing.gd"分离力对抗槽位"教训）：本分量只在
-## "有移动意图 + 挡路者是友军 + 友军在意图方向锥面内"时产生（调用方保证）；
-## 方向取意图向的垂直向——与目标方向点乘恒 0，不减速不顶牛；权重随
-## "距离 × 前向点积"衰减，友军偏到身侧即消失，到位后意图归零整体消失；
-## 静止列阵单位无意图不进本路径，队形不会被推散。
-## 绕行侧按挡路权重投票（挡路者多在垂直向哪侧就往反侧绕）；对称僵局
-## （side≈0）按实例奇偶固定拆半——一半向左一半向右自然分流。
-func _ally_yield_lateral(dir_n: Vector2, side: float, mag: float) -> Vector2:
-	var s: float = signf(side)
-	if s == 0.0:
-		s = 1.0 if _entity.get_instance_id() % 2 == 0 else -1.0
-	var perp := Vector2(-dir_n.y, dir_n.x)  # cross(dir,to)>0 的挡路者在此侧，往反侧绕
-	if s > 0.0:
-		perp = -perp
-	return perp * (minf(mag, 1.0) * YIELD_LATERAL_FORCE)
-
-
+## 群体分离：扫描附近过近的单位（地图空间网格邻域查询），距离越近推力越强，
+## 叠加到移动方向（RTS 单位移动标准做法）。9k 群体让路：友军挡在移动意图
+## 方向上时叠加横向绕行分量，纵队蛇形穿过友军密集区而非顶着分离力对顶。
 ## 静态分离（soft-body 位置修正）已随固体碰撞语义退役（裁决#40b：任何单位
 ## 不被其他单位位移——SWL Unit.PushApart 基类为空方法，翻译档 §7.1.2）。
 ## 站位不再由互推维持：sim 链逐轴固体阻挡（battle_sim._clip_axis）/Node 链

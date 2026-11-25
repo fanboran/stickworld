@@ -85,12 +85,12 @@ func _skill_learn_dup() -> void:
 func _skill_ledger() -> void:
 	var records: Array = SkillAPI.get_records()
 	if records.is_empty():
-		_log("[技能] 台账为空（定义表 %d 项占位技能，三类：制造/使用/组织）" % SkillAPI.get_skills().size())
+		_log("[技能] 台账为空（定义表 %d 项技能，三类：制造/使用/组织）" % SkillAPI.get_skills().size())
 		return
 	var parts: Array = []
 	for record in records:
 		parts.append("%s会%s" % [record.holder_id, record.skill_id])
-	_log("[技能] 台账 %d 条：%s；阵营会占位技能01 = %s" % [
+	_log("[技能] 台账 %d 条：%s；阵营会组织管理 = %s" % [
 		records.size(), "；".join(parts), str(SkillAPI.faction_knows(_first_skill_id()))])
 
 
@@ -109,7 +109,7 @@ func _ach_unlock_again() -> void:
 func _ach_records() -> void:
 	var records: Array = AchievementAPI.get_records()
 	if records.is_empty():
-		_log("[成就] 暂无解锁（占位定义 %d 枚）" % AchievementAPI.get_achievement_defs().size())
+		_log("[成就] 暂无解锁（清单 %d 枚）" % AchievementAPI.get_achievement_defs().size())
 		return
 	var parts: Array = []
 	for record in records:

@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://cequipskinint01"]
+
+[ext_resource type="Script" path="res://tests/integration/test_equip_skin.gd" id="1_eqs"]
+
+[node name="TestEquipSkin" type="Node"]
+script = ExtResource("1_eqs")

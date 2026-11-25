@@ -27,6 +27,7 @@ const _SettingsMenuPanelScript: GDScript = preload("res://modules/ui_global/scri
 ## 亮天空上的次级入口一律 PAPER 纸面档（白描边贴图在亮底不可见）；
 ## 新游戏 = PRIMARY（实底琥珀主行动点，§1.2）；
 ## alpha = 半透明纸面（除顶部两个主行动外天空透出来，视觉层级落到主行动上）
+const OriginSelectPanelScript := preload("res://modules/ui_global/scripts/menus/origin_select_panel.gd")
 const MENU_ITEMS: Array[Dictionary] = [
 	{"id": "continue", "label": "继续游戏", "kind": StickKit.ButtonKind.PAPER, "icon": &"卷轴"},
 	{"id": "new_game", "label": "新游戏", "kind": StickKit.ButtonKind.PRIMARY, "icon": &"旗帜"},
@@ -50,7 +51,6 @@ var _load_panel: Control = null
 ## 标题（呼吸动画用）
 var _title: Label = null
 
-
 func _ready() -> void:
 	# 暂停原语化：游戏内「退出到主菜单」可能带着引擎总闸（SceneTree.paused=true）
 	# 换场景，总闸不随场景切换复位——菜单按钮（PAUSABLE）会全部失灵，这里统一复位
@@ -67,11 +67,22 @@ func _ready() -> void:
 	_start_title_entrance()
 	_build_menu()
 	_build_dev_shortcuts()
-	_version_label.text = "v0.6.0 Demo · stick-world"
+	_version_label.text = "v%s · stick-world" % ProjectSettings.get_setting(
+			"application/config/version", "0.0.0")
 	_version_label.add_theme_font_size_override("font_size", StickTokens.FONT_HINT)
-	# 亮天空上 TEXT_FAINT 不可见：改暖墨半透明（与描边同族）
-	_version_label.modulate = Color(0.08, 0.06, 0.05, 0.55)
-
+	# 右下角压在暮色山/暗色地面带上：暖墨在深底上读不出（审计实测近乎隐身），
+	# 改用暖白 + 深墨描边——与标题同一墨色逻辑，任何背景都可读
+	_version_label.modulate = Color.WHITE
+	_version_label.add_theme_color_override("font_color", Color(0.95, 0.93, 0.88, 0.82))
+	_version_label.add_theme_color_override("font_outline_color", Color(0.05, 0.04, 0.03, 0.85))
+	_version_label.add_theme_constant_override("outline_size", 3)
+	# 标题曲（menu_title）：主菜单不经过 game_started，须显式请音乐总监进入菜单情境。
+	# 同时清掉上一局残留的 battle/interior 情境——autoload 常驻，不清会把战斗曲带进菜单。
+	if MusicDirector != null and MusicDirector.has_method("play_menu_music"):
+		MusicDirector.play_menu_music()
+	# QA 工装：显式 --qa-scene= 重定向 / --smoke-new-game 跳过菜单直接新开局
+	if not MainMenuDev.apply_qa_scene_if_requested(self):
+		MainMenuDev.apply_smoke_if_requested(self)
 
 func _build_title() -> void:
 	var title := StickKit.label(_menu_column, "火柴人帝国模拟", StickKit.LabelKind.TITLE)
@@ -88,7 +99,6 @@ func _build_title() -> void:
 	var spacer := Control.new()
 	spacer.custom_minimum_size = Vector2(0, 24)
 	_menu_column.add_child(spacer)
-
 
 func _build_menu() -> void:
 	for item in MENU_ITEMS:
@@ -121,7 +131,6 @@ func _build_menu() -> void:
 		if item.has("companion"):
 			_build_companion_square(row, item["companion"])
 
-
 ## 同行方钮（条目 companion 字段）：正方形、与主按钮等高，图形走 SketchDraw 自绘
 ## （字体与图标管线都没有音乐符号，见 SketchGlyphButton 头注）。
 ## 亮天空上沿用主条目的纸面观感：PAPER 变体 + 同档半透明底。
@@ -143,11 +152,9 @@ func _build_companion_square(row: Control, spec: Dictionary) -> void:
 	sq.ink_skin = true
 	row.add_child(sq)
 
-
 ## 原声带页（曲目播放器）
 func _open_soundtrack() -> void:
 	get_tree().change_scene_to_file(SOUNDTRACK_SCENE)
-
 
 func _has_continue_save() -> bool:
 	# 继续游戏 = 最近存档 = 自动存档槽位 0
@@ -155,59 +162,17 @@ func _has_continue_save() -> bool:
 		return SaveManager.slot_exists(0)
 	return false
 
-
 # ─────────────────────── 右侧临时演示入口（刻意显式临时）───────────────────────
 
-## 钉在菜单列右侧、最能展示工作量的几个场景（开发构建限定，发布构建整组不建）。
-## 刻意做成临时便签观感：组头自述「随时撤」，样式降档（纸面半透明），
-## 甄选口径 = 一屏看懂项目家底：组件全族 / 12v12 大乱斗 / 全员动作 / 可玩试玩场。
-## 与「测试场景」面板的区别：那是全量索引，这里是精选橱窗，随时可整组撤掉。
-const DEV_SHORTCUTS: Array[Dictionary] = [
-	{"label": "组件一览（组件全族陈列）", "path": "res://modules/ui_global/scenes/templates/component_gallery.tscn"},
-	{"label": "12v12 大乱斗战场", "path": "res://tests/dev/battle_arena.tscn"},
-	{"label": "单位动作画廊", "path": "res://tests/dev/unit_action_gallery.tscn"},
-	{"label": "开发者试玩场", "path": "res://tests/dev/dev_playtest.tscn"},
-]
-
 func _build_dev_shortcuts() -> void:
-	if not OS.is_debug_build():
-		return
-	var box := VBoxContainer.new()
-	box.name = "DevShortcuts"
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 6)
-	# 菜单列（锚点居中 ±160）右侧贴邻：+180 起步，留 20px 呼吸
-	box.anchor_left = 0.5
-	box.anchor_top = 0.5
-	box.anchor_right = 0.5
-	box.anchor_bottom = 0.5
-	box.offset_left = 180.0
-	box.offset_right = 440.0
-	box.offset_top = -120.0
-	box.offset_bottom = 120.0
-	add_child(box)
-	# 组头/组脚：暖墨半透明（与版本角标同族，亮天空上可读），自述临时 + ESC 出口
-	var head := StickKit.label(box, "—— 临时演示入口（随时撤）——", StickKit.LabelKind.HINT)
-	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	head.add_theme_color_override("font_color", Color(0.30, 0.20, 0.14, 0.80))
-	for item in DEV_SHORTCUTS:
-		var btn := StickKit.sketch_button(box, item["label"],
-				func() -> void: get_tree().change_scene_to_file(item["path"]),
-				StickKit.ButtonKind.PAPER, StickTokens.BTN_H)
-		btn.font_size = 15
-		btn.bg_alpha = 0.62
-	var hint := StickKit.label(box, "场景内按 ESC 可退回主页", StickKit.LabelKind.HINT)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.add_theme_color_override("font_color", Color(0.30, 0.20, 0.14, 0.60))
-
+	MainMenuDev.build_shortcuts(self)
 
 # ─────────────────────────────── 菜单动作 ────────────────────────────────
 
 func _on_menu_pressed(item: Dictionary) -> void:
 	match item["id"]:
 		"new_game":
-			StickKit.confirm(self, "新游戏", "将建立一个全新的帝国，当前进度不会自动保存。确定开始吗？",
-					_start_new_game)
+			_open_origin_select()
 		"quit":
 			StickKit.confirm(self, "退出游戏", "确定要退出吗？未保存的进度将丢失。",
 					func(): get_tree().quit(), "退出", StickKit.ButtonKind.DANGER)
@@ -223,7 +188,6 @@ func _on_menu_pressed(item: Dictionary) -> void:
 			_open_soundtrack()
 		"arena":
 			_open_arena_panel()
-
 
 ## 测试场景选择窗（开发构建专用；非正式玩法入口）。
 ## 左分类右列表结构：SCENE_GROUPS 定义分组，DirAccess 全量扫描 res://tests/dev
@@ -394,6 +358,15 @@ func _close_arena_panel() -> void:
 
 
 ## 启动新游戏：清读档意图 → 载入屏 → game_root
+## 新游戏出身选择（O2）：选完写 origin 再进载入屏；经济内核按 origin 构建初始条件。
+func _open_origin_select() -> void:
+	var panel: Control = OriginSelectPanelScript.new()
+	add_child(panel)
+	panel.setup(func(origin: String) -> void:
+		WorldState.player_origin = origin
+		_start_new_game())
+
+
 func _start_new_game() -> void:
 	if SaveManager:
 		SaveManager.boot_load_slot = -1

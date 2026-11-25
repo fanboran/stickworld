@@ -131,10 +131,12 @@ func _draw_cube(center: Vector2, sz: float, radius: float, angle: float) -> void
 	draw_set_transform(center, angle, Vector2.ONE)
 	# 主体（磨砂白，低透明）
 	var body := Rect2(-sz * 0.5, -sz * 0.5, sz, sz)
-	_rounded_rect(body, radius, Color(1.0, 1.0, 1.0, 0.09))
+	_rounded_rect(body, radius, Color(1.0, 1.0, 1.0, 0.06))
 	# 顶面（更亮、更小、左上偏移）→ 立方体感
+	# 透明度压到 0.12：0.17 在亮天空/亮街景上会浮成一片白瓷砖，
+	# 盖过身后的 HUD 与面板边框；保留"活的"网格但不抢前景。
 	var top := Rect2(-sz * 0.72, -sz * 0.72, sz * 0.72, sz * 0.72)
-	_rounded_rect(top, radius * 0.7, Color(1.0, 1.0, 1.0, 0.17))
+	_rounded_rect(top, radius * 0.7, Color(1.0, 1.0, 1.0, 0.12))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 

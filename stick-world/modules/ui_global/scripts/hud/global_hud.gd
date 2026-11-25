@@ -15,9 +15,7 @@ const _ResourceBarScript: GDScript = preload("res://modules/ui_global/scripts/hu
 @onready var formation_button: Button = get_node_or_null("MarginContainer/HBoxContainer/FormationButton")
 @onready var org_button: Button = get_node_or_null("MarginContainer/HBoxContainer/OrgButton")
 @onready var settings_button: Button = get_node_or_null("MarginContainer/HBoxContainer/SettingsButton")
-## 占位界面预览入口（开发用）：打开占位预览面板（大界面空面板陈列）
-@onready var placeholder_preview_button: Button = get_node_or_null("MarginContainer/HBoxContainer/PlaceholderPreviewButton")
-## 帝国功能入口（顶栏常驻，占位面板先行——系统落地后换真实面板）
+## 帝国功能入口（预设 id → UIAPI 接管路由到业务模块真面板）
 const EMPIRE_PRESETS: Dictionary = {
 	"OverviewButton": "empire_overview", "TechButton": "tech_tree",
 	"LogisticsButton": "logistics", "CollectionButton": "collection",
@@ -25,9 +23,20 @@ const EMPIRE_PRESETS: Dictionary = {
 ## 顶栏按钮群管线图标（设置齿轮已挂 tscn；icon_max_width 防挤压短文本）
 const TOPBAR_MOTIFS: Dictionary = {
 	"FormationButton": &"战鼓", "OrgButton": &"旗帜", "OverviewButton": &"账本",
-	"TechButton": &"科技树", "LogisticsButton": &"手推车", "CollectionButton": &"奖章",
-	"CenteredButton": &"罗盘", "PlaceholderPreviewButton": &"放大镜",
+	"TechButton": &"羽毛笔", "LogisticsButton": &"手推车", "CollectionButton": &"奖章",
+	"CenteredButton": &"罗盘",
 }
+## 帝国功能门控：组织 tag → [按钮名, 未解锁示因]。
+## 语义（比照组织模拟台页签门槛）：入口由对应组织诞生点亮——锁而不藏，
+## 灰显 + 点击示因，玩家能看见"还有哪些面板等着组织长出来"。
+const TOPBAR_GATES: Dictionary = {
+	"FormationButton": ["MILITARY", "先建立军事组织（常备军/兵营）"],
+	"OverviewButton": ["ADMINISTRATION", "先建立行政组织（政务厅）"],
+	"TechButton": ["RESEARCH", "先建立研究组织（科学院/训练营）"],
+	"LogisticsButton": ["LOGISTICS", "先建立运输组织（运输队）"],
+}
+## 门控轮询间隔：组织增删是低频事件，1s 足够且省每帧开销
+const GATE_POLL_INTERVAL := 1.0
 ## 材料面板（顶栏下方左侧横条，ResourceBar 挂这里）
 @onready var _resource_host: PanelContainer = get_node_or_null("ResourceBarHost")
 
@@ -67,12 +76,15 @@ func _ready() -> void:
 		org_button.pressed.connect(_on_org_button_pressed)
 	if settings_button != null:
 		settings_button.pressed.connect(_on_settings_button_pressed)
-	if placeholder_preview_button != null:
-		placeholder_preview_button.pressed.connect(_on_placeholder_preview_pressed)
 	for node_name: String in EMPIRE_PRESETS:
 		var btn: Button = get_node_or_null("MarginContainer/HBoxContainer/" + node_name)
 		if btn != null:
-			btn.pressed.connect(_on_empire_panel_pressed.bind(EMPIRE_PRESETS[node_name]))
+			btn.pressed.connect(_on_empire_panel_pressed.bind(EMPIRE_PRESETS[node_name], node_name))
+	for node_name: String in TOPBAR_GATES:
+		var btn: Button = get_node_or_null("MarginContainer/HBoxContainer/" + node_name)
+		if btn != null:
+			_base_tooltips[node_name] = btn.tooltip_text
+	_refresh_gates()
 
 
 ## 顶栏按钮群挂管线图标（缺图静默跳过）。⚠ 勿开 expand_icon：与文字并存时
@@ -86,8 +98,12 @@ func _wire_topbar_icons() -> void:
 			btn.add_theme_constant_override("icon_max_width", 18)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	_update_time_display()
+	_gate_timer += delta
+	if _gate_timer >= GATE_POLL_INTERVAL:
+		_gate_timer = 0.0
+		_refresh_gates()
 
 
 func _bind_event_bus() -> void:
@@ -134,6 +150,55 @@ func _on_pause_changed(_paused: bool) -> void:
 	pass  # 速度弧高亮由 ClockWidget 自行监听 TimeManager 状态驱动
 
 
+# ─────────────────────────────── 顶栏组织门控 ────────────────────────────────
+
+## 刷新帝国功能入口的组织门控。首刷只记录状态、不发"解锁"通知
+## （读档进局已有组织的场景不该弹一串解锁提示）。
+func _refresh_gates() -> void:
+	for node_name: String in TOPBAR_GATES:
+		var btn: Button = get_node_or_null("MarginContainer/HBoxContainer/" + node_name)
+		if btn == null:
+			continue
+		var gate: Array = TOPBAR_GATES[node_name]
+		var unlocked := _org_tag_exists(String(gate[0]))
+		btn.modulate = Color.WHITE if unlocked else Color(0.55, 0.55, 0.55, 0.72)
+		if unlocked:
+			btn.tooltip_text = String(_base_tooltips.get(node_name, ""))
+		else:
+			btn.tooltip_text = "未解锁：%s" % String(gate[1])
+		btn.set_meta("gate_unlocked", unlocked)
+		btn.set_meta("gate_reason", String(gate[1]))
+		var was: bool = bool(_gate_unlocked.get(node_name, false))
+		_gate_unlocked[node_name] = unlocked
+		if _gate_primed and unlocked and not was:
+			_notify("新面板解锁", "「%s」入口已点亮" % btn.text, "info")
+	_gate_primed = true
+
+
+## 组织 tag 是否存在。组织 API 由 L3 装配挂在本局 GameRoot 上（非 autoload）；
+## 装配未完成/独立测试场景按未解锁处理，下一轮轮询自愈。
+func _org_tag_exists(tag: String) -> bool:
+	var gr := _game_root
+	if gr == null:
+		return false
+	var api: Variant = gr.get("_organization_api")
+	if api == null or not (api is Node) or not (api as Node).has_method("get_orgs_by_tag"):
+		return false
+	var orgs: Array = (api as Node).get_orgs_by_tag(tag)
+	return orgs.size() > 0
+
+
+## 点击门控：锁定态入口不打开面板，改为 toast 示因（入口不消失，玩家知道缺什么）
+func _gate_allows(btn_name: String) -> bool:
+	var btn: Button = get_node_or_null("MarginContainer/HBoxContainer/" + btn_name)
+	if btn == null:
+		return true
+	if bool(btn.get_meta("gate_unlocked", true)):
+		return true
+	_notify("未解锁", String(btn.get_meta("gate_reason", "先建立对应组织")), "info")
+	return false
+
+
 # ─────────────────────────────── 通知 ────────────────────────────────
 
 ## 发一条通知（统一走 EventBus ui_notification → UIRoot 左下堆叠 feed）
@@ -151,6 +216,11 @@ var _resource_bar: Control = null
 ## 时间显示脏检查缓存（-1 = 从未写过，首帧必写）
 var _last_minute_of_day: int = -1
 var _last_day: int = -1
+## 组织门控轮询计时/首刷标记/上次状态/未锁定前 tooltip 原文
+var _gate_timer: float = 0.0
+var _gate_primed: bool = false
+var _gate_unlocked: Dictionary = {}
+var _base_tooltips: Dictionary = {}
 
 
 func _on_centered_button_pressed() -> void:
@@ -176,8 +246,10 @@ func _update_centered_button_text() -> void:
 
 # ─────────────────────────────── 编制管理窗口 ────────────────────────────────
 
-## 帝国功能占位面板（总览/科技/物流/成就——顶栏常驻入口，系统落地前开空面板）
-func _on_empire_panel_pressed(preset_id: String) -> void:
+## 帝国功能入口（总览/技能/物流/成就——经 UIAPI 路由到真面板；锁定态点击示因）
+func _on_empire_panel_pressed(preset_id: String, btn_name: String) -> void:
+	if not _gate_allows(btn_name):
+		return
 	var gr := _game_root
 	if gr == null or not ("ui_root" in gr):
 		return
@@ -190,6 +262,8 @@ func _on_empire_panel_pressed(preset_id: String) -> void:
 
 ## 打开/关闭编制管理窗口（队伍类型编制：创建/配置编队）
 func _on_formation_button_pressed() -> void:
+	if not _gate_allows("FormationButton"):
+		return
 	var gr := _game_root
 	if gr == null:
 		_notify("编制", "未找到游戏根节点", "error")
@@ -211,24 +285,6 @@ func _on_org_button_pressed() -> void:
 
 
 # ─────────────────────────────── 设置菜单（齿轮按钮）────────────────────────────────
-
-## 打开占位界面预览（开发用：大界面空面板陈列；经 ModalOverlay 模态展示）
-func _on_placeholder_preview_pressed() -> void:
-	var gr := _game_root
-	if gr == null or not ("ui_root" in gr):
-		return
-	var overlay: Node = gr.ui_root
-	var modal: Control = overlay.get_slot("ModalOverlay")
-	if modal == null:
-		return
-	# 复用暂停菜单的功能面板陈列入口（同款模态栈管理，ESC 逐层退）
-	var pv: Control = preload("res://modules/ui_global/scenes/placeholders/ui_placeholder_preview.tscn").instantiate()
-	pv.name = "PlaceholderPreviewInGame"
-	modal.add_child(pv)
-	var stack := UIModalStack.find(modal)
-	if stack != null:
-		stack.push(pv, UIModalStack.Layer.EMPIRE_PANEL)
-
 
 ## 打开/关闭设置菜单（调试地图选择/速度控制）
 func _on_settings_button_pressed() -> void:

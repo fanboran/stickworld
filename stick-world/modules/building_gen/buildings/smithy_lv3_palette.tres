@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="BuildingPalette" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://modules/building_gen/buildings/building_palette.gd" id="1_pal"]
+
+[resource]
+script = ExtResource("1_pal")
+C_THATCH_BACK = Color(0.52, 0.54, 0.58, 1)
+C_THATCH_MAIN = Color(0.62, 0.64, 0.68, 1)
+C_THATCH_LEFT = Color(0.57, 0.59, 0.63, 1)
+C_WOOD_FRONT = Color(0.58, 0.6, 0.64, 1)
+C_WOOD_BACK = Color(0.46, 0.48, 0.52, 1)
+C_WOOD_BEAM = Color(0.52, 0.54, 0.58, 1)
+C_WOOD_STRUT = Color(0.55, 0.57, 0.61, 1)

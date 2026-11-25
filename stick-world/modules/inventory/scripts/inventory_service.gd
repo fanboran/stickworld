@@ -22,10 +22,14 @@ const STARTER_EQUIP: Array[StringName] = [
 	&"arm_head_cloth", &"arm_chest_cloth", &"arm_legs_cloth",
 ]
 ## 开局背包（原型全武器开放原则：与玩家全能换装的自由度等价；
-## 弓耗弹——配一叠箭让远程从开局即可用，战场掉落是后续补箭来源）
+## 弓耗弹——配一叠箭让远程从开局即可用，战场掉落是后续补箭来源）。
+## 护甲皮/锁子两套随包（开局穿布甲）：原型期让三档外观都可试穿验证，
+## 数值增量与布甲同源（armor_tier + 减伤/移速字段），非并行状态。
 const STARTER_PACK: Array = [
 	[&"wpn_spear_001", 1], [&"wpn_bow_001", 1], [&"wpn_pickaxe_001", 1],
 	[&"wpn_staff_001", 1], [&"ammo_arrow_001", 50], [&"con_bandage", 5],
+	[&"arm_head_leather", 1], [&"arm_chest_leather", 1], [&"arm_legs_leather", 1],
+	[&"arm_head_mail", 1], [&"arm_chest_mail", 1], [&"arm_legs_mail", 1],
 ]
 ## 开局 Hotbar 预指派（1-6：五武器+绷带——滚轮/数字键即刻可切）
 const STARTER_HOTBAR: Array[StringName] = [
@@ -46,6 +50,11 @@ var _entity: Node = null
 ## User Control 前的实体武器状态（脱离时恢复）
 var _orig_weapon_type: int = -1
 var _orig_shield_enabled: bool = true
+## User Control 前的实体装备数值（脱离时恢复——NPC 自己的品质/护甲不被玩家覆盖）
+var _orig_equip_attack_mult: float = 1.0
+var _orig_equip_speed_mult: float = 1.0
+var _orig_armor_reduction: float = 0.0
+var _orig_armor_speed: float = 1.0
 
 # SQL 白名单（world_state 表与 WorldState 同契约；模块数据通道）
 const _SQL_SELECT := "SELECT data FROM world_state WHERE slot_id = ? AND module_name = 'inventory'"
@@ -141,10 +150,17 @@ func _on_user_control_started(entity: Node) -> void:
 	if wm != null:
 		_orig_weapon_type = int(wm.weapon_type)
 		_orig_shield_enabled = bool(wm.shield_enabled)
+		if "equip_attack_mult" in wm:
+			_orig_equip_attack_mult = float(wm.equip_attack_mult)
+		if "equip_speed_mult" in wm:
+			_orig_equip_speed_mult = float(wm.equip_speed_mult)
 		# 弹药容器注入（弓耗弹）：玩家接管期间武器射击从玩家背包扣弹
 		#（weapon_mount.ammo_source；NPC 个体弹药=E-4，脱离即收回）
 		if "ammo_source" in wm:
 			wm.ammo_source = inventory.bag
+	if entity != null and is_instance_valid(entity) and "armor_damage_reduction" in entity:
+		_orig_armor_reduction = float(entity.armor_damage_reduction)
+		_orig_armor_speed = float(entity.armor_speed_factor)
 	_apply_equipment_to_entity()
 
 
@@ -158,14 +174,17 @@ func _on_user_control_ended(entity: Node) -> void:
 			wm.equipped_shield = false
 			wm.shield_enabled = _orig_shield_enabled
 			wm.weapon_type = _orig_weapon_type
-			# 装备乘子一并复位（NPC 回兵种基准数值）
+			# 装备乘子一并复位（NPC 回自己的品质/兵种基准数值）
 			if "equip_attack_mult" in wm:
-				wm.equip_attack_mult = 1.0
+				wm.equip_attack_mult = _orig_equip_attack_mult
 			if "equip_speed_mult" in wm:
-				wm.equip_speed_mult = 1.0
+				wm.equip_speed_mult = _orig_equip_speed_mult
 	if entity != null and is_instance_valid(entity) and "armor_speed_factor" in entity:
-		entity.armor_speed_factor = 1.0
-		entity.armor_damage_reduction = 0.0
+		entity.armor_speed_factor = _orig_armor_speed
+		entity.armor_damage_reduction = _orig_armor_reduction
+	# 装备皮肤还原成实体自己的 loadout（玩家背包的护甲外观不留给 NPC）
+	if entity != null and is_instance_valid(entity) and entity.has_method("refresh_equip_skin"):
+		entity.refresh_equip_skin()
 	_entity = null
 
 
@@ -180,10 +199,12 @@ func _apply_equipment_to_entity() -> void:
 		var wdef: ItemDef = weapon.def() if weapon != null and not weapon.is_empty() else null
 		if wdef != null:
 			wm.weapon_type = wdef.weapon_type
-			# 武器 stats 乘子（数据化应用：attack_mult/speed_mult 经乘子字段
-			# 生效，不动基础值——battle_sim 校准锚点零影响，接管实体专属）
+			# 武器 stats 乘子 × 品质系数（加法制：品质每档 +10% 基础伤害，
+			# 与 attack_mult 各乘一次，不参与跨件连乘——不动基础值，
+			# battle_sim 校准锚点零影响，接管实体专属）
 			if "equip_attack_mult" in wm:
-				wm.equip_attack_mult = maxf(0.05, wdef.stat("attack_mult", 1.0))
+				wm.equip_attack_mult = maxf(0.05, wdef.stat("attack_mult", 1.0)) \
+						* ItemQuality.weapon_damage_mult(weapon.qual)
 			if "equip_speed_mult" in wm:
 				wm.equip_speed_mult = maxf(0.05, wdef.stat("speed_mult", 1.0))
 		else:
@@ -199,6 +220,10 @@ func _apply_equipment_to_entity() -> void:
 	if "armor_speed_factor" in _entity:
 		_entity.armor_speed_factor = inventory.armor_speed_factor()
 		_entity.armor_damage_reduction = inventory.armor_damage_reduction()
+	# 护甲外观：装备槽 → 皮肤 spec（2D rig 直接落地；HD-2D 宿主逐帧镜像
+	# get_equip_skin）。同一份背包数据驱动数值与外观，无并行状态。
+	if _entity.has_method("set_equip_skin"):
+		_entity.set_equip_skin(inventory.equip_visual())
 
 
 # ─────────────────────────────── 消耗品效果 ────────────────────────────────

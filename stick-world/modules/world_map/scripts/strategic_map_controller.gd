@@ -61,8 +61,19 @@ const FAST_TRAVEL_HIGHLIGHT_SEC: float = 0.8
 var _title_bar: MapTitleBar = null
 var _legend: MapLegend = null
 
-## 政权列表侧栏（CanvasLayer 直接子节点，同批显隐；当包 states 逐行，行点击聚焦都城）
+## 政权列表侧栏（CanvasLayer 直接子节点，同批显隐；当包 states 逐行，
+## 行点击打开政权详情面板 / 兜底聚焦都城）
 var _states_panel: ProvinceStatesPanel = null
+
+## 政权详情面板（CanvasLayer 直接子节点；列表行点击唤出，账面真值见面板头注）
+var _detail_panel: FactionDetailPanel = null
+
+## 战争情报面板（CanvasLayer 直接子节点；「哪里在打」+ 最近易手摘要，
+## 自订阅情报中枢变化，控制器只管随视图显隐）
+var _war_panel: WarIntelPanel = null
+
+## 战争标记层（渲染器子节点，「哪里在打」交战叉标记；数据经情报中枢喂入）
+var _war_layer: WarMarkerLayer = null
 
 ## 左右切省箭头（CanvasLayer 直接子节点，同批显隐；目标由本控制器按邻省方位算，
 ## 见 province_switch_arrows.gd）
@@ -123,6 +134,18 @@ func _auto_find_components() -> void:
 		map_camera = MapControllerUtil.find_child(self, func(c: Node) -> bool: return c is MapCamera) as MapCamera
 	if api == null:
 		api = MapControllerUtil.find_child(self, func(c: Node) -> bool: return c.name.to_lower() == "api")
+	# C4 归属同步：渲染器邻包懒装载的运行时归属查表钩子（api 归属累积表经情报中枢）
+	if api != null and map_renderer != null and api.has_method("get_intel"):
+		map_renderer.tile_owner_lookup = (api.get_intel() as WorldMapIntel).owner_of
+		# 战争标记层挂渲染器（地图空间子节点）；情报变化即重喂当前视图的标记
+		if _war_layer == null:
+			_war_layer = WarMarkerLayer.new()
+			_war_layer.name = "WarMarkerLayer"
+			map_renderer.add_child(_war_layer)
+			if map_camera != null:
+				_war_layer.zoom_fn = map_camera.get_zoom
+		if not (api.get_intel() as WorldMapIntel).war_intel_changed.is_connected(_on_war_intel_changed):
+			(api.get_intel() as WorldMapIntel).war_intel_changed.connect(_on_war_intel_changed)
 	# 指示器/tooltip 挂 CanvasLayer 直下（Control 挂 Node2D 下 anchor 参照矩形为 0 会跑位），
 	# 显隐由本控制器与 _hud 一同同步
 	if _indicator == null:
@@ -137,6 +160,14 @@ func _auto_find_components() -> void:
 		# 步行可达性复核（F6）：弹窗按 get_walk_status 适配「走过去」按钮
 		if _travel_dialog != null and api != null and api.has_method("get_walk_status"):
 			_travel_dialog.walk_status_fn = get_walk_status_checked
+		# 出征入口（征服外壳 C2）：敌城弹窗显示出征区；确认 → 关战略图 +
+		# 发 EventBus.conquest_requested（主流程由 combat 的 ConquestLauncher 接管）；
+		# 情报钩子走情报中枢（守军/战形/战利 + 人口/档位/距离，见 WorldMapIntel.attack_info）
+		if _travel_dialog != null:
+			if not _travel_dialog.attack_confirmed.is_connected(_on_attack_confirmed):
+				_travel_dialog.attack_confirmed.connect(_on_attack_confirmed)
+			if api != null and api.has_method("get_intel"):
+				_travel_dialog.attack_info_fn = (api.get_intel() as WorldMapIntel).attack_info
 	if _title_bar == null:
 		_title_bar = MapControllerUtil.find_sibling(self, "MapTitleBar") as MapTitleBar
 	if _legend == null:
@@ -145,12 +176,21 @@ func _auto_find_components() -> void:
 		_states_panel = MapControllerUtil.find_sibling(self, "ProvinceStatesPanel") as ProvinceStatesPanel
 		if _states_panel != null and api != null and api.has_method("get_data"):
 			_states_panel.focus_fn = _focus_state_capital
+	if _detail_panel == null:
+		_detail_panel = MapControllerUtil.find_sibling(self, "FactionDetailPanel") as FactionDetailPanel
+		if _detail_panel != null:
+			# 详情面板「定位都城」复用既有的地块聚焦路径（未知聚落/无地块静默不动）
+			_detail_panel.focus_fn = _focus_state_capital
+			if _states_panel != null:
+				_states_panel.detail_fn = _open_faction_detail
 	if _arrows == null:
 		_arrows = MapControllerUtil.find_sibling(self, "ProvinceSwitchArrows") as ProvinceSwitchArrows
 		if _arrows != null:
 			_arrows.targets_fn = _arrow_ring_config
 			_arrows.activate_fn = switch_province
 			_arrows.screen_pos_fn = map_to_screen_pos
+	if _war_panel == null:
+		_war_panel = MapControllerUtil.find_sibling(self, "WarIntelPanel") as WarIntelPanel
 	if _ocean_backdrop == null:
 		_ocean_backdrop = MapControllerUtil.find_sibling(self, "OceanBackground")
 	if _mode_manager == null:
@@ -188,10 +228,13 @@ func _on_modal_visibility_changed() -> void:
 
 
 ## ESC 语义（由 GameRoot._handle_escape 统一分发，战略图打开时优先于暂停菜单）：
-## 旅行弹窗开 → 仅关弹窗；从 L2 下钻进入则返回 L2；否则关闭战略图
+## 旅行弹窗开 → 仅关弹窗；政权详情开 → 仅关详情；从 L2 下钻进入则返回 L2；否则关闭战略图
 func handle_escape() -> bool:
 	if _travel_dialog != null and _travel_dialog.is_open():
 		_travel_dialog.close()
+		return true
+	if _detail_panel != null and _detail_panel.is_open():
+		_detail_panel.close()
 		return true
 	if _drill_from_l2:
 		_drill_from_l2 = false
@@ -218,10 +261,21 @@ func _set_overlay_visible(v: bool) -> void:
 		_legend.set_shown(v)
 	if _states_panel != null:
 		_states_panel.set_shown(v)
+	# 详情面板随视图关闭一并收起（重开地图不残留上次详情）
+	if not v and _detail_panel != null and _detail_panel.is_open():
+		_detail_panel.close()
 	if _arrows != null:
 		_arrows.set_shown(v)
+	if _war_panel != null:
+		_war_panel.set_shown(v)
 	if _tooltip != null and _tooltip.has_method("reset"):
 		_tooltip.call("reset")  # 复位 hover 记忆，重开后按当前鼠标位置重新评估
+
+
+## 战争情报变化（情报中枢广播）：重喂当前视图的战争标记（面板自订阅自刷新）
+func _on_war_intel_changed() -> void:
+	if _war_layer != null and api != null and api.has_method("get_intel"):
+		_war_layer.set_markers((api.get_intel() as WorldMapIntel).war_markers())
 
 
 func _handle_left_click(screen_pos: Vector2) -> void:
@@ -288,16 +342,27 @@ func activate_settlement(settlement_id: String) -> void:
 	_travel_dialog.open_for(settlement_id, display_name, status)
 
 
-## 玩家已占地块 id（政治图例的「我方疆域」条目用；染色本身在渲染器侧按
-## world_map api 的同一份真值逐地块取色）
-func _owned_tile_keys() -> Array:
-	if api != null and api.has_method("get_owned_tile_keys"):
-		return api.get_owned_tile_keys()
-	return []
+## 政权列表行点击（ProvinceStatesPanel.detail_fn）：打开该政权详情面板，
+## 喂当前 L1 包数据（城市名反查源）。面板缺失（场景未挂）静默不动。
+func _open_faction_detail(state_id: String) -> void:
+	if _detail_panel == null or state_id.is_empty():
+		return
+	var data: L1WorldData = api.get_data() if api != null and api.has_method("get_data") else null
+	_detail_panel.open_faction(state_id, data)
 
 
-## 政权列表行点击：相机聚焦该政权都城所在地块（复用 api.camera_focus 的
-## 地块质心聚焦路径，不另起一套定位；未知聚落/无地块静默不动）
+## 出征确认转发（TravelDialog.attack_confirmed → EventBus.conquest_requested，
+## 征服外壳 C2）：先关战略图（弹窗已自关；出发即离开地图视图），再发请求——
+## 主流程（校验/旅行/接敌）由 combat 的 ConquestLauncher 接管，本控制器零依赖 combat。
+func _on_attack_confirmed(settlement_id: String) -> void:
+	if settlement_id.is_empty():
+		return
+	close()
+	EventBus.conquest_requested.emit(settlement_id)
+
+
+## 相机聚焦某聚落所在地块（政权列表行点击兜底 / 详情面板「定位都城」共用；
+## 复用 api.camera_focus 的地块质心聚焦路径，不另起一套定位；未知聚落/无地块静默不动）
 func _focus_state_capital(settlement_id: String) -> void:
 	if api == null or settlement_id.is_empty() or not api.has_method("get_data"):
 		return
@@ -547,6 +612,8 @@ func _refresh_view_meta() -> void:
 	# 政权列表按当前包重刷（换省后整表换政权/都城）
 	if _states_panel != null and api != null and api.has_method("get_data"):
 		_states_panel.set_data(api.get_data())
+	# 战争标记按当前包重解析（换省后标记目标集随包变化）
+	_on_war_intel_changed()
 	# 切省箭头按当前省份的邻省重算（换省后两侧目标都变）
 	if _arrows != null:
 		_arrows.refresh()
@@ -622,35 +689,6 @@ func _fill_legend() -> void:
 	_legend.set_entries(entries)
 
 
-## 政治层图例条目（R7 80 国：图例只展示族色+明度档的代表性子集——每文化圈聚合一条 +
-## 城邦聚合一条，不塞 80 条；LUT 缺失时回退出生 8 城邦逐条（旧口径））。
-## 色源 = PoliticalLut（与 L2/L3 政治模式同一份运行时 LUT，改 LUT 全局生效）；
-## 有已占地块时补一条「我方疆域」（P4 逐地块染色：占多少染多少）
-func _political_legend_entries_all() -> Array:
-	var pol_entries: Array = []
-	var lut := PoliticalLut.load_shared()
-	if lut != null:
-		pol_entries = _political_legend_entries(lut)
-	else:
-		var data: L1WorldData = api.get_data() if api != null and api.has_method("get_data") else null
-		var states: Dictionary = api.get_states() if api != null and api.has_method("get_states") else {}
-		if data == null:
-			return pol_entries
-		for state_id in states:
-			var info: Dictionary = states[state_id]
-			pol_entries.append({
-				"color": data.get_state_color(state_id),
-				"text": str(info.get("name", state_id)),
-			})
-	var owned: Array = _owned_tile_keys()
-	if not owned.is_empty():
-		pol_entries.append({
-			"color": MapTokens.L1_PLAYER_TERRITORY_COLOR,
-			"text": "我方疆域 ×%d 地块" % owned.size(),
-		})
-	return pol_entries
-
-
 ## 资源层图例条目：六种资源 id 的色点 + 中文名（色源 = MapRenderer.RESOURCE_COLORS，
 ## 与地图上的资源点圆点同源；id 为资源表正式 id）
 func _resource_legend_entries() -> Array:
@@ -681,47 +719,6 @@ func _resource_display_name(id: String) -> String:
 				if not name_zh.is_empty():
 					return name_zh
 	return MapRenderer.resource_fallback_name(id)
-
-
-## 政治图例的代表性子集（R7）：每文化圈一条（色 = 圈内最大国的政权色，
-## 文本 = 「族标签 ×N 国」）+ 自由城邦聚合一条，按规模降序
-func _political_legend_entries(lut: PoliticalLut) -> Array:
-	var by_culture := {}
-	var n_city_state := 0
-	var cs_color := Color(0.6, 0.6, 0.6)
-	for sid in lut.states:
-		var info: Dictionary = lut.states[sid]
-		if bool(info.get("is_city_state", false)):
-			n_city_state += 1
-			if n_city_state == 1:
-				cs_color = lut.color_of(sid)
-			continue
-		var cu := str(info.get("culture", ""))
-		if not by_culture.has(cu):
-			by_culture[cu] = {
-				"label": str(info.get("culture_label", cu)),
-				"n": 0, "max_cities": -1, "color": cs_color,
-			}
-		var e: Dictionary = by_culture[cu]
-		e["n"] += 1
-		var nc := int(info.get("n_cities", 0))
-		if nc > int(e["max_cities"]):
-			e["max_cities"] = nc
-			e["color"] = lut.color_of(sid)
-	var grouped: Array = []
-	for cu in by_culture:
-		var e: Dictionary = by_culture[cu]
-		grouped.append({
-			"color": e["color"],
-			"text": "%s ×%d 国" % [e["label"], e["n"]],
-			"_n": int(e["n"]),
-		})
-	grouped.sort_custom(func(a, b): return int(a["_n"]) > int(b["_n"]))
-	for e in grouped:
-		e.erase("_n")
-	if n_city_state > 0:
-		grouped.append({"color": cs_color, "text": "自由城邦 ×%d" % n_city_state})
-	return grouped
 
 
 ## 层开关变更（MapModeManager 广播）：渲染器刷新 + 图例重算

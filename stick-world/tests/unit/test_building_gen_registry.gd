@@ -59,9 +59,10 @@ func _test_unknown_def_null() -> void:
 
 
 func _test_runtime_def_lookup() -> void:
-	# 命中：同一运行时壳覆盖多张管线卡
+	# 命中：铁匠四卡各归当级运行时壳（lv2~4 场景注册后解禁）；其余多卡共壳
 	var hits := {
-		"smithy1": "smithy_lv1", "smithy4": "smithy_lv1",
+		"smithy1": "smithy_lv1", "smithy2": "smithy_lv2",
+		"smithy3": "smithy_lv3", "smithy4": "smithy_lv4",
 		"warehouse": "warehouse",
 		"barracks": "barracks",
 		"guildhall": "grand_hall", "imperial_palace": "grand_hall",

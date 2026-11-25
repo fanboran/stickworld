@@ -128,6 +128,11 @@ func reload_single(file_path: String) -> void:
 
 # ─────────────────────────────── 内部方法 ────────────────────────────────
 
+## 目录项是否平衡表（编辑器 .tres / 导出包 .tres.remap 两形态）
+static func _is_table_file(file_name: String) -> bool:
+	return file_name.ends_with(".tres") or file_name.ends_with(".tres.remap")
+
+
 ## 递归扫描目录并加载所有 .tres 文件。
 func _scan_and_load_dir(dir_path: String, relative_prefix: String) -> void:
 	var dir := DirAccess.open(dir_path)
@@ -145,9 +150,13 @@ func _scan_and_load_dir(dir_path: String, relative_prefix: String) -> void:
 		var full_path := dir_path + "/" + file_name
 		if dir.current_is_dir():
 			_scan_and_load_dir(full_path, relative_prefix + file_name + ".")
-		elif file_name.ends_with(".tres"):
-			var type_path := relative_prefix + file_name.trim_suffix(".tres")
-			_load_tres(full_path, type_path)
+		elif _is_table_file(file_name):
+			# 导出包里资源转成 <名>.tres.remap（原文件不在 pck）：按 .remap 识别，
+			# 用去后缀路径 load（ResourceLoader 自动解析 remap）。否则发行包内整张
+			# 平衡表扫描为空，单位全回退 @export 默认值。
+			var clean_path := full_path.trim_suffix(".remap")
+			var type_path := relative_prefix + file_name.trim_suffix(".remap").trim_suffix(".tres")
+			_load_tres(clean_path, type_path)
 
 		file_name = dir.get_next()
 	dir.list_dir_end()

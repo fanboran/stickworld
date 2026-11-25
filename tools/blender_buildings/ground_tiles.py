@@ -2469,6 +2469,7 @@ def export_all(out_dir, n_list=(HD_PX, GAME_PX), quiet=False):
         if not quiet:
             print("  %-22s %-10s %dpx（%d 格，灰度乘图）"
                   % (key, "斑驳遮蔽图", MOTTLE_PX, MOTTLE_PX // CELL))
+    export_wear_mask(out_dir, quiet=quiet)
     return records
 
 
@@ -2478,6 +2479,29 @@ def _mottle_meta(key, variant):
             "encode": "0.5 = 不变；引擎按 mult = 1 + (m-0.5)*k 使用（k 建议 0.35~0.55）",
             "usage": "与地面反照率相乘（或与分带 albedo 相乘），用于打破 1.68m 周期感",
             "lighting_neutral": "纯灰度乘图，不含光照"}
+
+
+#: 街面脏旧遮罩强度：alpha = mottle 的"变暗半边" × WEAR_K（mottle 取 0 时压暗 45%）
+WEAR_K = 0.9
+
+
+def export_wear_mask(out_dir, quiet=False):
+    """街面脏旧遮罩 wear_mask.png（HD-2D 运行时叠加层用，随包入库
+    modules/hd2d/assets/tex/ground_tiles/）。
+
+    与斑驳乘图同源（mottle_a 的种子），只取"变暗半边"写进 alpha、RGB 置黑。
+    运行时在台面与路面上各盖一层不受光的黑色 alpha 混合面（hd2d_ground.gd
+    `_add_street_wear`）——**同一材质内**做出大尺度明暗与脏旧层次，不引入第二种
+    铺装材质（城内一个材质的地面口径）。各向同性、无方向性，不会叠出横贯的条带。
+    """
+    m = m_mottle(9001, MOTTLE_PX)
+    wa = np.clip(0.5 - m, 0.0, 1.0) * WEAR_K
+    _save_png(np.zeros((MOTTLE_PX, MOTTLE_PX, 3)),
+              os.path.join(out_dir, "wear_mask.png"), "Non-Color", alpha=wa)
+    if not quiet:
+        print("  %-22s %-10s %dpx（脏旧遮罩：alpha = 变暗半边 × %.1f）"
+              % ("wear_mask.png", "街面脏旧", MOTTLE_PX, WEAR_K))
+    return "wear_mask.png"
 
 
 def tile_material(key, n=GAME_PX, name=None, variant=0):

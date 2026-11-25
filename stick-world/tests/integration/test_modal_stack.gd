@@ -26,7 +26,7 @@ func _ready() -> void:
 	_runner = TestRunner.new()
 	_runner.add_test("模态栈: ESC 空栈开暂停菜单并暂停/恢复", _test_escape_pause_menu, true)
 	_runner.add_test("模态栈: 设置压过暂停菜单，ESC 逐层退栈", _test_settings_over_pause, true)
-	_runner.add_test("模态栈: 占位面板同类单例（提到栈顶/替换）", _test_placeholder_singleton, true)
+	_runner.add_test("模态栈: 帝国面板同类单例（提到栈顶/替换）", _test_empire_panel_singleton, true)
 	_runner.add_test("模态栈: 确认框 ESC = 取消", _test_confirm_escape_cancel, true)
 	_runner.add_test("模态栈: 存档面板经栈开合", _test_save_panel_stack, true)
 	_runner.add_test("模态栈: StickScreen 自带暂停与栈暂停不互相抢恢复", _test_dual_pause_ownership, true)
@@ -50,12 +50,15 @@ func _run_tests_async() -> void:
 
 
 ## 数 ModalOverlay 下的占位面板实例数（同类单例断言用）
-func _overlay_placeholder_count(gr: Node) -> int:
+## ModalOverlay 上的帝国功能面板实例数（真面板按工厂节点名计；占位回退名兼容）
+func _overlay_empire_count(gr: Node) -> int:
+	var names := ["SkillLedgerPanel", "LogisticsNetworkPanel", "OverviewReportPanel",
+			"AchievementWallPanel"]
 	var n: int = 0
 	var overlay: Control = gr.ui_root.get_slot("ModalOverlay") if gr.ui_root != null else null
 	if overlay != null:
 		for child in overlay.get_children():
-			if child.name.begins_with("UIPlaceholder_"):
+			if String(child.name) in names or String(child.name).begins_with("UIPlaceholder_"):
 				n += 1
 	return n
 
@@ -106,8 +109,8 @@ func _test_settings_over_pause() -> void:
 	_runner.assert_false(TimeManager.is_paused(), "栈空应恢复")
 
 
-## 占位面板同类单例：同预设重复触发提到栈顶（不叠加）；换预设替换；ESC 逐层退栈
-func _test_placeholder_singleton() -> void:
+## 帝国面板同类单例：同预设重复触发提到栈顶（不叠加）；换预设替换；ESC 逐层退栈
+func _test_empire_panel_singleton() -> void:
 	var gr := _helper.game_root
 	var pm: Control = gr.get_pause_menu_panel() if gr.has_method("get_pause_menu_panel") else null
 	var stack: Node = gr.ui_root.get_modal_stack()
@@ -120,8 +123,9 @@ func _test_placeholder_singleton() -> void:
 	var first_ok: bool = await TestHelpers.await_condition(
 			func() -> bool: return stack.get_entry(UIModalStack.Layer.EMPIRE_PANEL) != null,
 			2.0, "首次打开占位面板入栈")
-	_runner.assert_true(first_ok, "首次打开应有占位面板")
+	_runner.assert_true(first_ok, "首次打开应有技能台账面板")
 	var first: Control = stack.get_entry(UIModalStack.Layer.EMPIRE_PANEL)
+	_runner.assert_equal(String(first.name), "SkillLedgerPanel", "K 应打开真技能台账")
 	gr._open_placeholder_panel("tech_tree")
 	var raised: bool = await TestHelpers.await_condition(
 			func() -> bool: return stack.get_entry(UIModalStack.Layer.EMPIRE_PANEL) == first,
@@ -133,19 +137,18 @@ func _test_placeholder_singleton() -> void:
 	var replaced: bool = await TestHelpers.await_condition(
 			func() -> bool:
 				var cur: Control = stack.get_entry(UIModalStack.Layer.EMPIRE_PANEL)
-				return cur != null and cur != first and _overlay_placeholder_count(gr) == 1,
+				return cur != null and cur != first and _overlay_empire_count(gr) == 1,
 			2.0, "换预设替换旧实例")
 	_runner.assert_true(replaced, "换预设应替换旧实例")
 	var second: Control = stack.get_entry(UIModalStack.Layer.EMPIRE_PANEL)
-	var second_preset: Dictionary = second.get("_preset") if second != null and second.get("_preset") is Dictionary else {}
-	_runner.assert_equal(second_preset.get("id", ""), "empire_overview", "新实例应为总览报表预设")
-	_runner.assert_equal(_overlay_placeholder_count(gr), 1, "同类单例：ModalOverlay 只应有 1 个占位面板实例")
-	# ESC → 逐层退栈：占位面板 → 暂停菜单 → 空
+	_runner.assert_equal(String(second.name), "OverviewReportPanel", "新实例应为总览报表真面板")
+	_runner.assert_equal(_overlay_empire_count(gr), 1, "同类单例：ModalOverlay 只应有 1 个帝国面板实例")
+	# ESC → 逐层退栈：帝国面板 → 暂停菜单 → 空
 	gr._handle_escape()
 	var ph_closed: bool = await TestHelpers.await_condition(
 			func() -> bool: return not stack.is_open(UIModalStack.Layer.EMPIRE_PANEL),
-			2.0, "ESC 关占位面板")
-	_runner.assert_true(ph_closed, "ESC 应关占位面板")
+			2.0, "ESC 关帝国面板")
+	_runner.assert_true(ph_closed, "ESC 应关帝国面板")
 	_runner.assert_true(pm.visible, "ESC 后应恢复暂停菜单")
 	gr._handle_escape()
 	var pm_closed: bool = await TestHelpers.await_condition(

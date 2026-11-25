@@ -319,3 +319,25 @@ const L3_PLAYER_GLOW_WIDTH := 4.0
 const L3_PLAYER_GLOW_SCREEN_CAP := 8.0
 ## F3 调试编号
 const L3_LABEL_SIZE := 40.0
+
+# ────────────────────── 战争标记（M3 战争情报，三视图共用）──────────────────────
+## 「哪里在打」地图叠加标记：交叉双线（交战叉）+ 攻方色实心点 + 脉冲扩散环。
+## 攻方色 = PoliticalLut 政权色（与政治图同源）；本组只定几何/线宽与兜底色，
+## 尺寸屏幕像素口径（绘制时 ÷zoom 换算成地图单位）。
+
+## 交叉双线兜底色（攻方色解析失败时的中性警示墨；WARN 同族不透明落定值）
+const WAR_CROSS_COLOR := Color(0.82, 0.28, 0.18, 0.95)
+## 交叉双线半臂长（屏幕像素；整省视野下仍可判读的标定值）
+const WAR_CROSS_RADIUS := 9.0
+## 交叉双线宽（屏幕像素）
+const WAR_CROSS_WIDTH := 2.5
+## 攻方色实心点半径（屏幕像素）
+const WAR_DOT_RADIUS := 3.0
+## 常驻外环半径/宽（屏幕像素；攻方色描边——「这座城正被它打」）
+const WAR_RING_RADIUS := 13.0
+const WAR_RING_WIDTH := 2.0
+## 脉冲扩散环：起止半径/周期/初始透明度（玩家位置脉冲同语法，地图单位的告警语义）
+const WAR_PULSE_FROM := 11.0
+const WAR_PULSE_TO := 30.0
+const WAR_PULSE_PERIOD := 1.8
+const WAR_PULSE_ALPHA := 0.55

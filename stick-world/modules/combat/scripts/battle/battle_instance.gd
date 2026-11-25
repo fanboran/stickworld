@@ -11,17 +11,22 @@ extends Node
 ##
 ## 状态流转：PREPARING -> ENGAGED -> ATTACKER_WIN / DEFENDER_WIN / DRAW
 ##
-## victory 语义（C2 征服循环）：battle_ended(battle_id, victory) 的 victory = **玩家阵营胜**
+## victory 语义：battle_ended(battle_id, victory) 的 victory = **玩家阵营胜**
 ## （_player_faction 与胜方一致），非攻方胜。未 set_player_faction 时默认攻方 = 旧测试兼容。
-## 收敛口径（裁决【删溃逃、立避战】）：打到一方失去作战能力（全灭）或相持超时
-## 兵力判收束；避战是战术行为不改变有效战力，不参与收束判定。
+## 收敛口径：打到一方失去作战能力（全灭）或相持超时兵力判收束；避战是战术行为
+## 不改变有效战力，不参与收束判定。
 
+const ScriptBattleContext := preload("res://modules/combat/scripts/battle/battle_context.gd")
 const ScriptCoverSystem := preload("res://modules/combat/scripts/battle/cover_system.gd")
 const StickProf := preload("res://core/services/stick_prof.gd")
 const ScriptTeamAi := preload("res://modules/combat/scripts/battle/team_ai.gd")
 const ScriptTeamAiProfiles := preload("res://modules/combat/scripts/battle/team_ai_profiles.gd")
 ## D 刀：数据化批模拟内核（ProjectSettings sim/battle_sim 开关，见 BattleSim.is_enabled）
 const ScriptBattleSim := preload("res://modules/combat/scripts/battle/battle_sim.gd")
+## 攻城子域（结构登记/阶段/阻挡钳边/敌结构序列；状态在子域，facade 留本类）
+const ScriptSiegeBattle := preload("res://modules/combat/scripts/siege/siege_battle.gd")
+## 出生朝向落定子域（裁决#21c；挂起队列随迁）
+const ScriptSpawnFacing := preload("res://modules/combat/scripts/battle/spawn_facing.gd")
 const ScriptCrowdRenderer := preload("res://modules/stick_rig/api.gd").CROWD_RENDERER_SCRIPT
 
 # ─────────────────────────────── 信号 ────────────────────────────────
@@ -74,20 +79,19 @@ var _casualties_attacker: int = 0
 ## 防守方伤亡数（死亡）
 var _casualties_defender: int = 0
 ## 相持超时上限（秒；<= 0 = 不限）——超时按剩余兵力判（多者胜，平局按守方胜），
-## 防长期相持永不收敛（结束判定补全；由开战调用方按需设置）
+## 防长期相持永不收敛（由开战调用方按需设置）
 var duration_limit: float = 0.0
 ## 收束原因（"annihilation" / "mutual" / "timeout"；结算摘要与测试用）：
 ## annihilation=全灭、mutual=双方同时归零、timeout=相持超时。
-## 输赢口径 = 全面战争式打到一方失去作战能力（全灭/超时兵力判；
-## 旧"斩首即败"为 AI 线自立开发态规则，已整体退役）
+## 输赢口径 = 全面战争式打到一方失去作战能力（全灭/超时兵力判）
 var _end_reason: String = ""
 ## 收束瞬间双方存活数（_end 清空列表前快照，供结算摘要；监听方不必回查已释放实例）
 var _final_alive_attacker: int = 0
 var _final_alive_defender: int = 0
-## 每目标当前攻击者数（防集火重叠；反编译参考实装 A 的 TODO 落地）。
+## 每目标当前攻击者数（防集火重叠）。
 ## 结构：target.instance_id -> {"attackers": {attacker_iid: 最后登记 msec}}。
-## 计数按新鲜窗口衰减（审计 P1-3）：攻击者停手超过窗口后自动失效，
-## 无需依赖 unregister_attacker 被正确调用（原"只增不减"导致集火分配逐渐失真）。
+## 计数按新鲜窗口衰减：攻击者停手超过窗口后自动失效，
+## 无需依赖 unregister_attacker 被正确调用。
 var _target_attackers: Dictionary = {}
 ## 阵营 AI 姿态机（P6 TeamAi 直译）：faction -> TeamAi（注册制，未注册不创建 = 零开销零回归）
 var _team_ai: Dictionary = {}
@@ -103,18 +107,29 @@ var _crowd: ScriptCrowdRenderer = null
 ## 地图上实体宿主节点路径（由 BattleDirector 装配注入，真相源
 ## WorldAPI.PATH_MAP_ENTITY_HOST；combat 不反向依赖 world 模块）
 var _entity_host_path: NodePath = NodePath()
+## 战斗账面语境（攻/守方政权 + 目标城，见 battle_context.gd；null = 无账面语境，
+## 结算只发战斗信号、不动 WorldState 账面——旧野战/演练场路径零回归）
+var _context: ScriptBattleContext = null
+## 攻城子域（null = 野战；register_siege_structure 时惰性建）
+var _siege: ScriptSiegeBattle = null
+## 出生朝向落定子域（setup 装配，生命周期同本实例）
+var _facing: ScriptSpawnFacing = null
 
 
 # ─────────────────────────────── 生命周期 ────────────────────────────────
 
 ## 初始化：注入地图与实体宿主路径，创建掩体系统。
-func setup(map: Node2D, entity_host_path: NodePath = NodePath()) -> void:
+## context 可选：战斗账面语境（攻/守方政权 + 目标城）；缺省 null = 无账面语境。
+func setup(map: Node2D, entity_host_path: NodePath = NodePath(),
+		context: ScriptBattleContext = null) -> void:
 	# 树序契约固化（SIM_FIRST_PRIORITY 注释）：负优先组先于单位节点推进
 	process_physics_priority = SIM_FIRST_PRIORITY
 	_map = map
 	_entity_host_path = entity_host_path
+	_context = context
 	_cover = ScriptCoverSystem.new()
 	_cover.setup(map)
+	_facing = ScriptSpawnFacing.new(self)
 	# D 刀 A/B 开关：启用时参战 AI 单位模拟状态进 BattleSim（移动/分离/冷却/
 	# 命中时序批处理）；接管单位不注册（玩家交互链不动）
 	if ScriptBattleSim.is_enabled() and map != null and is_instance_valid(map):
@@ -139,6 +154,9 @@ func setup(map: Node2D, entity_host_path: NodePath = NodePath()) -> void:
 		_crowd.setup(host_parent,
 				float(map.ground_y) if "ground_y" in map else 0.0,
 				float(map.ground_bottom) if "ground_bottom" in map else 1024.0)
+	# 攻城障碍钳边接线（sim 运动链经 grid 查宿主攻城子域；野战 siege_host 不影响）
+	if _sim != null:
+		_sim.grid.siege_host = self
 
 
 ## 添加参战单位。
@@ -169,46 +187,7 @@ func add_unit(unit: Node, faction: int) -> void:
 		_units_attacker.append(unit)
 	else:
 		_units_defender.append(unit)
-	_settle_spawn_facing(unit, faction)
-
-
-## 出生朝向统一落定（裁决#21c）：所有出生路径（战场遭遇/驻军/召唤/测试夹具）都经
-## add_unit 登记，故朝向在此一次性落定——朝**敌军一侧的质心**。历史只有观察场在
-## 出生点自己设了朝向，生产路径全军保持默认 _facing=+1（背敌），开局肉眼可见
-## "橘方转身"。先出生的一侧（对面还没有单位）挂起，对面首个单位登记时补定。
-var _face_pending: Array = []
-
-
-func _settle_spawn_facing(unit: Node, faction: int) -> void:
-	if not unit.has_method("face_towards") or not unit.has_method("get_faction"):
-		return
-	if not (unit is Node2D):
-		return
-	var foes: Array = _units_defender if faction == FACTION_ATTACKER else _units_attacker
-	var cx: float = 0.0
-	var n: int = 0
-	for f in foes:
-		if is_instance_valid(f) and not (f.has_method("is_dead") and f.is_dead()):
-			cx += (f as Node2D).global_position.x
-			n += 1
-	if n == 0:
-		if not _face_pending.has(unit):
-			_face_pending.append(unit)
-		return
-	cx /= float(n)
-	unit.face_towards(Vector2(cx, (unit as Node2D).global_position.y))
-	if _face_pending.is_empty():
-		return
-	# 挂起方补定：挂起单位要面朝**自己的敌人**＝刚登记的触发者（对面阵营）。
-	# 不能用触发者的 foes 质心——那是挂起方自己一侧：先出生一侧全员挂起、
-	# 对面首个单位触发补定时，旧实现把整军 face_towards(自方质心)＝开局
-	# 集体背敌（2026-10-12 验收图复现，face trace 全员瞄同一点实锤）。
-	var pend: Array = _face_pending
-	_face_pending = []
-	for p in pend:
-		if is_instance_valid(p) and p is Node2D \
-				and p.has_method("get_faction") and p.get_faction() != unit.get_faction():
-			p.face_towards((unit as Node2D).global_position)
+	_facing.settle(unit, faction)
 
 
 ## 开始战斗（PREPARING -> ENGAGED）
@@ -312,9 +291,7 @@ func unregister_attacker(target: Node, attacker: Node) -> void:
 
 ## 查询某目标当前被几个单位攻击（TargetFinder 防集火过滤用）。
 ## 只统计新鲜窗口内（ATTACKER_FRESH_WINDOW_MS）仍登记的攻击者，
-## 过期项顺带惰性清理——修复原"只增不减"导致的集火分配失真（审计 P1-3）。
-## 战斗性能优化：直接迭代字典 + 复用过期键暂存数组——原 `.keys()` + 临时
-## expired 数组在混战中每秒数万次调用下是稳定的分配热点（语义不变）。
+## 过期项顺带惰性清理；复用过期键暂存数组避免热路径临时分配。
 var _expired_keys_buf: Array = []
 
 func get_attacker_count(target: Node) -> int:
@@ -344,9 +321,10 @@ func get_attacker_count(target: Node) -> int:
 
 # ─────────────────────────────── 查询 API ────────────────────────────────
 
-## 获取某阵营的所有敌人（含已死亡，调用方需自行过滤）
+## 获取某阵营的所有敌人（含已死亡与敌结构，调用方需自行过滤）
 func get_enemies_of(faction: int) -> Array:
-	return _units_defender if faction == FACTION_ATTACKER else _units_attacker
+	var base: Array = _units_defender if faction == FACTION_ATTACKER else _units_attacker
+	return base + (_siege.enemies_for(faction) if _siege != null else [])
 
 
 ## 获取某阵营的所有盟友
@@ -354,9 +332,7 @@ func get_allies_of(faction: int) -> Array:
 	return _units_attacker if faction == FACTION_ATTACKER else _units_defender
 
 
-## 存活敌对单位列表（战斗性能优化：每物理帧过滤缓存一次——
-## 此前每个目标选择调用方都在循环里逐个 has_method+is_dead 鸭式判死，
-## 196 单位混战每秒数万次纯浪费；所有消费方本就跳过死者，语义不变）
+## 存活敌对单位列表（每物理帧过滤缓存一次；消费方只跳过死者）
 func get_alive_enemies_of(faction: int) -> Array:
 	_rebuild_alive_cache()
 	return _alive_defender if faction == FACTION_ATTACKER else _alive_attacker
@@ -388,6 +364,11 @@ func _rebuild_alive_cache() -> void:
 	for u in _units_defender:
 		if u != null and is_instance_valid(u) and not (u.has_method("is_dead") and u.is_dead()):
 			_alive_defender.append(u)
+	# 攻城结构并入敌序列（攻方可见守方城门/墙/房，守方可见攻方器械——
+	# 结构不入 _units_*，胜负清点/编制统计不受影响）
+	if _siege != null:
+		_alive_attacker.append_array(_siege.enemies_for(FACTION_DEFENDER))
+		_alive_defender.append_array(_siege.enemies_for(FACTION_ATTACKER))
 
 
 static func _is_alive_unit(u) -> bool:
@@ -532,11 +513,8 @@ func get_player_faction() -> int:
 
 # ─────────────────────────────── 内部 ────────────────────────────────
 
-## 检查胜负条件（裁决【删溃逃、立避战】后两路收束）：一方全灭 → 歼灭；
-## 相持超时按剩余兵力判（兜底）。
-## 旧"溃散收敛"（有效战力含 is_routed 扣除）与"TeamAi 指挥层撤离 departed"
-## 兜底均已随裁决退役：避战是战术行为不改变有效战力，避战中的单位被打仍还手，
-## 战斗照常由歼灭/超时收束。
+## 检查胜负条件（两路收束）：一方全灭 → 歼灭；相持超时按剩余兵力判（兜底）。
+## 避战是战术行为不改变有效战力——避战中的单位被打仍还手，战斗由歼灭/超时收束。
 func _check_victory() -> void:
 	# 存活快照先行（结算摘要 alive 字段任何收束路径都齐备）
 	var a_alive: int = _count_alive(_units_attacker)
@@ -557,7 +535,9 @@ func _check_victory() -> void:
 
 
 ## 结算摘要（battle_ended 后的数据载荷；_end 已清空列表，故用收束快照）：
-## result/reason/duration/player_wins/player_faction/casualties/alive
+## result/reason/duration/player_wins/player_faction/casualties/alive/context。
+## context = 战斗账面语境（BattleContext 对象，null = 无账面语境；消费端
+## BattleOutcomeSink 按此决定是否写回 WorldState 账面）
 func get_summary() -> Dictionary:
 	return {
 		"result": _state,
@@ -573,7 +553,32 @@ func get_summary() -> Dictionary:
 			FACTION_ATTACKER: _final_alive_attacker,
 			FACTION_DEFENDER: _final_alive_defender,
 		},
+		"context": _context,
 	}
+
+
+## 战斗账面语境（battle_context.gd；无则为 null）
+func get_context() -> ScriptBattleContext:
+	return _context
+
+
+# ─────────────────────────────── 攻城（子域 facade）────────────────────────────────
+
+## 登记攻城结构（SiegeStructure.make 后调用；首次登记惰性建子域）
+func register_siege_structure(n: Node) -> void:
+	if _siege == null:
+		_siege = ScriptSiegeBattle.new(self)
+	_siege.register_structure(n)
+
+
+## 存活结构列表（器械动线/演练场分镜消费）
+func get_siege_structures() -> Array:
+	return _siege.structures if _siege != null else []
+
+
+## 攻城子域（阶段/城门引用/钳边查询；null = 野战）
+func get_siege() -> ScriptSiegeBattle:
+	return _siege
 
 
 ## 存活计数：死亡计非存活
@@ -586,11 +591,6 @@ func _count_alive(units: Array) -> int:
 			continue
 		n += 1
 	return n
-
-
-## （_count_effective 已随裁决【删溃逃、立避战】删除：有效战力=未死，
-## 即 _count_alive 本身；避战是战术行为不再扣有效战力，战斗收敛走
-## 歼灭 / duration_limit 兜底）
 
 
 func _end(result: State, reason: String = "annihilation") -> void:

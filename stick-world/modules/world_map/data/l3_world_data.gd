@@ -161,6 +161,12 @@ func get_l1(label: int) -> Dictionary:
 	return _l1_by_label.get(label, {})
 
 
+## 城块条目（label → l3_city tiles 条目：polygons/centroid/state_id 等）。
+## 消费端：L3 城块归属覆染层（C4）/ 战争标记定位（M3）；查无返回空 Dictionary。
+func get_city_tile(label: int) -> Dictionary:
+	return _city_by_label.get(label, {})
+
+
 func get_region_color(_label: int) -> Color:
 	# 从 mask 采样该地区的一个像素取色（无独立色表）
 	return Color(0.6, 0.8, 1.0)

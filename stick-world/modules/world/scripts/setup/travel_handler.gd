@@ -29,7 +29,9 @@ func find_player_entity() -> Node2D:
 	if _root == null:
 		return null
 	var map: Node2D = _root.get_current_map()
-	if map == null:
+	if map == null or not map.has_method("get_entities"):
+		# map_loaded 期间消费方（死亡服务/载入链）会查玩家；测试/过渡地图可能是
+		# 无实体接口的裸 Node2D——按"无玩家"返回，不抛错中断 map_loaded 监听链。
 		return null
 	for e in map.get_entities():
 		if e is CharacterBody2D and e.has_method("is_user_controlled") and e.is_user_controlled():

@@ -83,6 +83,13 @@ func build_pack(label: int) -> Dictionary:
 			"%s/l1_world.json" % base_dir, base_dir, true)
 	if data == null or data.tiles.is_empty():
 		return {}
+	# 运行时归属对齐（C4）：包数据是生成期静态快照，装载晚于易手时按查表钩子
+	# （控制器注入 api.get_tile_owner）改写 tile.owner_state_id，防陈旧染色
+	if _h.tile_owner_lookup.is_valid():
+		for tile in data.tiles:
+			var owner := str(_h.tile_owner_lookup.call(tile.tile_id))
+			if not owner.is_empty():
+				tile.owner_state_id = owner
 	var offset := Vector2(data.world_origin - _h._data.world_origin)
 	var clip := clip_rect_for(label)
 	var prov_polys := province_polys_for(label)
@@ -100,6 +107,23 @@ func build_pack(label: int) -> Dictionary:
 		"blob_rect": Rect2(),
 		"blob_ready": false,
 	}
+
+
+## 归属改写后的邻包 mesh 重建（C4，宿主 apply_tile_owner 调用）：逐包改写
+## tile.owner_state_id（快照与宿主同键口径）并按新归属重烘该省填充 mesh。
+func apply_owner(tile_key: String, owner_id: String) -> void:
+	for pack in _h._nb_packs:
+		var data: L1WorldData = pack.get("data", null)
+		if data == null:
+			continue
+		var hit := false
+		for tile in data.tiles:
+			if tile.tile_id == tile_key:
+				tile.owner_state_id = owner_id
+				hit = true
+		if hit:
+			pack["mesh"] = build_fill_mesh(data, pack.get("offset", Vector2.ZERO),
+					pack.get("clip", Rect2()), province_polys_for(int(pack.get("label", 0))))
 
 
 ## 邻包目录（label → l1_packs/l1_%03d；该包不存在时回退出生省根目录，仍不存在返回空串）

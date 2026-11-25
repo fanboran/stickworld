@@ -15,6 +15,18 @@ extends RefCounted
 ## 消费方经本契约取 PackedScene，不跨模块 preload 场景内部路径（audit_deps 口径）
 const WORLD_SCENE: PackedScene = preload("res://modules/hd2d/scenes/hd2d_world.tscn")
 
+
+## 烘卡元数据 JSON 检索链（相对 tex 根的路径，如 "proto25d/cards.json"）：
+## 烘焙工作区 temp/（烘卡机上的最新产物）优先 → 随包镜像 tex/ 兜底（新机器
+## clone 后不跑 Blender 也能玩）。hd2d_world._load_meta_json 与 CityGen 布局
+## 生成（卡宽/道具表）共用同一检索序——新机器没有 temp/ 时两者读同一份镜像。
+static func meta_json_paths(rel: String) -> PackedStringArray:
+	var root := ProjectSettings.globalize_path("res://")
+	return PackedStringArray([
+		root.path_join("temp/" + rel),
+		"res://modules/hd2d/assets/tex/" + rel,
+	])
+
 # ─────────────────────────────── 模式注入（add_child 前设属性）────────────────────────────────
 ## 布局驱动模式（算法村）：layout_name = tex 布局 JSON 名（hd2d_layouts/<名>.json）；
 ## 空 = 手摆主街。
@@ -26,14 +38,33 @@ const WORLD_SCENE: PackedScene = preload("res://modules/hd2d/scenes/hd2d_world.t
 ## - set_cam_zoom(user_zoom: float) 滚轮缩放（与 2D 逐像素 1:1）
 ## 昼夜（2D CanvasModulate 够不到 3D，宿主读 game_time 后切档）
 ## - set_light_mode(mode: String)  "day" / "night"（幂等可反复调）
+## 天气（雨层 weather/hd2d_rain.gd：EnvironmentSystem 在树时自动轮询其组态，
+## 宿主无需手动推；无环境系统的独立渲染/工装经 **rain 成员**直驱（baker 同款
+## 成员 duck 口径））
+## - rain.set_weather(name: String, intensity: Variant = "normal")
+##   name ∈ "clear"/"rain"；intensity 为 "light"/"normal"/"heavy" 档名或 0~1 数值
+## - rain.get_weather() -> String
 ## 碰撞/引导（宿主映射成 2D 静态体与 Area2D）
 ## - get_solid_rects() -> Array    实心区间 [x0,x1,y0,y1]（建筑地基带/道具点障碍/城墙整带）
 ## - get_gates() -> Array          城门洞表 [{x, y0, y1}]；空 = 无墙无门（战场）
 ## - get_wall_x() -> float         墙线（格）
 ## 摆放与查询
 ## - spawn_nature_card_at(card: String, x_px: float, y_px: float)  资源点 → PBR 卡随点落
+## - spawn_card_at(card: String, x_px: float, y_px: float, opts: Dictionary = {}) -> Node3D
+##   通用落卡（攻城/工装）：卡名在建筑/道具/自然物三库联合检索（cards.json /
+##   props.json / nature.json），建筑卡带接地影；坐标换算同 spawn_nature_card_at
+##   （x/24 格、y−516 纵深格、地面标高 0）。opts：{ skyline: bool }。返回卡
+##   MeshInstance3D（null = 无此卡/贴图缺失）——调用方持有引用自行管理损毁表现。
+## - spawn_wall_run(x_px: float, z0_px: float, z1_px: float, tier: int) -> Node3D
+##   攻城城墙段：生产城墙同款石盒+垛口，沿纵深（z）走向；tier 1/2/3 选档
+##   （夯土矮墙/标准石墙/大型石墙）。返回段根 Node3D（调用方管理损毁 visible）。
 ## - get_open_work_sites() -> Array  露天工位（台面铁砧等，TownLife duck 消费）
 ## - get_layout_width() -> float     布局街宽（格；布局驱动模式）
+## 内景（interiors 域组件，前墙化开/剖视内景接线，规格《建筑室内结构》）
+## - interiors.has_interior_for_card(card: String) -> bool   卡是否有可接内景（34 def 目录 + 资产在盘）
+## - interiors.get_states() -> Array                         条目快照 [{card,def,x_px,inside,alpha}]（工装/调试消费）
+## - interiors.entry_count() -> int                          已接内景的前排卡数
+## - interiors.set_inside_at(x_px: float, on: bool)          按世界 x 直驱进出（dev 工装；生产触发走 Area2D 交互区）
 ## 小地图（宿主 Hd2dMapBase duck 取 baker 域组件 `_hd.get("baker")`，去抖机器在 baker 侧）
 ## - baker.bake_for_map(帧参数…, sink)  首烘底图（含 headless 守卫），完成后回调 sink 派发纹理
 ## - baker.request_rebake()            脏重烘请求（防抖轮询由 baker 驱动）

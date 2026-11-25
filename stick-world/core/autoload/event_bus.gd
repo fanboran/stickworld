@@ -30,6 +30,11 @@ extends Node
 @warning_ignore("unused_signal") signal game_paused
 @warning_ignore("unused_signal") signal game_resumed
 
+# ─────────────────────────────── 世界演化（M2 账面层）───────────────────────
+# 日脉冲（无参纯节拍）：EnvironmentSystem 昼夜钟跨 24 回绕发射；
+# 消费方 SystemSetup 核心域接线 → WorldLedger.advance_day（离屏城账面推进）
+@warning_ignore("unused_signal") signal world_day_advanced
+
 # ─────────────────────────────── 资源 / 经济 ────────────────────────────────
 # 资源变化/不足信号：由 resources/api.gd 自建信号承担（4 参），EventBus 不重复声明
 
@@ -53,11 +58,60 @@ extends Node
 ## 监听方不必回查已 queue_free 的 BattleInstance。
 ## 发射方：BattleInstance._end
 @warning_ignore("unused_signal") signal battle_settled(battle_id: String, summary: Dictionary)
+# 领土易手（BattleOutcomeSink -> 叙事/情报类消费端）：守方战败"打赢即易手"落地时发射
+# （完整版蓝图 §3.2，征服外壳 C1）。settlement_id = 目标城聚落 id；from/to_faction =
+# 变更前后政权 id（WorldState.factions 键口径）。战略图染色不走本信号——
+# sink 直调 world_map api.set_tile_owner（归属染色管道预定接线入口）；
+# 本信号供编年史/战争情报/成政权节点判定等后续批次消费。
+## 发射方：BattleOutcomeSink._on_battle_settled
+@warning_ignore("unused_signal") signal territory_captured(settlement_id: String, from_faction: String, to_faction: String)
+# 地块归属变更广播（C4 全消费端同步）：world_map api.set_tile_owner（归属累积表
+# 唯一入口，战斗结算/离屏战争/成政权声明都汇于此）应用易手后发射。tile_key =
+# 城块染色口径 id（"city_%03d"，L1 包 tile_id 同键）；from/to_owner = 变更前后
+# 政权 id（WorldState.factions 键口径）。消费端：L3 城块覆染层 / L1 政权列表与
+# 详情面板刷新等战略图即时知情链路；写作方只经 set_tile_owner，不直发本信号。
+## 发射方：world_map api.set_tile_owner
+@warning_ignore("unused_signal") signal territory_owner_changed(tile_key: String, from_owner: String, to_owner: String)
+# 战争开始（WorldWarLedger -> 战略图战争情报 M3）：离屏账面对推开战即广播。
+# war_id = 账本 pair_key（"攻>守"，战场唯一键）；target_settlement_id = 目标城
+# 聚落 id；attacker/defender_faction = 政权 id（WorldState.factions 键口径）。
+## 发射方：WorldWarLedger._declare_wars
+@warning_ignore("unused_signal") signal war_started(war_id: String, target_settlement_id: String, attacker_faction: String, defender_faction: String)
+# 战争收场（WorldWarLedger -> 战略图战争情报 M3）：outcome ∈ {captured 攻占易手,
+# defended 守城战守方胜, abandoned 放弃/耗尽, void 一方灭国清算就地终结}。
+# 与 war_started 同键成对；captured 时 territory_captured 已先行易手广播。
+## 发射方：WorldWarLedger._capture / _progress_wars / 灭国清算 / on_focus_defense_resolved
+@warning_ignore("unused_signal") signal war_ended(war_id: String, target_settlement_id: String, attacker_faction: String, defender_faction: String, outcome: String)
+# FOCUS 城真实守城战请求（WorldWarLedger -> world FocusDefenseService）：
+# 账本对玩家在场的 FOCUS 城宣战后，把「账面战争」升级为当前场景的真实战斗。
+# staging_ids = 攻方接壤城聚落 id（攻方兵力投影来源，结算时按阵亡扣账面）。
+# 发射前置：目标城 sim_tier=FOCUS ∧ owner=玩家 ∧ 玩家当前所在聚落 = 目标城；
+# 服务侧校验失败/战斗互斥时发 focus_defense_resolved(outcome="deferred")，
+# 账本把该战争降回账面推进（玩家不在该图时退化为账本结算）。
+## 发射方：WorldWarLedger._declare_wars / _progress_wars（账面转真实升级）
+@warning_ignore("unused_signal") signal focus_defense_requested(settlement_id: String, attacker_faction: String, defender_faction: String, staging_ids: Array)
+# FOCUS 守城战收场（world FocusDefenseService -> WorldWarLedger）：outcome ∈
+# {captured 攻方破城, defended 守方守住, deferred 未开战/降级账面, aborted 中途离图/读档取消}。
+# captured 时 BattleOutcomeSink 已先行写 owner 并广播 territory_captured；
+# 账本只按 outcome 收场自己的战争登记，不重复写归属（防双算）。
+## 发射方：FocusDefenseService
+@warning_ignore("unused_signal") signal focus_defense_resolved(settlement_id: String, attacker_faction: String, outcome: String)
+# 出征请求（战略图 UI -> ConquestLauncher，征服外壳 C2）：settlement_id = 目标城
+# 聚落 id（CityState.settlement_id 同键）。发射方（strategic_map_controller 转发
+# TravelDialog.attack_confirmed）先关战略图再发射；launcher 侧做完整校验
+# （防重入/账面/兵力/战斗互斥），拒绝时经 ui_notification 反馈原因。
+## 发射方：strategic_map_controller._on_attack_confirmed
+@warning_ignore("unused_signal") signal conquest_requested(settlement_id: String)
 # 战场规模脉动（BattleInstance -> 战斗氛围层/可观测性）：alive_units = 双方**存活**
 # 单位总数（接战规模的近似口径，伤亡会自然回落）。随胜负清点同拍（0.5s）低频广播，
 # start() 时先发一次初值；battle_ended 即战场消亡，不发 0（订阅方按 ended 收声）。
 ## 发射方：BattleInstance.start / _physics_tick
 @warning_ignore("unused_signal") signal battle_engagement_changed(battle_id: String, alive_units: int)
+# 镜头震屏请求（克制口径）：接管单位出手命中 / 接管单位被命中 → CameraRig。
+# intensity = 世界 px 偏移（1~3 量级）。AI 互殴不震屏——观战视角震屏只会晕，
+# 震屏只服务"玩家亲手打/被打"的临场感。
+## 发射方：WeaponStrike.do_strike（命中结算后）/ DamagePipeline.apply（接管目标受击后）
+@warning_ignore("unused_signal") signal camera_shake_requested(intensity: float)
 # 阵营 AI 姿态变更（TeamAi -> 调试 HUD/测试断言）：from/to_stance 值序
 # 0=GARRISON/1=DEFEND/2=ATTACK（对齐 dump Team.Stance 枚举序）
 @warning_ignore("unused_signal") signal team_ai_stance_changed(battle_id: String, faction: int, from_stance: int, to_stance: int, reason: String)
@@ -115,10 +169,26 @@ extends Node
 # ─────────────────────────────── UI 通用信号 ───────────────────────────────
 
 @warning_ignore("unused_signal") signal ui_notification(title: String, body: String, level: String)
+# 城街人物对话请求（units InteractionController -> world StreetDialogueService）：
+# npc_id = 实体 meta("dialogue_npc_id")，对应 config/dialogues/street_npcs.json。
+# 发射方只负责"玩家按交互键点了这个人"，对话内容/条件筛选归 world 侧服务。
+## 发射方：modules/units/scripts/entity/interaction_controller.gd try_interact
+@warning_ignore("unused_signal") signal dialogue_requested(npc_id: String)
 # 接管开始：UserControlInterface -> UI、Units、TimeManager
 @warning_ignore("unused_signal") signal user_control_started(entity)
 # 接管结束：UserControlInterface -> UI、Units、TimeManager
 @warning_ignore("unused_signal") signal user_control_ended(entity)
+# 玩家真身阵亡（StickmanEntity -> world PlayerDeathService）：带
+# meta("player_avatar")=true 的实体死亡时发射。语义是"玩家本人倒下"——
+# 惩罚（掉落部分行囊/铜币、在本方聚落复活、短暂虚弱）与 UI 提示由消费端统一落地；
+# 真身可能在玩家接管他人时（非 user_controlled）死亡，所以本信号不看接管态。
+## 发射方：modules/units/scripts/entity/entity_death.gd on_died
+@warning_ignore("unused_signal") signal player_avatar_died(entity)
+# 玩家当前接管单位阵亡（StickmanEntity -> world PlayerDeathService）：
+# 仅非真身的 user_controlled 实体死亡时发射（真身走 player_avatar_died）。
+# 语义 = 退出接管、无惩罚（实体按常规战损掉落/尸体淡出）。
+## 发射方：modules/units/scripts/entity/entity_death.gd on_died
+@warning_ignore("unused_signal") signal user_controlled_unit_died(entity)
 
 # ─────────────────────────────── 调试可见性（debug_gui → 生产解耦）──────────────────────────────
 # 调试覆盖层显隐广播：生产代码（如 resource_node 调试标签）订阅此信号，

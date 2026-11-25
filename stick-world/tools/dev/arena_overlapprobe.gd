@@ -7,7 +7,9 @@ extends Node
 ## 采样三点：出生完成即刻（分离推挤未起）/ +1s / +2s（分离是否自解）。
 ## headless 可跑。判定标准（创始人 2026-10-12）：初始状态碰撞箱零重合。
 
-const BOX := Vector2(40.0, 48.0)   # stickman_entity.tscn Collider 尺寸（固体箱 SWL 真值 0.75u×52）
+## 固体箱尺寸（stickman_entity.tscn Collider::RectangleShape2D_hs7ru；与
+## battle_sim.SOLID_HALF_W/H×2 同值。2026-11-24 可读性批 40×48→48×96）
+const BOX := Vector2(48.0, 96.0)
 const BOX_OFF := Vector2(8.5, 130.0)
 
 
@@ -77,16 +79,21 @@ func _sample(arena: Node, label: String) -> void:
 		var c: Vector2 = u.global_position + BOX_OFF
 		rects.append([Rect2(c - BOX * 0.5, BOX), u])
 	var pairs := []
+	var total_pairs := 0
 	var worst := 0.0
 	var cat_count := {}
 	for i in rects.size():
 		for j in range(i + 1, rects.size()):
 			var a: Rect2 = rects[i][0]
 			var b: Rect2 = rects[j][0]
-			if not a.intersects(b, true):
+			# 严格相交（排除贴边）：固体箱相邻贴边 = 合法站位，不是重叠
+			if not a.intersects(b, false):
 				continue
 			var ov: Vector2 = a.intersection(b).size
 			var depth: float = minf(ov.x, ov.y)
+			if depth <= 0.5:
+				continue
+			total_pairs += 1
 			worst = maxf(worst, depth)
 			var ca := _cat(rects[i][1])
 			var cb := _cat(rects[j][1])
@@ -104,7 +111,7 @@ func _sample(arena: Node, label: String) -> void:
 			if arena.get("_game_root") != null else null
 	var map_l: float = float(map.map_left) if map != null and "map_left" in map else 0.0
 	var map_r: float = float(map.map_right) if map != null and "map_right" in map else 0.0
-	print("[OverlapProbe] ── %s ── 单位 %d，重叠 %d 对，最深 %.0fpx" % [label, units.size(), pairs.size(), worst])
+	print("[OverlapProbe] ── %s ── 单位 %d，重叠 %d 对，最深 %.0fpx" % [label, units.size(), total_pairs, worst])
 	for k in cat_count:
 		print("[OverlapProbe]   类别 %s: %d 对" % [k, cat_count[k]])
 	for p in pairs:
@@ -128,7 +135,8 @@ func _sample(arena: Node, label: String) -> void:
 
 
 func _cat(u: Node) -> String:
-	if bool(u.get("guard_post")):
+	# guard_post 字段已随守位语义根除（裁决#36），保留兼容判读但不强转 bool
+	if u.get("guard_post") == true:
 		return "guard"
 	if u.has_method("get_rank") and u.get_rank() >= 3:
 		return "commander"

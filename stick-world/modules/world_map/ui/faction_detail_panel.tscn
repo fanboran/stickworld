@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3 uid="uid://c7fdetailpnl01"]
+
+[ext_resource type="Script" path="res://modules/world_map/ui/faction_detail_panel.gd" id="1_detail"]
+
+[node name="FactionDetailPanel" type="PanelContainer"]
+visible = false
+script = ExtResource("1_detail")

@@ -270,12 +270,10 @@ func _sync_character_render() -> void:
 			ch = _hd.spawn_character()
 			_char_map[id] = ch
 		alive[id] = ch
-		# user_controlled 玩家：脚下四角框走 3D（与 billboard 同空间同相机，
-		# 速度位置天然一致；2D 画布框在 HD-2D 图上会与角色脱钩）
+		# user_controlled 玩家：脚下四角框走 3D（同空间同相机；2D 画布框会与角色脱钩）
 		if ch.has_method("set_bracket_visible"):
 			ch.set_bracket_visible(e.has_method("is_user_controlled") and e.is_user_controlled())
-		# y 行走带 → 3D 纵深 z（道具/树的 z 同一映射，遮挡关系自动正确）；
-		# 线性格 1 格 = 32px——行走带前端即 3D 屏幕底沿锚线（z_near）
+			# y 行走带 → 3D 纵深 z（道具/树同一映射，遮挡自动正确）；1 格 = CELL_PX
 		var z: float = (body.position.y - depth_y_min) / CELL_PX
 		var vel: Vector2 = (body as CharacterBody2D).velocity if body is CharacterBody2D else Vector2.ZERO
 		var moving: bool = vel.length_squared() > 25.0
@@ -292,11 +290,9 @@ func _sync_character_render() -> void:
 					lift)
 			# 探针对账口：喂入时刻的原始 2D 坐标（零公式同空间比对用）
 			ch.last_fed_xz = Vector2(body.position.x, body.position.y)
-		# 动画镜像（战场观感重构批1 #8/#9）：优先走 visual_controller 镜像观测口
-		# ——单次变体（攻击/受击变体名）、同名重播序号（连续第二刀可见）、循环
-		# 速率（防脚底滑步）都从这出；无观测口（旧实体/桩）回落 _current_anim。
-		# 播完回切由实体侧软件计时驱动（visual_controller._physics_process），
-		# 回切后镜像自然换动画。
+		# 动画镜像（战场观感重构批1 #8/#9）：走 visual_controller 镜像观测口——
+		# 单次变体/同名重播序号/循环速率都从这出，无观测口回落 _current_anim；
+		# 播完回切由实体侧软件计时驱动，回切后镜像自然换动画。
 		var visual: Variant = body.get("_visual")
 		var has_visual: bool = visual != null and is_instance_valid(visual)
 		if ch.has_method("set_anim"):
@@ -316,12 +312,16 @@ func _sync_character_render() -> void:
 			if anim.is_empty():
 				anim = "walk" if moving else "idle"
 			ch.set_anim(anim, seq, swap)
+		# LOD 频率透传（规模化批）：实体侧档位频率 → 隐藏 rig 推进频率
+		#（-1 未下发保持全速；接管单位恒全速——玩家视点所在身体）
+		if ch.has_method("set_perf_tier"):
+			var uc_lod: bool = e.has_method("is_user_controlled") and e.is_user_controlled()
+			ch.set_perf_tier(2, 60.0 if uc_lod else float(e.get("lod_anim_hz")))
 		# 尸体渐隐（#8）：实体死亡后自身 modulate.a 由淡出 tween 逐帧压低，
 		# 镜像整卡透明度同步跟值——实体 queue_free 那帧卡已近全透明，无瞬删跳变
 		if ch.has_method("set_master_alpha") and body.has_method("is_dead") and body.is_dead():
 			ch.set_master_alpha(float((body as CanvasItem).modulate.a))
-		# 劳作进度镜像：2D 进度条挂 RigHost 已随街景隐藏，billboard 用自带
-		# 3D 头顶条（-1 = 隐藏）。采集/派工/搬运同源（set_action_progress 通道）
+		# 劳作进度镜像：billboard 自带 3D 头顶条（-1 = 隐藏；采集/派工/搬运同源）
 		if ch.has_method("set_work_progress") and body.has_method("get_action_progress"):
 			ch.set_work_progress(float(body.get_action_progress()))
 		# 武器/工具镜像：2D 骨架已隐藏，武器须挂进 billboard 内部骨架
@@ -334,6 +334,7 @@ func _sync_character_render() -> void:
 			# 只服务格挡判定（隐藏实例），视觉由镜像按同一规则挂进 billboard 骨架
 			if ch.has_method("set_shield_visible") and mount.has_method("shield_visual_enabled"):
 				ch.set_shield_visible(mount.shield_visual_enabled())
+		if ch.has_method("set_equip_skin"): ch.set_equip_skin(body.get_equip_skin())   # 护甲皮肤镜像（幂等）
 		# 盾姿态镜像（盾姿态分层，计划 5）：2D 侧换装依赖 rig（billboard 图为 null
 		# 不生效），经 VisualController 观测口拿当前生效 walk/idle 动画名，镜像层
 		# 自行换装（举盾行军 block_walk / 举盾待命 block_crouch 在 billboard 可见）
@@ -341,9 +342,9 @@ func _sync_character_render() -> void:
 				and visual.has_method("get_stance_anims") and ch.has_method("set_stance_anims"):
 			var stance: Dictionary = visual.get_stance_anims()
 			ch.set_stance_anims(str(stance.get("walk", "")), str(stance.get("idle", "")))
-		# 血条随骨架进 billboard：2D 血条切数据模式（停画、状态机照跑——
-		# 在战/掉血/悬浮/LOD 语义全留在实体侧），快照喂 billboard 内镜像。
-		# 2D 画布坐标与 3D 投影对不上，2D 直画会飘；数据模式 = 同一实现两处渲染
+		# 血条随骨架进 billboard：2D 血条切数据模式（停画、状态机照跑——在战/
+		# 掉血/悬浮/LOD 语义全留实体侧），快照喂镜像（画布坐标与 3D 投影对不上，
+		# 2D 直画会飘；数据模式 = 同一实现两处渲染）
 		var bar: Node = body.get_node_or_null("HealthBar")
 		if bar != null and bar.has_method("set_crowd_data_mode"):
 			bar.set_crowd_data_mode(true)
@@ -358,7 +359,6 @@ func _sync_character_render() -> void:
 			if ch != null and is_instance_valid(ch):
 				ch.queue_free()
 			_char_map.erase(id)
-
 
 ## 纵深融入（HD-2D 最佳实践第一层）：行走带 y → 实体视觉近大远小 + 接地感。
 ## 只缩 RigHost（视觉骨架），不碰碰撞体；实体体型缩放（_apply_scale）是稀有

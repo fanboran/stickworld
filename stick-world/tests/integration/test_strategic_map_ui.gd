@@ -6,6 +6,9 @@ extends Node
 ##   - SettlementTooltip 悬停内容：名称/级别/政权；map_id 非空显示双击提示（P6 起按
 ##     快速旅行可达性分文案：SELF=当前位置 / 可达=出发 / 不可达=走过去+原因），为空
 ##     显示"未开放进入"不误导（69 包外圈聚落）
+##   - 账面真值（M2 观测与消费侧）：tooltip 城入账时归属/人口/守军/档位接
+##     WorldState.cities（未入账回退静态）；政权面板行聚合实力 + 排序（玩家置顶）
+##     + 行点击打开政权详情面板（城市清单/定位都城全链）
 ##   - 视图互斥：L1（Tab）打开时 L3（含下钻 L2）自动收起（L1 层号低会被整个盖住）
 
 @warning_ignore("shadowed_global_identifier")
@@ -51,7 +54,9 @@ func _ready() -> void:
 	_runner.add_test("tooltip 聚落内容：名称/级别/政权/双击进入", _test_tooltip_content, true)
 	_runner.add_test("tooltip map_id 为空：未开放进入", _test_tooltip_enterable, true)
 	_runner.add_test("tooltip 空聚落/无数据：隐藏不误导", _test_tooltip_hidden, true)
-	_runner.add_test("归属行骨架：真值源接入前恒隐藏", _test_territory_tooltip_line, true)
+	_runner.add_test("tooltip 账面真值：有 CityState 显示归属/人口/守军（玩家 id→玩家政权）", _test_tooltip_truth, true)
+	_runner.add_test("归属行回退：城未入账保持隐藏", _test_territory_tooltip_line, true)
+	_runner.add_test("政权面板接账面：聚合实力列 + 排序（玩家置顶）+ 行点击开详情", _test_states_panel_truth, true)
 	_runner.add_test("P4 染色：政治填充按已占地块逐格覆盖（占多少染多少）", _test_owned_tile_dyeing, true)
 	_runner.add_test("P4 染色：政治图例含「我方疆域」条目（无则不空留）", _test_legend_player_entry, true)
 	_runner.add_test("邻省上下文：邻省纯灰阶 + 水体矢量 + 切省箭头环", _test_province_context, true)
@@ -419,10 +424,74 @@ func _esc_event() -> InputEvent:
 	return ev
 
 
-# ───────────────────── P4：疆域归属面（tooltip 归属行骨架 / 染色管道）─────────────────────
+# ───────────────────── P4：疆域归属面（tooltip 账面行 / 染色管道）─────────────────────
 
-## tooltip 归属行骨架：政权归属真值源接入（世界模型统一契约）前恒隐藏，
-## 且不影响 tooltip 其余内容。
+## tooltip 账面真值（M2 观测与消费侧）：城入账（WorldState.cities 命中）时
+## 归属政权名 / 人口 / 守军合计 / 档位走账面真值；玩家 id 显示「玩家政权」。
+## 注入独立 id 的假 CityState/FactionState 进 autoload，测毕清理还原。
+func _test_tooltip_truth() -> void:
+	if _tooltip == null:
+		_runner.assert_true(false, "前置装配缺失")
+		return
+	# 注入假世界（记录占用态防覆盖他套件数据）
+	var city := CityState.new()
+	city.settlement_id = "settlement_probe_truth"
+	city.tile_key = "city_probe_truth"
+	city.owner_state_id = "fac_truth"
+	city.level = 2
+	city.population = 123
+	city.garrison = {"stm_spear_001": 2, "stm_sword_001": 3}
+	var faction := FactionState.new()
+	faction.state_id = "fac_truth"
+	faction.name = "真值国"
+	var had_city: bool = WorldState.cities.has("settlement_probe_truth")
+	var had_faction: bool = WorldState.factions.has("fac_truth")
+	WorldState.register_city(city)
+	WorldState.register_faction(faction)
+	var tile := L1TileDef.new()
+	tile.tile_id = "probe_truth_tile"
+	tile.owner_state_id = "fac_truth"
+	var s := SettlementRef.new()
+	s.settlement_id = "settlement_probe_truth"
+	s.name = "探针真值城"
+	s.level = 1
+	s.map_id = "probe_truth_map"
+	tile.settlement = s
+	_tooltip.update_for_tile(tile)
+	_runner.assert_true(_tooltip.visible, "tooltip 显示")
+	_runner.assert_true(_tooltip._territory_label.visible, "城入账时账面行显示")
+	_runner.assert_true(_tooltip._territory_label.text.contains("123"),
+			"人口接账面真值（实测 %s）" % _tooltip._territory_label.text)
+	_runner.assert_true(_tooltip._territory_label.text.contains("守军 5"),
+			"守军按 garrison 求和 2+3（实测 %s）" % _tooltip._territory_label.text)
+	_runner.assert_true(_tooltip._owner_label.text.contains("真值国"),
+			"归属政权名接账面（实测 %s）" % _tooltip._owner_label.text)
+	_runner.assert_true(_tooltip._level_label.text.contains("T2"),
+			"档位接 CityState.level（静态 level=1，账面=2，实测 %s）" % _tooltip._level_label.text)
+	# 玩家 id：注册玩家政权后归属行显示「玩家政权」（生产由 start_new_run 注册）
+	var had_player: bool = WorldState.factions.has("player")
+	if not had_player:
+		var pf := FactionState.new()
+		pf.state_id = "player"
+		pf.name = "玩家政权"
+		WorldState.register_faction(pf)
+	city.owner_state_id = "player"
+	tile.owner_state_id = "player"
+	_tooltip.update_for_tile(tile)
+	_runner.assert_true(_tooltip._owner_label.text.contains("玩家政权"),
+			"玩家 id 显示「玩家政权」（实测 %s）" % _tooltip._owner_label.text)
+	# 清理还原（autoload 是全局态，不污染后续用例）
+	_tooltip.reset()
+	if not had_city:
+		WorldState.unregister_city("settlement_probe_truth")
+	if not had_faction:
+		WorldState.unregister_faction("fac_truth")
+	if not had_player:
+		WorldState.unregister_faction("player")
+
+
+## tooltip 归属行回退：城未入账（WorldState.cities 未命中）时账面行保持隐藏，
+## 且不影响 tooltip 其余内容（静态字段回退路径）。
 func _test_territory_tooltip_line() -> void:
 	if _tooltip == null:
 		_runner.assert_true(false, "前置装配缺失")
@@ -437,9 +506,119 @@ func _test_territory_tooltip_line() -> void:
 	s.map_id = "probe_map"
 	tile.settlement = s
 	_tooltip.update_for_tile(tile)
-	_runner.assert_false(_tooltip._territory_label.visible, "真值源接入前归属行恒隐藏")
+	_runner.assert_false(_tooltip._territory_label.visible, "城未入账时账面行回退隐藏")
 	_runner.assert_true(_tooltip.visible, "tooltip 整体仍显示")
+	# 归属回退静态路径：L1 包 states 无该 id 时显示 id 本身（与既有 _owner_display_name 兜底一致）
+	_runner.assert_true(_tooltip._owner_label.text.contains("state_probe"),
+			"未注册政权回退静态兜底（实测 %s）" % _tooltip._owner_label.text)
 	_tooltip.reset()
+
+
+## 政权面板接账面（M2 观测与消费侧）：行内聚合实力（城数·人口·守军）取自
+## WorldState.cities/factions；排序 = 玩家置顶 → 人口降序；行点击打开政权详情
+## 面板（标题/聚合/城市清单/定位都城全链）。注入假账面测毕清理。
+func _test_states_panel_truth() -> void:
+	if _l1_scene == null or _l1_api == null:
+		_runner.assert_true(false, "前置装配缺失")
+		return
+	var panel := _l1_scene.get_node_or_null("ProvinceStatesPanel") as ProvinceStatesPanel
+	_runner.assert_not_null(panel, "L1 场景应挂 ProvinceStatesPanel")
+	var detail := _l1_scene.get_node_or_null("FactionDetailPanel") as FactionDetailPanel
+	_runner.assert_not_null(detail, "L1 场景应挂 FactionDetailPanel（.tscn 实例）")
+	if panel == null or detail == null:
+		return
+	_runner.assert_true(detail.get_parent() == _l1_scene, "详情面板挂 CanvasLayer 直下")
+	_runner.assert_true(panel.detail_fn.is_valid(), "控制器已注入 detail_fn（行点击 → 详情）")
+	_runner.assert_true(detail.focus_fn.is_valid(), "控制器已注入 focus_fn（定位都城 → 聚焦）")
+	var data: L1WorldData = _l1_api.get_data()
+	var state_ids: Array = data.states.keys()
+	if state_ids.size() < 2:
+		_runner.assert_true(false, "前置：出生包至少两个政权（实测 %d）" % state_ids.size())
+		return
+	# 注入假账面：甲 900 人口 / 乙 2000 / 玩家 5000（玩家必须排最前）。
+	# 玩家政权不在出生包 states 里（玩家 tile 归属变更＝成政权节点，M5+），
+	# 面板行数据源 = 当包 states——向 data.states 注入一行玩家政权（测毕擦除还原）。
+	var had_player_state: bool = data.states.has("player")
+	var had_player_faction: bool = WorldState.factions.has("player")
+	if not had_player_state:
+		data.states["player"] = {
+			"name": "玩家政权",
+			"capital_settlement_id": "settlement_panel_probe_player",
+			"color": Color(0.2, 0.8, 0.4),
+		}
+	var injected_cities: Array[String] = []
+	var injected_factions: Array[String] = []
+	var pops := {str(state_ids[0]): 900, str(state_ids[1]): 2000, "player": 5000}
+	for state_id in pops:
+		if not WorldState.factions.has(state_id):
+			var f := FactionState.new()
+			f.state_id = state_id
+			f.name = "玩家政权" if state_id == "player" else "面板测试国_%s" % state_id
+			f.capital_settlement_id = "settlement_panel_probe_%s" % state_id
+			WorldState.register_faction(f)
+			injected_factions.append(state_id)
+		var probe_id := "settlement_panel_probe_%s" % state_id
+		if not WorldState.cities.has(probe_id):
+			var c := CityState.new()
+			c.settlement_id = probe_id
+			c.tile_key = "city_panel_probe"
+			c.owner_state_id = state_id
+			c.level = 2
+			c.population = int(pops[state_id])
+			c.garrison = {"stm_spear_001": 4}
+			WorldState.register_city(c)
+			injected_cities.append(probe_id)
+	panel.set_data(data)
+	_runner.assert_equal(panel.row_count(), state_ids.size() + (0 if had_player_state else 1),
+			"行数 = 当包政权数 + 注入玩家行")
+	var entries := panel.entries()
+	_runner.assert_equal(str(entries[0]["state_id"]), "player", "玩家政权置顶（实测 %s）"
+			% str(entries[0]["state_id"]))
+	_runner.assert_equal(str(entries[1]["state_id"]), str(state_ids[1]),
+			"人口降序（2000 > 900，实测 %s）" % str(entries[1]["state_id"]))
+	var stats_text := WorldStateView.faction_stats_line(entries[1])
+	_runner.assert_true(stats_text.contains("2000"), "行聚合人口接账面（实测 %s）" % stats_text)
+	# 行点击 → 详情面板：标题/聚合/城市清单/定位都城
+	var target := str(state_ids[1])
+	var target_idx := -1
+	for i in entries.size():
+		if str(entries[i]["state_id"]) == target:
+			target_idx = i
+			break
+	_runner.assert_true(target_idx >= 0, "前置：目标政权行在列（实测 %d）" % target_idx)
+	if target_idx < 0:
+		return
+	(panel._rows[target_idx] as Button).emit_signal("pressed")
+	_runner.assert_true(detail.is_open(), "行点击打开政权详情面板")
+	_runner.assert_equal(detail.current_state_id(), target, "详情面板展示所点政权")
+	var faction_name: String = str((WorldState.factions.get(target) as FactionState).name)
+	_runner.assert_true(_find_label_text(detail, faction_name), "详情标题含政权名 %s" % faction_name)
+	_runner.assert_equal(detail.city_row_count(), 1, "城市清单行数 = 名下城数（实测 %d）"
+			% detail.city_row_count())
+	# 定位都城：focus_fn 已被控制器注入为相机聚焦；此处换捕获回调验证转发链路
+	var captured := {"id": ""}
+	detail.focus_fn = func(settlement_id: String) -> void: captured["id"] = settlement_id
+	detail._on_locate_pressed()
+	_runner.assert_equal(str(captured["id"]), "settlement_panel_probe_%s" % target,
+			"定位都城转发都城 settlement_id（实测 %s）" % str(captured["id"]))
+	detail.close()
+	_runner.assert_false(detail.is_open(), "关闭后详情面板隐藏")
+	# ESC 语义：详情开着时 ESC 只关详情（handle_escape 消费，不关地图）
+	(panel._rows[target_idx] as Button).emit_signal("pressed")
+	_runner.assert_true(detail.is_open(), "前置：详情再开")
+	_l1_content.handle_escape()
+	_runner.assert_false(detail.is_open(), "ESC 只关详情面板")
+	# 清理还原（autoload / 当包 states 都是共享态）+ 面板回真值
+	detail.close()
+	for sid in injected_cities:
+		WorldState.unregister_city(sid)
+	for fid in injected_factions:
+		WorldState.unregister_faction(fid)
+	if not had_player_faction:
+		WorldState.unregister_faction("player")
+	if not had_player_state:
+		data.states.erase("player")
+	panel.set_data(data)
 
 
 ## P4 染色：政治模式的填充按已占地块**逐格**覆盖——占多少染多少，不整国变色。

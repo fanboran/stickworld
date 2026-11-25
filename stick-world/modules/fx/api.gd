@@ -10,8 +10,11 @@ extends Node
 ## ── FxLibrary（静态入口，业务方不持有节点引用）──────────────────────
 ## 粒子爆发：FxPool.spawn_burst(get_tree(), FxLibrary.BUILD_DUST, global_position)
 ##   效果 ID 常量表在 FxLibrary 头部（BUILD_DUST 建造尘土 / GATHER_DEBRIS
-##   采集飘屑 / AMBIENT_SPARKLE 环境闪光，纯代码配置零外部资产，PLACEHOLDER
-##   替换清单见 docs/项目/待办事项.md）。战斗不产粒子特效（口径见 FxLibrary 文件头）。
+##   采集飘屑 / DEATH_BLOOD 阵亡血雾 / DEATH_DUST 阵亡落地尘土 /
+##   AMBIENT_SPARKLE 环境闪光，纯代码配置零外部资产，PLACEHOLDER
+##   替换清单见 docs/项目/待办事项.md）。逐击命中不产粒子——命中反馈走
+##   命中帧动画/红闪/血条/伤害飘字，粒子只在低频节点（建造/采集/阵亡）发射，
+##   保混战剪影可读性（口径见 FxLibrary 文件头）。
 ## 伤害飘字：spawn_damage_text(tree, pos, amount, crit, ...) —— Label 池化
 ##   （FxDamageTextPool 域组件），combat damage_pipeline 与集成测试在用。
 ## 挥砍弧光：spawn_slash_arc(tree, pos, angle_rad, crit)

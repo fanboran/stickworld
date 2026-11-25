@@ -283,6 +283,29 @@ modules/units/scripts/ai/（✅=已实现注册，📋=设计未实现）
   寻路归 P1 AStarGrid2D（触发条件：城墙门洞防线 / 常驻单位 >100 / 搬运穿越建筑群
   成常态）；主街城墙穿越当前由 gate_router 门洞引导承担（behavior_harvest 消费）。
 
+#### 7.2.5 行为热路径批处理（规模化）
+
+行为库逐 AI 拍（`AIController.physics_update` → `BehaviorStateMachine.update`）是 96v96 的
+最大单项 CPU 之一，落地纪律（实现分布：`behavior_attack.gd` 编排根 + `behavior_attack_caps`
+类能力位缓存就地 + `behavior_attack_yalign.gd` / `behavior_attack_summon.gd` 子域助手，
+`battle_sim_grid.gd` 网格助手，`ai_stuck_watchdog.gd` 看门狗助手）：
+
+- **能力位/档案缓存**：实体方法表、武器方法表（按「节点身份 + weapon_type」双键，换装即重探）、
+  兵种档案（`weapon_type + BehaviorProfiles.cache_generation`，配置重合并自动失效）在行为
+  重入/首次 update 解析一次，热环不再逐拍 `has_method` 与查档案；档案热值另快照成字段。
+- **距离/位置快照**：每拍一次 `global_position` 读取（`_self_pos/_tpos`），助手同拍共用；
+  近战出手门用平方距离分档——**全友军遮挡扫描只在基础门/二线门之间的窄带里跑**（原实现
+  每近战帧全扫存活友军），远程/召唤/锚定等需要真实距离的分支才开方。
+- **战斗侧按帧存活表**：遮挡判定吃 `get_alive_allies_of`（每物理帧重建一次、多单位共享）。
+- **sim 网格助手**（`battle_sim_grid.gd`）：网格重建/邻域查询/椭圆分离推力/固体钳边从
+  `battle_sim` 下沉；椭圆查询按格行取最近 |dy| 的 x 半宽收窄探查格（外接圆 7×7≈49 →
+  ~15-20，保守超集，逐对判定不变）；存活位图每物理帧一次 `is_dead` 快照，逐邻居检查降为
+  数组索引。
+- **看门狗**：判定/处置/状态整体下沉 `ai_stuck_watchdog.gd`（宿主一行壳转发），行为语义
+  见 §7.4 不变。
+- 探针：`StickProf` 分段「AI行为更新 / AI决策钟 / AI看门狗 / 分离转向 / 攻击·目标 /
+  攻击·举盾 / 攻击·友军遮挡 / 攻击·槽位 / 攻击·y对齐」（`STICK_PROF=1` 门控，关=零开销）。
+
 ### 7.3 三层命令系统（决策来源）
 
 ```
@@ -337,6 +360,18 @@ User Control 时：
 - 鼠标右键 → 瞄准/格挡
 - Tab → 打开该层级管理面板
 - ESC → 退出接管
+
+### 7.6 玩家死亡语义（真身 vs 接管单位）
+
+死亡收口按 `meta("player_avatar")` 分两路（`modules/units/scripts/entity/entity_death.gd`）：
+
+- **真身**：`EventBus.player_avatar_died(entity)` → `world PlayerDeathService`：
+  - 惩罚：行囊每类散落 ceil(1/3)（至少 1 件）、聚落公账铜币散落 30%（下限 5，经 `EconomyAPI.spend_stock` 扣出并落地 `con_coin`）；
+  - 复活：当前图属我方聚落 → 该图 spawn 点；否则回出生主街（旅行，`map_loaded` 落人后补标记/虚弱）；新真身半血 + `StatusEffects.SLOW` 15 秒；
+  - UI：`ui_notification` 报损失与复活地点；死亡不结束进行中的战斗。
+- **接管单位（非真身）**：`EventBus.user_controlled_unit_died(entity)` → 退出接管回真身（真身不在则回探索模式），零惩罚；尸体按常规战损掉落/淡出。
+- **真身标记**：GameRoot spawn 玩家时写 `meta("player_avatar")`；读档时 `_restore_entities` 把 `is_player=1` 行归一化为真身（存档不新增字段）。
+- **读档衔接**：`game_loaded` 清 pending/去重表；跨图复活挂起只存 runtime，读档丢弃。接管单位掉落由 `entity_death` 按个体 loadout 走（非真身恒掉），真身掉落由死亡惩罚统一处理，两路不重复。
 
 ---
 
@@ -396,7 +431,7 @@ modules/combat/
 
 **关键**：任命排长 = 创建 L1 组织节点，复用现有 `organization_state.gd`。这就是为什么战斗和组织高度耦合——必须一起设计。
 
-**带队出征（跨图携带，2026-08 新增）**：编队可随玩家跨图——`SceneLoader.travel_started`（旧图卸载前）→ `FormationSystem.export_squads` 快照 + `disband_all_squads` 清理 → 新图 `_on_map_loaded` spawn 跟随者（玩家右侧排开）+ `restore_squads` 重建（preset/职责/排长/角色）。遭遇战战场（battlefield）由此支持"队伍 vs 敌人"（玩家+随行 vs 4 敌，全灭收敛）。
+**带队出征（跨图携带）**：编队可随玩家跨图——`SceneLoader.travel_started`（旧图卸载前）→ `FormationSystem.export_squads` 快照 + `disband_all_squads` 清理 → 新图 `_on_map_loaded` spawn 跟随者（玩家右侧排开）+ `restore_squads` 重建（preset/职责/排长/角色）。快照成员同时携带兵种档案（`stickman_def_id`）、武器挂载（`weapon_type`）、阵营与村民标记——随行单位过图后保持原本装具，不再还原为赤手空拳的默认火柴人。遭遇战战场（battlefield）由此支持"队伍 vs 敌人"（玩家+随行 vs 4 敌，全灭收敛）；出征攻城（征服循环）依赖同一携带链把招募士兵成建制带到目标聚落。
 
 ### 8.4 预设号令清单（P0 范围）
 
@@ -456,6 +491,8 @@ modules/combat/
 
 **分离椭圆口径**（单一真相源 `formation_spacing.gd`，经 `FormationAPI` 转发）：旧圆形 `SEPARATION_RADIUS=40.5` 拆双轴——`SEPARATION_RADIUS_X=48`（横向）/ `SEPARATION_RADIUS_Y=110`（纵深 = 前排间距量级，创始人 2026-10-11 裁决：垂直碰撞箱设成前排那么大，接战战团靠碰撞自然展开，不需要阵型算法管接战期间距）；`SEPARATION_RADIUS` 保留为兼容别名（=X）。不变式：碰撞体宽 < X < 列间距 ≤ 横向间距 且 X < Y ≤ 横向间距（同排邻位含相向漂移不出椭圆——漂移幅值由 battle_line 钳 (横向间距−Y)/2；行军/出生槽距 `SPREAD_SPACING_DEFAULT=140` > Y 留漂移余量 = 出场排面稀疏一档）。**椭圆判定的消费方改造**（entity_motion `_apply_separation`/`_apply_static_separation`、battle_sim 分离循环，位置见收线报告清单）由集成批次落，改前消费方经别名自动跟随横向口径（圆 48）。编队列间距 `ROW_GAP_DEFAULT` 56→80（≥ Y+余量，调参表 `var_row_gap` 同步）。
 
+**固体碰撞箱（可读性）**：战斗固体箱 48×96（`battle_sim.SOLID_HALF_W/H` 与实体 Collider 同值）——x 让近战停步线（0.7×range=56）下剪影相切，y 96 在 26° 投影下析出前后排层次。近战接战最小间距由固体箱保证（移动方贴边停、站定方零位移），不做站定侧移（高密度档实测推力常驻 = 全员持续挪步，96v96 帧时翻倍，已否决）。
+
 **班内聚拢**（`squad_cohesion.gd`，Boids 三力裁剪的二、三力；分离力归椭圆分离）：聚拢弹簧 = 单位距本班质心超过班散布半径（8 人班 140px、每增 1 人 +6）才回拉，随超出距离线性增强、上限封顶（220）——**死区内零施力，只拉掉队的不吸站好的**；对齐 = 行军速度向班均速收敛（班均速 > 20 才生效，站桩不抖）。门控：接战中（behavior=attack）回拉减半；撤退/避战（retreat/seek_cover）全零。消费出口 `FormationSystem.get_unit_cohesion_steer(unit)`（转向建议，加速度量纲）——**力的施加经消费方转向通道（entity_motion 集成清单见收线报告），不直改位置**。
 
 **运动质感四机制**（批3 治"热锅蚂蚁"，SWL 语义同构，`entity_motion.gd`/`stickman_entity.gd`/`battle_sim.gd`）：
@@ -464,3 +501,62 @@ modules/combat/
 - **分离不反转意图**（`_sep_no_reverse`，sim/节点双链同口径）：SWL PushApart 推的是刚体位置、从不反转移动意图——旧归一混合下逆意图推力压过意图即倒走（朝向翻转源头之一）。现反向推力压过走力 = **零速顶住**（velocity=0 自动落进卡死看门狗的无意图豁免，压阵单位不再被误判卡死吃随机推力），否则按横向分量偏航全速前进。前向/顶住二值，硬重叠归位置修正。
 - **分离错峰**：节点链扫描按实例奇偶相位错开（`_sep_phase`）；sim 链配对半交替（每对重叠偶轮低 sid 侧吃全额修正、奇轮高 sid 侧——两轮合计仍推完整重叠量，全场不再 15Hz 同刻同拍弹开成波浪）。
 - **换档斜坡**（`_speed_mult_chain` 单点维护倍率链）：run 档进/退/强制跑全部加速度限幅逼近不瞬跳（SWL walkPower/Run 力模型的连续速度观感等价物），退档减速带内维持跑步步态（步频随速度联动），掉进走速带自然换 walk。
+
+
+### 8.9 武器身份数值与群体割韭菜（weapon_stats 单一真相源）
+
+八类武器（剑/斧/锤/矛/戟/弓/弩/投石索；镐/杖/祭司为生产/施法/治疗位）的
+战斗身份——伤害乘子/冷却基准/射程/二线/破甲/横扫/穿透/击退倍率/眩晕/拒马/
+弹道——全部在 `modules/units/scripts/entity/weapon_stats.gd`（代码表）。
+分层：本表 = 武器类型身份（斧就是慢而重，无论谁拿）；`config/units/stickmen.tres`
+行 = 兵种数值锚（HP/单发/冷却档，重挂时经 `weapon_balance.apply` 覆盖挂载点，
+兵种档优先）。兵种映射 `WEAPON_DEF_ID`（weapon_balance.gd）；WeaponType 枚举
+真相源 = `stick_rig/api.gd`（0~6 既有段 + 7~11 战斗线追加段，NONE=6 序列化值
+不移位）。
+
+群体割韭菜三式按武器显式分配（消费端 `weapon_strike.gd`）：
+
+- **横扫**（扇形多目标满伤）：戟 3 人/100°（`sweep_count`，走
+  `collect_strike_targets` 既有 AOE 链）。
+- **穿透**（贯穿一直线递减伤）：矛近战直线 2 人（`collect_pierce_targets`）、
+  弩弹道三连穿（`arrow_projectile.pierce_left`，弹体继续飞伤害递减）。
+- **击退连锁**（撞飞后排）：锤/投石索（`knockback_chain` 旗标 → DamagePipeline
+  `_apply_knockback_chain` → `knockback_chain.gd` 纯逻辑助手：身后锥面找后排、
+  40% 连锁伤 + 50% 二次击退 + 顿挫，深度 1 防共振）。
+- **拒马反击**：矛/戟守阵——冲锋者撞长柄按概率顶停（0.4s 硬直+推回）。
+
+数值口径与几刀死矩阵见 [`docs/项目/交接/战斗平衡表.md`](../../../项目/交接/战斗平衡表.md)
+（真源 = weapon_stats.gd + stickmen.tres，重调时同批改）。
+
+### 8.10 攻城战（siege 子域）
+
+`modules/combat/scripts/siege/` 四件套：
+
+- **`siege_structure.gd`**（SiegeStructure）：城墙段/城门/云梯/攻城塔/冲车/
+  投石车/巷战房屋的战斗侧基座（逻辑面），HealthComponent 入血走
+  DamagePipeline 单入口；墙/门/房入 building 组吃 ×0.3 钝化（徒手拆城是
+  下策，器械是破城效率正解），器械全伤可拆（守军出门拆器械是正解）。
+  视觉面双层：墙段 = 生产城墙同款 3D 石盒 run（`Hd2dAPI.spawn_wall_run`，
+  tier 1/2/3 选档）；城门 = gatehouse_w8 烘卡、房屋 = 民居/商铺烘卡
+  （`Hd2dAPI.spawn_card_at` 三库联合检索）；器械 = 2D 木构件拼装
+  （`siege_visuals.gd`——TextureGenAPI 木纹 CPU 贴图 + 轮辐/绳索/抛臂）。
+  损毁表现 = 就地 dressing（碎块/破门洞/瓦砾卡 + 尘土，`siege_visuals` 装配）。
+- **`siege_battle.gd`**（BattleInstance 攻城子域，宿主只留 facade）：结构登记、
+  攻防阶段（`wall` 城墙攻坚 → 城门毁 → `street` 巷战）、运动链 x 钳边
+  （墙段挡通行；云梯/已展开攻城塔开攀登通道放行 = 登城；破段天然通道）、
+  阵营敌结构序列（并入存活敌缓存——目标选举/遇阻打通自然集火城门；
+  结构不入 `_units_*`，胜负清点只数士兵）。城门 = 守城战胜利目标
+  （02-战斗 §八-A）：破门不直接结束战斗。
+- **`siege_engine_ai.gd`**：器械动线——冲车贴门重击（破门主力）、攻城塔贴墙
+  展开（开通道）、投石车驻射落点 AOE+击退（远程压制）。器械不是 AI 单位，
+  只按节奏推进作业；守军可将其作敌结构攻击。
+- **`stronghold_form.gd`**：战形按据点类型（完整版蓝图 §3.1）——营地=野战
+  列阵（无结构）、要塞=城墙攻坚（墙段+城门+四器械+城内房群）、城镇=巷战
+  （开局 street、房群掩体）。`deploy` 落场入口（结构挂地图 BuildingHost 层——
+  挂 map 根/EntityHost 会破坏 hd2d billboard 合成，实测角色全数失影）。
+
+运动链接线：`battle_sim_grid.siege_host`（BattleInstance.setup 注入）→ x 轴
+钳边查宿主攻城子域；behavior_move 拦路候选并入敌结构（士兵被墙拦住即攻击
+拦段——打通态，遇阻接战既有语义复用）。攻城演练场
+`tests/dev/siege_arena.tscn`（带窗分镜截图/`STICK_SIEGE_HEADLESS=1` 无头
+里程碑验证）。

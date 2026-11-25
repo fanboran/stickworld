@@ -7,14 +7,17 @@ extends Node
 
 
 const SHOT_DIR := "user://shots"
-const COVER_WAIT_FRAMES := 4200  # ~70s @60fps：boot 30s + 战场装配余量
+## 揭幕等待上限（墙钟秒；低帧档按帧数等不可达——96 档 2-7fps 下 4200 帧
+## 要 10 分钟以上，遮罩撤除实际只需 ~30-60s 墙钟）
+const COVER_WAIT_SECS := 90.0
 
 
 func run(tag: String, preset: int, secs: int, every: float) -> void:
 	DirAccess.make_dir_recursive_absolute(SHOT_DIR)
 	# 等揭幕：ArenaCover 撤除 = _reveal 已跑。等不到也继续（截到什么诊断什么）。
 	var waited := false
-	for i in COVER_WAIT_FRAMES:
+	var cover_deadline := Time.get_ticks_msec() + int(COVER_WAIT_SECS * 1000.0)
+	while Time.get_ticks_msec() < cover_deadline:
 		await get_tree().process_frame
 		var arena := get_tree().current_scene
 		if arena != null and is_instance_valid(arena) \

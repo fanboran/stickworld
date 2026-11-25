@@ -54,6 +54,7 @@ const ScriptTeamAiSquadQuery := preload("res://modules/combat/scripts/battle/tea
 const ScriptTeamAiSnapshot := preload("res://modules/combat/scripts/battle/team_ai_snapshot.gd")
 const ScriptTeamAiSlotKernel := preload("res://modules/combat/scripts/battle/team_ai_slot_kernel.gd")
 const ScriptTeamAiOrderEmitter := preload("res://modules/combat/scripts/battle/team_ai_order_emitter.gd")
+const ScriptTeamAiRetreat := preload("res://modules/combat/scripts/battle/team_ai_retreat.gd")
 const ScriptTeamAiBehaviorHooks := preload("res://modules/combat/scripts/battle/team_ai_behavior_hooks.gd")
 
 # ─────────────────────────────── 常量 ────────────────────────────────
@@ -147,8 +148,8 @@ var _squad_query: ScriptTeamAiSquadQuery = null   ## 小队/编制视图取数�
 var _snapshot: ScriptTeamAiSnapshot = null        ## 战场快照刷新（回写本类快照字段）
 var _slot_kernel: ScriptTeamAiSlotKernel = null   ## 任务槽内核（C5 评分/门禁/槽同步/目标定位）
 var _order_emitter: ScriptTeamAiOrderEmitter = null  ## 姿态号令下发（映射+保护期+org 分流）
+var _retreat: ScriptTeamAiRetreat = null  ## C5 撤仗子域（状态/判定）
 var _behavior_hooks: ScriptTeamAiBehaviorHooks = null  ## default_behavior v2 接入（组织 duck+打分门禁）
-
 
 # ─────────────────────────────── 生命周期 ────────────────────────────────
 
@@ -205,6 +206,8 @@ func setup(battle: Node, faction: int, orders: Node, formation: Node, overrides:
 	_behavior_hooks.setup(self, _squad_query)
 	_order_emitter = ScriptTeamAiOrderEmitter.new()
 	_order_emitter.setup(self, _squad_query, _behavior_hooks)
+	_retreat = ScriptTeamAiRetreat.new()
+	_retreat.setup(self)
 	_slot_kernel = ScriptTeamAiSlotKernel.new()
 	_slot_kernel.setup(self, _squad_query, _order_emitter)
 	# W1 观测缓存首算（门禁未开 = 0.0；定义初始值，查询侧不依赖首次决策到达）
@@ -218,7 +221,6 @@ func setup(battle: Node, faction: int, orders: Node, formation: Node, overrides:
 	_utility_scorer.setup(_p)
 	_org_api = _resolve_org_api()
 
-
 ## 消亡钩子（宿主 _end 调用）：断开 EventBus 订阅，防 freed 悬空连接。
 func dispose() -> void:
 	_task_board = null
@@ -226,13 +228,13 @@ func dispose() -> void:
 	_org_api = null
 	_slot_kernel = null
 	_order_emitter = null
+	_retreat = null
 	_behavior_hooks = null
 	_snapshot = null
 	_squad_query = null
 	if EventBus != null and EventBus.has_signal("order_issued") \
 			and EventBus.order_issued.is_connected(_on_order_issued):
 		EventBus.order_issued.disconnect(_on_order_issued)
-
 
 ## 装配引用补注入（宿主 set_order_refs 转发；orders/formation 允许 null）
 func set_order_refs(orders: Node, formation: Node) -> void:
@@ -241,12 +243,10 @@ func set_order_refs(orders: Node, formation: Node) -> void:
 	# A4（追加）：orders 补注入后重探组织 API（"先注册 TeamAi 后补引用"兼容路径）
 	_org_api = _resolve_org_api()
 
-
 ## 让位开关（夺点观察场接线）：true 时本方 TeamAi 停发姿态号令（号令权让给
 ## tactics SquadIntentPlanner），false 恢复姿态机。只影响号令，不影响观测查询。
 func set_planner_suppressed(suppressed: bool) -> void:
 	_planner_suppressed = suppressed
-
 
 ## 宿主 tick（BattleInstance._physics_process 内调用，每物理帧进入）。
 ## C1 固定节拍分帧：按 beat_interval 累积，每拍只跑一个相位（DECIDE=快照+姿态决策 /
@@ -268,7 +268,6 @@ func tick(delta: float) -> void:
 		_beat_acc -= beat
 		_run_beat()
 
-
 ## 执行一个节拍相位并轮转（DECIDE 起拍：首拍即决策，与旧调度首周期一致）
 func _run_beat() -> void:
 	match _phase:
@@ -280,13 +279,11 @@ func _run_beat() -> void:
 			pass
 	_phase = PHASE_BUILD if _phase == PHASE_DECIDE else PHASE_DECIDE
 
-
 # ─────────────────────────────── 只读查询（稳定接口）────────────────────────────────
 
 ## 当前姿态（9i+ 消费端 / 调试 HUD）
 func get_stance() -> int:
 	return _stance
-
 
 ## 攻击百分比缓存查询（W1 · 方案 §2.6 接口缺口补齐）：返回最近一次决策周期
 ## 重算的 recalculate_attack_percentage() 结果（0~1）。缓存随 _update_task_board
@@ -332,6 +329,9 @@ func stance_update() -> void:
 	# 初始力量基线（首个有效快照登记，供 no_defender_floor 比例分母）
 	if _initial_own_strength < 0.0:
 		_initial_own_strength = _own_strength
+	# C5 撤仗：窗口内不再下推进令；判定/状态在 team_ai_retreat.gd
+	if _retreat.tick():
+		return
 	# A2 · C3/C4/C5 CoH 内核先行：攻击百分比重算 + 任务槽同步/超时（决策数据）
 	_update_task_board()
 	# 驻守触发集优先于力量条件（非 GARRISON 态；受全姿态切换冷却节流；

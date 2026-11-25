@@ -56,6 +56,7 @@
 | `game_saved` | slot_index: int | SaveManager | UI | 存档完成 |
 | `game_paused` | - | 玩家/系统 | 所有系统 | 暂停 |
 | `game_resumed` | - | 玩家/系统 | 所有系统 | 恢复 |
+| `world_day_advanced` | - | EnvironmentSystem（昼夜钟跨 24 回绕） | `WorldLedgerSetup` 桥节点（GameRoot 子树生灭自动断连，防重建叠连）→ `WorldLedger.advance_day` | 世界账面日脉冲（无参纯节拍；离屏城人口/财富/守军推进，暂停/倍速经 sim_delta 总闸自动继承） |
 
 ### 2.2 资源/经济/建筑/组织事件（模块 api.gd 自建，不经 EventBus）
 
@@ -75,8 +76,15 @@
 |------|------|--------|--------|----------|
 | `battle_started` | battle_id: String | BattleInstance（combat） | UI（全局 HUD、战斗横幅）、TimeManager（开战自动暂停）、AudioManager（SFX）、MusicDirector（战斗声场）、world_map api（战斗中标志） | 战斗开始 |
 | `battle_ended` | battle_id: String, victory: bool | BattleInstance（combat） | 同 `battle_started`（随 victory 收声/解暂停/恢复快速旅行） | 战斗结束 |
-| `battle_settled` | battle_id: String, summary: Dictionary | BattleInstance._end（先于 `battle_ended` 发射：结算数据先到，胜负随后） | 测试断言（结算套件、RL env、dev 场景）；生产订户暂无 | 战斗结算载荷；summary 携带 result/reason/duration/player_wins/player_faction/casualties/alive，监听方不必回查已 queue_free 的 BattleInstance |
+| `battle_settled` | battle_id: String, summary: Dictionary | BattleInstance._end（先于 `battle_ended` 发射：结算数据先到，胜负随后） | BattleOutcomeSink（combat，征服外壳 C1 生产消费端：守军扣减/打赢即易手/攻方 staging 阵亡扣回）、FocusDefenseService（world，FOCUS 守城收场清理）、narrative_service/achievement_service（玩家阵营战斗的战报与获胜计数）、测试断言（结算套件、RL env、dev 场景） | 战斗结算载荷；summary 携带 result/reason/duration/player_wins/player_faction/casualties/alive/context（context = BattleContext 账面语境对象，无账面语境战斗为 null——sink 按其决定是否写回 WorldState 账面；`battle_source` ∈ {conquest, focus_defense, ""}，`attacker_staging_ids` 非空时攻方阵亡按 staging 城 garrison 扣回），监听方不必回查已 queue_free 的 BattleInstance |
+| `territory_captured` | settlement_id: String, from_faction: String, to_faction: String | BattleOutcomeSink._on_battle_settled（守方战败"打赢即易手"落地时）；WorldWarLedger._capture（离屏拉锯攻占时） | 测试断言（capture/occupation 套件）；world_map 情报中枢（最近易手摘要）/ world_chronicle / narrative_service / achievement_service（通知、战报、占领计数） | 领土易手：目标城归属政权变更（WorldState.factions 键口径）。战略图染色不走本信号——sink/账本直调 world_map api.set_tile_owner |
+| `territory_owner_changed` | tile_key: String, from_owner: String, to_owner: String | world_map api.set_tile_owner（归属累积表唯一入口，战斗结算/离屏战争/成政权声明都汇于此） | L3 城块归属覆染层、L1 政权列表/详情面板刷新、测试断言（occupation 套件） | 地块归属变更广播（C4 全消费端同步）：tile_key = 城块染色口径 id（"city_%03d"，L1 包 tile_id 同键）。写作方只经 set_tile_owner，不直发本信号 |
+| `war_started` | war_id: String, target_settlement_id: String, attacker_faction: String, defender_faction: String | WorldWarLedger._declare_wars（账面开战；含玩家在场 FOCUS 城的真实守城登记） | world_map 情报中枢（战争登记）、L1/L2/L3 战争标记层、测试断言 | 战争开始（M3 战争情报）：war_id = 账本 pair_key（"攻>守"），战场唯一键 |
+| `war_ended` | war_id: String, target_settlement_id: String, attacker_faction: String, defender_faction: String, outcome: String | WorldWarLedger._capture / _progress_wars / 灭国清算 / on_focus_defense_resolved | 同 `war_started` | 战争收场：outcome ∈ {captured 攻占易手, defended 守城战守方胜, abandoned 放弃/耗尽, void 一方灭国清算就地终结}；captured 时 territory_captured 已先行广播（真实守城由 sink 写归属，账本不重复写） |
+| `focus_defense_requested` | settlement_id: String, attacker_faction: String, defender_faction: String, staging_ids: Array | WorldWarLedger._declare_wars / _progress_wars（玩家在场 FOCUS 城账面转真实/超时重发） | world FocusDefenseService | 玩家在场 FOCUS 城真实守城请求：staging_ids = 攻方接壤城（兵力投影与阵亡扣账面来源）。服务开战失败/战斗互斥/玩家不在场时回 `focus_defense_resolved(outcome="deferred")`：账本清 real 登记，玩家仍在该城次日重试、已离图则按账面推进 |
+| `focus_defense_resolved` | settlement_id: String, attacker_faction: String, outcome: String | world FocusDefenseService | WorldWarLedger（经 WorldLedgerSetup.Bridge 转发） | FOCUS 守城收场：outcome ∈ {captured 攻方破城, defended 守方守住, deferred 未开战/降级账面, aborted 中途离图/读档取消}。账本只收场/降级自己的战争登记，不写归属、不扣兵力（防与 sink 双算） |
 | `battle_engagement_changed` | battle_id: String, alive_units: int | BattleInstance.start / _physics_tick | MusicDirector（战斗声场规模档）、测试 | 战场规模脉动：alive_units = 双方存活总数，随胜负清点同拍（0.5s）低频广播，start() 先发初值；battle_ended 即收声不发 0 |
+| `camera_shake_requested` | intensity: float | WeaponStrike.do_strike（接管单位出手命中后）/ DamagePipeline.apply（接管单位被命中后） | CameraRig（`_ready` 直连 `shake`） | 克制震屏：intensity = 世界 px 偏移（命中 2~3px / 受击 2.5px）；只服务玩家亲手打/被打，AI 互殴不震屏 |
 | `team_ai_stance_changed` | battle_id: String, faction: int, from_stance: int, to_stance: int, reason: String | TeamAi（宿主 _set_stance） | 调试 HUD（combat `team_ai_hud.gd`，DebugApi drawer F3 显隐）、测试断言 | 阵营 AI 姿态切换（0=GARRISON/1=DEFEND/2=ATTACK） |
 | `ai_behavior_switched` | entity, from_behavior: String, to_behavior: String, params: Dictionary | BehaviorStateMachine.travel（唯一入口埋点） | AI 决策观察窗（debug_gui `ai_viz_window.gd`）、测试断言 | 单位行为状态机切换（每次切换必发——号令/看门狗/决策层全路径；params 为诊断上下文只读） |
 
@@ -116,8 +124,11 @@
 | 信号 | 参数 | 发射方 | 接收方 |
 |------|------|--------|--------|
 | `ui_notification` | title, body, level | 任意 | GlobalHUD |
+| `dialogue_requested` | npc_id: String | units InteractionController（玩家按交互键对 `dialogue_npc` 组实体） | world StreetDialogueService（构建只读对话 view → NpcDialoguePanel） |
 | `user_control_started` | entity | UserControlInterface | UI、Units、TimeManager |
 | `user_control_ended` | entity | UserControlInterface | UI、Units、TimeManager |
+| `player_avatar_died` | entity | StickmanEntity 死亡收口（entity_death，meta player_avatar=true 时） | world PlayerDeathService（真身死亡惩罚/复活/UI 提示） |
+| `user_controlled_unit_died` | entity | StickmanEntity 死亡收口（entity_death，非真身的 user_controlled 时） | world PlayerDeathService（退出接管、无惩罚） |
 | `interior_entered` | building_id: int | Building | InputDispatcher（player_control）、MusicDirector（室内情境） |
 | `interior_exited` | building_id: int | Building | travel_handler（world，退房处理）、MusicDirector（情境回退） |
 | `mega_interior_entered` | building_id: int, map_id: String | Building | MusicDirector（情境回退）；传送链随 mega_interior 图清退拆除，信号保留待室内 v3 |

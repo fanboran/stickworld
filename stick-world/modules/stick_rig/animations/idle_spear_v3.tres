@@ -200,10 +200,6 @@ tracks/17/keys = {
 "update": 0,
 "values": [Vector2(0, 0), Vector2(0, 0), Vector2(0, 0)]
 }
-metadata/anim_events = [{
-"name": "Sound",
-"string": "clang",
-"time": 0.6333
-}]
+metadata/anim_events = []
 metadata/hit_time = -1.0
-metadata/sound_events = [[0.6333, "clang"]]
+metadata/sound_events = []

@@ -35,6 +35,11 @@ const _BUILDING_SCENE_PATHS := {
 	"warehouse": "buildings/warehouse.tscn",
 	# 铁匠铺 Lv1：开放锻造棚（石炉/烟囱/铁砧/工作台挂件），参考图 buildings/reference/smithy_lv1.png
 	"smithy_lv1": "buildings/smithy_lv1.tscn",
+	# 铁匠铺 Lv2~4：同一锻造棚外壳的等级视觉变体（屋顶/木作调色差异，
+	# roof_tint + 调色板在各自场景覆盖；参考图 buildings/reference/smithy_lv2~4.png）
+	"smithy_lv2": "buildings/smithy_lv2.tscn",
+	"smithy_lv3": "buildings/smithy_lv3.tscn",
+	"smithy_lv4": "buildings/smithy_lv4.tscn",
 	# 石造仓库：纯石头建筑（垛口石墙/拱窗/石带/角石），批次 2 石头结构件化验收载体
 	"stone_warehouse": "buildings/stone_warehouse.tscn",
 	# 宅邸：二层半木悬挑建筑（外梯+阳台+穿坡烟囱），批次 3 多层建筑验收载体
@@ -69,13 +74,22 @@ static func get_default_building_def_ids() -> Array:
 ## stone_warehouse 为 city+ 仓储的备选壳（warehouse 的石头变体），启用时在
 ## warehouse 的名单里择档替换。
 const _PIPELINE_DEF_MAP := {
-	"smithy_lv1": {"defs": ["smithy1", "smithy2", "smithy3", "smithy4"], "width": 8},
+	# 铁匠四档分壳：CityGen 卡 smithy1~4 各归当级运行时 def（lv2~4 已有场景注册
+	# 后解禁——此前四卡同归 lv1 壳，物化实体拿不到当级数值/调色）
+	"smithy_lv1": {"defs": ["smithy1"], "width": 8},
+	"smithy_lv2": {"defs": ["smithy2"], "width": 8},
+	"smithy_lv3": {"defs": ["smithy3"], "width": 8},
+	"smithy_lv4": {"defs": ["smithy4"], "width": 12},
 	"warehouse": {"defs": ["warehouse"], "width": 16},
 	"barracks": {"defs": ["barracks"], "width": 12},
 	"grand_hall": {"defs": ["guildhall", "council_hall", "governor_palace",
 			"imperial_palace"], "width": 12},
 	"timber_cottage": {"defs": ["house", "townhouse", "rowhouse"], "width": 10},
-	"placeholder": {"defs": ["cottage", "hayloft", "shelter", "inn_post"], "width": 8},
+	# 草棚外壳兜底族：无专属运行时场景的卡（村舍/仓棚/驿站/药房/谷仓）共用
+	# 草棚壳物化——视觉仍由 3D 烘卡承担（视觉壳），实体只承载工作位/障碍/
+	# 交互（E7 生产可见性：药剂坊/锯木坊等经济建筑也要有可站的工作点）
+	"placeholder": {"defs": ["cottage", "hayloft", "shelter", "inn_post",
+			"alchemy", "barn"], "width": 8},
 }
 
 

@@ -117,6 +117,23 @@ func _snapshot(map: Node2D) -> Array:
 	return out
 
 
+## 等到实体数连续 6 帧不变（deferred spawn 的对话锚点/人口桥落位收束）
+func _wait_entity_count_stable(map: Node2D) -> void:
+	if map == null:
+		return
+	var last := -1
+	var stable := 0
+	var deadline := Time.get_ticks_msec() + 3000
+	while Time.get_ticks_msec() < deadline and stable < 6:
+		await get_tree().process_frame
+		var n: int = map.get_entities().size()
+		if n == last:
+			stable += 1
+		else:
+			stable = 0
+			last = n
+
+
 ## 从快照中找 x 最近的实体（POS_EPS 内），无则 null
 func _entity_near(snap: Array, x: float) -> Node2D:
 	var best: Node2D = null
@@ -151,7 +168,9 @@ func _load_and_settle(min_entities: int) -> Node2D:
 		_runner.assert_true(false, "恢复后实体数未达 %d（%.0fs）" % [min_entities, SETTLE_TIMEOUT])
 		return null
 	await _frames(3)  # settle: 恢复完成后的阵营/编队回填余波（不可条件化，见 _frames 注）
-	return _get_map()
+	var settled_map := _get_map()
+	await _wait_entity_count_stable(settled_map)
+	return settled_map
 
 
 func _new_map_ready(old_eid: int) -> bool:
@@ -212,6 +231,12 @@ func _test_faction_roundtrip() -> void:
 		_runner.assert_not_null(e, "布阵单位 %d 生成" % i)
 	await _frames(2)  # settle: spawn 后实体注册/AI 前提落地（不可条件化，见 _frames 注）
 	var map := _get_map()
+	# 城街对话锚点（独特 NPC）在启动后异步落位、且不进存档（读档后重建）：
+	# 快照前显式等锚点就位 + 实体数稳定，避免"存档前没锚点、读档后有"的漂移。
+	await TestHelpers.await_condition(
+			func() -> bool: return get_tree().get_nodes_in_group("dialogue_npc").size() >= 3,
+			5.0, "城街对话锚点落位")
+	await _wait_entity_count_stable(map)
 	var before := _snapshot(map)
 	_runner.assert_true(before.size() >= xs.size(), "快照至少含布阵单位（实测 %d）" % before.size())
 	_runner.assert_true(SaveManager.save_game(SLOT), "存档成功")

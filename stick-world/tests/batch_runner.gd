@@ -18,6 +18,9 @@ const TestRunner := preload("res://tests/core/test_runner.gd")
 const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_placement_grid.gd",
 	"res://tests/unit/test_health_component.gd",
+	"res://tests/unit/test_weapon_stats.gd",
+	"res://tests/unit/test_knockback_chain.gd",
+	"res://tests/unit/test_siege_structures.gd",
 	"res://tests/unit/test_resource_manager.gd",
 	"res://tests/unit/test_resources_api.gd",
 	"res://tests/unit/test_crystal_sparkles.gd",
@@ -26,11 +29,15 @@ const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_transport_layer.gd",
 	"res://tests/unit/test_entity_states.gd",
 	"res://tests/unit/test_world_contract.gd",
+	"res://tests/unit/test_world_ledger.gd",
+	"res://tests/unit/test_world_war_ledger.gd",
+	"res://tests/unit/test_world_state_view.gd",
 	"res://tests/unit/test_command_chain.gd",
 	"res://tests/unit/test_formation_system.gd",
 	"res://tests/unit/test_behavior_state_machine.gd",
 	"res://tests/unit/test_stickman_anims.gd",
 	"res://tests/unit/test_joint_atlas_mip.gd",
+	"res://tests/unit/test_row_bucket_slots.gd",
 	"res://tests/unit/test_squad_dest.gd",
 	"res://tests/unit/test_squad_decision.gd",
 	"res://tests/unit/test_squad_follow.gd",
@@ -68,7 +75,9 @@ const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_build_unlock_gate.gd",
 	"res://tests/unit/test_work_job_board.gd",
 	"res://tests/unit/test_battle_settlement.gd",
+	"res://tests/unit/test_battle_outcome_sink.gd",
 	"res://tests/unit/test_inventory.gd",
+	"res://tests/unit/test_item_quality.gd",
 	"res://tests/unit/test_map_camera_clamp.gd",
 	"res://tests/unit/test_hd2d_projection.gd",
 	"res://tests/unit/test_hd2d_fx_anchor.gd",
@@ -81,6 +90,7 @@ const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_world_map_region_distance.gd",
 	"res://tests/unit/test_world_map_l1_gate.gd",
 	"res://tests/unit/test_city_gen.gd",
+	"res://tests/unit/test_city_gen_tiers.gd",
 	"res://tests/unit/test_political_data.gd",
 	"res://tests/unit/test_political_mesh.gd",
 	"res://tests/unit/test_province_politics.gd",
@@ -88,10 +98,13 @@ const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_profession_registry.gd",
 	"res://tests/unit/test_stickman_no_body_tint.gd",
 	"res://tests/unit/test_behavior_harvest.gd",
+	"res://tests/unit/test_behavior_economy_work.gd",
 	"res://tests/unit/test_work_slots_rhythm.gd",
 	"res://tests/unit/test_requisition_exclusion.gd",
 	"res://tests/unit/test_townlife_save_persistence.gd",
 	"res://tests/unit/test_keymap_registry.gd",
+	"res://tests/unit/test_input_rebind.gd",
+	"res://tests/unit/test_military_service_rebind.gd",
 	"res://tests/unit/test_formation_platoon.gd",
 	"res://tests/unit/test_formation_fireteam.gd",
 	"res://tests/unit/test_squad_cohesion.gd",
@@ -105,14 +118,32 @@ const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_building_gen_registry.gd",
 	"res://tests/unit/test_environment_daycycle.gd",
 	"res://tests/unit/test_environment_system.gd",
+	"res://tests/unit/test_environment_weather.gd",
 	"res://tests/unit/test_hd2d_street_placer.gd",
+	"res://tests/unit/test_hd2d_interiors.gd",
+	"res://tests/unit/test_equip_skin.gd",
+	"res://tests/unit/test_equip_atlas_specs.gd",
 	"res://tests/unit/test_logistics_skeleton.gd",
 	"res://tests/unit/test_skill_ledger.gd",
-	"res://tests/unit/test_achievement_skeleton.gd",
+	"res://tests/unit/test_achievement_module.gd",
+	"res://tests/unit/test_achievement_conditions.gd",
+	"res://tests/unit/test_narrative_store.gd",
 	"res://tests/unit/test_blueprint_skeleton.gd",
 	"res://tests/unit/test_org_slots.gd",
 	"res://tests/unit/test_org_prereqs.gd",
 	"res://tests/unit/test_training_post.gd",
+	"res://tests/unit/test_economy_db.gd",
+	"res://tests/unit/test_economy_save.gd",
+	"res://tests/unit/test_settlement_sim.gd",
+	"res://tests/unit/test_armor_production.gd",
+	"res://tests/unit/test_economy_feedback.gd",
+	"res://tests/unit/test_settlement_work_planner.gd",
+	"res://tests/unit/test_public_layer.gd",
+	"res://tests/unit/test_garrison_spawner.gd",
+	"res://tests/unit/test_conquest_launcher.gd",
+	"res://tests/unit/test_focus_defense.gd",
+	"res://tests/unit/test_player_death.gd",
+	"res://tests/unit/test_dialogue_catalog.gd",
 ]
 
 ## unit 层 .tscn 反向自检豁免名单（默认空）。
@@ -220,8 +251,11 @@ func _run_one(path: String) -> void:
 	_trace("suite load start: %s" % path)
 	var load_t0: int = Time.get_ticks_msec()
 	var script: GDScript = load(path) as GDScript
-	if script == null:
-		_failed.append(path + "（加载失败）")
+	# 解析错误的 .gd 不会让 load() 返回 null——返回的是编译失败的 GDScript 对象，
+	# 旧守卫被绕过：script.new() 当场抛错后套件既不进 _failed 也不计数，汇总虚报 N/N 全绿。
+	# can_instantiate() 对编译失败脚本返回 false，用它兜住"静默丢套件"。
+	if script == null or not script.can_instantiate():
+		_failed.append(path + "（加载失败/编译错误）")
 		_trace("suite LOAD-FAIL: %s" % path)
 		return
 	_trace("suite loaded in %dms: %s" % [Time.get_ticks_msec() - load_t0, path])

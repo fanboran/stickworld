@@ -50,6 +50,8 @@ const BAR_PRIORITY := 10
 var _vp: SubViewport = null
 var _mat: ShaderMaterial = null
 var _mm: MultiMesh = null
+## 宿主桶节点（读 bar_scale 显示缩放；_ready 缓存，feed 免逐次 get_parent 反射）
+var _scale_host: Node = null
 var _cursor := 0            # 本帧已写行数（帧戳复位）
 var _high_water := 0        # 行数水位（instance_count，不回缩）
 var _stamp := -1
@@ -58,10 +60,14 @@ var _tex: ImageTexture = null
 var _slots: Dictionary = {}
 var _free: Array[int] = []
 var _frame := 0
+## mip 工作线程任务（-1 = 空闲；_mip_img = 在途图像，仅在任务期持有）
+var _mip_task_id := -1
+var _mip_img: Image = null
 
 
 func _ready() -> void:
 	process_priority = 1190  # 宿主(1100) 写完之后、桶上传(1200) 之前
+	_scale_host = get_parent()
 	var w: int = int(SLOT_NATIVE.x * SUPERSAMPLE) * COLS
 	var h: int = int(SLOT_NATIVE.y * SUPERSAMPLE) * ROWS
 	_vp = SubViewport.new()
@@ -124,14 +130,21 @@ func feed(unit_id: int, state: Dictionary, center: Vector3, tilt_deg: float,
 		mirror.apply_bar_state(state)
 	mirror.modulate.a = float(state.get("shown", 1.0))
 	e["frame"] = _frame
-	# 3D 面片行：26° 平面基 × 槽位原生尺寸 × BAR_UNIT × depth
+	# 3D 面片行：26° 平面基 × 槽位原生尺寸 × BAR_UNIT × depth × 显示缩放
+	# （bar_scale：全世界条幅统一收一档——条宽原为角色身高 ~1.9 倍，混战压盖主源）
+	var bs: float = 1.0
+	if _scale_host != null and "bar_scale" in _scale_host:
+		bs = float(_scale_host.get("bar_scale"))
+	# LOD 中/远景再收一档（T1 15Hz；T2 已被 active=false 隐藏，不会走到这里）
+	if float(state.get("lod_hz", 60.0)) <= 15.0:
+		bs *= 0.88
 	var t := deg_to_rad(tilt_deg)
 	var ct := cos(t)
 	var stn := sin(t)
 	var fx := -1.0 if flip_x else 1.0   # 烘焙路线整卡 UV 镜像 → 条随卡左右翻
 	var np := UV_PAD / SUPERSAMPLE      # UV 内缩对应的原生 px（面片尺寸同扣，保条世界大小精确）
-	var sw: float = (SLOT_NATIVE.x - np * 2.0) * BAR_UNIT * depth
-	var sh: float = (SLOT_NATIVE.y - np * 2.0) * BAR_UNIT * depth
+	var sw: float = (SLOT_NATIVE.x - np * 2.0) * BAR_UNIT * depth * bs
+	var sh: float = (SLOT_NATIVE.y - np * 2.0) * BAR_UNIT * depth * bs
 	_row(Vector3(sw * fx, 0.0, 0.0), Vector3(0.0, sh * ct, -sh * stn),
 			Vector3(0.0, stn, ct),
 			center + Vector3(0.0, ZB_BAR * stn, ZB_BAR * ct),
@@ -226,6 +239,14 @@ func _process(_delta: float) -> void:
 	for i in range(_cursor, _high_water):
 		_mm.set_instance_transform(i,
 				Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3.ZERO))
+	# 无活跃槽（无单位在场/全部隐藏）：视口停更 + 跳过回读——空视口的
+	# 渲染+get_image+mip 链是纯固定开销（rig-hidden 差分实测 ~5ms/拍）
+	if _slots.is_empty():
+		if _vp.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+			_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return
+	if _vp.render_target_update_mode == SubViewport.UPDATE_DISABLED:
+		_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	# 隔帧回读：镜像条画进共享视口 → 一张 ImageTexture 喂全部面片。
 	# 纹理对象**复用**（ImageTexture.update 同 RID 原地换数据）——旧实现每读
 	# 一次 create_from_image 新建纹理换绑材质，换绑间隙 + 分配churn 是血条
@@ -240,12 +261,33 @@ func _process(_delta: float) -> void:
 		var _pt := StickProf.t0()
 		var img := _vp.get_texture().get_image()
 		StickProf.t1("血条回读", _pt)
+		# mip 链生成转工作线程（4320×864 CPU mip ≈ 12ms/拍，96v96 实测
+		# 0.27 CPU-s/s——主线程同步做是回读拍的双倍成本）。读回即派发，
+		# 次拍轮询完成再 update（bars 滞后 ≤1 拍，15Hz 下不可见）；
+		# 上一任务未完则本拍跳过（不排队，防低帧堆积）
 		if img != null and not img.is_empty():
-			# 屏上 minification ~3×（槽位 2× 超采样 ÷ 屏 0.6px/原生px）：无 mip
-			# 双线性采样 = 细横条闪断/爬行。CPU 生成 mip 链随回读一次（15Hz）
-			img.generate_mipmaps()
-			if _tex == null:
-				_tex = ImageTexture.create_from_image(img)
-			else:
-				_tex.update(img)
-			_mat.set_shader_parameter("atlas_tex", _tex)
+			_poll_mip_task()
+			if _mip_task_id < 0:
+				_mip_task_id = WorkerThreadPool.add_task(_mip_worker.bind(img), false)
+				_mip_img = img
+
+
+## 工作线程 mip 生成（Image 独立副本，完成前无人读）
+func _mip_worker(img: Image) -> void:
+	img.generate_mipmaps()
+
+
+## 主线程轮询：mip 任务完成 → 建/更新纹理喂材质
+func _poll_mip_task() -> void:
+	if _mip_task_id < 0 or not WorkerThreadPool.is_task_completed(_mip_task_id):
+		return
+	WorkerThreadPool.wait_for_task_completion(_mip_task_id)
+	_mip_task_id = -1
+	if _mip_img == null:
+		return
+	if _tex == null:
+		_tex = ImageTexture.create_from_image(_mip_img)
+	else:
+		_tex.update(_mip_img)
+	_mat.set_shader_parameter("atlas_tex", _tex)
+	_mip_img = null

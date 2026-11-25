@@ -73,29 +73,40 @@ static func _build_defs() -> void:
 	_def("shd_wood_001", "木盾", ItemDef.Category.SHIELD, 1, "圆盾_64.png",
 			{"weight": 6}, -1, false,
 			"左手圆盾。按住右键举盾格挡正面来袭。")
-	# ── 护甲（damage_reduction 单件减伤率 / speed_penalty 移速乘子）──
+	# ── 护甲（damage_reduction 单件减伤率 / speed_penalty 移速乘子 /
+	#    armor_tier 外观材质档：1 布 / 2 皮 / 3 锁子——皮肤分档的单一真相源，
+	#    视觉层只读本字段（ItemsAPI.armor_visual_tier），不按 def_id 猜材质）──
 	_def("arm_head_cloth", "布头巾", ItemDef.Category.ARMOR_HEAD, 1, "布头巾_64.png",
-			{"damage_reduction": 0.04, "speed_penalty": 1.0, "weight": 1})
+			{"damage_reduction": 0.04, "speed_penalty": 1.0, "weight": 1, "armor_tier": 1})
 	_def("arm_chest_cloth", "布衣", ItemDef.Category.ARMOR_CHEST, 1, "布衣_64.png",
-			{"damage_reduction": 0.05, "speed_penalty": 1.0, "weight": 2})
+			{"damage_reduction": 0.05, "speed_penalty": 1.0, "weight": 2, "armor_tier": 1})
 	_def("arm_legs_cloth", "布腿带", ItemDef.Category.ARMOR_LEGS, 1, "布腿带_64.png",
-			{"damage_reduction": 0.04, "speed_penalty": 1.0, "weight": 1})
+			{"damage_reduction": 0.04, "speed_penalty": 1.0, "weight": 1, "armor_tier": 1})
 	_def("arm_head_leather", "皮盔", ItemDef.Category.ARMOR_HEAD, 1, "皮盔_64.png",
-			{"damage_reduction": 0.08, "speed_penalty": 0.99, "weight": 2})
+			{"damage_reduction": 0.08, "speed_penalty": 0.99, "weight": 2, "armor_tier": 2})
 	_def("arm_chest_leather", "皮甲", ItemDef.Category.ARMOR_CHEST, 1, "皮甲_64.png",
-			{"damage_reduction": 0.10, "speed_penalty": 0.98, "weight": 3})
+			{"damage_reduction": 0.10, "speed_penalty": 0.98, "weight": 3, "armor_tier": 2})
 	_def("arm_legs_leather", "皮护胫", ItemDef.Category.ARMOR_LEGS, 1, "皮护胫_64.png",
-			{"damage_reduction": 0.08, "speed_penalty": 0.99, "weight": 2})
+			{"damage_reduction": 0.08, "speed_penalty": 0.99, "weight": 2, "armor_tier": 2})
 	_def("arm_head_mail", "锁子头罩", ItemDef.Category.ARMOR_HEAD, 1, "锁子头罩_64.png",
-			{"damage_reduction": 0.14, "speed_penalty": 0.96, "weight": 4})
+			{"damage_reduction": 0.14, "speed_penalty": 0.96, "weight": 4, "armor_tier": 3})
 	_def("arm_chest_mail", "锁子甲", ItemDef.Category.ARMOR_CHEST, 1, "锁子甲_64.png",
-			{"damage_reduction": 0.18, "speed_penalty": 0.94, "weight": 6})
+			{"damage_reduction": 0.18, "speed_penalty": 0.94, "weight": 6, "armor_tier": 3})
 	_def("arm_legs_mail", "锁子护腿", ItemDef.Category.ARMOR_LEGS, 1, "锁子护腿_64.png",
-			{"damage_reduction": 0.14, "speed_penalty": 0.96, "weight": 4})
+			{"damage_reduction": 0.14, "speed_penalty": 0.96, "weight": 4, "armor_tier": 3})
+	# ── 板（tier 4，军械坊铆接位出品；军械坊货物 plate_armor 的实例化目标）──
+	# 减伤/重量沿布0.05→皮0.10→锁0.18梯度外推；暂无成品图标走简笔兜底
+	_def("arm_chest_plate", "板甲", ItemDef.Category.ARMOR_CHEST, 1, "",
+			{"damage_reduction": 0.26, "speed_penalty": 0.90, "weight": 9, "armor_tier": 4})
 	# ── 消耗品 ──
 	_def("con_bandage", "绷带", ItemDef.Category.CONSUMABLE, 99, "绷带_64.png",
 			{"heal_amount": 30.0}, -1, false,
 			"简单包扎，回复 30 点生命。数字键或点击 Hotbar 使用。")
+	# ── 货币（玩家行囊里的现钱；经济账本 coin 是聚落公账，死亡惩罚等通道
+	#    把公账扣出的部分散落成可拾取铜币。图标复用金币管线成品）
+	_def("con_coin", "铜币", ItemDef.Category.MATERIAL, 9999, "金币_64.png",
+			{"weight": 0.01}, -1, false,
+			"通用货币。雇佣、交易与死亡散落都用它；聚落公账另有经济面板账本。")
 	# ── 弹药（"弹药进 items 域"首个样板，蓝图《武器装备与个人库存》§4.2：
 	#    箭为堆叠弹药物品，弓 def.ammo_id 指向本条；投矛/法术消耗沿同一通道。
 	#    图标 = 战斗箭矢贴图斜置转制（assets/icons 程序转档，不跨模块引用））

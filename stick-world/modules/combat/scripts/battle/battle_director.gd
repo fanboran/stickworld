@@ -7,6 +7,8 @@ extends Node
 ## P0 阶段只支持单战场，但保留多战场接口供后续扩展。
 
 const ScriptBattleInstance := preload("res://modules/combat/scripts/battle/battle_instance.gd")
+## 战斗账面语境脚本（C1 征服循环：start_battle_at 可选透传给 BattleInstance.setup）
+const ScriptBattleContext := preload("res://modules/combat/scripts/battle/battle_context.gd")
 
 # ─────────────────────────────── 装配注入（拆 world→combat 依赖环）────────────────────────────
 ## 地图上战斗锚点节点路径（由装配层注入，默认与 WorldAPI.PATH_MAP_BATTLE_ANCHOR 一致）
@@ -50,9 +52,12 @@ func _process(_delta: float) -> void:
 ## 在指定地图上启动一场战斗。
 ## attacker_units / defender_units: StickmanEntity 数组
 ## player_faction: 玩家阵营（battle_ended 的 victory 语义基准；默认攻方 = 旧语义兼容）
+## context: 战斗账面语境（攻/守方政权 + 目标城，battle_context.gd；缺省 null =
+## 无账面语境，结算不动 WorldState 账面——旧野战路径零回归）
 ## 返回创建的 BattleInstance（失败返回 null）
 func start_battle_at(map: Node2D, attacker_units: Array, defender_units: Array,
-		player_faction: int = ScriptBattleInstance.FACTION_ATTACKER) -> Node:
+		player_faction: int = ScriptBattleInstance.FACTION_ATTACKER,
+		context: ScriptBattleContext = null) -> Node:
 	if map == null:
 		push_error("[BattleDirector] map 为空，无法启动战斗")
 		return null
@@ -62,7 +67,7 @@ func start_battle_at(map: Node2D, attacker_units: Array, defender_units: Array,
 		return null
 	var bi: Node = ScriptBattleInstance.new()
 	bi.name = "BattleInstance"
-	bi.setup(map, entity_host_path)
+	bi.setup(map, entity_host_path, context)
 	if player_faction != ScriptBattleInstance.FACTION_ATTACKER:
 		bi.set_player_faction(player_faction)
 	# 装配注入透传（P6 阵营 AI：enable_team_ai 时 TeamAi 消费号令/编队引用）

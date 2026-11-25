@@ -17,8 +17,9 @@ ROUTE="joint3d"   # 角色渲染唯一路线（整卡烘焙已退役）
 OUT_DIR="$OUT_BASE/${STAMP}_p${PRESET}_${ROUTE}"
 mkdir -p "$OUT_DIR"
 rm -f "$USER_OUT"/renderperf_*.json 2>/dev/null
-# 带窗口跑（性能口径走真实渲染帧）
-"$GODOT" --path "$PROJ_ROOT" res://tools/dev/arena_shot_boot.tscn --resolution 1920x1080 -- \
+# 带窗口跑（性能口径走真实渲染帧）；创始人口径：静音 + 屏幕外
+"$GODOT" --path "$PROJ_ROOT" res://tools/dev/arena_shot_boot.tscn --resolution 1920x1080 \
+	--audio-driver Dummy --position -3200,-2000 -- \
 	--preset "$PRESET" --secs "$SECS" --every "$EVERY" --renderperf --tag "$TAG" 2>&1 | tee "$OUT_DIR/console.log" || true
 cp "$USER_OUT"/renderperf_*.json "$OUT_DIR/" 2>/dev/null
 WIN_DIR="$(cygpath -w "$OUT_DIR" 2>/dev/null || echo "$OUT_DIR")"

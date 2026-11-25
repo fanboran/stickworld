@@ -1,21 +1,24 @@
 class_name AchievementManager
 extends RefCounted
-## 成就骨架管理器 —— 图章占位表注册表 + 幂等解锁记录（程序先行骨架）。
+## 成就管理器 —— 图章注册表 + 幂等解锁记录 + 事件计数器（图章存档绑定）。
 ##
 ## 结构面（07-成就系统）：平权手工清单（无稀有度、无隐藏档——所有图章同等
 ## 可见）；解锁记录带获得时刻与帝国状态快照（部分图章附带历史记录，见
 ## AchievementRecord）；图章存档绑定（边缘情况——记录随档走，覆盖存档重新收集）。
-## 机制面（待创始人——逐枚清单与实现方式都待定，本类不实现）：解锁条件判定、
-## 图章墙 UI（灰暗剪影规则归 UI 层）、主菜单轮播、Steam 同步、模组图章
-## "非官方"标记（UI 接入点见 ui_global collection 占位预设的 note）。
+## 机制面：解锁条件判定归 AchievementService（EventBus 计数 + 账面查询，经
+## AchievementConditions 纯评估）；图章墙 UI 归 achievement/ui（灰暗剪影规则）、
+## Steam 同步与模组图章"非官方"标记待后续批次。
+## 计数器：服务端事件计数（战斗胜利/占领/科研出技能等累计值）随档保存——
+## 读档后阈值类成就（如十战告捷）不从头重数。
 
 signal achievement_unlocked(def_id: String)
 
-## 占位表路径（BalanceResource 行数组；逐枚清单待创始人，行内容占位）
+## 图章清单路径（BalanceResource 行数组；平权清单，含 cond/threshold/icon 列）
 const ACHIEVEMENTS_PATH := "res://config/achievements/achievements.tres"
 
 var _defs: Array = []
-var _records: Dictionary = {}  # {def_id: AchievementRecord}
+var _records: Dictionary = {}     # {def_id: AchievementRecord}
+var _counters: Dictionary = {}    # {事件计数键: int}（service 语义，随档 round-trip）
 var _tables_loaded := false
 
 
@@ -40,11 +43,11 @@ func _ensure_loaded() -> void:
 		return
 	_tables_loaded = true
 	if not ResourceLoader.exists(ACHIEVEMENTS_PATH):
-		push_warning("[AchievementManager] 占位表不存在: %s" % ACHIEVEMENTS_PATH)
+		push_warning("[AchievementManager] 图章清单不存在: %s" % ACHIEVEMENTS_PATH)
 		return
 	var res: Resource = load(ACHIEVEMENTS_PATH)
 	if res == null or not (res is BalanceResource):
-		push_warning("[AchievementManager] 占位表加载失败: %s" % ACHIEVEMENTS_PATH)
+		push_warning("[AchievementManager] 图章清单加载失败: %s" % ACHIEVEMENTS_PATH)
 		return
 	_defs = BalanceResource.sanitized_rows(res)
 
@@ -76,13 +79,24 @@ func get_records() -> Array:
 	return _records.values()
 
 
+# ─────────────────────────── 事件计数器（随档） ────────────────────────────
+
+## 累加一个事件计数（键语义由 AchievementService/AchievementConditions 约定）。
+func increment_counter(key: String, amount := 1) -> void:
+	_counters[key] = int(_counters.get(key, 0)) + amount
+
+
+func get_counter(key: String) -> int:
+	return int(_counters.get(key, 0))
+
+
 # ─────────────────────────── 存档 round-trip ────────────────────────────
 
 func to_dict() -> Dictionary:
 	var records: Array = []
 	for record in _records.values():
 		records.append(record.to_dict())
-	return {"records": records}
+	return {"records": records, "counters": _counters.duplicate()}
 
 
 func from_dict(data: Dictionary) -> void:
@@ -93,6 +107,11 @@ func from_dict(data: Dictionary) -> void:
 		var record := AchievementRecord.from_dict(d)
 		if not record.def_id.is_empty():
 			_records[record.def_id] = record
+	var counters: Variant = data.get("counters", {})
+	_counters.clear()
+	if counters is Dictionary:
+		for k in counters:
+			_counters[String(k)] = int(counters[k])
 
 
 # ─────────────────────────── 存档行（inventory/WorldState 同款契约） ────────────────────────────

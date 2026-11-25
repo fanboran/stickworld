@@ -7,7 +7,7 @@ extends RefCounted
 ##   ESC 统一模态栈逐层退栈（接管让位/暂停菜单兜底；战略图已并入层键）→ _handle_escape
 ##   模态面板开关公共路径（背包/设置菜单）→ toggle_inventory /
 ##   toggle_settings_menu / _toggle_modal_panel
-##   Hotbar 物品格转发与占位面板 → _use_hotbar_slot / _open_placeholder_panel
+##   Hotbar 物品格转发与帝国面板 → _use_hotbar_slot / _open_placeholder_panel
 ##
 ## 设计：面板/服务引用（_inventory_screen / _settings_menu_panel /
 ## _pause_menu_panel / inventory_service 等）全部留在宿主 GameRoot，本助手只承载
@@ -54,7 +54,7 @@ func handle_shortcuts(event: InputEvent) -> void:
 	elif event.is_action_pressed("common/save_panel"):
 		_host.toggle_save_panel()
 		_host.get_viewport().set_input_as_handled()
-	# 功能面板快捷键（K/O/J/L → 空面板占位；系统落地后替换真实面板）
+	# 功能面板快捷键（K/O/J/I/L → 真面板；未登记环境回退占位）
 	elif event.is_action_pressed("world/panel_tech"):
 		_open_placeholder_panel("tech_tree")
 		_host.get_viewport().set_input_as_handled()
@@ -64,8 +64,36 @@ func handle_shortcuts(event: InputEvent) -> void:
 	elif event.is_action_pressed("world/panel_collection"):
 		_open_placeholder_panel("collection")
 		_host.get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("world/panel_codex"):
+		_open_placeholder_panel("codex")
+		_host.get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("world/panel_logistics"):
 		_open_placeholder_panel("logistics")
+		_host.get_viewport().set_input_as_handled()
+	# V 开/关战报编年史
+	elif event.is_action_pressed("world/panel_chronicle"):
+		var cp: Control = _host.get_tree().get_first_node_in_group("chronicle_panel")
+		if cp != null:
+			if cp.visible:
+				cp.close()
+			else:
+				cp.open()
+		_host.get_viewport().set_input_as_handled()
+	# C 开/关城镇公共层（AI 城打工/交易；非 AI 城由服务层提示拒绝）
+	elif event.is_action_pressed("world/panel_town"):
+		var pub: Node = _host.get_tree().get_first_node_in_group("public_layer_service")
+		if pub != null and pub.has_method("toggle_panel"):
+			pub.toggle_panel()
+		_host.get_viewport().set_input_as_handled()
+	# B 开/关聚落管理面板（经济内核正片操作面）
+	elif event.is_action_pressed("world/panel_settlement"):
+		var sp: Control = _host.get_tree().get_first_node_in_group("settlement_panel")
+		if sp != null:
+			if sp.visible:
+				sp.close()
+			else:
+				sp.open()
+				_notify_beginner_tip("settlement_panel")
 		_host.get_viewport().set_input_as_handled()
 	# E 开关背包（背包装备系统；其他模态打开时让位给 ESC 栈）
 	elif event.is_action_pressed("world/open_inventory"):
@@ -166,8 +194,8 @@ func _use_hotbar_slot(index: int) -> void:
 		_host.inventory_service.use_hotbar_slot(index)
 
 
-## 打开功能空面板（经 ui_global/placeholders，系统落地后替换真实面板）。
-## 快捷键（K/O/J/L）与暂停菜单「功能」分区共用此入口。
+## 打开帝国功能面板（预设 id 经 UIAPI 接管路由到业务模块真面板；
+## 未登记环境回退 ui_global 占位内容）。快捷键（K/O/J/L）与顶栏共用此入口。
 func _open_placeholder_panel(preset_id: String) -> void:
 	if _host.ui_root == null:
 		return
@@ -194,6 +222,13 @@ func _handle_escape() -> bool:
 		else:
 			_host._pause_menu_panel.open()
 	return true
+
+
+## 新手提示触发通知（提示服务按组挂载；未装配环境静默跳过，快捷键不因缺服务报错）
+func _notify_beginner_tip(trigger: String) -> void:
+	var tips: Node = _host.get_tree().get_first_node_in_group("beginner_tips_service")
+	if tips != null and tips.has_method("notify_trigger"):
+		tips.notify_trigger(trigger)
 
 
 ## 取 UIRoot 统一模态栈（无则 null）

@@ -18,6 +18,15 @@ var w: Node3D = null
 ## 门面 _apply_light 按昼夜档遍历写 glow/night 参数（前排放全档、后景按折减档）
 var _card_mats: Array[ShaderMaterial] = []
 var _bg_card_mats: Array[ShaderMaterial] = []   # 后景卡材质：夜间窗光按低档给（见门面 _apply_light）
+## 内景 _back 材质（夜档走 interior_night 就地调色，不吃卡的 night_mix/night_comp
+## ——内景没有烘夜版贴图，整片压暗/发光会糊掉家具层次；见 card.gdshader）
+var _interior_mats: Array[ShaderMaterial] = []
+## 内景补缝衬底材质（interior_fill.gdshader，只吃 interior_night）
+var _interior_fill_mats: Array[ShaderMaterial] = []
+## 带窗掩码的窗光材质（前排放全档、后景折减）：只有这些材质能安全吃
+## window_lit——未绑 mask 的采样器在部分驱动返回白，会把整棵树/道具点成灯笼。
+var _window_mats: Array[ShaderMaterial] = []
+var _bg_window_mats: Array[ShaderMaterial] = []
 
 ## 卡底透明留白缓存（世界格）：道具/自然物卡共用（键 = 目录+卡名）
 var _pad_cache: Dictionary = {}
@@ -54,6 +63,10 @@ func _spawn_card(card: String, x: float, z_off: float, skyline: bool = false,
 	mi.position = Vector3(x, ground + cos(t) * half, z_off - sin(t) * half)
 	mi.basis = _cam_basis()
 	var m := _card_material(card)
+	if m == null:
+		# 卡库元数据有、贴图缺失（未烘/未打包）：跳过该卡，避免无材质空片与
+		# skyline 分支对 null 材质 duplicate 报错。根因诊断见 _card_material。
+		return null
 	if skyline:
 		# 远景剪影层：① 不投真阴影 —— 卡片会按 alpha 剪影向地面投真影，一张 17 格高的
 		# 塔会在中部空地上拖出一大片斜影，而那片空地没有别的东西来"接住"它，读作脏斑；
@@ -64,9 +77,23 @@ func _spawn_card(card: String, x: float, z_off: float, skyline: bool = false,
 		m = m.duplicate()
 		_bg_card_mats.append(m)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# 窗光材质登记（只有真的绑了非黑掩码的卡才吃 window_lit）：道具/自然物
+	# 共用 card.gdshader 但没绑掩码，绝不能进这份表（否则整棵树夜里发光）。
+	if bool(m.get_meta("has_window_mask", false)):
+		if skyline:
+			_bg_window_mats.append(m)
+		else:
+			_window_mats.append(m)
 	mi.material_override = m
 	mi.name = "Card_" + card
 	w._card_root.add_child(mi)
+	# 前排卡交内景域登记（_back 内景层 + 前墙化开幽灵材质；背景卡不参与）
+	if not skyline:
+		# 前墙卡：有内景可透的下段窗格在 shader 里 discard（露出卡后内景）；
+		# 背景卡/无内景卡保持玻璃不透明（否则透出天空）。
+		if w.interiors.has_interior_for_card(card):
+			(m as ShaderMaterial).set_shader_parameter("window_reveal", 1.0)
+		w.interiors.register_front_card(card, x, z_off, ground, mi)
 	return mi
 
 
@@ -99,6 +126,7 @@ func _card_material(card: String) -> ShaderMaterial:
 	var alb: Texture2D = w._tex_abs(base + card + ".png")
 	var glo: Texture2D = w._tex_abs(base + card + "_glow.png")
 	if alb == null:
+		push_warning("[hd2d] 卡贴图缺失（跳过）: %s → %s" % [card, base + card + ".png"])
 		return null
 	# 夜版卡（Blender 月夜灯位烘的 <卡>_night.png）：缺失回退日版不报错——
 	# 未重烘卡库的机器上夜间档安全退化为"日版卡+场景光压暗"的旧行为
@@ -110,6 +138,13 @@ func _card_material(card: String) -> ShaderMaterial:
 	m.set_shader_parameter("albedo_tex", alb)
 	m.set_shader_parameter("albedo_night_tex", ngt)
 	m.set_shader_parameter("glow_tex", glo)
+	# 窗玻璃掩码：有内景的前排卡才生成（掩码扫描非零成本），其余绑黑图。
+	# window_reveal 由 _spawn_card 按"前排 + 有内景"开启；window_lit 由昼夜档
+	# 写，且只写进 _window_mats（绑了非黑掩码的卡）。
+	var wm: Texture2D = w._window_mask_tex(card, glo)
+	m.set_shader_parameter("window_mask", wm)
+	m.set_shader_parameter("window_lit", 0.0)
+	m.set_meta("has_window_mask", wm is ImageTexture and wm.get_width() > 1)
 	var px: Array = meta.get("px", [1024, 1024])
 	m.set_shader_parameter("tex_px", Vector2(float(px[0]), float(px[1])))
 	m.set_shader_parameter("relief", 4.5)
@@ -224,3 +259,27 @@ func _cw(card: String) -> float:
 	if meta.is_empty():
 		return 8.0
 	return float(meta["units"][0]) * w.S
+
+
+# ─────────────────────────────── 外部落卡（攻城/工装 duck 面）────────────────────────────────
+
+## 2D 画布坐标落卡（Hd2dAPI duck 契约 spawn_card_at 的本体）：卡名在建筑/
+## 道具/自然物三库联合检索，建筑卡带接地影。坐标换算与
+## spawn_nature_card_at 同口径（x/24 格、y−516 纵深格；战场/野地地面标高 0）。
+## opts：{ skyline: bool }（远景剪影档）。返回卡 MeshInstance3D（null = 无此卡/
+## 贴图缺失）——调用方持有引用自行管理损毁表现（visible/free）。
+func spawn_card_at(card: String, x_px: float, y_px: float, opts: Dictionary = {}) -> Node3D:
+	# 换算常量与 spawn_nature_card_at 同字面（24px/格、纵深基线 516）
+	var x: float = x_px / 24.0
+	var z: float = (y_px - 516.0) / 24.0
+	if w._cards.has(card):
+		var mi: MeshInstance3D = _spawn_card(card, x, z, bool(opts.get("skyline", false)), 0.0)
+		if mi != null:
+			_spawn_building_shadow(card, x, mi)
+		return mi
+	if w._props.has(card):
+		return w.placer._spawn_prop(card, x, z, false)
+	if w._nature.has(card):
+		return w.placer._spawn_nature_card(card, x, z)
+	push_warning("[hd2d] 三库均无此卡: " + card)
+	return null

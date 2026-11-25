@@ -12,7 +12,9 @@ extends RefCounted
 ##   "F:/SteamLibrary/steamapps/common/Godot Engine/godot.windows.opt.tools.64.exe" \
 ##     --path stick-world res://modules/hd2d/scenes/hd2d_world.tscn -- --shots=all
 ##
-##   # 只出某一张：--shots=a | b | c | d | e | s（s=主街巡览六机位）
+##   # 只出某一张：--shots=a | b | c | d | e | s（主街巡览六机位）| i（内景验收：
+##   # 主街/smithy 化开/guildhall 室外·化开·夜档·雨夜/house_w8 窄墙补缝，1920×1080）
+##   # | k（装备皮肤四档日/夜对照，1920×1080）——产物落 user://shots/
 ##   # 性能档（关 vsync + 可选放大分辨率压过刷新率上限）：--perf=1 [--res=2560x1440]
 ##   # 角色 quad 通道对照：--char=blend|scissor
 ##
@@ -24,11 +26,15 @@ extends RefCounted
 ## 约定：w = 宿主门面（hd2d_world）回引，_ready 时注入；组件间经 w 互访成员属
 ## 模块内部自由域，模块对外契约仍只有 modules/hd2d/api.gd 的 duck 面。
 
+const Hd2dShotsScenes := preload("res://modules/hd2d/scripts/diagnostics/hd2d_shots_scenes.gd")
+
 var w: Node3D = null   # 门面回引（_ready 注入；禁循环 preload 故不标门面类型）
+## 机位编排子域（a/c/r/e/s/i/k 序列，见 hd2d_shots_scenes.gd）
+var scenes := Hd2dShotsScenes.new()
 
 ## CLI 选项账（_parse_args 写；宿主 _ready 与光照域读 shots/flat/layout 等键）
 var _opts := {
-	"shots": "none", "res": "", "layout": "",
+	"shots": "none", "res": "", "layout": "", "weather": "",
 	"tag": "", "flat": false, "debug": false,
 	"hide": "",
 }  # shots 默认 "none" = 静默常驻模式（游戏地图挂载用；probe 出图须显式 --shots=…）
@@ -52,6 +58,10 @@ func _parse_args() -> void:
 		elif s.begins_with("--layout="):
 			# 布局驱动：读 city_layout 导出的布局 JSON 摆街（算法村，如村B）
 			_opts["layout"] = s.get_slice("=", 1)
+		elif s.begins_with("--weather="):
+			# 天气直驱（独立渲染无 EnvironmentSystem 组）：--weather=rain 或
+			# --weather=rain:heavy（档 light/normal/heavy 或 0~1 数值）
+			_opts["weather"] = s.get_slice("=", 1)
 		elif s.begins_with("--battlefield="):
 			# 战场模式：无墙无街的开阔野地（战场图宿主注入同款）
 			w.battlefield = s.get_slice("=", 1) != "0"
@@ -65,6 +75,20 @@ func _parse_args() -> void:
 	# 路径）零输出
 	if str(_opts["shots"]) != "none":
 		print("[hd2d] 跑法: godot --path stick-world res://modules/hd2d/scenes/hd2d_world.tscn -- --shots=all")
+
+
+## 应用 --weather= 天气直驱（宿主 _ready 建世界后调；正式游戏链路雨层轮询
+## EnvironmentSystem 组，本工装路径只在无环境系统的独立渲染里生效）
+func _apply_weather() -> void:
+	var spec := str(_opts.get("weather", ""))
+	if spec.is_empty():
+		return
+	var wname: String = spec.get_slice(":", 0)
+	var inten: Variant = "normal"
+	if spec.contains(":"):
+		inten = spec.get_slice(":", 1)
+	w.rain.set_weather(wname, inten)
+	print("[hd2d] 天气直驱: %s" % spec)
 
 
 ## 诊断对照实验：按 --hide= 组名隐藏节点组（shadow=接地影面片 / plat=台面系几何 /
@@ -210,14 +234,15 @@ func _settle(sec: float) -> void:
 	await w.get_tree().create_timer(sec).timeout
 
 
-func _shot(shot_name: String) -> String:
+func _shot(shot_name: String, out_dir: String = "") -> String:
 	await RenderingServer.frame_post_draw
 	var img := w.get_viewport().get_texture().get_image()
-	DirAccess.make_dir_recursive_absolute(w._temp + "proto_hd2d")
+	var dir: String = out_dir if not out_dir.is_empty() else w._temp + "proto_hd2d"
+	DirAccess.make_dir_recursive_absolute(dir)
 	var tag := str(_opts.get("tag", ""))
 	if not tag.is_empty():
 		shot_name += tag
-	var p: String = w._temp + "proto_hd2d/" + shot_name + ".png"
+	var p: String = dir.path_join(shot_name + ".png")
 	var err := img.save_png(p)
 	if err != OK:
 		push_error("[hd2d] 截图失败 %s (err=%d)" % [p, err])
@@ -231,40 +256,34 @@ func _last_frame_ms() -> float:
 	return 1000.0 / max(1.0, Performance.get_monitor(Performance.TIME_FPS))
 
 
-func _run_shots(which: String) -> void:
-	var t0 := Time.get_ticks_usec()
-	var do: Array = []
-	if which == "all" or which == "":
-		do = ["a", "c", "e"]
-	else:
-		do = [which]
+## 内景验收档机位：按管线 def 找已接内景前排卡的世界 x（px）；未接返回 0
+## （布局驱动图 def 可能不在前排，0 = 居中机位兜底，不崩）。
+## 同 def 多张卡时取**离街心最近**的一张——主街两端是城墙/野地，拍边缘卡
+## 会拍进墙外草地，验收图读不出街景语境。
+func _entry_x_px(def: String) -> float:
+	var best := NAN
+	for s: Dictionary in w.interiors.get_states():
+		if str(s["def"]) != def:
+			continue
+		var x := float(s["x_px"])
+		if is_nan(best) or absf(x) < absf(best):
+			best = x
+	return 0.0 if is_nan(best) else best
 
-	for st in do:
-		match st:
-			"a":
-				w.light._apply_light("day")
-				w.light._apply_stage("a")
-				await _settle(1.4)
-				await _shot("hd2d_a_base")
-			"c":
-				w.light._apply_light("day")
-				w.light._apply_stage("c")
-				await _settle(1.4)
-				await _shot("hd2d_c_final")
-			"e":
-				w.light._apply_light("night")
-				w.light._apply_stage("e")
-				await _settle(1.6)
-				await _shot("hd2d_e_night")
-			"s":
-				# 主街巡览（2026-09-14 手工摆+街长扩到村A全域的验收档）：
-				# 沿街机位横移（set_cam_x），含两端城墙/门洞与墙外野外带，
-				# 各出一张白天最终观感图
-				w.light._apply_light("day")
-				w.light._apply_stage("c")
-				for cam_x: float in [-115.0, -55.0, 0.0, 55.0, 100.0, 122.0]:
-					w.set_cam_x(cam_x)
-					await _settle(1.2)
-					await _shot("hd2d_s_street_x%d" % int(cam_x))
-				w.set_cam_x(0.0)
-	print("[hd2d] 出图用时 %.1f s" % (float(Time.get_ticks_usec() - t0) / 1000000.0))
+
+## 把窗口内容区钉到目标像素（验收图须精确 1920×1080）：先按目标设窗，再按
+## 实测视口与窗口尺寸差（标题栏等装饰）补差重设，两帧落地
+func _ensure_window_px(target: Vector2i) -> void:
+	DisplayServer.window_set_size(target)
+	await _settle(0.2)
+	var vp := w.get_viewport().get_visible_rect().size
+	var decor := Vector2i(DisplayServer.window_get_size()) - Vector2i(vp)
+	if decor != Vector2i.ZERO:
+		DisplayServer.window_set_size(target + decor)
+		await _settle(0.2)
+
+
+func _run_shots(which: String) -> void:
+	scenes.w = w
+	scenes.h = self
+	await scenes.run(which)

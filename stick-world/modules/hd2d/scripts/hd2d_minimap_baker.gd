@@ -75,9 +75,9 @@ func get_minimap_layout(cell_px: float = 24.0) -> Dictionary:
 		var def: String = str(meta.get("def", ""))
 		var x0: float = float(occ[0]) * cell_px
 		var x1: float = float(occ[1]) * cell_px
-		# 占地纵深沿用 F3 碰撞带的同一口径（_building_solid_rect：烘焙实测 footprint
+		# 占地纵深沿用 F3 碰撞带的同一口径（solids._building_solid_rect：烘焙实测 footprint
 		# 全深，下限 2 格防扁片，后沿不越行走带深端）——小地图与碰撞盒同源不出双份
-		var band: Array = w._building_solid_rect(occ)
+		var band: Array = w.solids._building_solid_rect(occ)
 		buildings.append({
 			"x": (x0 + x1) * 0.5,
 			"width": x1 - x0,
@@ -171,7 +171,7 @@ func bake_minimap_strip(world_x0: float, world_x1: float,
 	var img: Image = (rig[0] as SubViewport).get_texture().get_image()
 	var result: Dictionary = {}
 	if img != null and img.get_width() > 0:
-		# 画布 y ↔ 世界 z 口径：canvas_y = 516 + z*24（全图统一，见 _building_solid_rect）
+		# 画布 y ↔ 世界 z 口径：canvas_y = 516 + z*24（全图统一，见 solids/hd2d_solids._building_solid_rect）
 		var y_front: float = _bake_screen_y(bake_cam, canvas_ground_bottom)
 		var y_back: float = _bake_screen_y(bake_cam, canvas_ground_y)
 		var h_px: float = float(maxi(img.get_height(), 1))

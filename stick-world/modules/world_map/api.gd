@@ -52,8 +52,7 @@ const TRAVEL_BATTLE := "BATTLE"          ## 战斗中禁止旅行
 
 ## 路网规划器（基于出生 L1 数据构建——玩家当前只可能在出生 L1 的 8 城邦间移动）
 var _travel_planner: TravelPlanner = null
-## 玩家当前所在聚落（默认出生聚落；set_player_map 命中时更新。开局在 demo 村等
-## 战略图外场景时不命中，保持出生聚落——与玩家图钉默认锚同口径）
+## 玩家当前所在聚落（默认出生聚落；set_player_map 命中时更新，开局未进城保持出生）
 var _player_settlement_id: String = ""
 ## 不可通过区过滤钩子（func(settlement_id) -> bool；P7 政权敌占区数据接入点，当前恒空）
 var _block_filter: Callable = Callable()
@@ -64,10 +63,21 @@ var _battle_count: int = 0
 
 ## 玩家政权 id（归属染色载荷口径；统一契约落地后为政权域 id）
 const PLAYER_OWNER_ID := "player"
-## 地块归属累积表：{tile_key: owner_id}——由 set_tile_owner 直调驱动
-## （归属染色不经 EventBus：征服机制落地时世界模型直调此入口，或按当时契约
-## 重新声明信号再接线）
+## 地块归属累积表：{tile_key: owner_id}——全量归属（任意政权，与 CityState.tile_key
+## 同键），由 set_tile_owner 直调驱动；玩家染色过滤与同步对账均以此为底表
 var _tile_owners: Dictionary = {}
+
+## 战争/归属情报中枢（WorldMapIntel 持本 api 回引）：易手落地、账面对账、
+## 战争登记/摘要/出征情报——懒建见 get_intel
+var _intel: WorldMapIntel = null
+
+
+## 情报中枢访问器（战争面板/标记层/L3·L2 控制器消费；api 懒建并保活）
+func get_intel() -> WorldMapIntel:
+	if _intel == null:
+		_intel = WorldMapIntel.new()
+		_intel.setup(self)
+	return _intel
 
 
 # ===== 初始化 =====
@@ -110,13 +120,19 @@ func initialize(json_path: String, base_dir: String) -> void:
 				EventBus.battle_started.connect(_on_battle_started)
 			if not EventBus.battle_ended.is_connected(_on_battle_ended):
 				EventBus.battle_ended.connect(_on_battle_ended)
-		refresh_territory_ownership()
+			refresh_territory_ownership()
+			# 战争/归属情报中枢（订阅 + 世界账面归属对账；含上面的染色刷新）
+			get_intel().on_initialized()
 
 
-## 归属变动 → 累积表更新并重刷（疆域染色管道的直调入口）
+## 归属变动 → 累积表更新 → 全消费端同步（C4）：L1 数据改写/染色重烘/邻包刷新在
+## intel.apply_capture 内完成，并经 EventBus.territory_owner_changed 广播。同值幂等跳过。
 func set_tile_owner(tile_key: String, new_owner: String) -> void:
+	var from_owner := str(_tile_owners.get(tile_key, ""))
+	if from_owner == new_owner:
+		return
 	_tile_owners[tile_key] = new_owner
-	refresh_territory_ownership()
+	get_intel().apply_capture(tile_key, from_owner, new_owner)
 
 
 ## 玩家已占地块 id 列表（政治模式逐地块染色 + 图例「我方疆域」数据源）
@@ -180,6 +196,7 @@ func open_l1(l1_label: int) -> bool:
 		_renderer.set_data(data)
 	if _camera != null and _camera.has_method("set_data"):
 		_camera.set_data(data)
+	get_intel().on_data_swapped(data)  # 换包快照按归属表对齐（防陈旧染色）
 	return true
 
 
@@ -357,8 +374,7 @@ func fast_travel_to(settlement_id: String) -> bool:
 # ===== 步行旅行（F6/E5，总体设计 §5.10）=====
 
 ## 步行可达性判定（区别于快速旅行：**不要求已到访**——走过去正是解锁到访的手段；
-## 但同样要求路网连通 ∧ 未被不可通过区切断 ∧ 非战斗）。
-## 返回 {"ok": bool, "reason": String(空=可走), "roads": Array[途经道路按行进序]}。
+## 同样要求路网连通 ∧ 未被不可通过区切断 ∧ 非战斗）。返回 {ok, reason, roads}。
 func get_walk_status(settlement_id: String) -> Dictionary:
 	var result := {"ok": false, "reason": "", "roads": []}
 	if not _is_initialized or _travel_planner == null:
@@ -392,8 +408,7 @@ func get_walk_status(settlement_id: String) -> Dictionary:
 
 ## 步行出发（「走过去」）：组装 WorldState 步行队列（逐段道路场景，终点进城），
 ## 发射 travel_requested(第一段道路场景 id, WALK) → SceneLoader 懒生成道路场景。
-## [P] get_walk_status 可走
-## [Q] WorldState.walk_legs 非空；战略图关闭；场景图进入第一段道路场景
+## [P] get_walk_status 可走；[Q] walk_legs 非空、战略图关闭、进入第一段道路场景
 func walk_to(settlement_id: String) -> bool:
 	var status := get_walk_status(settlement_id)
 	if not status["ok"]:
@@ -454,13 +469,10 @@ func get_settlement_ref(settlement_id: String) -> SettlementRef:
 	return _data.get_settlement(settlement_id)
 
 
-## 两区域世界坐标直线距离（px，战略图底图坐标系）。
-## 消费方：指挥链传输层 region_distance_provider（组织系统架构 §4.2.2 跨图驻地距离）。
-## 区域标识两级（org.location 口径）：
-##   settlement_id（"settlement_<tile_id>_<idx>"，定居点级）→ SettlementRef.position
-##   map_id（地图根级，如 "l1_settlement_02"）→ 反查持有该 map_id 的聚落锚点
-## 返回 -1 = 任一区域解析失败（战略图未初始化/跨 L1 未加载/战略图外场景
-## （hd2d_street、road_* 道路图无静态锚点）/未知标识）——消费方按 fallback 常数处理。
+## 两区域世界坐标直线距离（px，战略图底图坐标系；指挥链 region_distance_provider
+## 与出征距离情报消费）。区域标识两级（org.location 口径）：settlement_id 直查 /
+## map_id 反查持有该 map_id 的聚落锚点。返回 -1 = 任一区域解析失败（跨 L1 未加载/
+## 战略图外场景无静态锚点/未知标识），消费方按 fallback 常数处理。
 func region_distance(from_loc: String, to_loc: String) -> float:
 	var from_pos := _region_world_position(from_loc)
 	var to_pos := _region_world_position(to_loc)
@@ -470,8 +482,7 @@ func region_distance(from_loc: String, to_loc: String) -> float:
 
 
 ## 区域标识 → 战略图世界坐标；Vector2.INF = 解析失败。
-## 查找顺序：当前 L1 → 出生 L1（组织实体只在玩家可及的图，出生包为权威兜底，
-## 与 set_player_map 聚落判定口径一致）。
+## 查找顺序：当前 L1 → 出生 L1（出生包权威兜底，与 set_player_map 聚落判定同口径）。
 func _region_world_position(loc: String) -> Vector2:
 	if loc.is_empty():
 		return Vector2.INF
@@ -573,13 +584,22 @@ func get_states() -> Dictionary:
 	return _data.states
 
 
+# ===== 世界账面（只读查询，M2 观测与消费侧） =====
+
+## WorldState.cities/factions 只读聚合视图（tooltip/政权列表/详情/情报集中出口）
+var _world_view: WorldStateView = null
+
+func get_world_view() -> WorldStateView:
+	if _world_view == null:
+		_world_view = WorldStateView.from_node(self)
+	return _world_view
+
+
 # ===== 场景图切换 =====
 
-## 进入聚落（关闭战略图，加载场景图）
-## mode: WorldAPI.TravelMode（快速旅行 FAST_TRAVEL / 调试期步行 WALK 同为直达，
-## E4/F6 步行道路场景接入后 WALK 走 RoadMap 流程）
-## [P] settlement_id 存在且对应 map_id 已注册
-## [Q] 发射 EventBus.travel_requested(map_id, mode)，关闭战略图 ModalOverlay
+## 进入聚落（关闭战略图，加载场景图）。mode: WorldAPI.TravelMode
+## （FAST_TRAVEL/WALK 调试期同为直达；[P] 聚落存在且 map_id 已注册；
+## [Q] 发射 travel_requested 并关闭战略图）
 func enter_settlement(settlement_id: String, mode: int = WorldAPI.TravelMode.FAST_TRAVEL) -> bool:
 	var settlement: SettlementRef = get_settlement_ref(settlement_id)
 	if settlement == null:

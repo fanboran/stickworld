@@ -1,0 +1,1558 @@
+{
+  "production_bureau": {
+    "id": "production_bureau",
+    "name_zh": "生产局",
+    "host": "生产",
+    "slots": [
+      {
+        "fn": "采集",
+        "n": 1,
+        "pos": "gain",
+        "role": "泛采集兜底 0.4/人时；采集中心可入驻下辖三线"
+      },
+      {
+        "fn": "建造",
+        "n": 1,
+        "pos": "gain",
+        "role": "督造；工程队可入驻成建制施工"
+      },
+      {
+        "fn": "制造",
+        "n": 1,
+        "pos": "gain",
+        "role": "跟单；制造中心可入驻统筹各坊"
+      }
+    ]
+  },
+  "gathering_center": {
+    "id": "gathering_center",
+    "name_zh": "采集中心",
+    "host": "采集",
+    "slots": [
+      {
+        "fn": "伐木",
+        "n": 1,
+        "pos": "gain",
+        "role": "原木产出线"
+      },
+      {
+        "fn": "采矿",
+        "n": 1,
+        "pos": "gain",
+        "role": "铁矿产出线"
+      },
+      {
+        "fn": "农垦",
+        "n": 1,
+        "pos": "gain",
+        "role": "农作物产出线"
+      }
+    ]
+  },
+  "manufacturing_center": {
+    "id": "manufacturing_center",
+    "name_zh": "制造中心",
+    "host": "制造",
+    "slots": [
+      {
+        "fn": "锯木",
+        "n": 1,
+        "pos": "gain",
+        "role": "原木→木材→木板"
+      },
+      {
+        "fn": "锻造",
+        "n": 1,
+        "pos": "gain",
+        "role": "铁矿→铁剑"
+      },
+      {
+        "fn": "制药",
+        "n": 1,
+        "pos": "gain",
+        "role": "农作物→药水"
+      },
+      {
+        "fn": "木器",
+        "n": 1,
+        "pos": "gain",
+        "role": "木板+铁锭→手推车（载具）"
+      },
+      {
+        "fn": "冶炼",
+        "n": 1,
+        "pos": "gain",
+        "role": "铁矿→铁锭"
+      },
+      {
+        "fn": "烧炭",
+        "n": 1,
+        "pos": "gain",
+        "role": "燃料线——放烧炭队（林边炭窑）"
+      }
+    ]
+  },
+  "construction_crew": {
+    "id": "construction_crew",
+    "name_zh": "工程队",
+    "host": "建造",
+    "slots": [
+      {
+        "fn": "大匠",
+        "n": 1,
+        "pos": "must",
+        "lead": true,
+        "role": "掌墨带班：放线派工验活一身兼——在编才解锁内部结构预览（墨线即图纸）"
+      },
+      {
+        "fn": "监工",
+        "n": 1,
+        "pos": "gain",
+        "role": "材料收发、工序核验、工账"
+      },
+      {
+        "fn": "木作",
+        "n": 4,
+        "homog": true,
+        "pos": "gain",
+        "role": "木匠活——直派匠人或放木作班整班入驻（构架/铺椽/门窗）"
+      },
+      {
+        "fn": "泥瓦",
+        "n": 4,
+        "homog": true,
+        "pos": "gain",
+        "role": "瓦匠活——直派匠人或放泥瓦班整班入驻（砌墙/屋面/抹灰）"
+      },
+      {
+        "fn": "小工",
+        "n": 2,
+        "homog": true,
+        "pos": "gain",
+        "role": "机动小工——跨班调度（备料/场地/夯地；各班另有配属小工）"
+      }
+    ]
+  },
+  "wood_crew": {
+    "id": "wood_crew",
+    "name_zh": "木作班",
+    "host": "木作",
+    "slots": [
+      {
+        "fn": "班组长",
+        "n": 1,
+        "pos": "must",
+        "lead": true,
+        "role": "木匠带班——自己也上构架"
+      },
+      {
+        "fn": "木匠",
+        "n": 3,
+        "homog": true,
+        "pos": "must",
+        "role": "构架/铺椽/门窗"
+      },
+      {
+        "fn": "小工",
+        "n": 2,
+        "homog": true,
+        "pos": "must",
+        "role": "配属小工——供料扶料"
+      }
+    ]
+  },
+  "masonry_crew": {
+    "id": "masonry_crew",
+    "name_zh": "泥瓦班",
+    "host": "泥瓦",
+    "slots": [
+      {
+        "fn": "班组长",
+        "n": 1,
+        "pos": "must",
+        "lead": true,
+        "role": "瓦匠带班——自己也砌墙"
+      },
+      {
+        "fn": "瓦匠",
+        "n": 3,
+        "homog": true,
+        "pos": "must",
+        "role": "砌墙/屋面/抹灰"
+      },
+      {
+        "fn": "小工",
+        "n": 2,
+        "homog": true,
+        "pos": "must",
+        "role": "配属小工——和灰供砖"
+      }
+    ]
+  },
+  "transport_team": {
+    "id": "transport_team",
+    "name_zh": "运输队",
+    "host": "运输",
+    "slots": [
+      {
+        "fn": "调度",
+        "n": 1,
+        "pos": "gain",
+        "lead": true,
+        "role": "减轻未通报场地的搬运损耗"
+      },
+      {
+        "fn": "库管",
+        "n": 1,
+        "pos": "must",
+        "role": "在岗搬运才运转"
+      },
+      {
+        "fn": "搬运",
+        "n": 5,
+        "homog": true,
+        "pos": "must",
+        "role": "负责搬运"
+      }
+    ]
+  },
+  "lumber_team": {
+    "id": "lumber_team",
+    "name_zh": "伐木队",
+    "host": "伐木",
+    "bldg": "lumber_camp",
+    "slots": [
+      {
+        "fn": "伐木队长",
+        "n": 1,
+        "pos": "must",
+        "terrain": "树林",
+        "lead": true,
+        "role": "带班伐木——自己也伐木"
+      },
+      {
+        "fn": "伐木",
+        "n": 4,
+        "homog": true,
+        "pos": "must",
+        "terrain": "树林",
+        "role": "负责伐木"
+      },
+      {
+        "fn": "木材信息",
+        "n": 1,
+        "pos": "semi",
+        "role": "收集木材线信息呈递给你"
+      },
+      {
+        "fn": "探测",
+        "n": 1,
+        "pos": "gain",
+        "req": {
+          "b": "lumber_camp",
+          "item": "办公桌椅"
+        },
+        "role": "收集林木资源情报呈递给你"
+      },
+      {
+        "fn": "记录",
+        "n": 1,
+        "pos": "gain",
+        "req": {
+          "b": "lumber_camp",
+          "item": "办公桌椅"
+        },
+        "role": "记录木材出入并呈递给你"
+      }
+    ]
+  },
+  "mining_team": {
+    "id": "mining_team",
+    "name_zh": "采矿队",
+    "host": "采矿",
+    "slots": [
+      {
+        "fn": "挖矿队长",
+        "n": 1,
+        "pos": "must",
+        "terrain": "矿洞",
+        "lead": true,
+        "role": "带班挖矿——自己也下矿"
+      },
+      {
+        "fn": "挖矿",
+        "n": 4,
+        "homog": true,
+        "pos": "must",
+        "terrain": "矿洞",
+        "role": "负责挖矿"
+      },
+      {
+        "fn": "支护",
+        "n": 1,
+        "pos": "gain",
+        "role": "架坑木支撑坑道——矿场堆容 +20/人"
+      },
+      {
+        "fn": "提升",
+        "n": 1,
+        "pos": "gain",
+        "role": "坑口吊运——矿石出坑快 1/4（同工具架物理口径）"
+      },
+      {
+        "fn": "矿石信息",
+        "n": 1,
+        "pos": "semi",
+        "role": "收集矿石线信息呈递给你"
+      }
+    ]
+  },
+  "farming_team": {
+    "id": "farming_team",
+    "name_zh": "农垦队",
+    "host": "农垦",
+    "slots": [
+      {
+        "fn": "耕作队长",
+        "n": 1,
+        "pos": "must",
+        "terrain": "耕地",
+        "lead": true,
+        "role": "带班耕作——自己也下地"
+      },
+      {
+        "fn": "耕作",
+        "n": 4,
+        "homog": true,
+        "pos": "must",
+        "terrain": "耕地",
+        "role": "负责耕作"
+      },
+      {
+        "fn": "选种",
+        "n": 1,
+        "pos": "gain",
+        "role": "留优种作来年种籽"
+      },
+      {
+        "fn": "农情信息",
+        "n": 1,
+        "pos": "semi",
+        "role": "收集农情信息呈递给你"
+      }
+    ]
+  },
+  "sawmill_shop": {
+    "id": "sawmill_shop",
+    "name_zh": "锯木坊",
+    "host": "锯木",
+    "bldg": "sawmill",
+    "slots": [
+      {
+        "fn": "锯解",
+        "n": 1,
+        "pos": "semi",
+        "lead": true,
+        "step": 0,
+        "role": "原木开成木材"
+      },
+      {
+        "fn": "制梁",
+        "n": 1,
+        "pos": "semi",
+        "step": 1,
+        "role": "原木取方成梁"
+      },
+      {
+        "fn": "制瓦",
+        "n": 1,
+        "pos": "semi",
+        "step": 2,
+        "role": "木板开片成瓦"
+      },
+      {
+        "fn": "刨光",
+        "n": 1,
+        "pos": "semi",
+        "step": 3,
+        "role": "木材刨成木板"
+      },
+      {
+        "fn": "制门",
+        "n": 1,
+        "pos": "semi",
+        "step": 4,
+        "role": "木板拼装门扇"
+      },
+      {
+        "fn": "制窗",
+        "n": 1,
+        "pos": "semi",
+        "step": 5,
+        "role": "木板拼装窗扇"
+      }
+    ],
+    "steps": [
+      {
+        "name": "锯解",
+        "equip": "锯架",
+        "in_city": {
+          "log": 1
+        },
+        "out_city": {
+          "timber": 1
+        }
+      },
+      {
+        "name": "制梁",
+        "equip": "制梁台",
+        "in_city": {
+          "log": 1
+        },
+        "out_city": {
+          "beam": 1
+        }
+      },
+      {
+        "name": "制瓦",
+        "equip": "制瓦刀",
+        "in_city": {
+          "plank": 1
+        },
+        "out_city": {
+          "shingle": 1
+        },
+        "art": "木工"
+      },
+      {
+        "name": "刨光",
+        "equip": "刨台",
+        "in_city": {
+          "timber": 1
+        },
+        "out_city": {
+          "plank": 1
+        },
+        "art": "木工"
+      },
+      {
+        "name": "制门",
+        "equip": "制门台",
+        "in_city": {
+          "plank": 2
+        },
+        "out_city": {
+          "door": 1
+        },
+        "art": "木工"
+      },
+      {
+        "name": "制窗",
+        "equip": "制窗台",
+        "in_city": {
+          "plank": 1
+        },
+        "out_city": {
+          "window": 1
+        },
+        "art": "木工"
+      }
+    ]
+  },
+  "smithy_shop": {
+    "id": "smithy_shop",
+    "name_zh": "锻造坊",
+    "host": "锻造",
+    "bldg": "smithy",
+    "slots": [
+      {
+        "fn": "风箱",
+        "n": 1,
+        "pos": "semi",
+        "lead": true,
+        "role": "拉风箱助熔——鼓风提炉温"
+      },
+      {
+        "fn": "熔炼",
+        "n": 1,
+        "pos": "semi",
+        "step": 0,
+        "role": "铁矿+木材化铁水"
+      },
+      {
+        "fn": "锻打",
+        "n": 1,
+        "pos": "semi",
+        "step": 1,
+        "role": "铁水或铁锭锻毛坯"
+      },
+      {
+        "fn": "淬火",
+        "n": 1,
+        "pos": "semi",
+        "step": 2,
+        "role": "毛坯淬火"
+      },
+      {
+        "fn": "开刃",
+        "n": 1,
+        "pos": "semi",
+        "step": 3,
+        "role": "淬火件开刃成剑"
+      },
+      {
+        "fn": "制钉",
+        "n": 1,
+        "pos": "semi",
+        "step": 4,
+        "role": "铁锭冲打成钉"
+      },
+      {
+        "fn": "轧板",
+        "n": 1,
+        "pos": "semi",
+        "step": 5,
+        "role": "铁锭辗轧成板"
+      },
+      {
+        "fn": "制矛",
+        "n": 1,
+        "pos": "semi",
+        "step": 6,
+        "role": "铁锭+木材打制长矛"
+      }
+    ],
+    "steps": [
+      {
+        "name": "熔炼",
+        "equip": "熔炉",
+        "in_city": {
+          "iron_ore": 1,
+          "timber": 1
+        },
+        "wip": "molten_iron"
+      },
+      {
+        "name": "锻打",
+        "equip": "铁砧",
+        "wip_in": "molten_iron",
+        "alt_city": {
+          "iron_ingot": 1
+        },
+        "wip": "billet"
+      },
+      {
+        "name": "淬火",
+        "equip": "水槽",
+        "wip_in": "billet",
+        "wip": "quenched_blade"
+      },
+      {
+        "name": "开刃",
+        "equip": "磨石",
+        "wip_in": "quenched_blade",
+        "out_city": {
+          "iron_sword": 1
+        },
+        "art": "锻造"
+      },
+      {
+        "name": "制钉",
+        "equip": "制钉模",
+        "in_city": {
+          "iron_ingot": 1
+        },
+        "out_city": {
+          "nail": 4
+        },
+        "art": "锻造"
+      },
+      {
+        "name": "轧板",
+        "equip": "轧辊",
+        "in_city": {
+          "iron_ingot": 1
+        },
+        "out_city": {
+          "iron_plate": 1
+        },
+        "art": "锻造"
+      },
+      {
+        "name": "制矛",
+        "equip": "铁砧",
+        "in_city": {
+          "iron_ingot": 1,
+          "timber": 1
+        },
+        "out_city": {
+          "iron_spear": 1
+        },
+        "art": "锻造"
+      }
+    ]
+  },
+  "armorer_shop": {
+    "id": "armorer_shop",
+    "name_zh": "军械坊",
+    "host": "军械",
+    "bldg": "armorer",
+    "slots": [
+      {
+        "fn": "织造",
+        "n": 1,
+        "pos": "semi",
+        "lead": true,
+        "step": 0,
+        "role": "纤维织造成布（织造位）"
+      },
+      {
+        "fn": "裁缝",
+        "n": 1,
+        "pos": "semi",
+        "step": 1,
+        "role": "布裁剪缝制成袍（织造位）"
+      },
+      {
+        "fn": "鞣制",
+        "n": 1,
+        "pos": "semi",
+        "step": 2,
+        "role": "兽皮配绳鞣成皮革（鞣制位）"
+      },
+      {
+        "fn": "缝甲",
+        "n": 1,
+        "pos": "semi",
+        "step": 3,
+        "role": "皮革配绳缝成皮甲（鞣制位）"
+      },
+      {
+        "fn": "制环",
+        "n": 1,
+        "pos": "semi",
+        "step": 4,
+        "role": "铁锭拉丝制环、编链成锁子甲（制环位）"
+      },
+      {
+        "fn": "铆接",
+        "n": 1,
+        "pos": "semi",
+        "step": 5,
+        "role": "铁板配铁钉铆接成形板甲（铆接位）"
+      }
+    ],
+    "steps": [
+      {
+        "name": "织造",
+        "equip": "织机",
+        "in_city": {
+          "fiber": 2
+        },
+        "out_city": {
+          "cloth": 1
+        }
+      },
+      {
+        "name": "裁缝",
+        "equip": "裁缝台",
+        "in_city": {
+          "cloth": 2
+        },
+        "out_city": {
+          "cloth_robe": 1
+        }
+      },
+      {
+        "name": "鞣制",
+        "equip": "鞣制池",
+        "in_city": {
+          "hide": 2,
+          "rope": 1
+        },
+        "out_city": {
+          "leather": 2
+        }
+      },
+      {
+        "name": "缝甲",
+        "equip": "裁缝台",
+        "in_city": {
+          "leather": 2,
+          "rope": 1
+        },
+        "out_city": {
+          "leather_vest": 1
+        }
+      },
+      {
+        "name": "制环",
+        "equip": "制环钳",
+        "in_city": {
+          "iron_ingot": 2,
+          "nail": 1
+        },
+        "out_city": {
+          "chain_mail": 1
+        },
+        "art": "锻造"
+      },
+      {
+        "name": "铆接",
+        "equip": "铆接台",
+        "in_city": {
+          "iron_plate": 2,
+          "nail": 2
+        },
+        "out_city": {
+          "plate_armor": 1
+        },
+        "art": "锻造"
+      }
+    ]
+  },
+  "alchemy_shop": {
+    "id": "alchemy_shop",
+    "name_zh": "药剂坊",
+    "host": "制药",
+    "bldg": "alchemy",
+    "slots": [
+      {
+        "fn": "采药",
+        "n": 2,
+        "homog": true,
+        "pos": "must",
+        "terrain": "耕地",
+        "role": "采野生药草（慢于农垦的副线）"
+      },
+      {
+        "fn": "炮制",
+        "n": 1,
+        "pos": "semi",
+        "lead": true,
+        "step": 0,
+        "role": "农作物炮制净药材"
+      },
+      {
+        "fn": "熬制",
+        "n": 1,
+        "pos": "semi",
+        "step": 1,
+        "role": "净药材熬成药水"
+      },
+      {
+        "fn": "研磨",
+        "n": 1,
+        "pos": "gain",
+        "role": "研磨配药（机制后续）"
+      }
+    ],
+    "steps": [
+      {
+        "name": "炮制",
+        "equip": "切药刀",
+        "in_city": {
+          "crops": 1
+        },
+        "wip": "refined_herb"
+      },
+      {
+        "name": "熬制",
+        "equip": "药炉",
+        "wip_in": "refined_herb",
+        "out_city": {
+          "potion": 1
+        },
+        "art": "制药"
+      }
+    ]
+  },
+  "woodcraft_shop": {
+    "id": "woodcraft_shop",
+    "name_zh": "木器坊",
+    "host": "木器",
+    "bldg": "woodshop",
+    "slots": [
+      {
+        "fn": "备料",
+        "n": 1,
+        "pos": "semi",
+        "lead": true,
+        "step": 0,
+        "role": "木板铁锭备成车料"
+      },
+      {
+        "fn": "搓绳",
+        "n": 1,
+        "pos": "semi",
+        "step": 1,
+        "role": "农作物搓成绳索，梳出的纤维副产归仓"
+      },
+      {
+        "fn": "装配",
+        "n": 1,
+        "pos": "semi",
+        "step": 2,
+        "role": "车料装成手推车"
+      },
+      {
+        "fn": "制盾",
+        "n": 1,
+        "pos": "semi",
+        "step": 3,
+        "role": "木板+铁锭制盾"
+      },
+      {
+        "fn": "制弓",
+        "n": 1,
+        "pos": "semi",
+        "step": 4,
+        "role": "木板+绳索制弓"
+      }
+    ],
+    "steps": [
+      {
+        "name": "备料",
+        "equip": "木工台",
+        "in_city": {
+          "plank": 2,
+          "iron_ingot": 1
+        },
+        "wip": "cart_parts"
+      },
+      {
+        "name": "搓绳",
+        "equip": "搓绳架",
+        "in_city": {
+          "crops": 2
+        },
+        "out_city": {
+          "rope": 1,
+          "fiber": 1
+        }
+      },
+      {
+        "name": "装配",
+        "equip": "组装架",
+        "wip_in": "cart_parts",
+        "out_city": {
+          "handcart": 1
+        },
+        "art": "木工"
+      },
+      {
+        "name": "制盾",
+        "equip": "木工台",
+        "in_city": {
+          "plank": 2,
+          "iron_ingot": 1
+        },
+        "out_city": {
+          "wood_shield": 1
+        },
+        "art": "木工"
+      },
+      {
+        "name": "制弓",
+        "equip": "组装架",
+        "in_city": {
+          "plank": 2,
+          "rope": 1
+        },
+        "out_city": {
+          "wood_bow": 1
+        },
+        "art": "木工"
+      }
+    ]
+  },
+  "forestry_office": {
+    "id": "forestry_office",
+    "name_zh": "林务所",
+    "host": "木材信息",
+    "slots": [
+      {
+        "fn": "巡看",
+        "n": 2,
+        "homog": true,
+        "pos": "must",
+        "lead": true,
+        "role": "巡看林中堆存与路况"
+      },
+      {
+        "fn": "护林",
+        "n": 1,
+        "pos": "gain",
+        "role": "防火防盗巡护林场（机制后续）"
+      },
+      {
+        "fn": "记档",
+        "n": 1,
+        "pos": "gain",
+        "role": "汇总木材台账"
+      }
+    ]
+  },
+  "mining_office": {
+    "id": "mining_office",
+    "name_zh": "矿务所",
+    "host": "矿石信息",
+    "slots": [
+      {
+        "fn": "巡看",
+        "n": 2,
+        "homog": true,
+        "pos": "must",
+        "lead": true,
+        "role": "巡看矿场堆存"
+      },
+      {
+        "fn": "排水",
+        "n": 1,
+        "pos": "gain",
+        "role": "矿洞排水清淤——矿场堆容 +10/人"
+      },
+      {
+        "fn": "记档",
+        "n": 1,
+        "pos": "gain",
+        "role": "汇总矿石台账"
+      }
+    ]
+  },
+  "farming_office": {
+    "id": "farming_office",
+    "name_zh": "农务所",
+    "host": "农情信息",
+    "slots": [
+      {
+        "fn": "巡看",
+        "n": 2,
+        "homog": true,
+        "pos": "must",
+        "lead": true,
+        "role": "巡看田场堆存"
+      },
+      {
+        "fn": "积肥",
+        "n": 1,
+        "pos": "gain",
+        "role": "堆肥养地（机制后续）"
+      },
+      {
+        "fn": "记档",
+        "n": 1,
+        "pos": "gain",
+        "role": "汇总农情台账"
+      }
+    ]
+  },
+  "warehouse_office": {
+    "id": "warehouse_office",
+    "name_zh": "库务所",
+    "host": "库管",
+    "slots": [
+      {
+        "fn": "收发",
+        "n": 1,
+        "pos": "must",
+        "lead": true,
+        "role": "出入库过秤记账"
+      },
+      {
+        "fn": "盘点",
+        "n": 1,
+        "pos": "gain",
+        "role": "清点库房核对账实"
+      },
+      {
+        "fn": "守仓",
+        "n": 1,
+        "pos": "gain",
+        "role": "夜巡防火防盗（机制后续）"
+      }
+    ]
+  },
+  "hr_bureau": {
+    "id": "hr_bureau",
+    "name_zh": "人事局",
+    "host": "行政",
+    "bldg": "office",
+    "slots": [
+      {
+        "fn": "人事",
+        "n": 1,
+        "pos": "must",
+        "lead": true,
+        "req": {
+          "b": "office",
+          "item": "档案柜"
+        },
+        "role": "自动补员：待业者补进缺员的必须岗（在编越多补得越勤）"
+      },
+      {
+        "fn": "考绩",
+        "n": 1,
+        "pos": "gain",
+        "role": "编制考核与功过登记（机制后续）"
+      },
+      {
+        "fn": "考绩",
+        "n": 1,
+        "pos": "gain",
+        "role": "编制考核与功过登记（机制后续）"
+      },
+      {
+        "fn": "组织管理",
+        "n": 1,
+        "pos": "gain",
+        "role": "组织编制管理（自适应扩建与改编，01 §4.6）"
+      }
+    ]
+  },
+  "intel_bureau": {
+    "id": "intel_bureau",
+    "name_zh": "情报局",
+    "host": "情报",
+    "slots": [
+      {
+        "fn": "汇总",
+        "n": 1,
+        "pos": "must",
+        "lead": true,
+        "role": "汇总各线呈递，生成一站式总览"
+      },
+      {
+        "fn": "采编",
+        "n": 4,
+        "homog": true,
+        "pos": "must",
+        "role": "到各信息岗采编一线情报"
+      },
+      {
+        "fn": "抄送",
+        "n": 1,
+        "pos": "gain",
+        "role": "把总览分发到各指令面板"
+      }
+    ]
+  },
+  "charcoal_team": {
+    "id": "charcoal_team",
+    "name_zh": "烧炭队",
+    "host": "烧炭",
+    "bldg": "charcoal_kiln",
+    "slots": [
+      {
+        "fn": "窑头",
+        "n": 1,
+        "pos": "must",
+        "lead": true,
+        "role": "掌堆窑控气口——焖烧火候全凭手艺"
+      },
+      {
+        "fn": "烧炭",
+        "n": 3,
+        "homog": true,
+        "pos": "must",
+        "step": 0,
+        "role": "码柴覆土封口控氧"
+      },
+      {
+        "fn": "守窑",
+        "n": 1,
+        "pos": "gain",
+        "role": "昼夜看守防明火（长班值守）"
+      }
+    ],
+    "steps": [
+      {
+        "name": "烧炭",
+        "equip": "窑膛",
+        "in_city": {
+          "timber": 3
+        },
+        "out_city": {
+          "charcoal": 1
+        }
+      }
+    ]
+  },
+  "smelter_shop": {
+    "id": "smelter_shop",
+    "name_zh": "冶炼坊",
+    "host": "冶炼",
+    "bldg": "smelter",
+    "slots": [
+      {
+        "fn": "掌炉",
+        "n": 1,
+        "pos": "must",
+        "lead": true,
+        "role": "炉长——配料开炉看火候"
+      },
+      {
+        "fn": "上料",
+        "n": 2,
+        "homog": true,
+        "pos": "must",
+        "role": "备矿配炭运至炉口——在编冶炼提速"
+      },
+      {
+        "fn": "鼓风",
+        "n": 3,
+        "homog": true,
+        "pos": "must",
+        "role": "轮班拉风箱提炉温——在编冶炼提速（水力科技后可减员）"
+      },
+      {
+        "fn": "出铁",
+        "n": 2,
+        "homog": true,
+        "pos": "must",
+        "role": "出铁扒渣——炉前重活"
+      },
+      {
+        "fn": "修炉",
+        "n": 1,
+        "pos": "gain",
+        "role": "筑炉修炉匠（炉役间隙检修）"
+      },
+      {
+        "fn": "冶炼",
+        "n": 1,
+        "pos": "semi",
+        "step": 0,
+        "role": "铁矿配炭入炉炼锭"
+      }
+    ],
+    "steps": [
+      {
+        "name": "冶炼",
+        "equip": "冶炼炉",
+        "in_city": {
+          "iron_ore": 2,
+          "charcoal": 1
+        },
+        "out_city": {
+          "iron_ingot": 2
+        },
+        "art": "冶炼"
+      }
+    ]
+  },
+  "standing_army": {
+    "id": "standing_army",
+    "name_zh": "常备军",
+    "host": "军事",
+    "bldg": "barracks",
+    "slots": [
+      {
+        "fn": "军事",
+        "n": 1,
+        "pos": "must",
+        "lead": true,
+        "role": "在编即可动员"
+      },
+      {
+        "fn": "军需",
+        "n": 1,
+        "pos": "gain",
+        "role": "军械领用配发登记"
+      },
+      {
+        "fn": "哨卫",
+        "n": 2,
+        "homog": true,
+        "pos": "gain",
+        "role": "岗哨警备巡逻（机制随战斗域）"
+      },
+      {
+        "fn": "哨卫",
+        "n": 2,
+        "homog": true,
+        "pos": "gain",
+        "role": "岗哨警备巡逻（机制随战斗域）"
+      },
+      {
+        "fn": "训练",
+        "n": 1,
+        "pos": "gain",
+        "role": "放训练营成建制施训"
+      }
+    ],
+    "cost": {
+      "goods": {
+        "crops": 50,
+        "iron_sword": 2
+      }
+    }
+  },
+  "training_camp": {
+    "id": "training_camp",
+    "name_zh": "训练营",
+    "host": "训练",
+    "bldg": "training_ground",
+    "slots": [
+      {
+        "fn": "训练管理",
+        "n": 1,
+        "pos": "gain",
+        "lead": true,
+        "role": "排训练计划"
+      },
+      {
+        "fn": "教官",
+        "n": 4,
+        "homog": true,
+        "pos": "must",
+        "req": {
+          "b": "training_ground",
+          "item": "木人桩"
+        },
+        "role": "施训教官"
+      },
+      {
+        "fn": "器材管理",
+        "n": 1,
+        "pos": "gain",
+        "role": "维护训练器材"
+      }
+    ],
+    "cost": {
+      "goods": {
+        "timber": 15
+      }
+    }
+  },
+  "research_academy": {
+    "id": "research_academy",
+    "name_zh": "科研院",
+    "host": "教育",
+    "bldg": "academy",
+    "slots": [
+      {
+        "fn": "课题管理",
+        "n": 1,
+        "pos": "gain",
+        "lead": true,
+        "req": {
+          "b": "academy",
+          "item": "书架"
+        },
+        "role": "选题与立项"
+      },
+      {
+        "fn": "实验",
+        "n": 3,
+        "homog": true,
+        "pos": "must",
+        "req": {
+          "b": "academy",
+          "item": "实验台"
+        },
+        "role": "产出新技能，长在本人身上"
+      },
+      {
+        "fn": "文献记录",
+        "n": 1,
+        "pos": "gain",
+        "role": "汇总技能台账并呈递给你"
+      }
+    ],
+    "cost": {
+      "goods": {
+        "plank": 10
+      },
+      "prereq_skill": "识字"
+    }
+  },
+  "sawmill_guild": {
+    "id": "sawmill_guild",
+    "name_zh": "锯木总坊",
+    "host": "锯木",
+    "middle": true,
+    "slots": [
+      {
+        "fn": "总管",
+        "n": 1,
+        "pos": "gain",
+        "role": "排产与统筹：下辖厂队的原料计划（机制后续）"
+      },
+      {
+        "fn": "锯木坊",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖锯木坊——放单株组织（各需自驻一座建筑）"
+      },
+      {
+        "fn": "锯木坊",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖锯木坊——放单株组织（各需自驻一座建筑）"
+      },
+      {
+        "fn": "锯木坊",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖锯木坊——放单株组织（各需自驻一座建筑）"
+      }
+    ]
+  },
+  "smithy_guild": {
+    "id": "smithy_guild",
+    "name_zh": "锻造总坊",
+    "host": "锻造",
+    "middle": true,
+    "slots": [
+      {
+        "fn": "总管",
+        "n": 1,
+        "pos": "gain",
+        "role": "排产与统筹：下辖厂队的原料计划（机制后续）"
+      },
+      {
+        "fn": "锻造坊",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖锻造坊——放单株组织（各需自驻一座建筑）"
+      },
+      {
+        "fn": "锻造坊",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖锻造坊——放单株组织（各需自驻一座建筑）"
+      },
+      {
+        "fn": "锻造坊",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖锻造坊——放单株组织（各需自驻一座建筑）"
+      }
+    ]
+  },
+  "alchemy_guild": {
+    "id": "alchemy_guild",
+    "name_zh": "药剂总坊",
+    "host": "制药",
+    "middle": true,
+    "slots": [
+      {
+        "fn": "总管",
+        "n": 1,
+        "pos": "gain",
+        "role": "排产与统筹：下辖厂队的原料计划（机制后续）"
+      },
+      {
+        "fn": "药剂坊",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖药剂坊——放单株组织（各需自驻一座建筑）"
+      },
+      {
+        "fn": "药剂坊",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖药剂坊——放单株组织（各需自驻一座建筑）"
+      },
+      {
+        "fn": "药剂坊",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖药剂坊——放单株组织（各需自驻一座建筑）"
+      }
+    ]
+  },
+  "woodcraft_guild": {
+    "id": "woodcraft_guild",
+    "name_zh": "木器总坊",
+    "host": "木器",
+    "middle": true,
+    "slots": [
+      {
+        "fn": "总管",
+        "n": 1,
+        "pos": "gain",
+        "role": "排产与统筹：下辖厂队的原料计划（机制后续）"
+      },
+      {
+        "fn": "木器坊",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖木器坊——放单株组织（各需自驻一座建筑）"
+      },
+      {
+        "fn": "木器坊",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖木器坊——放单株组织（各需自驻一座建筑）"
+      },
+      {
+        "fn": "木器坊",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖木器坊——放单株组织（各需自驻一座建筑）"
+      }
+    ]
+  },
+  "smelter_guild": {
+    "id": "smelter_guild",
+    "name_zh": "冶炼总坊",
+    "host": "冶炼",
+    "middle": true,
+    "slots": [
+      {
+        "fn": "总管",
+        "n": 1,
+        "pos": "gain",
+        "role": "排产与统筹：下辖厂队的原料计划（机制后续）"
+      },
+      {
+        "fn": "冶炼坊",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖冶炼坊——放单株组织（各需自驻一座建筑）"
+      },
+      {
+        "fn": "冶炼坊",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖冶炼坊——放单株组织（各需自驻一座建筑）"
+      },
+      {
+        "fn": "冶炼坊",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖冶炼坊——放单株组织（各需自驻一座建筑）"
+      }
+    ]
+  },
+  "lumber_guild": {
+    "id": "lumber_guild",
+    "name_zh": "伐木总队",
+    "host": "伐木",
+    "middle": true,
+    "slots": [
+      {
+        "fn": "总管",
+        "n": 1,
+        "pos": "gain",
+        "role": "排产与统筹：下辖厂队的原料计划（机制后续）"
+      },
+      {
+        "fn": "伐木队",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖伐木队——放单株组织（各需自驻一座建筑）"
+      },
+      {
+        "fn": "伐木队",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖伐木队——放单株组织（各需自驻一座建筑）"
+      },
+      {
+        "fn": "伐木队",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖伐木队——放单株组织（各需自驻一座建筑）"
+      }
+    ]
+  },
+  "mining_guild": {
+    "id": "mining_guild",
+    "name_zh": "采矿总队",
+    "host": "采矿",
+    "middle": true,
+    "slots": [
+      {
+        "fn": "总管",
+        "n": 1,
+        "pos": "gain",
+        "role": "排产与统筹：下辖厂队的原料计划（机制后续）"
+      },
+      {
+        "fn": "采矿队",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖采矿队——放单株组织（各需自驻一座建筑）"
+      },
+      {
+        "fn": "采矿队",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖采矿队——放单株组织（各需自驻一座建筑）"
+      },
+      {
+        "fn": "采矿队",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖采矿队——放单株组织（各需自驻一座建筑）"
+      }
+    ]
+  },
+  "farming_guild": {
+    "id": "farming_guild",
+    "name_zh": "农垦总队",
+    "host": "农垦",
+    "middle": true,
+    "slots": [
+      {
+        "fn": "总管",
+        "n": 1,
+        "pos": "gain",
+        "role": "排产与统筹：下辖厂队的原料计划（机制后续）"
+      },
+      {
+        "fn": "农垦队",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖农垦队——放单株组织（各需自驻一座建筑）"
+      },
+      {
+        "fn": "农垦队",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖农垦队——放单株组织（各需自驻一座建筑）"
+      },
+      {
+        "fn": "农垦队",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖农垦队——放单株组织（各需自驻一座建筑）"
+      }
+    ]
+  },
+  "construction_guild": {
+    "id": "construction_guild",
+    "name_zh": "工程总队",
+    "host": "建造",
+    "middle": true,
+    "slots": [
+      {
+        "fn": "总管",
+        "n": 1,
+        "pos": "gain",
+        "role": "排产与统筹：下辖厂队的原料计划（机制后续）"
+      },
+      {
+        "fn": "工程队",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖工程队——放单株组织（各需自驻一座建筑）"
+      },
+      {
+        "fn": "工程队",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖工程队——放单株组织（各需自驻一座建筑）"
+      },
+      {
+        "fn": "工程队",
+        "n": 1,
+        "pos": "gain",
+        "role": "下辖工程队——放单株组织（各需自驻一座建筑）"
+      }
+    ]
+  }
+}

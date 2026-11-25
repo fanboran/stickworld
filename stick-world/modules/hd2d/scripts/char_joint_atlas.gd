@@ -119,7 +119,7 @@ func _bake(specs: Array) -> void:
 	# 等视口渲出这一版再回读；视口未就绪（空图）时有限重试（同 char_bar_atlas
 	# 回读节奏的经验：刚建/刚改尺寸的视口首帧可能未渲）
 	var img: Image = null
-	for _attempt in 4:
+	for _attempt in 6:
 		await RenderingServer.frame_post_draw
 		img = _vp.get_texture().get_image()
 		if img != null and not img.is_empty():
@@ -139,7 +139,16 @@ func _bake(specs: Array) -> void:
 		_pending_tex = ImageTexture.create_from_image(img)
 		_ready = true            # 待 buckets publish()（首烘前占位贴图顶班）
 	else:
-		_fp = ""   # 烘焙失败：清指纹，宿主下帧重报
+		# 烘焙失败（回读 6 拍皆空图——低帧率开机时视口首渲可能持续迟到）：
+		# 清指纹 + **自动续烘**。旧实现只清指纹等「宿主下帧重报」——spawn
+		# 级联结束后再无人调 ensure，整场停在占位贴图＝全员身体团块/隐形
+		#（2026-11-22 96 档连拍实锤的间歇性 vanish，本分支补死）
+		_fp = ""
+		if OS.get_environment("STICK_TRACE_ATLAS") == "1":
+			print("[AtlasBake] f=%d 失败（回读空图×6），延迟续烘" % Engine.get_process_frames())
+		if not _pending_specs.is_empty():
+			var retry: Array = _pending_specs
+			_bake.call_deferred(retry)
 	_baking = false
 	# 烘焙期间规格又变了（zoom 连续变化）：续烘最新版
 	if _pending_specs != specs:

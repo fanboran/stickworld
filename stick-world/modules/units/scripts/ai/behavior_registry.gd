@@ -22,6 +22,9 @@ const ScriptBehaviorHaul := preload("res://modules/units/scripts/ai/behavior_hau
 const ScriptBehaviorFollow := preload("res://modules/units/scripts/ai/behavior_follow.gd")
 const ScriptBehaviorHeal := preload("res://modules/units/scripts/ai/behavior_heal.gd")
 const ScriptBehaviorHarvest := preload("res://modules/units/scripts/ai/behavior_harvest.gd")
+## 经济岗位行为（E7 生产可见性）：world 侧 SettlementWorkforce 经命令覆盖
+## set_order("economy_work", …) 驱动；本注册只提供可被命令寻址的行为名。
+const ScriptBehaviorEconomyWork := preload("res://modules/units/scripts/ai/behavior_economy_work.gd")
 
 
 ## 构建状态机并注册全部行为（11 段样板；不含入树与初态 travel）。
@@ -65,6 +68,14 @@ static func build(entity: CharacterBody2D) -> BehaviorStateMachine:
 	harvest.entity = entity
 	state_machine.add_child(harvest)
 	state_machine.register_behavior(harvest)
+
+	# 经济岗位行为（E7）：经济组织在编工人的上下班（命令覆盖驱动，零自主决策）
+	var econ_work := ScriptBehaviorEconomyWork.new()
+	econ_work.name = "BehaviorEconomyWork"
+	econ_work.behavior_name = "economy_work"
+	econ_work.entity = entity
+	state_machine.add_child(econ_work)
+	state_machine.register_behavior(econ_work)
 
 	# 跟随行为（小队"跟随玩家"模式，§8.3）
 	var follow := ScriptBehaviorFollow.new()

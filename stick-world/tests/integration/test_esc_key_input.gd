@@ -18,7 +18,7 @@ var _game_root: Node = null
 
 func _ready() -> void:
 	_runner = TestRunner.new()
-	_runner.add_test("ESC 真实按键链路：开暂停菜单/占位压栈/ESC 逐层退栈", _test_esc_key_chain, true)
+	_runner.add_test("ESC 真实按键链路：开暂停菜单/功能面板压栈/ESC 逐层退栈", _test_esc_key_chain, true)
 	_run_tests_async()
 
 
@@ -68,22 +68,22 @@ func _test_esc_key_chain() -> void:
 			func() -> bool: return pm.visible, 2.0, "ESC 打开暂停菜单")
 	_runner.assert_true(opened, "ESC 应经输入链路打开暂停菜单")
 	_runner.assert_true(TimeManager.is_paused(), "暂停菜单打开应暂停")
-	# K → 占位面板压栈（盖住暂停菜单，同类单例不叠加）
+	# K → 功能面板压栈（真面板接管或占位回退；盖住暂停菜单，同类单例不叠加）
 	var overlay: Control = gr.get("ui_root").get_slot("ModalOverlay") if gr.get("ui_root") != null else null
 	_runner.assert_not_null(overlay, "ModalOverlay 槽位应已装配")
 	_send_key(KEY_K)
 	var ph_opened: bool = await TestHelpers.await_condition(
-			func() -> bool: return _count_placeholders(overlay) >= 1, 2.0, "K 打开占位面板")
-	_runner.assert_true(ph_opened, "K 应经输入链路打开占位面板")
-	_runner.assert_equal(_count_placeholders(overlay), 1, "占位面板同类单例（恰 1 个）")
-	_runner.assert_false(pm.visible, "占位面板压栈应盖住暂停菜单")
-	# ESC → 关占位面板并揭示暂停菜单（逐层退栈）
+			func() -> bool: return _count_empire_panels(overlay) >= 1, 2.0, "K 打开功能面板")
+	_runner.assert_true(ph_opened, "K 应经输入链路打开功能面板")
+	_runner.assert_equal(_count_empire_panels(overlay), 1, "功能面板同类单例（恰 1 个）")
+	_runner.assert_false(pm.visible, "功能面板压栈应盖住暂停菜单")
+	# ESC → 关功能面板并揭示暂停菜单（逐层退栈）
 	_send_key(KEY_ESCAPE)
 	var restored: bool = await TestHelpers.await_condition(
-			func() -> bool: return pm.visible and _count_placeholders(overlay) == 0,
-			2.0, "ESC 退占位面板揭示暂停菜单")
-	_runner.assert_true(restored, "ESC 应关闭占位面板并揭示暂停菜单")
-	_runner.assert_equal(_count_placeholders(overlay), 0, "占位面板应已关闭")
+			func() -> bool: return pm.visible and _count_empire_panels(overlay) == 0,
+			2.0, "ESC 退功能面板揭示暂停菜单")
+	_runner.assert_true(restored, "ESC 应关闭功能面板并揭示暂停菜单")
+	_runner.assert_equal(_count_empire_panels(overlay), 0, "功能面板应已关闭")
 	# ESC → 关暂停菜单恢复
 	_send_key(KEY_ESCAPE)
 	var closed: bool = await TestHelpers.await_condition(
@@ -92,11 +92,14 @@ func _test_esc_key_chain() -> void:
 	_runner.assert_false(TimeManager.is_paused(), "栈空应恢复")
 
 
-## 数 ModalOverlay 下的占位面板实例数（同类单例断言用）
-func _count_placeholders(overlay: Control) -> int:
+## 数 ModalOverlay 下的功能面板实例数（真面板接管后不再是 UIPlaceholder_ 命名；
+## 同类单例断言同时容纳真面板与未接管环境的占位回退）
+func _count_empire_panels(overlay: Control) -> int:
+	const REAL_PANELS: Array[String] = ["SkillLedgerPanel", "LogisticsNetworkPanel",
+		"OverviewReportPanel", "AchievementWallPanel", "CodexPanel"]
 	var n: int = 0
 	if overlay != null:
 		for child in overlay.get_children():
-			if child.name.begins_with("UIPlaceholder_"):
+			if child.name.begins_with("UIPlaceholder_") or String(child.name) in REAL_PANELS:
 				n += 1
 	return n

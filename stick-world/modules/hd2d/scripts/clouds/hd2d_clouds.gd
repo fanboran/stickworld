@@ -89,9 +89,25 @@ func _bake_cloud_texture(style_i: int, scale_f: float, seed_i: int) -> Texture2D
 	return tex
 
 
-## 云牌昼夜着色（昼白 / 夜暗蓝——2D SkyDecor 云同语义；门面 _apply_light 调）
+## 天气压云因子（0 晴~1 重雨）：雨天云牌不能还是亮白，向铅灰蓝收
+var _weather_factor: float = 0.0
+
+
+## 雨层（hd2d_rain.gd）按视觉雨强逐帧推送；无雨层时不调（恒 0 = 晴天）
+func set_weather_factor(f: float) -> void:
+	var clamped := clampf(f, 0.0, 1.0)
+	if is_equal_approx(clamped, _weather_factor):
+		return
+	_weather_factor = clamped
+	_apply_cloud_light(w._last_light_mode if w != null else "day")
+
+
+## 云牌昼夜着色（昼白 / 夜暗蓝——2D SkyDecor 云同语义；门面 _apply_light 调）。
+## 再叠天气因子：白→铅灰、暗蓝→更暗的灰蓝，alpha 略收（阴雨云压得低而浊）。
 func _apply_cloud_light(mode: String) -> void:
-	var m := Color(1.0, 1.0, 1.0, 0.92) if mode == "day" else Color(0.40, 0.48, 0.72, 0.55)
+	var base := Color(1.0, 1.0, 1.0, 0.92) if mode == "day" else Color(0.40, 0.48, 0.72, 0.55)
+	var rain_col := Color(0.56, 0.60, 0.67, 0.90) if mode == "day" else Color(0.27, 0.31, 0.38, 0.50)
+	var m := base.lerp(rain_col, _weather_factor * 0.9)
 	for c in _clouds3d:
 		var n: Sprite3D = c["node"]
 		if n != null and is_instance_valid(n):

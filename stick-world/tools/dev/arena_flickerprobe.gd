@@ -23,28 +23,31 @@ const STEP := 1
 
 func run(_tag: String, _preset: int, _secs: int, _every: int) -> void:
 	# 硬看门狗：任何协程死亡/卡住（战斗结束场景自毁后协程静默断流）兜底退出，
-	# 防 Godot 进程滞留挂死跑批通道
-	get_tree().create_timer(45.0).timeout.connect(func() -> void:
+	# 防 Godot 进程滞留挂死跑批通道。低帧适配：96 档 2-7fps 下 boot + 40 帧
+	# 回读采样按帧数等待不可达（旧 150s 窗必超时），统一按墙钟秒给足
+	get_tree().create_timer(300.0).timeout.connect(func() -> void:
 		print("[FlickerProbe] 看门狗超时强制退出")
 		get_tree().quit())
 	var arena: Node = null
-	for i in 3600:
-		await get_tree().process_frame
-		arena = get_tree().current_scene
-		if arena != null and is_instance_valid(arena) \
-				and (arena.get("_attacker") as Array).size() > 0:
-			break
-	if arena == null or not is_instance_valid(arena):
-		print("[FlickerProbe] 观察场未就绪，退出")
+	var ready := await _await_until(func() -> bool:
+		var cur: Node = get_tree().current_scene
+		if cur == null or not is_instance_valid(cur):
+			return false
+		var arr: Variant = cur.get("_attacker")
+		return arr is Array and (arr as Array).size() > 0,
+			150.0)
+	# GDScript lambda 按值捕获局部变量：等待结束后从场景树重新取（勿依赖闭包赋值）
+	arena = get_tree().current_scene if get_tree() != null else null
+	if not ready or arena == null or not is_instance_valid(arena):
+		print("[FlickerProbe] 观察场未就绪（150s 窗），退出")
 		get_tree().quit()
 		return
 	# 等指挥官落位（出生完成口径，同 overlapprobe）
-	for i in 3600:
-		await get_tree().process_frame
+	await _await_until(func() -> bool:
 		var cmd: Dictionary = arena.get("_arena_commanders")
-		if cmd != null and not cmd.is_empty() \
-				and cmd.values().all(func(c): return c != null and is_instance_valid(c)):
-			break
+		return cmd != null and not cmd.is_empty() \
+				and cmd.values().all(func(c): return c != null and is_instance_valid(c)),
+			60.0)
 	# 再等 2.5s：开拔+行进/接战已起（战斗中的采样才有代表性）
 	await get_tree().create_timer(2.5).timeout
 	# 行为普查先行（战斗中段跑完 90 帧——放最后会被战斗结束的场景自动退出
@@ -70,9 +73,9 @@ func run(_tag: String, _preset: int, _secs: int, _every: int) -> void:
 		var drawn := false
 		var cb := func() -> void: drawn = true
 		RenderingServer.frame_post_draw.connect(cb, CONNECT_ONE_SHOT)
-		for k in 30:
-			if drawn:
-				break
+		# post_draw 兜底窗按墙钟 0.5s（低帧下旧「30 帧」= 15s+，兜底本身拖垮工位）
+		var draw_deadline := Time.get_ticks_msec() + 500
+		while not drawn and Time.get_ticks_msec() < draw_deadline:
 			await get_tree().process_frame
 		if not drawn:
 			await get_tree().process_frame
@@ -116,6 +119,17 @@ func run(_tag: String, _preset: int, _secs: int, _every: int) -> void:
 	await get_tree().create_timer(4.0).timeout
 	_contact_census(arena)
 	get_tree().quit()
+
+
+## 条件等待（墙钟秒上限）：低帧适配工位原语——96 档 2-7fps 下按帧数等待
+## 动辄几十分钟不可达，一律按秒（timeout_secs 内条件成立返回 true）
+func _await_until(cond: Callable, timeout_secs: float) -> bool:
+	var deadline := Time.get_ticks_msec() + int(timeout_secs * 1000.0)
+	while Time.get_ticks_msec() < deadline:
+		if bool(cond.call()):
+			return true
+		await get_tree().process_frame
+	return false
 
 
 ## 接敌普查（战团中段）：创始人 2026-10-12 口径「明明已接敌还在互相不攻击跑步

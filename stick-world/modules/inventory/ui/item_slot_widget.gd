@@ -31,8 +31,16 @@ var stack: ItemStack = null:
 	set(v):
 		stack = v
 		queue_redraw()
-## 格下按键标注（空 = 无 caption，控件高度收回到 CELL）
-var caption: String = ""
+## 格下按键标注（空 = 无 caption，控件高度收回到 CELL）。
+## 高度必须把 caption 行算进最小尺寸：caption 画在 CELL 下方，若控件仍只报
+## CELL 高，VBox 会按 52px 排下一格，下一格的底把上一格的 caption 盖掉
+##（背包装备竖排「头/胸/腿」三格实测看不到标注）。
+var caption: String = "":
+	set(v):
+		caption = v
+		custom_minimum_size = Vector2(CELL, CELL + (CAPTION_H if has_caption() else 0.0))
+		update_minimum_size()
+		queue_redraw()
 ## 高亮描边（Hotbar 镜像行 / 可装备提示）
 var highlight: bool = false
 ## 锁定（双手武器锁副手：画斜杠）
@@ -82,7 +90,10 @@ func _on_hover(v: bool) -> void:
 	if v and stack != null:
 		var def: ItemDef = stack.def()
 		if def != null:
-			tooltip_text = def.display_name + "\n" + def.description
+			var title: String = def.display_name
+			if def.is_equipment():
+				title = "%s %s" % [stack.quality_name(), def.display_name]
+			tooltip_text = title + "\n" + def.description
 			return
 	tooltip_text = ""
 
@@ -122,6 +133,7 @@ func _draw() -> void:
 		draw_line(Vector2(10, 8), Vector2(CELL - 10, CELL - 8), c, 2.0)
 		draw_line(Vector2(CELL - 10, 8), Vector2(10, CELL - 8), c, 2.0)
 	_draw_content(cell_rect)
+	_draw_quality_pips()
 	# 数量角标（右下）
 	if stack != null and not stack.is_empty() and stack.count > 1:
 		var num := str(stack.count)
@@ -159,6 +171,26 @@ func _draw_content(cell_rect: Rect2) -> void:
 		draw_texture_rect(def.icon, Rect2(dst_pos, dst_size), false)
 	else:
 		_draw_category_glyph(def.category, cell_rect)
+
+
+## 品质标记：左上角品质色小方块（精良 2 块 / 上乘 3 块；普通不画，保持界面干净）。
+## 装备槽（EQUIP）额外在左下角写品质名（普通/精良/上乘），背包/Hotbar 由列表行
+## 与 tooltip 承担名称。品质名真相源 = ItemQuality；颜色 = StickTokens.QUALITY_COLORS。
+func _draw_quality_pips() -> void:
+	if stack == null or stack.is_empty():
+		return
+	var def: ItemDef = stack.def()
+	if def == null or not def.is_equipment():
+		return
+	var q: int = ItemQuality.normalize(stack.qual)
+	var col: Color = StickTokens.quality_color(q)
+	if q > ItemQuality.NORMAL:
+		for i in q:
+			draw_rect(Rect2(Vector2(5.0 + float(i) * 8.0, 5.0), Vector2(5.0, 5.0)), col)
+	if mode == Mode.EQUIP:
+		var font: Font = SketchFonts.hand()
+		draw_string(font, Vector2(5.0, CELL - 6.0), ItemQuality.name_of(q),
+				HORIZONTAL_ALIGNMENT_LEFT, -1, StickTokens.FONT_TINY, col)
 
 
 ## 无贴图物品的程序简笔占位（护甲/消耗品；武器盾都有战斗贴图）

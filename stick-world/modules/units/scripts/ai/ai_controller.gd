@@ -21,6 +21,8 @@ extends Node
 
 # 显式 preload，避免 headless 模式下 class_name 全局注册未触发
 const ScriptDecisionClock := preload("res://modules/units/scripts/ai/ai_decision_clock.gd")
+## 9h 卡死看门狗子域助手（状态+判定+处置；宿主 physics_update 每拍转发）
+const ScriptStuckWatchdog := preload("res://modules/units/scripts/ai/ai_stuck_watchdog.gd")
 const StickProf := preload("res://core/services/stick_prof.gd")
 const ScriptBehaviorRegistry := preload("res://modules/units/scripts/ai/behavior_registry.gd")
 const ScriptBehaviorProfiles := preload("res://modules/units/scripts/ai/behavior_profiles.gd")
@@ -91,15 +93,8 @@ var _dice_rng := RandomNumberGenerator.new()
 var _dice_seeded: bool = false
 ## 上一帧是否被接管（用于检测 User Control 状态变化）
 var _was_user_controlled: bool = false
-# ── 9h 卡死看门狗（O(1)：只记上次采样位置 + 累计计时，不扫描不查询邻居）──
-## 有移动意图（实体速度 > 档案阈值）但窗口内净位移 ≈ 0 → 强制重决策。
-var _wd_timer: float = 0.0
-## 窗口起点位置（进入有意图态时采样；窗口到期时与此比较算净位移）
-var _wd_last_pos: Vector2 = Vector2.ZERO
-## 分离推力截止时刻（_world_time 时钟；推力期内每拍覆盖行为层移动意图）
-var _wd_nudge_until: float = -1.0e9
-## 分离推力方向（触发时随机掷一次，短窗内恒定）
-var _wd_nudge_dir: Vector2 = Vector2.ZERO
+## 9h 卡死看门狗子域助手（状态与逻辑见 ai_stuck_watchdog.gd；宿主留一行壳转发）
+var _watchdog: RefCounted = null
 ## 撤离行为态（retreat 行为 enter/exit 置位清位，"谁执行谁置位"单一真相源；
 ## is_disengaging() 对外查询）。**自动避战已根除**（创始人裁决）：本态只由
 ## 命令撤离（RETREAT 号令）进入，单位不再自发脱战
@@ -123,6 +118,7 @@ var _ordered_params: Dictionary = {}
 ## 子域助手装配（裸 new() 不进树也立即生效——test_ai_timing_save 依赖）
 func _init() -> void:
 	_decision_clock = ScriptDecisionClock.new(self)
+	_watchdog = ScriptStuckWatchdog.new(self)
 
 
 func _ready() -> void:
@@ -175,18 +171,26 @@ func physics_update_inner(delta: float) -> void:
 		_state_machine.travel("idle")
 
 	# 状态机调度
+	# 分账探针（STICK_PROF 门控；关=两次静态调用返回，开销可忽略）：行为 update
+	# 是 AI 思考的最大单项，与决策钟/看门狗分开记账才能判断优化落点
+	var _ptb := StickProf.t0()
 	_state_machine.physics_update(delta)
+	StickProf.t1("AI行为更新", _ptb)
 
 	# 决策（W2 绝对世界时刻语义）：世界时钟累加本拍 delta（暂停/hitstop 期物理帧
 	# 不推进 = 时钟不推进，与旧 delta 累加器逐位同源），到点判定 now >= 到期时刻
 	# （不是"剩余秒数倒计时"——读档无换算成本，WorldBox M4）；触发后下次到期 =
 	# 触发时刻 + 重掷间隔（余量不结转，等同旧"计时器清零后重掷"）。
 	# 探针成败不影响主节拍推进（无失败原地重试路径，③ 语义锁定）
+	var _ptd := StickProf.t0()
 	_world_time += delta
 	if _advance_decision_clock(_decision_clock._now()):
 		_make_decision()
+	StickProf.t1("AI决策钟", _ptd)
 	# 9h 卡死看门狗（决策之后跑：触发时的分离推力覆盖行为层本拍移动意图）
+	var _ptw := StickProf.t0()
 	_watchdog_tick(delta)
+	StickProf.t1("AI看门狗", _ptw)
 
 
 # ─────────────────────────────── 决策逻辑 ────────────────────────────────
@@ -269,54 +273,9 @@ func _make_decision() -> void:
 
 # ─────────────────────────── 9h 卡死看门狗 ───────────────────────────
 
-## 卡死看门狗（O(1)：只记上次采样位置 + 累计计时，不扫描邻居/列表——逐单位每拍
-## 调用零额外分配）。判定 = 有移动意图（实体速度超阈值）但窗口内净位移低于下限
-## （对齐缺陷表 9h"全员卡死"：意图在跑、实际钉死——典型于互相对穿卡位/分离力
-## 对冲）。触发动作：战斗中重进 attack（enter 清目标/持瞄状态 → 下一拍重选目标 =
-## "清当前目标/换目标"）+ 一次短分离推力（随机方向覆盖行为层意图，行为下一拍
-## 收回控制权）；号令行军等非战斗行为只推力不清令（号令是玩家意图不归看门狗撤）。
-## 无意图（站桩输出/硬直/待命）即清零重计——不误伤合法静止。
+## 卡死看门狗薄壳（判定/处置/状态全在 ai_stuck_watchdog.gd；宿主每拍一行转发）
 func _watchdog_tick(delta: float) -> void:
-	var profile: Dictionary = _get_behavior_profile()
-	if not bool(profile.get("stuck_watchdog_enabled", true)):
-		return
-	# 分离推力期内先覆盖移动意图（本拍行为层已跑完，这里最后写=生效）
-	if _world_time < _wd_nudge_until:
-		if _entity.has_method("ai_move"):
-			_entity.ai_move(_wd_nudge_dir, false)
-	var pos: Vector2 = _entity.global_position
-	var intent_min: float = maxf(float(profile.get("stuck_watchdog_intent_speed", 10.0)), 0.1)
-	if _entity.velocity.length_squared() < intent_min * intent_min:
-		_wd_timer = 0.0
-		_wd_last_pos = pos
-		return
-	if _wd_timer <= 0.0:
-		_wd_last_pos = pos
-	_wd_timer += delta
-	if _wd_timer < maxf(float(profile.get("stuck_watchdog_window", 2.0)), 0.1):
-		return
-	_wd_timer = 0.0
-	var drift: float = pos.distance_to(_wd_last_pos)
-	_wd_last_pos = pos
-	if drift >= float(profile.get("stuck_watchdog_min_drift", 12.0)):
-		return  # 窗口内确实挪动了：不算卡死
-	_stuck_break(profile, pos)
-
-
-## 卡死触发处置：换目标（战斗中重进 attack）+ 分离推力 + 可关调试日志。
-func _stuck_break(profile: Dictionary, pos: Vector2) -> void:
-	_wd_nudge_dir = Vector2(_dice_range(-1.0, 1.0), _dice_range(-1.0, 1.0)).normalized()
-	_wd_nudge_until = _world_time + 0.25
-	if _state_machine != null and _state_machine.get_current_behavior_name() == "attack":
-		# 打通态卡死：重进 attack 保留 forced_target（否则 enter 清目标后自由选敌，
-		# 拦路者插叙失效）；自由战斗卡死维持原样（enter 清目标 = 换目标）
-		var p: Dictionary = {"forced_target": _breach_target} if is_breach_engaged() else {}
-		_state_machine.travel("attack", p)  # enter 清 _target/_aim → 下一拍重选目标
-	if bool(profile.get("stuck_watchdog_log", true)):
-		var behavior: String = _state_machine.get_current_behavior_name() \
-				if _state_machine != null else "?"
-		print("[AIController] 卡死看门狗触发: pos=%v 行为=%s 换目标+分离推力" % [pos, behavior])
-
+	_watchdog.tick(delta)
 
 
 ## 尝试战斗决策。当 entity 参战（有激活的 battle_instance）时返回 true 并切换到战斗行为。
@@ -414,13 +373,29 @@ func _count_enemies_near(pos: Vector2, radius: float, bi: Node) -> int:
 	return n2
 
 
-## 读取当前兵种行为档案（RWR 基线+覆盖；无武器回落 SWORD 基线）
+## 读取当前兵种行为档案（RWR 基线+覆盖；无武器回落 SWORD 基线）。
+## 实例级缓存（weapon_type + BehaviorProfiles.cache_generation 双键）：看门狗/决策
+## 间隔每 AI 拍都要档案，原实现逐拍重走 _load_config_rows（BalanceConfig 根节点
+## 查找 + 字典层级）是纯重复开销；配置热重载重建 rows 会推进代际，缓存自动失效。
+var _profile_cache: Dictionary = {}
+var _profile_cache_type: int = -1
+var _profile_cache_gen: int = -1
+
+
 func _get_behavior_profile() -> Dictionary:
+	var wt: int = ScriptBehaviorProfiles.SWORD
 	if _entity != null and is_instance_valid(_entity) and _entity.has_method("get_weapon"):
 		var w: Node = _entity.get_weapon()
 		if w != null and is_instance_valid(w) and "weapon_type" in w:
-			return ScriptBehaviorProfiles.get_profile(int(w.get("weapon_type")))
-	return ScriptBehaviorProfiles.get_profile(ScriptBehaviorProfiles.SWORD)
+			wt = int(w.get("weapon_type"))
+	if wt == _profile_cache_type \
+			and _profile_cache_gen == ScriptBehaviorProfiles.cache_generation \
+			and not _profile_cache.is_empty():
+		return _profile_cache
+	_profile_cache = ScriptBehaviorProfiles.get_profile(wt)
+	_profile_cache_type = wt
+	_profile_cache_gen = ScriptBehaviorProfiles.cache_generation
+	return _profile_cache
 
 
 ## 掷下一次决策间隔（R1 · RWR interval 族直译：choose_enemy_time ± wait_time_variance
@@ -630,7 +605,7 @@ func _is_villager() -> bool:
 		return false
 	if not _entity.has_method("get_profession"):
 		return false
-	if not bool(_entity.get("is_villager")):
+	if not bool(_entity.get("is_villager")) or _entity.has_meta("dialogue_anchor"):  # 城街对话人物站定，不闲逛
 		return false
 	# 编队中不闲逛（战斗待命语义；FormationSystem 未注入 = 未编队）
 	if _entity.has_method("get_formation_system"):

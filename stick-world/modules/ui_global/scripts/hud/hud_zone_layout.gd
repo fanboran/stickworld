@@ -19,9 +19,10 @@ extends RefCounted
 
 # ─────────────────────────────── 顶部中央跨度合同 ────────────────────────────────
 ## 顶栏两段按钮群之间的空档（画布 px，自屏幕左缘计）——顶部中央部件（小地图）
-## 允许占用的横向范围，数值取自 global_hud.tscn HBoxContainer 子项实测：
-##   左群右缘（PlaceholderPreviewButton 右缘 695；Spring 起点 703）→ 703（含间隙 8）
-##   右群左缘（OrgButton 左缘 1646）→ 1638（含间隙 8）
+## 允许占用的横向范围，数值取自 global_hud.tscn HBoxContainer 子项实测
+## （1920×1080，probe_hud_bands 输出）：
+##   左群右缘（CenteredButton 右缘 695；Spring 起点 703）→ 703（含间隙 8）
+##   右群左缘（Spring 终点 1728；时钟区自 1804 起）→ 1638（保留原右界，时钟区前留白）
 ## 顶栏为通栏容器：左群左锚固定像素、右群右锚固定像素，故这两个数在横向恒定的
 ## 画布坐标下不随分辨率变（stretch=canvas_items+expand 下横向恒 1920）。
 const TOP_CENTER_FREE_LEFT_PX := 703.0
@@ -77,6 +78,14 @@ const ZONES: Dictionary = {
 		"region": [12.0, -324.0, 380.0, -96.0],
 		"mode": "fill",
 		"desc": "左下贴底：NotificationFeed",
+	},
+	&"bottom_center": {
+		"anchors": [0.5, 1.0, 0.5, 1.0],
+		"region": [-480.0, -150.0, 480.0, -96.0],
+		"mode": "dock",
+		"dock_h": "center",
+		"dock_v": "end",
+		"desc": "底部中央贴底：SubtitleOverlay（叙事字幕条）",
 	},
 }
 

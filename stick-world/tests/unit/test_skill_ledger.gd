@@ -12,7 +12,7 @@ const ScriptSkillRecord := preload("res://modules/skill/data/skill_record.gd")
 
 func _ready() -> void:
 	_runner = TestRunner.new()
-	_runner.add_test("定义表: 装载三类且 id 为 placeholder 前缀", _test_defs_load)
+	_runner.add_test("定义表: 装载三类真实技能（名称/描述齐备）", _test_defs_load)
 	_runner.add_test("习得: 台账写入+谁教的记录", _test_learn)
 	_runner.add_test("习得: 重复/未知/空持有者拒绝", _test_learn_rejects)
 	_runner.add_test("派生: knows/holders_of/faction_knows/skills_of", _test_derived)
@@ -28,13 +28,20 @@ var _runner: TestRunner
 func _test_defs_load() -> void:
 	var m := ScriptSkillManager.new()
 	var defs: Array = m.get_skills()
-	_runner.assert_true(defs.size() >= 5, "三类合计行数 ≥5（%d 行）" % defs.size())
+	_runner.assert_true(defs.size() >= 8, "三类合计行数 ≥8（%d 行）" % defs.size())
 	for row: Dictionary in defs:
-		_runner.assert_true(String(row.get("id", "")).begins_with("placeholder_"),
-				"id 占位前缀: %s" % String(row.get("id", "")))
+		var skill_id := String(row.get("id", ""))
+		_runner.assert_false(skill_id.begins_with("placeholder_"),
+				"无占位 id: %s" % skill_id)
+		_runner.assert_false(String(row.get("name_zh", "")).is_empty(),
+				"名称齐备: %s" % skill_id)
+		_runner.assert_false(String(row.get("description", "")).is_empty(),
+				"描述齐备: %s" % skill_id)
 	for category in ["制造", "使用", "组织"]:
 		_runner.assert_true(not m.get_skills_of_category(category).is_empty(),
-				"%s 类有占位行" % category)
+				"%s 类非空" % category)
+	_runner.assert_equal(String(m.get_skill("skill_woodwork").get("name_zh", "")), "木工",
+			"真实技能可查（木工）")
 	_runner.assert_true(m.get_skill("no_such") == {}, "未知 id 返回空行")
 
 

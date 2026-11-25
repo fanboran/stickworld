@@ -8,7 +8,8 @@ extends Node
 ##
 ## 测试覆盖：
 ##   - 血条装配：实体有 HealthBar 组件
-##   - 入战满血圆点 / 掉血展开横条且比例正确 / 回满退回圆点 / 死亡隐藏
+##   - 血条降噪显示门：满血未选中完全隐藏 / 小伤害不出条 / 显著掉血展开横条
+##     且比例正确 / 回满收起 / 选中与军衔（指挥旗）满血也显示 / 死亡隐藏
 ##     （快照口径：HD-2D 下实体侧血条切数据模式停画，绘制终点在 billboard
 ##     镜像——断言走公共快照 get_bar_state()，不再直探 visible/_expand）
 ##   - 群体分离：两单位贴近时 AI 移动方向被推开（不叠人）
@@ -40,7 +41,7 @@ func _register_tests() -> void:
 	_tests.append({"name": "分离: 对顶不倒走", "fn": Callable(self, "_test_separation_pushes"), "async": true})
 	_tests.append({"name": "分离: 远处无影响", "fn": Callable(self, "_test_separation_far"), "async": true})
 	_tests.append({"name": "固体: 移动方贴边停 站定方零位移", "fn": Callable(self, "_test_static_separation"), "async": true})
-	_tests.append({"name": "血条: 满血圆点/掉血展开横条/比例正确", "fn": Callable(self, "_test_bar_visibility"), "async": true})
+	_tests.append({"name": "血条: 降噪显示门/掉血展开横条/比例正确", "fn": Callable(self, "_test_bar_visibility"), "async": true})
 	_tests.append({"name": "血条: 死亡隐藏", "fn": Callable(self, "_test_bar_on_death"), "async": true})
 
 
@@ -78,12 +79,12 @@ func _test_bar_assembled() -> void:
 		_runner.assert_true(bar.get_parent() == u, "血条应挂在实体下")
 
 
-## 满血 = 阵营色小圆点 / 掉血 = 展开手绘横条 / 回满 = 退回圆点。
+## 显示门（2026-11-24 降噪口径）：满血未选中 = 完全不显示（active=false）；
+## 小伤害（未跌破 90%）不出条；显著掉血展开横条且比例正确；回满后收起；
+## 选中 meta / 军衔（指挥旗 marker）在满血时也显示。
 ## 快照口径：HD-2D 下实体侧血条切数据模式（visible 恒 false 停画，状态机照
 ## 跑），绘制终点在 billboard 镜像——断言改查公共快照 get_bar_state()
-## （active=显示门，expand=圆点↔横条展开度，ratio=血量比例）。
-## 满血显示已收窄为"入战/掉血/悬浮"三通道（2026-09 脱战渐隐语义）：
-## 满血且脱战时快照 active=false 是设计行为，故注入入战桩点亮"在战"通道。
+## （active=显示门，expand=圆点↔横条展开度，ratio=血量比例，marker=指挥旗形态）。
 func _test_bar_visibility() -> void:
 	var u: Node = _helper.units[0]
 	var bar: Node = u.get_health_bar() if u != null and u.has_method("get_health_bar") else null
@@ -98,50 +99,80 @@ func _test_bar_visibility() -> void:
 	# （_update_hz=0 停更，_expand 恒 0）；director 只在档位变化时下发，
 	# 手动固定不会被下一拍顶回
 	u.set_perf_tier(0)
-	# 入战桩：血条显示状态机只探 is_active() 鸭子方法（_check_in_combat），
-	# 满血圆点的显示靠"在战"通道点亮
-	var stub := InCombatStub.new()
-	u.set_battle_instance(stub)
-	var snap: Dictionary = {}
-	# 入战满血：圆点形态（快照点亮 + 从未展开）。渐显 FADE_SPEED=3/s，条件轮询
+	# 满血、无选中、无军衔：渐隐后应完全隐藏（降噪主口径）
+	await get_tree().create_timer(0.7).timeout
+	var snap: Dictionary = bar.get_bar_state()
+	_runner.assert_true(not bool(snap.get("active", true)),
+		"满血未选中应完全隐藏（active=false），实际 %s" % str(snap.get("active")))
+	# 小伤害（3%，未跌破 90% 显著门）：不出条
+	health.take_damage(health.max_hp * 0.03)
+	await get_tree().create_timer(0.25).timeout
+	snap = bar.get_bar_state()
+	_runner.assert_true(not bool(snap.get("active", true)),
+		"小伤害（>90%% 血）不应出条，实际 active=%s" % str(snap.get("active")))
+	# 再受击到 67%：展开横条且比例正确（展开动画 EXPAND_SPEED=7/s）
+	health.take_damage(health.max_hp * 0.30)
 	var wait_ms: int = 0
-	while wait_ms < 2000:
-		snap = bar.get_bar_state()
-		if bool(snap.get("active", false)):
-			break
-		await get_tree().create_timer(0.05).timeout
-		wait_ms += 50
-	_runner.assert_true(bool(snap.get("active", false)),
-		"入战满血时应显示阵营色小圆点（阵营识别来源，active=true）")
-	_runner.assert_true(absf(float(snap.get("expand", -1.0))) < 0.001,
-		"满血时应为圆点形态（expand=0），实际 %s" % str(snap.get("expand")))
-	# 受击 30%：展开横条且比例 ≈ 0.7（展开动画 EXPAND_SPEED=7/s，~0.15s 走完）
-	health.take_damage(health.max_hp * 0.3)  # 按 max_hp 比例扣血（P5 校准后 HP 不再固定 100）
-	# 条件等待：按真实时间轮询等展开完成或 2s 超时（固定帧数在负载波动下时序脆弱）
-	wait_ms = 0
 	snap = bar.get_bar_state()
 	while wait_ms < 2000 and float(snap.get("expand", 0.0)) <= 0.9:
 		await get_tree().create_timer(0.05).timeout
 		wait_ms += 50
 		snap = bar.get_bar_state()
+	_runner.assert_true(bool(snap.get("active", false)), "显著掉血后应显示横条")
 	_runner.assert_true(float(snap.get("expand", 0.0)) > 0.9,
 		"掉血后横条应展开完成，实际 %s（等待 %d ms）" % [str(snap.get("expand")), wait_ms])
-	_runner.assert_true(absf(float(snap.get("ratio", 0.0)) - 0.7) < 0.001,
-		"比例应约 0.7，实际: %s" % str(snap.get("ratio")))
-	# 治疗恢复满血：退回圆点形态（收拢 EXPAND_SPEED 同速，条件轮询）
+	_runner.assert_true(absf(float(snap.get("ratio", 0.0)) - 0.67) < 0.01,
+		"比例应约 0.67，实际: %s" % str(snap.get("ratio")))
+	# 治疗恢复满血：收起（active 渐隐到 false，expand 收回 0）
 	health.heal(999.0)
 	wait_ms = 0
-	snap = bar.get_bar_state()
-	while wait_ms < 2000 and float(snap.get("expand", 1.0)) > 0.001:
+	while wait_ms < 2000:
+		snap = bar.get_bar_state()
+		if float(snap.get("expand", 1.0)) <= 0.001 and not bool(snap.get("active", true)):
+			break
 		await get_tree().create_timer(0.05).timeout
 		wait_ms += 50
-		snap = bar.get_bar_state()
 	_runner.assert_true(absf(float(snap.get("expand", -1.0))) < 0.001,
-		"恢复满血后应退回圆点形态（expand=0），实际 %s" % str(snap.get("expand")))
-	_runner.assert_true(absf(float(snap.get("ratio", 0.0)) - 1.0) < 0.001,
-		"回满后比例应为 1.0，实际: %s" % str(snap.get("ratio")))
-	# 清理入战桩（脱战，不泄漏给后续用例）
-	u.set_battle_instance(null)
+		"恢复满血后展开度应收回 0，实际 %s" % str(snap.get("expand")))
+	_runner.assert_true(not bool(snap.get("active", true)),
+		"恢复满血后应完全隐藏（active=false），实际 %s" % str(snap.get("active")))
+	# 选中 meta：满血也显示横条（血条读取 SelectionSystem 推的 ui_selected）
+	u.set_meta("ui_selected", true)
+	await _wait_bar_active(bar, true, 2000)
+	snap = bar.get_bar_state()
+	_runner.assert_true(bool(snap.get("active", false)), "选中单位满血也应显示")
+	_runner.assert_true(not bool(snap.get("marker", true)), "选中单位应显示横条而非指挥旗")
+	u.remove_meta("ui_selected")
+	await _wait_bar_active(bar, false, 2000)
+	# 军衔：满血无选中时画指挥小旗（marker=true，active=true）
+	if u.has_method("set_rank"):
+		u.set_rank(2)
+		await _wait_bar_marker(bar, 2000)
+		snap = bar.get_bar_state()
+		_runner.assert_true(bool(snap.get("active", false)), "军衔单位应显示指挥旗")
+		_runner.assert_true(bool(snap.get("marker", false)), "军衔单位满血应为 marker 形态")
+		u.set_rank(0)
+
+
+## 轮询等血条 active 到目标值（渐显 FADE_SPEED=3/s；返回时快照已刷新）
+func _wait_bar_active(bar: Node, want: bool, timeout_ms: int) -> void:
+	var waited: int = 0
+	while waited < timeout_ms:
+		if bool((bar.get_bar_state() as Dictionary).get("active", false)) == want:
+			return
+		await get_tree().create_timer(0.05).timeout
+		waited += 50
+
+
+## 轮询指挥旗形态（marker=true 且 active=true）
+func _wait_bar_marker(bar: Node, timeout_ms: int) -> void:
+	var waited: int = 0
+	while waited < timeout_ms:
+		var s: Dictionary = bar.get_bar_state()
+		if bool(s.get("active", false)) and bool(s.get("marker", false)):
+			return
+		await get_tree().create_timer(0.05).timeout
+		waited += 50
 
 
 ## 死亡隐藏（快照口径：死亡 _on_died 置 ratio=0 停更，快照 active 随之熄灭）
@@ -176,11 +207,6 @@ func _test_bar_on_death() -> void:
 
 ## 入战桩：血条显示状态机的"在战"判定只探 is_active() 鸭子方法
 ## （_check_in_combat），实体侧 battle_instance 其余消费点同样鸭子兼容
-class InCombatStub extends Node:
-	func is_active() -> bool:
-		return true
-
-
 ## 图内安全放置：x 钳制到地图边界内（越界点会被活体每帧夹回边界，测量失真——
 ## 曾用 x=3000 超出聚落图右边界导致静态分离误报）；y 不动，单位出生时已按
 ## 脚底对齐到地面带，活体每帧也会把 y 夹回带内。
@@ -265,7 +291,7 @@ func _test_static_separation() -> void:
 	if a == null or b == null:
 		_runner.assert_true(false, "单位缺失")
 		return
-	# a 站定；b 在 200px 外直线逼近（固体箱 40×48，贴边停于 40px 中心距）。
+	# a 站定；b 在 200px 外直线逼近（固体箱 48×96，贴边停于 48px 中心距）。
 	# 夹具单位默认无战斗实例（固体互撞层只在战斗期开启）——挂裸 Node 假战斗
 	# （无 is_active 方法即视为活跃）走真实的层切换路径。
 	var fake_battle := Node.new()
@@ -293,7 +319,7 @@ func _test_static_separation() -> void:
 			"站定单位不被移动方位移（固体语义），位移=%.1f" % a_delta)
 	var gap: float = absf(b.global_position.x - a.global_position.x)
 	_runner.assert_true(gap >= 36.0 and gap <= 60.0,
-			"移动方应贴固体箱边界停（半和 40px），间距=%.1f" % gap)
+			"移动方应贴固体箱边界停（半和 48px），间距=%.1f" % gap)
 	b.ai_stop()
 	a.set_battle_instance(null)
 	b.set_battle_instance(null)

@@ -19,6 +19,20 @@ const BOW: int = 2
 const PICKAXE: int = 3
 const STAFF: int = 4
 const MERIC: int = 5
+const NONE: int = 6
+const AXE: int = 7
+const HAMMER: int = 8
+const HALBERD: int = 9
+const CROSSBOW: int = 10
+const SLING: int = 11
+
+## 远程武器判定（弹道种类非近战的武器族；消费方 behavior_attack/_w_is_ranged
+## 与 behavior_move 走射判定——弩/投石索与弓/杖同族远程行为）
+const RANGED_TYPES: Array = [BOW, STAFF, CROSSBOW, SLING]
+
+
+static func is_ranged(weapon_type: int) -> bool:
+	return weapon_type in RANGED_TYPES
 
 # ── AI 接管技能三档（SWL Personality.UserControlSkill 直译：LIMITED /
 #    USES_IT_BUT_NOT_WELL / PRO——原版 AI 单位按性格等级使用玩家同款技能，
@@ -216,6 +230,10 @@ const CLASS_PROFILES: Dictionary = {
 ## 档案缓存（weapon_type -> [覆盖行数组引用, 合并后 Dictionary]；行数组引用
 ## 比对实现 BalanceConfig 热重载失效——reload 重建 data 后引用变化即重合并）
 static var _cache: Dictionary = {}
+## 档案缓存代际（每次重合并 +1）：消费方（ai_controller 的实例级缓存）按
+## (weapon_type, 代际) 判定是否需要重取——BalanceConfig 热重载/测试清缓存后
+## 自动失效，而不是逐 AI 拍重走 _load_config_rows（root 节点查找）热路径。
+static var cache_generation: int = 0
 
 ## BalanceConfig 类型路径（R2 兵种人格覆盖档：config/ai/behavior_profiles.tres，
 ## 手写平衡资源非 Excel 导出背书——A1 personality.tres 同例）
@@ -255,6 +273,8 @@ static func get_profile(weapon_type: int) -> Dictionary:
 				continue
 			merged[k] = row_v[k]
 	_cache[weapon_type] = [rows, merged]
+	# 重合并 = 代际推进（消费方实例缓存按代际失效；热重载/测试清缓存都走这里）
+	cache_generation += 1
 	return merged
 
 

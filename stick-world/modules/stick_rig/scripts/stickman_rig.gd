@@ -12,8 +12,16 @@ extends Skeleton2D
 const Skeleton := preload("res://modules/stick_rig/scripts/stickman_skeleton.gd")
 const Anims := preload("res://modules/stick_rig/scripts/stickman_anims.gd")
 const Weapon := preload("res://modules/stick_rig/scripts/stickman_weapon.gd")
+## 装备皮肤（护甲/头盔分档外观；units 经实体 feed spec，本类只管按档落地）
+const Armor := preload("res://modules/stick_rig/scripts/stickman_armor.gd")
+## 装备皮肤子域（spec 归一化/幂等/批渲染重建触发；见 stickman_rig_skin.gd）
+const SkinDomain := preload("res://modules/stick_rig/scripts/stickman_rig_skin.gd")
 const OverlayScript := preload("res://modules/stick_rig/scripts/procedural_overlay.gd")
 const BatchRig := preload("res://modules/stick_rig/scripts/stickman_batch_rig.gd")
+## 低帧率分桶子域（阈值/重估/叠加层同步；机制注释随码迁移）
+const StaggerDomain := preload("res://modules/stick_rig/scripts/stickman_rig_stagger.gd")
+## 分桶重估节拍（s）：fps 引擎侧每秒更新，1s 重估防档位抖动
+const STAGGER_REEVAL: float = 1.0
 
 # ===== 动画状态名（公共 API 用） =====
 const ANIM_IDLE := "idle"
@@ -62,6 +70,10 @@ enum WeaponType { SWORD, SPEAR, BOW, SHIELD, UNARMED }
 # ===== 运行时引用 =====
 var _bones: Dictionary = {}
 var _sprites: Dictionary = {}
+## 装备皮肤部件表（StickmanArmor.build 产物；键 = 部件名，值含 cont/fill/stroke）
+var _armor: Dictionary = {}
+## 装备皮肤子域（spec 状态在子域；宿主只留 apply/get 薄壳）
+var _skin = SkinDomain.new()
 ## 批渲染层（MultiMesh 桶；null = 旧矢量部件路径——编辑器/A-B 对照/回滚）
 var _batch: RefCounted = null
 var _anim_player: AnimationPlayer
@@ -132,6 +144,11 @@ var _adv_hz: float = 0.0
 var _adv_accum: float = 0.0
 ## 显式暂停闸门（set_anim_paused 置位）：暂停优先于 LOD 档，冻结累积推进
 var _pause_gate: bool = false
+
+## 姿态推进帧戳（规模化批）：最近一次动画推进发生的渲染帧号。HD-2D 宿主
+## （char_rig_3d）变化门控据此跳写（槽位行跨帧持久，未推进帧零成本无闪断）。
+## 自动模式每帧刷新；LOD 驱动模式只在真推进帧刷新；暂停期不刷新。
+var last_advance_frame: int = -1
 ## （骨架解算限频机制 _solve_hz/_solve_accum 已随刀③删除：修改器栈默认禁用、
 ##   骨架内部处理永久关闭，见 _init_ik 注——无解算可限频。历史机制存档：
 ##   曾用 set_process_internal 逐帧开关按 min(动画hz,30) 限频修改栈解算；
@@ -139,30 +156,17 @@ var _pause_gate: bool = false
 ##   不可用作手动解算出口——刀③若重做代码解算，需解析解自管姿态、绕开
 ##   非持久 override，参考 docs/技术/架构/场景与战斗/战斗与AI.md §TwoBoneIK。）
 
-## ── 低帧率分桶（stagger 补偿，96 满编渲染侧墙专项）──
-## 分桶阈值：fps < STAGGER_K2_FPS → 2 桶、fps < STAGGER_K4_FPS → 4 桶，
-## 否则关闭。阈值取「幻灯片区」下沿：48v48 可玩基线（fps 7~8）不受影响，
-## 96 满编（1.4fps）全档生效；每 STAGGER_REEVAL 秒重估一次（fps 由引擎
-## 每秒更新一次，重估间隔对齐后档位切换天然平滑）。
-const STAGGER_K2_FPS: float = 6.0
-const STAGGER_K4_FPS: float = 3.0
-const STAGGER_REEVAL: float = 1.0
-## LOD 节流的累积器在 fps << hz 时每帧都满足（帧 delta 0.7s >> 1/hz），
-## 节流失效：全单位每帧推进 + 解算 + 叠加 + 批渲染写，proc 线性堆叠
-## （96 满编 1.4fps 实测渲染骨架管线 ~200ms/帧，见交接档 §十一差分）。
-## 补偿：按全局渲染帧号把单位分桶错峰，每帧只让 1/k 桶位的单位走推进
-## 分支；跳过帧姿态冻结（批渲染 _dirty 门禁自然跳过写入，解算停在推进
-## 帧节拍上）。推进量取累积真实 delta——动画时间与墙钟同步（非慢动作），
-## 姿态更新率降为 fps/k：fps<6 已是幻灯片量级，姿态率减半/减 3/4 无观感
-## 差异，换渲染侧成本 ÷k 与帧率回升。与 LOD 导演「hz 永不向下钳制」教训
-## 不冲突：不钳 hz，只在 fps<6 幻灯片区错峰；fps≥6 时 k=1 行为与旧一致。
-## 桶相位 _stagger_seed 每单位随机（set_anim_update_hz 时），群体跳步帧
-## 互相错开，不出现全体同步定格。
+## ── 低帧率分桶（stagger 补偿，96 满编渲染侧墙专项；机制与收益史在
+## stickman_rig_stagger.gd 子域——阈值常量/重估/叠加层同步都在那边）──
+var _stagger = StaggerDomain.new()   # RefCounted 子域实例（随 rig 释放）
 var _stagger_seed: int = 0
-## 当前桶数（1 = 关闭；重估见 _reeval_stagger）
+## 当前桶数（1 = 关闭；重估见子域 reeval）
 var _stagger_k: int = 1
 ## 桶数重估计时器（fps 引擎侧每秒更新，1s 重估防档位抖动）
 var _stagger_timer: float = 0.0
+## 分桶总开关（set_anim_update_hz 第二参下发；HD-2D 宿主链传 false——
+## 该链槽位门控已把跳帧行写成本归零，分桶只剩姿态冻结帧的代价）
+var _stagger_enabled: bool = true
 
 ## 动画播放结束信号（反编译参考实装 C）：LOOP_NONE 动画播完时发射（对应传奇 UpdateFinishAnimation）。
 ## 供攻击播完回切、受击播完回切、未来动作节奏（如 build 敲击）等使用。
@@ -253,9 +257,14 @@ func _process(delta: float) -> void:
 				_adv_accum = 0.0
 			if adv > 0.0:
 				_anim_tree.advance(adv)
+				last_advance_frame = Engine.get_process_frames()
 				# 批渲染：本帧推进改写姿态 → 标脏（flush 在 _process 尾部消费）
 				if _batch != null:
 					_batch.mark_dirty()
+	# 自动模式帧戳刷新（规模化批）：未接 LOD 时 AnimationTree 每帧自主推进
+	# 姿态恒变——门控消费方据此视作恒脏（与旧逐帧全写行为一致）
+	if not _anim_driven:
+		last_advance_frame = Engine.get_process_frames()
 	# 受击插播倒计时：动画播完回切到受击前状态（反编译参考实装 B）
 	if _hit_timer > 0.0:
 		_hit_timer -= delta
@@ -382,6 +391,10 @@ func _init_bones() -> void:
 		var result := Skeleton.build_from_scratch(self, thickness_scale, colors, not batch_on)
 		_bones = result["bones"]
 		_sprites = result["sprites"]
+	# 护甲皮肤：身体部件压到骨最前（覆盖序），再挂全量护甲部件（隐藏起步）。
+	# 必须在 batch.setup 之前建好——批渲染 setup 扫描 rig 树里的可见部件。
+	Armor.reorder_limbs_before_bones(self)
+	_skin.install(self)
 	if batch != null:
 		if batch.setup(self, _bones, thickness_scale, colors):
 			_batch = batch
@@ -544,14 +557,16 @@ func _do_rebuild() -> void:
 	_outline_canvas_scale = -1.0
 
 
-## 描边屏幕像素恒定：画布缩放（Camera2D.zoom，含分辨率适配）变化时批量刷新
-## 描边宽。检测用"每帧取一次画布变换缩放 + 浮点比较"，写入只在变化帧发生
-## （百人同屏一帧 ~千次属性写，滚轮缩放低频，成本可忽略）。
-## 补偿公式须除掉 rig 自身 scale（BASE_SCALE × body_scale）：描边宽写在本地
-## 坐标、渲染时再乘节点 scale——0.65× 体型单位若只按画布缩放补偿，本地描边
-## 被灌到超粗（渲染后屏幕占比过大），深灰填充被白描边盖成"白色小人"
-## （视觉验收抓过，1× 机位小护卫）。批渲染路径同口径（StickmanBatchRig
-## 重烘预烘局部变换），矢量路径改 stroke 几何。
+## 应用装备皮肤 spec（{head/chest/legs: 0..3}，缺键 = 无护甲）——子域归一化+幂等
+func apply_equip_skin(spec: Dictionary) -> void:
+	_skin.apply(self, spec)
+
+
+## 当前装备皮肤 spec
+func get_equip_skin() -> Dictionary:
+	return _skin.get_spec()
+
+
 ## 外部驱动描边补偿开关（HD-2D SubViewport 内 rig 无相机：画布缩放恒 1，
 ## 本地自动补偿会把 zoom=1 的宽度烘进纹理，billboard 被世界变焦放大后描边
 ## 等比变粗）。宿主经 set_outline_canvas_scale 推世界 zoom 进来，本侧自动
@@ -572,6 +587,7 @@ func set_outline_canvas_scale(s: float) -> void:
 		_batch.set_outline_width(eff)
 	else:
 		Skeleton.apply_outline_zoom(_sprites, eff)
+		Armor.apply_outline_zoom(_armor, eff)
 
 
 func _update_outline_zoom() -> void:
@@ -591,6 +607,7 @@ func _update_outline_zoom() -> void:
 		_batch.set_outline_width(eff)
 	else:
 		Skeleton.apply_outline_zoom(_sprites, eff)
+		Armor.apply_outline_zoom(_armor, eff)
 
 
 # ============================================================
@@ -702,11 +719,14 @@ func set_anim_paused(paused: bool) -> void:
 ## 攻击/受击动画位置丢失、命中帧事件重发（重复伤害）。因此一旦进入驱动模式
 ## （active=false + 手动 advance）就不再回退自动处理；deactivate 不重置状态机，
 ## advance 是同步推进（状态机过渡/播放位置/事件检测照常），全速档与自动处理行为等价。
-func set_anim_update_hz(hz: float) -> void:
+## p_use_stagger：低帧率分桶开关（默认 true＝2D 链原行为；HD-2D 宿主链传
+## false，见 _stagger_enabled 注）。
+func set_anim_update_hz(hz: float, p_use_stagger: bool = true) -> void:
 	if _crowd_hook.is_valid():
 		return  # 代理模式恒停（LOD 每拍重设在此短路，动画由 CrowdRenderer 驱动）
 	if _anim_tree == null:
 		return
+	_stagger_enabled = p_use_stagger
 	_adv_hz = hz
 	# 逐单位相位错开：推进累积器随机初相，群体在低频档各自的"跳步帧"
 	# 互相错开——远观是纷杂的步态差异，而不是全体同步的定格-跳步（人群动画
@@ -714,7 +734,7 @@ func set_anim_update_hz(hz: float) -> void:
 	_adv_accum = randf() * (1.0 / hz) if hz > 0.0 else 0.0
 	if hz <= 0.0:
 		_anim_driven = false
-		_stagger_k = 1
+		_stagger.on_hz_stop(self)
 		if _anim_tree.active:
 			_anim_tree.active = false
 		_forward_overlay_hz(0.0)
@@ -724,10 +744,7 @@ func set_anim_update_hz(hz: float) -> void:
 		_anim_tree.active = false
 	# 低帧率分桶：桶相位随机化（与推进累积器的随机初相同款人群错峰思路），
 	# 桶数待 _process 重估（timer 归零下帧即估）
-	_stagger_seed = randi()
-	_stagger_k = 1
-	_stagger_timer = 0.0
-	_forward_stagger()
+	_stagger.on_hz_set(self)
 	# 批渲染：节拍节奏变化，补一次 pose 快照（防档位切换期漏帧）
 	if _batch != null:
 		_batch.mark_dirty()
@@ -740,34 +757,14 @@ func _forward_overlay_hz(hz: float) -> void:
 		_overlay.set_update_hz(hz)
 
 
-## 重估低帧率分桶数（每 STAGGER_REEVAL 秒）：全速档（hz≥60，节流未失效、
-## 每帧推进本就是原生行为）不参与；节流档按引擎实测 fps 定桶（阈值见
-## STAGGER_K2_FPS 注）。桶数变化时同步 overlay 并转发相位。
-## 环境变量 STICK_RIG_STAGGER=0 强制关闭（A/B 实测用）。
-## 收益史（headless 96）：刀③前解算每帧跑（非持久 override 约束），分桶
-## 只省 advance/叠加/批写三块，净收益 ≈0（9.6 vs 基线 9.5）；刀③禁栈+停
-## internal 后跳过帧四块全省，14.7 ticks/s（+48%，vs 开栈基线 9.6~10.1）。
+## 重估低帧率分桶数（每 STAGGER_REEVAL 秒；阈值/收益史在子域文件）。
 func _reeval_stagger() -> void:
-	if OS.get_environment("STICK_RIG_STAGGER") == "0":
-		_stagger_k = 1
-		_forward_stagger()
-		return
-	var k := 1
-	if _anim_driven and _adv_hz < 60.0:
-		var fps := Engine.get_frames_per_second()
-		if fps < STAGGER_K4_FPS:
-			k = 4
-		elif fps < STAGGER_K2_FPS:
-			k = 2
-	if k != _stagger_k:
-		_stagger_k = k
-		_forward_stagger()
+	_stagger.reeval(self)
 
 
-## 叠加层分桶参数同步：overlay 的 _on_frame 与推进同桶错峰（跳过帧不叠加）。
+## 叠加层分桶参数同步（转子域；overlay 的 _on_frame 与推进同桶错峰）。
 func _forward_stagger() -> void:
-	if _overlay != null and is_instance_valid(_overlay) and _overlay.has_method("set_stagger"):
-		_overlay.set_stagger(_stagger_seed, _stagger_k)
+	_stagger._set_k(self, _stagger_k)
 
 
 ## 拉弓瞄准俯仰（SWL Archer._currentAim 表亲）：转发 overlay（平滑追踪 +

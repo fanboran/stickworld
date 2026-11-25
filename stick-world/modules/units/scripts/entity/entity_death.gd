@@ -72,6 +72,12 @@ func on_died() -> void:
 	var dead_anim: String = Anims.pick_dead_anim(
 			health != null and health.died_from_headshot)
 	_entity._visual.play(dead_anim)
+	# 倒地音补位：小兵代理档的 rig 不发动画事件（死亡动画里的 fall/Thump 永远不会响），
+	# 由死亡收口直接补一声。非代理单位由动画数据自带的 Sound 发声，这里不重复。
+	var rig: Node2D = _entity.rig
+	if AudioManager != null and rig != null and rig.has_method("is_crowd_proxied") \
+			and rig.is_crowd_proxied():
+		AudioManager.play_event("weapon_fall", _entity.global_position)
 	# 禁用 hitbox 避免继续被攻击
 	if _entity.hitbox != null:
 		_entity.hitbox.set_deferred("monitorable", false)
@@ -85,14 +91,48 @@ func on_died() -> void:
 			bi.on_unit_died(_entity)
 	# 死亡掉落（创始人口径：物品直接落地，无翻包环节）——按个体 loadout
 	# 个体化生成清单（spawn 建档，两步机制第二步），散落地面等玩家拾取。
-	# 玩家接管实体不掉（装备属于玩家背包）；尸体淡出走常规节奏（遗物容器
-	# 停留 ×3 逻辑不再触发——无 meta("loot")）。
+	# 玩家真身（meta player_avatar）不掉落：装备属于玩家背包，真身死亡惩罚
+	# （掉行囊/铜币）由 world PlayerDeathService 统一处理，两条通道不重复掉落；
+	# 接管单位/普通 NPC 按各自 loadout 常规掉落（接管非真身时装备归其本人）。
 	# 旧翻包式遗物容器（generate_loot_container + 翻包窗口链路）保留未动，
 	# 去留另行裁决。
 	# 滞留/淡出由 _physics_process 死亡分支的物理帧计时**唯一驱动**
 	#（A1b：时长真相源归一 4/12s + 1.2s 淡出）
-	if not _entity.user_controlled:
+	if not _entity.get_meta("player_avatar", false):
 		_drop_loadout_items()
+	# 玩家死亡语义（world PlayerDeathService 消费）：真身死亡走惩罚/复活；
+	# 接管单位（非真身）死亡只退出接管、无惩罚——两者信号分开，消费端不猜。
+	var channel := player_death_channel(_entity)
+	if EventBus != null:
+		if channel == "avatar":
+			EventBus.player_avatar_died.emit(_entity)
+		elif channel == "controlled":
+			EventBus.user_controlled_unit_died.emit(_entity)
+	# 阵亡瞬间的克制反馈：血雾 + 落地尘土（池化、低频；纯表现无逻辑依赖）
+	_spawn_death_fx()
+
+
+## 死亡归属通道（纯判定，供 on_died 分发与单测直调）：
+## "avatar" = 真身（meta player_avatar）/"controlled" = 非真身接管体/"" = 普通 NPC。
+static func player_death_channel(entity: Node) -> String:
+	if entity == null or not is_instance_valid(entity):
+		return ""
+	if entity.get_meta("player_avatar", false):
+		return "avatar"
+	if entity.has_method("is_user_controlled") and entity.is_user_controlled():
+		return "controlled"
+	return ""
+
+
+## 阵亡瞬间特效（血雾 + 落地尘土）。纯表现，无战斗逻辑依赖；无 FxPool
+## 环境（纯逻辑测试）由 FxPool.spawn_burst 静默跳过。
+func _spawn_death_fx() -> void:
+	var tree := _entity.get_tree()
+	if tree == null:
+		return
+	var foot: Vector2 = _entity.global_position
+	FxPool.spawn_burst(tree, FxLibrary.DEATH_BLOOD, foot)
+	FxPool.spawn_burst(tree, FxLibrary.DEATH_DUST, foot)
 
 
 ## 尸体物理帧（宿主 _physics_tick 死亡分支委托）：清零速度、Collider 禁用计时、
@@ -132,9 +172,9 @@ func tick_corpse(delta: float) -> void:
 
 ## 死亡掉落清单（掉落个体化两步机制的第二步）：
 ## 有个体装备记录（spawn 建档/读档回填）按记录生成——主手武器 + 副手盾 +
-## 出生弹药（弓手箭束）；无记录（测试桩/旧实体）回落按 weapon_type 反查。
-## 另掷 BANDAGE_DROP_CHANCE 掉一件绷带（战利品风味）。
-## 返回 [{def_id: StringName, count: int}]。
+## 出生弹药（弓手箭束），**品质随条目戳记**（qual 缺省 1）；无记录（测试桩/
+## 旧实体）回落按 weapon_type 反查。另掷 BANDAGE_DROP_CHANCE 掉一件绷带（战利品风味）。
+## 返回 [{def_id: StringName, count: int, qual: int}]。
 func build_drop_manifest() -> Array:
 	var items: Array = []
 	var loadout: Dictionary = {}
@@ -143,17 +183,19 @@ func build_drop_manifest() -> Array:
 	if not loadout.is_empty():
 		var main_id := StringName(String(loadout.get("main_hand", "")))
 		if main_id != &"" and ItemDB.get_def(main_id) != null:
-			items.append({"def_id": main_id, "count": 1})
+			items.append({"def_id": main_id, "count": 1,
+					"qual": int(loadout.get("main_hand_qual", ItemQuality.NORMAL))})
 		var off_id := StringName(String(loadout.get("off_hand", "")))
 		if off_id != &"" and ItemDB.get_def(off_id) != null:
-			items.append({"def_id": off_id, "count": 1})
+			items.append({"def_id": off_id, "count": 1,
+					"qual": int(loadout.get("off_hand_qual", ItemQuality.NORMAL))})
 		var ammo: Variant = loadout.get("ammo", {})
 		if ammo is Dictionary:
 			for key in ammo:
 				var aid := StringName(String(key))
 				var n: int = int(ammo[key])
 				if n > 0 and ItemDB.get_def(aid) != null:
-					items.append({"def_id": aid, "count": n})
+					items.append({"def_id": aid, "count": n, "qual": ItemQuality.NORMAL})
 	else:
 		# 无个体记录回落：与旧遗物生成同款反查（weapon_type→def + 盾规则）
 		var wm: Node2D = _entity.weapon_mount
@@ -161,12 +203,13 @@ func build_drop_manifest() -> Array:
 			var wt: int = int(wm.weapon_type)
 			var wid: StringName = ItemsAPI.WEAPON_ITEM_BY_TYPE.get(wt, &"")
 			if wid != &"":
-				items.append({"def_id": wid, "count": 1})
+				items.append({"def_id": wid, "count": 1, "qual": ItemQuality.NORMAL})
 			if bool(wm.equipped_shield) \
 					or (bool(wm.shield_enabled) and wt == 1):
-				items.append({"def_id": &"shd_wood_001", "count": 1})
+				items.append({"def_id": &"shd_wood_001", "count": 1,
+						"qual": ItemQuality.NORMAL})
 	if randf() < BANDAGE_DROP_CHANCE:
-		items.append({"def_id": &"con_bandage", "count": 1})
+		items.append({"def_id": &"con_bandage", "count": 1, "qual": ItemQuality.NORMAL})
 	return items
 
 
@@ -191,7 +234,8 @@ func _drop_loadout_items() -> void:
 				side * randf_range(DROP_SCATTER_X * 0.4, DROP_SCATTER_X),
 				randf_range(-DROP_SCATTER_Y, DROP_SCATTER_Y))
 		if drop.has_method("setup"):
-			drop.setup(e["def_id"], int(e["count"]))
+			drop.setup(e["def_id"], int(e["count"]),
+					int(e.get("qual", ItemQuality.NORMAL)))
 
 
 ## 死亡遗物生成（翻包式掉落，已被地面掉落取代不再调用——生成侧与翻包窗口

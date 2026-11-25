@@ -73,6 +73,7 @@ const _FacingScript: GDScript = preload("res://modules/units/scripts/entity/enti
 const _DeathScript: GDScript = preload("res://modules/units/scripts/entity/entity_death.gd")
 ## 个体装备记录生成器（spawn 按兵种建档；显式 preload 防 headless class_name 未注册）
 const _EntityLoadoutScript: GDScript = preload("res://modules/units/scripts/entity/entity_loadout.gd")
+const _SkinScript: GDScript = preload("res://modules/units/scripts/entity/entity_skin.gd")
 ## LOD 分档助手脚本（表现层性能分档，方法体所在）
 const _LodScript: GDScript = preload("res://modules/units/scripts/entity/entity_lod.gd")
 ## 数值校准助手脚本（BalanceConfig 兵种/移动调参，方法体所在）
@@ -91,10 +92,8 @@ const ScriptBattleSim := preload("res://modules/combat/api.gd").BATTLE_SIM_SCRIP
 ## 兵种数据 ID（对齐 config/units/stickmen.tres 的行 id；默认平原步兵）
 @export var stickman_def_id: String = "stm_plain_001"
 
-## 在飞箭矢伤害估计（11d MissingArrowsTolerance 消费口径）：WeaponMount 发射
-## 箭矢时累加满伤害，箭矢终态（命中/插地）扣减——行为层据此避免对将死目标浪费箭。
-## 估计口径允许偏差（箭可能命中非登记目标）。
-## 状态承载在 IncomingThreatLedger（与 arrow_threat_time 同账本），此为兼容委托。
+## 在飞箭矢伤害估计（11d MissingArrowsTolerance 消费口径）：发射时累加满伤害、
+## 箭矢终态扣减——行为层据此避免对将死目标浪费箭（承载在 IncomingThreatLedger）
 var incoming_arrow_damage: float:
 	get: return _threat_ledger.incoming_arrow_damage
 	set(value): _threat_ledger.incoming_arrow_damage = value
@@ -140,6 +139,8 @@ var _map_has_terrain_mult: bool = false
 # ─────────────────────────────── AI 移动（§7.1 / §7.2）────────────────────────────────
 ## AI 控制器引用（_ready 时自动获取子节点）
 var _ai_controller: Node = null
+## AIController.physics_update 存在性缓存（_ready 定，生命周期内不变；热路径免逐刻反射）
+var _ai_has_physics_update: bool = false
 ## AI 设定的移动方向（归一化），由 ai_move() 设置
 var _ai_move_dir: Vector2 = Vector2.ZERO
 ## AI 是否要求奔跑
@@ -300,6 +301,9 @@ var _facing_helper: RefCounted = null
 var _death: RefCounted = null
 ## LOD 分档助手（表现层性能分档方法体所在）
 var _lod: RefCounted = null
+## LOD 动画频率镜像（规模化批）：entity_lod 写入，HD-2D feed 逐帧读去透传
+## char_rig_3d 宿主（隐藏 rig 与 2D 链同一策略源）；-1 = 未下发（全速）
+var lod_anim_hz: float = -1.0
 ## 数值校准助手（BalanceConfig 兵种/移动调参方法体所在）
 var _tuning: RefCounted = null
 
@@ -394,15 +398,14 @@ func _ready() -> void:
 	# 从 BalanceConfig 读取兵种数值（未命中回退 @export 默认，行为零回归；
 	# 方法体在 entity_tuning.gd——兵种覆盖 + 移动/缩放校准 + static 调参缓存）
 	_tuning.apply_balance_data()
-	# 获取 AIController 子节点（§7.1）
+	# 获取 AIController 子节点（§7.1）；physics_update 存在性一并缓存（热路径免逐刻反射）
 	_ai_controller = get_node_or_null("AIController")
+	_ai_has_physics_update = _ai_controller != null and _ai_controller.has_method("physics_update")
 	_ai_phase = int(get_instance_id() % 2)
 	_sep_phase = _ai_phase
-	# 30Hz 物理刻下同样保持隔刻节流（perf/battle-30fps：反转原"降级放弃节流"分支）。
-	# 60Hz 时代设计的分频在 30Hz 下若退化为 div=1，AI 行为 update（逐刻 duck-typing
-	# + 目标全敌打分）与分离网格查询会全部逐刻全量跑满。div=2 时：AI 行为按 _ai_phase
-	# （实例 id 奇偶）对半交错降为 15Hz，physics_update 传 delta*rate_div 倍增保持
-	# 游戏时间语义不变（行为计时器均为 delta 累积）；分离扫描同步减半查询总量。
+	# 30Hz 物理刻下保持隔刻节流（perf/battle-30fps）：div=2 时 AI 行为按 _ai_phase
+	# 奇偶对半交错降 15Hz，physics_update 传倍增 delta 保持计时/加速度速率；
+	# 分离扫描同步减半查询总量（60Hz 时代 div=1 会让行为 update 逐刻跑满）。
 	if Engine.get_physics_ticks_per_second() < 60:
 		_ai_rate_div = 2
 		_sep_rate_div = 2
@@ -416,6 +419,7 @@ func _ready() -> void:
 	_apply_scale()
 	# 播放 idle
 	_visual.play("idle")
+	_skin.replay(self)   # 建树前 set_loadout 的 spec 在 rig 就绪后补应用
 	# 战斗组件：死亡信号连接
 	if health_component != null:
 		health_component.died.connect(_on_died)
@@ -489,9 +493,8 @@ func _physics_tick(delta: float) -> void:
 	# 步长经 sim_delta 携带速度档（AI/计时/动画节奏随档位缩放）
 	if TimeManager != null:
 		delta = TimeManager.sim_delta(delta)
-	# y 排序（2.5D 遮挡正确性）：y 越大（屏幕越靠下=离镜头越近）z 越高——
-	# 修复"远处单位身体盖住近处单位的手/武器"（此前绘制顺序=生成顺序）。
-	# sim 模式由 BattleSim._write_back 批量写（与位置同一写回点），此处跳过
+		# y 排序（2.5D 遮挡正确性）：y 越大 z 越高——修"远处单位盖住近处单位的
+		# 手/武器"。sim 模式由 BattleSim._write_back 批量写（同一写回点），跳过
 	if not _sim_active():
 		var zi := int(global_position.y * 0.1)
 		if zi != z_index:
@@ -505,21 +508,22 @@ func _physics_tick(delta: float) -> void:
 		# 战斗性能优化：AI 决策与行为状态机降到 30Hz（隔物理帧、传倍增 delta
 		# 保持计时/加速度速率；移动仍逐帧平滑；相位按实例奇偶均摊负载）
 		_ai_tick_counter += 1
-		if _ai_controller != null and _ai_controller.has_method("physics_update") \
+		if _ai_has_physics_update \
 				and _ai_tick_counter % _ai_rate_div == _ai_phase % _ai_rate_div:
 			_ai_controller.physics_update(delta * float(_ai_rate_div))
+		var _ptm := StickProf.t0()
 		_handle_ai_input(delta)
+		StickProf.t1("实体AI输入", _ptm)
 		# 静态分离（soft-body 位置互推）已随固体碰撞语义退役（裁决#40b：
 		# 任何单位不被其他单位位移）。非 sim 战斗的"不穿人"由本体的单位层
 		# 物理互撞承担（_update_solid_collision_mask：battle 期 mask 开单位层，
 		# move_and_slide 贴边停/滑动；聚落期关闭保持原软分离观感）。
 		if not _sim_active():
-			_update_solid_collision_mask()
+			_motion.update_solid_collision_mask()
 
 	if _sim_active():
 		# sim 模式：移动/分离/边界/击退衰减/z_index 全由 BattleSim 批处理；
-		# 实体只保留 AI 决策节流（上方）+ 意图速度标量/动画（_handle_ai_input→
-		# _apply_movement 末尾写 sim）+ 硬直/markers。
+		# 实体只保留 AI 决策节流 + 意图速度标量/动画 + 硬直/markers。
 		_regen.tick_rest_hp_recovery(delta)
 		if _hit_stun_timer > 0.0:
 			_hit_stun_timer = maxf(0.0, _hit_stun_timer - delta)
@@ -537,12 +541,10 @@ func _physics_tick(delta: float) -> void:
 
 	# 火柴人可在地面范围内上下左右移动（详见 §7.1.1）
 	velocity += _knockback_velocity
-	# 零位移早退（perf/battle-30fps）：移动速度与击退速度都≈0（上行为二者合成，
-	# 合成后≈0 即两者都≈0）时跳过 move_and_slide——CharacterBody2D 即便零位移
-	# 也要付一次 body_test_motion 碰撞查询，而全工程无 is_on_floor/is_on_wall
-	# 消费（查询结果无人读），满编 96 单位逐刻白付纯属浪费；站位由下方 Y/X clamp
-	# 与静态分离位置修正维持，减速停止由 _apply_movement 显式写 velocity 完成。
-	# 击退中合成速度非零，照常执行。
+	# 零位移早退（perf/battle-30fps）：合成速度≈0 时跳过 move_and_slide——
+	# CharacterBody2D 即便零位移也要付一次 body_test_motion 碰撞查询，而全工程
+	# 无 is_on_floor/is_on_wall 消费，满编单位逐刻白付；站位由下方 Y/X clamp
+	# 维持，减速停止由 _apply_movement 显式写 velocity 完成。击退中非零照常执行。
 	if not velocity.is_zero_approx():
 		# 倍速作用于位移积分（暂停原语化）：放大合成速度=放大本帧步长
 		# （move_and_slide 为扫掠检测，步长放大不隧穿）；积分后还原语义速度，
@@ -1019,35 +1021,33 @@ func get_map_reference() -> Node2D:
 ## 死亡掉落按本记录个体化生成（entity_death）。
 var _loadout: Dictionary = {}
 
+var _skin = _SkinScript.new()
 
-## 应用个体装备记录：main_hand 有值且是玩家可用武器 def 时覆盖 weapon_type
+
+## 个体装备记录薄壳（应用/生成逻辑在 entity_loadout.gd 子域）
 func set_loadout(d: Dictionary) -> void:
-	_loadout = d
-	var main_id: StringName = StringName(String(d.get("main_hand", "")))
-	if main_id == &"":
-		return
-	for wt in ItemsAPI.WEAPON_ITEM_BY_TYPE:
-		if ItemsAPI.WEAPON_ITEM_BY_TYPE[wt] == main_id:
-			if weapon_mount != null and is_instance_valid(weapon_mount):
-				weapon_mount.weapon_type = int(wt)
-			return
+	_EntityLoadoutScript.apply_to_entity(self, d)
 
 
 func get_loadout() -> Dictionary:
 	return _loadout
 
 
-## spawn 按兵种生成个体装备记录（掉落个体化第一步；weapon_type setter 单点
-## 驱动——外部 spawn 设武器即建档）。守卫：接管实体不建档（玩家装备不属于
-## NPC 个体）、已有记录不覆盖（读档 set_loadout 先写档再设武器）。
+func set_equip_skin(spec: Dictionary) -> void:
+	_skin.set_skin(self, spec)
+
+
+func get_equip_skin() -> Dictionary:
+	return _skin.get_spec()
+
+
+func refresh_equip_skin() -> void:
+	_skin.refresh(self)
+
+
+## spawn 按兵种生成个体装备记录（武器类型 setter 单点驱动）
 func note_spawn_weapon(weapon_type: int) -> void:
-	if user_controlled or not _loadout.is_empty():
-		return
-	var shield: bool = false
-	if weapon_mount != null and is_instance_valid(weapon_mount):
-		shield = bool(weapon_mount.equipped_shield) \
-				or (bool(weapon_mount.shield_enabled) and weapon_type == _EntityLoadoutScript.WEAPON_TYPE_SPEAR)
-	_loadout = _EntityLoadoutScript.for_spawn(weapon_type, shield)
+	_EntityLoadoutScript.note_spawn_weapon(self, weapon_type)
 
 
 ## 写入职业 id（initial_content spawn 时经 TownLifeAPI 分配；弱类型协议，
@@ -1094,6 +1094,12 @@ func _on_damaged(amount: float, source: Node) -> void:
 ## 是否处于受击硬直（>0 表示被打停中；AI 行为据此暂停行动）。
 func is_in_hit_stun() -> bool:
 	return _death.is_in_hit_stun()
+
+
+## 置受击硬直（重击武器眩晕/拒马顶停的写入口；取 max 不缩短既有硬直）。
+## DamagePipeline.stun_time / weapon_strike 拒马反击经此落载。
+func set_hit_stun(sec: float) -> void:
+	_hit_stun_timer = maxf(_hit_stun_timer, sec)
 
 
 # ─────────────────────────────── 状态效果（SWL ApplyBurn/... 直译）────────────────────────────────
@@ -1280,21 +1286,6 @@ func set_perf_tier(tier: int, anim_hz: float = -1.0) -> void:
 func set_battle_instance(bi: Node) -> void:
 	_battle_instance = bi
 	_solid_mask_dirty = true
-
-
-## 固体互撞层切换（裁决#40b 非 sim 战斗链；sim 链由 battle_sim._clip_axis 承担）：
-## 战斗活跃期 collision_mask 开单位层（2）——move_and_slide 对其他单位 CharacterBody2D
-## 贴边停/滑动，站定单位是 kinematic 不被推动 = 任何单位不被他人位移（SWL 同款
-## 语义，翻译档 §7.1.2：Unit.PushApart 基类为空）；聚落期关闭（mask 回 1 只撞
-## 地形），劳作穿行保持原软分离观感。状态变化才 set（免每帧触发引擎重排）。
-func _update_solid_collision_mask() -> void:
-	var active: bool = _battle_instance != null and is_instance_valid(_battle_instance) \
-			and (not _battle_instance.has_method("is_active") or _battle_instance.is_active())
-	var want: int = 1 | (2 if active else 0)
-	if want == collision_mask and not _solid_mask_dirty:
-		return
-	_solid_mask_dirty = false
-	collision_mask = want
 
 
 ## 获取所属战斗实例（可能为 null）

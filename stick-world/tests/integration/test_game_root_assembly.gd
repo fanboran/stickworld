@@ -18,6 +18,7 @@ const ScriptInputDispatcher := preload("res://modules/player_control/scripts/inp
 const ScriptEnvironmentSystem := preload("res://modules/environment/scripts/environment_system.gd")
 const ScriptUIRoot := preload("res://modules/ui_global/scripts/ui_root.gd")
 const ScriptModePanel := preload("res://modules/ui_global/scripts/panels/mode_panel.gd")
+const TestHelpers := preload("res://tests/core/test_helpers.gd")
 
 var _runner: TestRunner
 var _game_root: Node
@@ -61,8 +62,12 @@ func _run_tests_async() -> void:
 		return
 	_game_root = packed.instantiate()
 	add_child(_game_root)
-	# 等待一帧让 _ready 执行
-	await get_tree().process_frame
+	# 等地图/装配真正就绪（启动分帧步骤 + HD-2D 首帧烘制比旧 2D 慢；
+	# 只等一帧会让默认模式仍停在 NONE，产生假失败）
+	var booted: bool = await TestHelpers.await_condition(
+			func() -> bool: return _game_root.get("_boot_world_phase") == false,
+			20.0, "GameRoot boot 完成")
+	_runner.assert_true(booted, "GameRoot 应在 20s 内 boot 完成")
 
 	# 顺序执行所有测试
 	for t in _tests:
@@ -105,7 +110,7 @@ func _test_input_default_mode() -> void:
 	_runner.assert_true(d != null, "InputDispatcher 应存在")
 	if d:
 		# 初始为 NONE，地图加载完成后自动切到 EXPLORE（await 一帧后已加载）
-		_runner.assert_equal(d.get_mode(), PlayerControlAPI.Mode.EXPLORE, "地图加载后应为 EXPLORE")
+		_runner.assert_equal(d.get_mode(), PlayerControlAPI.Mode.EXPLORE, "地图加载后应为 EXPLORE（实测 %d）" % d.get_mode())
 
 
 func _test_input_mode_switch() -> void:

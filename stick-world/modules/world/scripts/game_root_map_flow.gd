@@ -73,6 +73,10 @@ func _load_start_village() -> void:
 		env.reset_to_new_run_clock()
 	if WorldState and WorldState.has_method("start_new_run"):
 		WorldState.start_new_run()
+	# 成就记录/计数器与叙事档案同为"本局态"：新开局清零防跨局残留
+	# （图章存档绑定；读档路径不受影响——game_loaded 走各模块自己的行恢复）
+	AchievementAPI.reset_for_new_run()
+	UIAPI.narrative_reset()
 	# 原型阶段：每次启动都是新游戏（重建存档），不自动读档——旧存档与新代码
 	# 不兼容会带来异常状态（灰屏/位置错乱）；手动存档/读档（SavePanel/quick_*）保留
 	print_verbose("[GameRoot] 开始新游戏")
@@ -136,9 +140,28 @@ func _spawn_travel_followers(map: Node2D, player: Node2D, spawn_y: float) -> Arr
 			if old_iid == 0 or entity_map.has(old_iid):
 				continue
 			var x: float = player.global_position.x + 52.5 * idx  # 24px 换轨（旧 70）
-			var f: Node2D = map.spawn_entity(_host._STICKMAN_ENTITY_SCENE, Vector2(x, spawn_y))
+			# 装具随行（2026-11 全流程 QA）：兵种档案与武器挂载经快照还原，
+			# 否则招募的士兵过图即赤手空拳，出征链被打断。
+			var def_id := String(m.get("def_id", ""))
+			var f: Node2D = map.spawn_entity(_host._STICKMAN_ENTITY_SCENE, Vector2(x, spawn_y), def_id)
 			if f == null:
 				continue
+			var wt: Variant = m.get("weapon_type")
+			var mount: Variant = f.get("weapon_mount")
+			if wt != null and int(wt) >= 0 and mount != null and is_instance_valid(mount):
+				mount.set("weapon_type", int(wt))
+			var fid: Variant = m.get("faction_id")
+			if fid != null:
+				f.set("faction_id", int(fid))
+			var villager: Variant = m.get("is_villager")
+			if villager != null:
+				f.set("is_villager", bool(villager))
+			# 经济人口锚随行（C6）：兵役桥 map_loaded 后按 person_id 回绑新实体 id
+			var pid := String(m.get("person_id", ""))
+			if not pid.is_empty():
+				f.set_meta("economy_person_id", pid)
+			if bool(m.get("economy_soldier", false)):
+				f.set_meta("economy_soldier", true)
 			# 修正 Y：脚部对齐
 			if f.get("foot_offset") != null:
 				f.global_position.y = spawn_y - f.foot_offset
@@ -215,6 +238,9 @@ func _on_map_loaded(map_id: String, map_type: int) -> void:
 			# 接管玩家实体（地图切换时需重新接管新实体）
 		if player.has_method("set_user_controlled"):
 			player.set_user_controlled(true)
+		# 真身标记（玩家死亡语义）：接管其他单位时真身仍是这条命，死亡才走惩罚；
+		# 接管单位死亡只退出接管（units 死亡收口读 meta 发不同信号，见 PlayerDeathService）
+		player.set_meta("player_avatar", true)
 		# 玩家也注入 ConstructionManager（按F搬运/建造交互需要）
 		if player.has_method("set_construction_manager") and _host._construction_api != null:
 			player.set_construction_manager(_host._construction_api)

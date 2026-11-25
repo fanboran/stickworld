@@ -536,6 +536,8 @@ func _spawn_and_start() -> void:
 	# 战场间距档（2026-10-14 裁决#40b：碰撞椭球 112/440 与摆放解耦——摆放
 	# 紧凑不随椭球联动，超椭球接近对由分离力自然展开）：
 	# - 横距 230/列距 100 = #37 验收摆放口径再收紧（创始人：230 太稀疏）；
+	# - 行间砖纹错位 1/4 横距（2026-11-24 可读性批，见 _spawn_side）：行列仍
+	#   对齐、竖列错开，后排剪影从前排缝隙露出；
 	# - 行动带 800（was 456）：前排展宽铺满可视纵深（创始人：垂直空间利用彻底），
 	#   upc = floor(1600/150)+1 = 11 → 48 档 5 排 ×100 = 500 纵深、前排 1500 ✓；
 	# - RESERVE 110 / GROUP 130 沿用（纵深链：48 档 5 排 ×100 + 130 + 远程排
@@ -650,9 +652,16 @@ func _spawn_side(map: Node2D, defs: Array, side: int, line_x0: float, spawn_y: f
 				var upc: int = upc_r if ranged_grp else upc_m
 				var slot := Vector2i(floori(float(idx) / float(upc)), idx % upc)
 				var lateral: float = (float(slot.y) - float(upc - 1) * 0.5) * fs.SPREAD_SPACING
+				# 行间错位（砖纹，2026-11-24 可读性批）：奇数排沿纵深轴错开
+				# 1/4 横距——行列仍对齐，但竖列不再是一条直线；人群迎面推进时
+				# 后排剪影从前排缝隙里露出来，阵型层次可读（只动摆场槽位，
+				# 不动间距链/碰撞箱，出生零重叠不变式不受影响）
+				var rank_stagger: float = fs.SPREAD_SPACING * 0.25 \
+						if (int(slot.x) % 2 == 1) else 0.0
 				var depth: float = BattleLine.rank_depth(slot.x, fs.ROW_GAP) \
 						+ (ranged_base_off if ranged_grp else 0.0)
-				var y: float = spawn_y + lateral
+				var y: float = spawn_y + lateral + rank_stagger
+
 				var u := _spawn_unit(map, Vector2(line_x0 - side * depth, y),
 						int(row["weapon"]), fs, side)
 				if u != null:

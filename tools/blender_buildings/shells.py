@@ -7,8 +7,8 @@
 `docs/技术/架构/建筑管线/建筑外观与建材正交设计.md` §一/§五）。
 
 四族材质的外观识别（同宽并排必须一眼可辨）：
-* thatch 茅草：无石勒脚、编笆墙 + 木柱木骨、低平茅草顶；只允许 1 层。
-* wood 木板：深色石勒脚 + 横向木板墙 + 木骨、木瓦顶；上层逐层外挑（jetty）。
+* thatch 茅草：无石勒脚、做旧抹灰编壁 + 木柱木骨、低平茅草顶；只允许 1 层。
+* wood 木板：深色石勒脚 + 底层横向木板；上层抹灰填充的露明木骨、前挑（jetty）、木瓦顶。
 * stone 石：厚墙（wt 28）+ 白石隅石/腰线、窄窗、石板顶；层数 2~4。
 * brick 砖：红砖墙 + 白石腰线/隅石、陶瓦顶；层数 2~5。
 
@@ -36,13 +36,15 @@ DOOR_SILL = B.DOOR_SILL
 SHELL_MATERIALS = {
     "thatch": dict(
         max_floors=1, min_floors=1,
-        walls="wattle", roof="thatch", frame="timber",
+        walls="plaster_old", roof="thatch", frame="timber",
         win_frame="timber", win_layout="single",
         footing=None, footing_h=0.0, wt=16.0,
         storeys=(205.0,), rise=96.0,
         win_ground="cottage_square", win_upper="cottage_square",
         win_scale=1.0, upper_win_scale=1.0,
         quoins=None, belt=None, jetty=0.0,
+        # 墙 = 做旧抹灰的编壁（木骨间填灰泥）：与草顶拉开明度，整栋不再读成一只草筐
+        walls_upper="plaster_old",
         roof_thickness=18.0, roof_cap=(34.0, 14.0), roof_board=10.0,
         build_materials={"timber": 8, "thatch": 6},
         desc="木柱+编笆 / 茅草顶",
@@ -56,6 +58,8 @@ SHELL_MATERIALS = {
         win_ground="town_cross", win_upper="town_cross",
         win_scale=1.0, upper_win_scale=1.0,
         quoins=None, belt="timber", jetty=8.0,
+        # 上层 = 抹灰填充的露明木骨（挑台）：底层横木板留住「木纹」，上层靠明暗骨架出木构味
+        walls_upper="plaster",
         roof_thickness=14.0, roof_cap=(30.0, 14.0), roof_board=9.0,
         build_materials={"plank": 8, "stone": 2, "nail": 1},
         desc="木板墙+石勒脚 / 木瓦顶",
@@ -63,7 +67,8 @@ SHELL_MATERIALS = {
     "stone": dict(
         max_floors=4, min_floors=2,
         walls="stone", roof="slate", frame=None,
-        win_frame="stone", win_layout="stone",
+        # 窗框用细白石：与灰石墙同料的框在成图里和墙分不开，读不出窗洞的边
+        win_frame="white_stone", win_layout="stone",
         footing="stone_dark", footing_h=22.0, wt=28.0,
         storeys=(215.0, 205.0, 205.0, 205.0), rise=110.0,
         win_ground="stone_arch", win_upper="stone_arch",
@@ -210,14 +215,33 @@ def _ground_front(b, m, W, D, plinth_h, door_w, bays, opening, yf):
     return front, extra, wins
 
 
+def _bay_rails(b, W, bays, wins, y_face, post=16.0):
+    """窗顶横楣贯通到所在开间两侧柱子的内皮（只画有窗的开间）。
+
+    单扇窗自带的木楣只比洞口宽一点，两头悬在灰泥上像一片帽檐；接到柱子上才读得出
+    木骨架的「梁」。柱位公式与 `timber_frame` 的竖柱同一条，别各算各的。"""
+    n = bays + 1
+    xs = [-W / 2.0 + post / 2.0 + (W - post) * i / float(n - 1) for i in range(n)]
+    for w in wins:
+        for i in range(n - 1):
+            if xs[i] - 1.0 <= w["cx"] <= xs[i + 1] + 1.0:
+                B._seg(b, "X", (0.0, y_face), -1.0, xs[i] + post / 2.0,
+                       xs[i + 1] - post / 2.0, -3.0, 5.0, w["z1"] - 2.0, w["z1"] + 8.0,
+                       "timber", bevel=B.BEV_MID)
+                break
+
+
 def _upper_storey(b, m, W, D, z, h, wins, y_face, y_center, depth, bays):
-    """上层：整层墙体（真洞）+ 木骨（木/茅草族）；石/砖不做木骨。"""
-    B.wall_panel(b, W, h, depth, m["walls"], 0.0, y_center, z,
+    """上层：整层墙体（真洞）+ 木骨（木/茅草族）；石/砖不做木骨。
+
+    墙面材质取 `walls_upper`（没给就沿用 `walls`）：木族底层横木板、上层抹灰木骨。"""
+    B.wall_panel(b, W, h, depth, m.get("walls_upper") or m["walls"], 0.0, y_center, z,
                  openings=B.win_holes(wins))
     if m["frame"]:
         B.timber_frame(b, W, h, m["frame"], (0.0, y_face), z, depth=7.0,
-                       post=14.0, top_band=16.0, bays=bays, braces=True,
+                       post=16.0, top_band=16.0, bays=bays, braces=True, side_braces=True,
                        openings=[(w["cx"], w["ow"]) for w in wins])
+        _bay_rails(b, W, bays, wins, y_face, post=16.0)
     for w in wins:
         B.put_window(b, w, w["cx"], y_face, frame_mat=m["win_frame"])
 
@@ -317,11 +341,12 @@ def assemble_shell(material="thatch", width_cells=8, floors=1,
                                          for w in ground_wins]
         B.timber_frame(b, W, storeys[0], m["frame"], (0.0, yf0), plinth_h,
                        depth=7.0, post=15.0, top_band=18.0, bays=bays,
-                       braces=True, openings=openings)
+                       braces=True, side_braces=True, openings=openings)
+        _bay_rails(b, W, bays, ground_wins, yf0, post=15.0)
     if m["quoins"]:
         B.quoins(b, W - 2.0 * wt, D, max(0.0, eave - plinth_h - 6.0),
                  m["quoins"], 0.0, yf0 + wt / 2.0, plinth_h + 4.0,
-                 size=22.0, step=46.0, front=False, sides=True)
+                 size=22.0, step=46.0, front=True, sides=True)
     if m["footing"]:
         gap = None
         if opening in ("door_win", "door_forge"):
@@ -362,7 +387,8 @@ def assemble_shell(material="thatch", width_cells=8, floors=1,
                  ao_faces=(yf_top, D / 2.0), y=yc)
     gable_w = B.win_rect(B.WIN_GABLE, bay_w=roof_depth * 0.5, floor_z=eave)
     gable_w["u"] = -roof_depth * 0.14
-    B.gable_infill(b, W, roof_depth, m["rise"], m["walls"], z=eave,
+    # 山墙与顶层同一面墙（木族的山墙是抹灰木骨，不是底层的木板）
+    B.gable_infill(b, W, roof_depth, m["rise"], m.get("walls_upper") or m["walls"], z=eave,
                    thickness=14.0, y=yc,
                    hole=(gable_w["u"], gable_w["ow"], gable_w["z0"],
                          gable_w["z1"]))
@@ -378,27 +404,22 @@ def assemble_shell(material="thatch", width_cells=8, floors=1,
     # ---- 烟囱（forge 必有；木/石/砖门+窗壳体给一座；茅草门+窗/敞口不设）
     ch_x = None
     ch_w = 30.0
-    ch_top = eave + m["rise"] - 12.0
     if opening == "door_forge" and "forge_x" in extra:
         ch_x = extra["forge_x"]
         # 烟囱落在炉体**后方**（yf0+92）：不挡炉口视线，只在屋面以上露出
         ch_y = yf0 + 92.0
         ch_foot = 0.0
     elif material in ("wood", "stone", "brick"):
-        # 烟囱落在窗间墙垛上（不压窗洞）：顶层用上层窗列找空档；单层用门+窗找空档
-        if floors > 1:
-            top_wins = _window_row(m, W, bays, zs[-1], ground=False)
-            blocks = B.wall_blocks(0.0, None, top_wins)
-        else:
-            dx = B.bay_centers(W, bays)[0]
-            blocks = B.wall_blocks(dx, door_w, ground_wins)
-        gap_w, gx = B.free_gap(W / 2.0, blocks, pad=8.0)
-        ch_x = gx if gap_w >= 34.0 else 0.0
-        ch_w = max(20.0, min(30.0, gap_w - 6.0)) if gap_w < 34.0 else 30.0
-        ch_y = yf_top - 13.0
-        # wood 上层外挑：烟囱贴顶层前脸落脚，避免悬在首层墙外
-        ch_foot = zs[top_i] if jt > 0.0 else 0.0
+        # 烟囱立在屋面**里侧**（顶层前墙之后、前坡靠前的位置），柱身从地面砌起、藏在楼体里，
+        # 只从屋面上露出来。不许贴前脸：贴前脸会读成立面上的一根壁柱，还会挡窗。
+        # 取前坡约 1/4 进深处——再靠屋脊，露在屋面以上的高度就不够了。
+        ch_x = -W * 0.22
+        ch_w = 30.0
+        ch_y = yf_top + roof_depth * 0.24
+        ch_foot = 0.0
     if ch_x is not None:
+        # 柱顶压到屋脊之下（不抬剪影），但要比所在处的屋面高出足够的可见段
+        ch_top = eave + m["rise"] - 4.0
         ch_roof = B.gable_roof_z(eave, m["rise"], roof_depth / 2.0 + over,
                                  ch_y, y_ridge=yc)
         B.chimney(b, ch_w, 28.0, ch_top,

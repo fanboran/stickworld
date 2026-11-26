@@ -296,7 +296,7 @@ func _place_props() -> void:
 			# 占格件（CityGen 杂物）：并进 F3 建筑辅助线——左右边界双黄线 +
 			# 紫占地带，与建筑同口径；碰撞仍走 _prop_solids 点障碍
 			if float(e.get("occ_cells", 0.0)) > 0.0:
-				var oc_y: float = 516.0 + float(e.get("z", 5.0)) * 24.0
+				var oc_y: float = Hd2dPlacement.ground_y(float(e.get("z", 5.0)))
 				var oc_x0: float = float(e["x"]) - float(e["occ_cells"]) * 0.5
 				w._clutter_occ.append([oc_x0, oc_x0 + float(e["occ_cells"]),
 						oc_y - 26.0, oc_y + 26.0])
@@ -321,7 +321,7 @@ func _place_nature() -> void:
 
 ## 宿主按资源分布算法落卡（ResourceNode 点位 → 匹配自然物 PBR 卡，卡随点落）
 func spawn_nature_card_at(card: String, x_px: float, y_px: float) -> void:
-	_spawn_nature_card(card, x_px / 24.0, (y_px - 516.0) / 24.0)
+	_spawn_nature_card(card, x_px / 24.0, Hd2dPlacement.ground_z(y_px))
 
 
 ## 道具卡：与建筑卡同一套 anchor 落位（基座落 z_off 平面；plat 版再加台面高）。
@@ -376,7 +376,7 @@ func _spawn_prop(card: String, x: float, z_off: float, plat: bool) -> MeshInstan
 	# 挡住——观感"碰撞箱向下偏移 ~32px"（38·ez@113% 档），创始人指认）。
 	if card != "lantern":
 		var half_w: float = float(units[0]) * w.S * 0.5 * 0.85
-		var y_c: float = 516.0 + z_off * 24.0
+		var y_c: float = Hd2dPlacement.ground_y(z_off)
 		w._prop_solids.append([x - half_w, x + half_w, y_c - 52.0, y_c])
 	return mi
 
@@ -424,7 +424,7 @@ func _spawn_nature_card(card: String, x: float, z_off: float) -> MeshInstance3D:
 	# 资源点 24px 阈值内（此前整卡宽碰撞把采集 AI 卡死在卡边的教训）
 	if bool(meta.get("solid", false)):
 		var half_w: float = 0.4
-		var y_c: float = 516.0 + z_off * 24.0
+		var y_c: float = Hd2dPlacement.ground_y(z_off)
 		w._prop_solids.append([x - half_w, x + half_w, y_c - 26.0, y_c + 26.0])
 	return mi
 
@@ -436,7 +436,7 @@ func get_open_work_sites() -> Array:
 	for e in PROPS:
 		if str(e["card"]) == "anvil":
 			out.append({
-				"pos": Vector2(float(e["x"]) * 24.0, 516.0 + float(e["z"]) * 24.0),
+				"pos": Vector2(float(e["x"]) * 24.0, Hd2dPlacement.ground_y(float(e["z"]))),
 				"work_site_def": "smithy_lv1",
 			})
 	return out

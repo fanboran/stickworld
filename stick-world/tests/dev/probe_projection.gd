@@ -127,11 +127,16 @@ func _audit(tag: String) -> void:
 			% [z_top, z_bottom, horizon, px_per_cell, wall_x, wall_x - cam2.global_position.x])
 	# 相机镜像诊断：地图 _process 把 2D 相机 x/缩放镜像进 3D（Hd2dMapBase._process）——
 	# 镜像链断在这里时 3D 停在旧位，下面一行的各量一眼可辨是哪一环没跟上
-	var mirror_diag: String = "paused=%s map可处理=%s | 2D x/24=%.1f 格、user_zoom=%.2f" % [
+	# 导演相机（siege_director_cam）没有 user_zoom 属性，get 回 null——null 进 %f 会报格式化错误，先判空
+	var uz: Variant = cam2.get("user_zoom")
+	var luz: Variant = hd.get("_last_user_zoom")
+	var mirror_diag: String = "paused=%s map可处理=%s | 2D x/24=%.1f 格、user_zoom=%s" % [
 			get_tree().paused, map.can_process(),
-			cam2.global_position.x / Hd2dPlacement.CELL_PX, cam2.get("user_zoom")]
-	mirror_diag += " | 3D x=%.1f 格、size=%.1f 格、last_user_zoom=%.2f、current=%s" % [
-			cam3.position.x, cam3.size, hd.get("_last_user_zoom"), cam3.is_current()]
+			cam2.global_position.x / Hd2dPlacement.CELL_PX,
+			"n/a" if uz == null else "%.2f" % float(uz)]
+	mirror_diag += " | 3D x=%.1f 格、size=%.1f 格、last_user_zoom=%s、current=%s" % [
+			cam3.position.x, cam3.size,
+			"n/a" if luz == null else "%.2f" % float(luz), cam3.is_current()]
 	print("[PROJ] 镜像链: " + mirror_diag)
 	_check_alignment(map, hd, cam3, cam2, base, vps, z_top, z_bottom)
 	_check_structures(map, hd, cam3, base, wall_x, vps, horizon)

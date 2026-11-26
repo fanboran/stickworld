@@ -81,6 +81,14 @@ const STYLE: Dictionary = {
 	"waystation": [TYPE_COMMERCIAL, C_OCHRE],
 	"coach_house": [TYPE_COMMERCIAL, C_OCHRE],
 	"flower_shop": [TYPE_COMMERCIAL, C_GREEN],
+	# 店种立面变体卡（载体 shop[8]，卡内 dress）：与 shop 同族同色
+	"shop_apothecary": [TYPE_COMMERCIAL, C_OCHRE],
+	"shop_books": [TYPE_COMMERCIAL, C_OCHRE],
+	"shop_butchery": [TYPE_COMMERCIAL, C_OCHRE],
+	"shop_carpenter": [TYPE_COMMERCIAL, C_OCHRE],
+	"shop_jeweller": [TYPE_COMMERCIAL, C_OCHRE],
+	"shop_tailor": [TYPE_COMMERCIAL, C_OCHRE],
+	"shop_weapons": [TYPE_COMMERCIAL, C_OCHRE],
 	# ── 市政/宗教（灰石 → 宫殿深石）──
 	"guildhall": [TYPE_CIVIC, C_STONE],
 	"council_hall": [TYPE_CIVIC, C_STONE],

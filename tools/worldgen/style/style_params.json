@@ -1,0 +1,286 @@
+{
+  "_comment": "风格化世界底图色板与参数（世界地图风格化与文化视觉线）。本表 = 地表观感唯一真相源：烘焙器 tools/worldgen/style/style_bake.py 读它出底图，运行时图例读它出群系色。改色只动本表，重跑烘焙。长度单位一律 = 底图像素（4096 级；世界 8192 像素 = 2 底图像素）",
+  "output": {
+    "size": 4096,
+    "_size": "底图边长（世界 8192 域的 1/2）。只承载面状信息（色块/分带/水系/海岸），点状符号与屏幕恒定粗细的描边运行时矢量绘制——放大不糊",
+    "saturation": 1.08,
+    "_saturation": "陆地群系色饱和度缩放（明快的漫画配色；1 = 参数表原色）",
+    "install_dir": "stick-world/modules/world_map/assets/style"
+  },
+  "region_style": {
+    "_comment": "L2 地区 label → 气候风格（世界观 §六 王国地表锚点，与 state_params.json#cultures 的 regions 同口径）。风格 = 色调倾向，群系语义仍由群系标签决定（极北地区的温带南半部不会被刷成雪白）",
+    "1": "boreal",
+    "2": "boreal",
+    "3": "boreal",
+    "9": "boreal",
+    "4": "jungle",
+    "5": "golden",
+    "12": "golden",
+    "6": "steppe",
+    "7": "alpine",
+    "8": "scorch",
+    "10": "desert",
+    "11": "isles",
+    "13": "temperate"
+  },
+  "styles": {
+    "_keys": "plains 平原群系低地色（荒漠风格下 = 绿洲草色）/ forest 森林群系 / desert 荒漠群系 / ice 冰原群系 / hill 山麓 / rock 裸岩 / snow 雪线以上 / sand 海岸沙滩带 / snowline 雪线高度（0..1 高度场）/ tint 低地亮调（低地带向它提亮）",
+    "temperate": {
+      "name": "温带（平原八城邦）",
+      "plains": "#A6CF62",
+      "forest": "#5CA050",
+      "desert": "#E2C986",
+      "ice": "#EEF3F8",
+      "hill": "#7FAE5A",
+      "rock": "#A39A8E",
+      "snow": "#F7F9FC",
+      "sand": "#EFE6A8",
+      "snowline": 0.6,
+      "tint": "#B8DB84"
+    },
+    "golden": {
+      "name": "沃野（金穗王国）",
+      "plains": "#C9D06A",
+      "forest": "#7CA24E",
+      "desert": "#E2C27A",
+      "ice": "#F2F5F9",
+      "hill": "#A3B45C",
+      "rock": "#A89C88",
+      "snow": "#F7F8FA",
+      "sand": "#F0E4A4",
+      "snowline": 0.62,
+      "tint": "#D6DA86"
+    },
+    "steppe": {
+      "name": "干草原（风驰游帐）",
+      "plains": "#D5C876",
+      "forest": "#9CA254",
+      "desert": "#DCB772",
+      "ice": "#F0F3F5",
+      "hill": "#C4B36A",
+      "rock": "#A59682",
+      "snow": "#F5F5F2",
+      "sand": "#E8DCA6",
+      "snowline": 0.58,
+      "tint": "#E4D98C"
+    },
+    "desert": {
+      "name": "荒漠（黄沙商邦）",
+      "plains": "#A9C86E",
+      "forest": "#6FAE5E",
+      "desert": "#EDCB84",
+      "ice": "#F4F5F3",
+      "hill": "#D8B478",
+      "rock": "#B88866",
+      "snow": "#F6F3EE",
+      "sand": "#F6E6B8",
+      "snowline": 0.56,
+      "tint": "#F1D792"
+    },
+    "isles": {
+      "name": "群岛（沧澜千屿）",
+      "plains": "#9CCB7E",
+      "forest": "#5BA968",
+      "desert": "#EEDCA8",
+      "ice": "#F5F9FB",
+      "hill": "#B4BD7A",
+      "rock": "#A69C8C",
+      "snow": "#F6F9FB",
+      "sand": "#F7ECC4",
+      "snowline": 0.66,
+      "tint": "#C6E296"
+    },
+    "jungle": {
+      "name": "湿热森林（翠荫林邦）",
+      "plains": "#82C45C",
+      "forest": "#3E9450",
+      "desert": "#E0CE8A",
+      "ice": "#F2F7F8",
+      "hill": "#5EA657",
+      "rock": "#8E9484",
+      "snow": "#F4F8F7",
+      "sand": "#EFE7B4",
+      "snowline": 0.7,
+      "tint": "#A8DA70"
+    },
+    "scorch": {
+      "name": "炎热（炽焰王庭）",
+      "plains": "#E6B85E",
+      "forest": "#8E8A44",
+      "desert": "#D98A52",
+      "ice": "#F3EFEA",
+      "hill": "#C98E58",
+      "rock": "#6E5450",
+      "snow": "#F3EFEA",
+      "sand": "#F0CE8E",
+      "snowline": 0.66,
+      "tint": "#EDBE74"
+    },
+    "alpine": {
+      "name": "高山（霜峰氏族）",
+      "plains": "#9FC48C",
+      "forest": "#3F8A66",
+      "desert": "#CFC08A",
+      "ice": "#EEF3F8",
+      "hill": "#93AE9C",
+      "rock": "#7A8292",
+      "snow": "#F8FAFD",
+      "sand": "#E6E6CC",
+      "snowline": 0.3,
+      "tint": "#B5D8A0"
+    },
+    "boreal": {
+      "name": "极地（极北霜原诸部）",
+      "plains": "#C4D4C6",
+      "forest": "#5E9A8C",
+      "desert": "#CFC9AE",
+      "ice": "#F7FAFD",
+      "hill": "#C2D3D0",
+      "rock": "#8E9BA8",
+      "snow": "#F7FAFD",
+      "sand": "#EAF1F4",
+      "snowline": 0.46,
+      "tint": "#DCEAE2"
+    }
+  },
+  "bands": {
+    "_comment": "陆地海拔带：低地 < lo ≤ 丘陵 < hill ≤ 山地 < rock ≤ 高山 < snowline（按风格）。feather = 带缘过渡半宽（高度场单位，窄 = 分层色块）；low_tint = 低地向 tint 提亮的混合比；hill_mix = 山地向 hill 色的混合比",
+    "lo": 0.05,
+    "hill": 0.3,
+    "rock": 0.5,
+    "feather": 0.01,
+    "low_tint": 0.3,
+    "hill_mix": 0.8
+  },
+  "shade": {
+    "_comment": "量化光照（漫画式阴阳色块）：hillshade 只在坡度陡于 steep_q 分位且丘陵以上的像元施加，并按 dark_th / light_th 量化成暗 / 中 / 亮三阶；contour_fade_on_snow = 雪地等高线压淡比例",
+    "dark_th": -0.16,
+    "light_th": 0.2,
+    "steep_q": 0.8,
+    "dark_mul": 0.84,
+    "light_mul": 1.06,
+    "smooth": 1.1,
+    "contour_fade_on_snow": 0.75
+  },
+  "sea": {
+    "_comment": "海洋：近岸浅滩一环（shallow，到 d_near）+ 外海逐段加深（near / mid 窄过渡分层，mid → deep 沿 sqrt 缓动连续加深到 d_deep）；极地海水偏冷灰蓝（polar_tint × polar_mix）并结冰；浪线 = 离岸等距线 × 断续门",
+    "shallow": "#B2EBE1",
+    "near": "#79D3CC",
+    "mid": "#52B7C9",
+    "deep": "#2F80B4",
+    "d_near": 7.0,
+    "d_mid": 18.0,
+    "d_deep": 300.0,
+    "feather": 3.0,
+    "wave_lines": [
+      {
+        "d": 4.5,
+        "a": 0.62,
+        "w": 1.5
+      },
+      {
+        "d": 12.0,
+        "a": 0.4,
+        "w": 1.5
+      },
+      {
+        "d": 22.0,
+        "a": 0.24,
+        "w": 1.6
+      }
+    ],
+    "_wave_lines": "d = 离岸距离 / a = 强度 / w = 半宽",
+    "wave_break": 0.46,
+    "foam_d": 1.4,
+    "foam_w": 1.0,
+    "foam_a": 0.36,
+    "tropic_tint": "#5FD2C4",
+    "ice": "#ECF5F9",
+    "ice_crack": "#BDDAE7",
+    "ice_y_full": 0.18,
+    "ice_y_none": 0.33,
+    "polar_tint": "#8FB8CC",
+    "polar_mix": 0.45,
+    "ice_reach": 150.0,
+    "ice_soft": 2.5
+  },
+  "lake": {
+    "near": "#86D8D2",
+    "far": "#57B2CC",
+    "wave_d": 5.0,
+    "wave_a": 0.38
+  },
+  "river": {
+    "_comment": "河网分级：length_knots = 到出水口的测地长度节点，half_knots / alpha_knots = 对应的河半宽与不透明度（上游细而淡、主干粗而亮）",
+    "water": "#58B8DA",
+    "main": "#9FE2F2",
+    "bank": "#E9F7F5",
+    "length_knots": [
+      0.0,
+      50.0,
+      150.0,
+      400.0
+    ],
+    "half_knots": [
+      0.35,
+      0.9,
+      1.6,
+      2.4
+    ],
+    "alpha_knots": [
+      0.3,
+      0.75,
+      1.0,
+      1.0
+    ],
+    "trunk_half": 1.0,
+    "bank_extra": 1.6,
+    "bank_a": 0.55,
+    "pale_on_snow": 0.55
+  },
+  "source_band": {
+    "_comment": "源流带（biome 5，河湖沿岸）：清源议会源流带的翠绿岸带",
+    "color": "#79C24E",
+    "mix": 0.55
+  },
+  "volcanic": {
+    "_comment": "火山蚀变区（biome 6）：rock 岩体（强度 rock_a）/ rim 熔岩环 / core 火山口",
+    "rock": "#7A5E56",
+    "rim": "#F07A2E",
+    "core": "#2A2026",
+    "rock_a": 0.8
+  },
+  "coast": {
+    "_comment": "海岸 / 湖岸描边：陆侧墨线（sdf 0..ink_land_w，ink_land_inner 内全强度）+ 海侧暗边，合成一道漫画描边；内侧沙滩带 sand_w",
+    "ink": "#1F3347",
+    "ink_land_inner": 0.35,
+    "ink_land_w": 2.3,
+    "ink_land_a": 0.86,
+    "ink_sea": "#1C5270",
+    "ink_sea_w": 2.0,
+    "ink_sea_a": 0.38,
+    "sand_w": 3.0,
+    "sand_a": 0.8,
+    "lake_ink_a": 0.6
+  },
+  "relief": {
+    "_comment": "浮雕叠层（政治模式叠在不透明政权色上，让多边形色块读作画在地表上的领地）：各层强度",
+    "coast_a": 0.62,
+    "river_a": 0.92,
+    "shade_dark_a": 0.2,
+    "shade_light_a": 0.09,
+    "contour_a": 0.1,
+    "forest_a": 0.11,
+    "desert_a": 0.08,
+    "paper_a": 0.045
+  },
+  "paper": {
+    "_comment": "纸纹与手绘上色质感：低频云影斑（明度乘子幅度）+ 交叉笔触噪声（cells_x / cells_y = 两轴格子数，不等 = 拉伸笔触）+ 细颗粒",
+    "cloud": 0.045,
+    "cloud_cells": 9,
+    "stroke": 0.03,
+    "stroke_cells_x": 70,
+    "stroke_cells_y": 14,
+    "grain": 0.012
+  }
+}

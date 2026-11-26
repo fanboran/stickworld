@@ -118,12 +118,12 @@ SIZE_BASELINE = {
     "modules/world/scripts/setup/system_setup_strategic_map.gd": 402,
     "modules/world_map/api.gd": 627,
     "modules/world_map/data/l2_world_data.gd": 412,
-    "modules/world_map/scripts/l2_map_renderer.gd": 473,
-    "modules/world_map/scripts/l3_map_renderer.gd": 877,
+    "modules/world_map/scripts/l2_map_renderer.gd": 446,
+    "modules/world_map/scripts/l3_map_renderer.gd": 849,
     "modules/world_map/scripts/map_label_layer.gd": 471,
-    "modules/world_map/scripts/map_renderer.gd": 771,
+    "modules/world_map/scripts/map_renderer.gd": 772,
     "modules/world_map/scripts/map_renderer_geo.gd": 433,
-    "modules/world_map/scripts/strategic_map_controller.gd": 742,
+    "modules/world_map/scripts/strategic_map_controller.gd": 744,
     # 入册理由：完整版聚落经济内核首版——sim.js（1500 行活体草案）逐条回铸，
     # 组织/生产/施工/物流/人口按域分文件后仍略超 400（跨域共享状态与调用链
     # 使边界不可再切）；本批冻结现值，下一轮内容扩容前按域再拆。

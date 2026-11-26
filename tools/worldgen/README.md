@@ -33,6 +33,10 @@ tools/worldgen/
 │   ├── state_build_v2.py           # A4/A6 政权（划分 + 加速史 + 命名 → political_data_v2 + 政治图/规模谱）
 │   ├── arc_topology.py             # 共享弧拓扑重建（arcs 预览；城块变更后须重跑）
 │   └── bake_political_v2.py        # 政治数据注入（l3_city 双层 + political_data + --l2 包侧）
+├── style/                 # 漫画式风格化世界底图烘焙（战略图三视图共用的地表 / 海洋 / 浮雕叠层）
+│   ├── style_bake.py               # 烘焙器（着色 + 预览 + 安装 + 坐标元数据；--only meta 只重写元数据）
+│   ├── style_fields.py             # 数据层（原始数据 → 4096 级场：SDF 海岸 / 群系 soft 分类 / 河网测地长度）
+│   └── style_params.json           # 色板与全部阈值（地表观感唯一真相源：9 气候风格 × 群系 / 海洋 / 河网 / 浮雕）
 ├── l2_export/             # L2/L3 网格提取 + 烘焙 + 全部视图导出（活跃，本次核心）
 │   ├── mesh_extract.py             # 共享顶点网格提取 + Chaikin 平滑 + DP 降顶点
 │   ├── earclip.py                  # 纯 Python 单环耳切剖分
@@ -81,8 +85,30 @@ fractal_continent.py ──▶ locked/（8K 大陆 + 高度场 + 河流）
                   └─▶ export_l3_view.py ──▶ l3_view/ + config/strategic_map/
 biome_generate.py ──▶ output/biome_labels_2048.npy + biome_hot_zone_2048.png（群系/热区）
    └─▶ terrain_render.py --install ──▶ output/l3_terrain.png + l2_packs/*/l2_terrain.png
-        ──▶ config/strategic_map/l3_terrain.png + l2_packs/*/l2_terrain.png（游戏内 TERRAIN 模式底图）
+        ──▶ config/strategic_map/l3_terrain.png + l2_packs/*/l2_terrain.png（风格化底图缺失时的回退底图）
+   └─▶ style/style_bake.py ──▶ stick-world/modules/world_map/assets/style/
+        （world_style_4096 彩色底图 + world_relief_4096 浮雕叠层 + style_meta.json；游戏内三视图的底面）
 ```
+
+## 风格化世界底图（`style/`）
+
+战略图三视图（L1 / L2 / L3）的底面共用同一张烘焙底图，按**世界坐标**裁切采样——同源同观感，
+任意一视图改色三视图同步。与 `l3/terrain_render.py` 的 GIS 式连续着色的区别：色块分层、
+量化光照（阴阳色块）、SDF 海岸墨线、近岸浅滩与浪线、按出水口测地长度分级的河网。
+
+```bash
+# 全量：烘焙 + 预览（output/style/）+ 安装（modules/world_map/assets/style/）+ 坐标元数据
+python style/style_bake.py
+# 只看观感不落盘 / 只重写元数据（视图包 → 世界坐标口径）
+python style/style_bake.py --only preview
+python style/style_bake.py --only meta
+```
+
+- 改色 / 改阈值只动 `style/style_params.json`，重跑烘焙；新 PNG 落盘后须 headless `--import`
+- 原始数据（高度场 / 群系 / 地区标签）是 gitignored 的本地产物，别的检出里跑用 `--data-root` 指到有数据的 `output/`
+- `style_meta.json` 要读 submodule 的视图包算 L2 各地区的 context 世界原点（`l3_city.json` 的城块 anchor 是世界 `[x, y]`，L2 包的 `cities[].pos` 是 context `[y, x]`），缺 submodule 数据时只告警不阻断烘焙；两道闸门——众数占比 ≥ 九成、地区质心落在推出的窗口内，任一不过即报错不写脏值
+- 两张贴图的世界域外各有 1 纹素外圈（`ocean_ring`：底图取沿该边最近的海洋纹素色，浮雕透明）——地区 context 窗口越出世界域的部分沿外圈采样
+- 产物体积：两张 4096 PNG 合计约 16MB 入主库；导入设置须**无损 + mipmap**（全图视角缩到约 0.23 倍，无 mipmap 会摩尔纹）
 
 ## 世界重生成 V2 链与验收图管线
 

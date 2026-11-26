@@ -4,7 +4,7 @@ class_name MapRenderer
 ##
 ## 数据来自 l1_world.json（含 context_size/neighbors/lakes/resources，坐标 = context 局部）。
 ## 分层语义（底图 l1_terrain.png 恒画，四层各自独立开关、可任意叠加）：
-##   底图   = l1_terrain.png（B2 同管线：地形/群系/河湖/海洋；贴图坐标 ↔ context 1:1）
+##   底图   = 风格化世界底图裁出的本包 context 贴图（贴图坐标 ↔ context 1:1；资源缺失回退 l1_terrain.png）
 ##   政治层 = 运行时矢量政权色覆盖（R9 裁决：政权色随游戏进程变化，不烘焙）：
 ##            本省 α=0.55 覆盖 + 邻省政权色暗一阶（半透明叠在地形上）
 ##   城市层 = 建成区三档贴图（blob，贴图未就绪回退包几何矢量）+ 城市常驻描边链
@@ -42,6 +42,7 @@ const _BlobLayer := preload("res://modules/world_map/scripts/map_renderer_blob_l
 const _TexJobs := preload("res://modules/world_map/scripts/map_renderer_tex_jobs.gd")
 const _Layers := preload("res://modules/world_map/scripts/map_renderer_layers.gd")
 const _Neighbors := preload("res://modules/world_map/scripts/map_renderer_neighbors.gd")
+const _StyleBase := preload("res://modules/world_map/scripts/style/map_style_base.gd")  # 底面层绘制件（风格化底图裁切落位）
 
 ## 关联的 L1 世界数据
 var _data: L1WorldData = null
@@ -102,12 +103,11 @@ var _overlay_queue: Array[String] = []
 ## 每帧补丁生成预算（栅格化单城 ~几十 ms，一帧两城把补齐窗口压在 ~0.5s 内）
 const OVERLAY_BUDGET_PER_FRAME := 2
 
-## 静态底图（R9 静态层烘焙化）：本包 l1_terrain.png（B2 同管线，地形/群系/河湖/海洋）。
-## 底图恒画、不属于任何开关层——政权色以半透明覆盖叠在其上（WorldBox 式政治图观感）。
-## 贴图坐标 ↔ context 坐标 1:1（与 l1_base.png 同系无 offset）。异步后台线程解码
-## （l3_map_renderer 三线程同款样板：FileAccess 直读不需 .import；Thread 未 join 直接
-## 销毁在 Windows 会段错误——_exit_tree / set_data 换包前统一 wait_to_finish）。
-## 解码完成前回退现状矢量管线。
+## 静态底图：风格化世界底图按本包 context 窗口裁出的 1:1 贴图（WorldStyle，就绪回调落位，
+## 见 map_style_base.gd#apply_l1_base；贴图坐标 ↔ context 坐标 1:1）；资源缺失时回退本包
+## l1_terrain.png 异步解码（FileAccess 直读；Thread 未 join 直接销毁在 Windows 会段错误——
+## _exit_tree / set_data 换包前统一 wait_to_finish）。底图恒画、不属于任何开关层——政权色以
+## 半透明覆盖叠在其上（WorldBox 式政治图观感）；贴图未就绪期间回退现状矢量管线。
 const BASE_TEXTURE := "l1_terrain.png"
 ## 政治层覆盖不透明度：地形打底要透得出来、国色又要读得出（1.0 = 旧的全平涂）
 const POLITICAL_FILL_ALPHA := 0.55
@@ -366,6 +366,7 @@ func set_data(data: L1WorldData) -> void:
 	# 底图（恒画）+ 城市层建成区贴图按需触发异步加载（贴图未就绪期间走矢量回退）
 	_tex().ensure()
 	_ensure_label_layer()
+	WorldStyle.ensure(_StyleBase.on_style_state_l1.bind(self))
 	queue_redraw()
 
 

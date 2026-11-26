@@ -1,0 +1,152 @@
+{
+  "_comment": "十大王国/势力的视觉识别表——旗帜、徽记、主辅色的唯一真相源。王国与国名见 docs/设计/世界观设定.md §六（提案稿），本表的配色与徽记同属「提案/待定」。战略图上王国级的标注（旗帜 / 名牌）从这张表取；政权色块仍走 political_data.json 的逐国色板（tools/worldgen/l3/palette.py，保证相邻国色差）。王国 ↔ 地块：regions 内的政权（按都城所在地块）归属该王国；无领地的行会（清源议会）用 anchor_from_biome 指定锚点所在群系，由 flag_bake.py 回填 anchor_2048（[x, y]，2048 级）。ink = 旗面描边与名牌墨底（与风格化底图的海岸墨线同色）。atlas = 旗帜图集（tools/worldgen/style/flag_bake.py 按本表绘制，格序 = kingdoms 的数组序）。",
+  "status": "提案/待定",
+  "ink": "#1F3347",
+  "atlas": {
+    "file": "res://modules/world_map/assets/style/kingdom_flags.png",
+    "cell": [
+      128,
+      88
+    ],
+    "columns": 5
+  },
+  "kingdoms": [
+    {
+      "id": "plain_cities",
+      "name": "平原八城邦",
+      "regions": [
+        13
+      ],
+      "primary": "#58A14E",
+      "secondary": "#F4ECD8",
+      "shape": "swallowtail",
+      "band": "pale",
+      "emblem": "ring_cities",
+      "emblem_text": "八座城垛围成一环（八城联盟）"
+    },
+    {
+      "id": "flame_court",
+      "name": "炽焰王庭",
+      "regions": [
+        8
+      ],
+      "primary": "#D1342B",
+      "secondary": "#F2A23A",
+      "shape": "pointed",
+      "band": "none",
+      "emblem": "flame",
+      "emblem_text": "火山口上升起的三舌火焰（冶炼祭司）"
+    },
+    {
+      "id": "sea_isles",
+      "name": "沧澜千屿",
+      "regions": [
+        11
+      ],
+      "primary": "#2B66C4",
+      "secondary": "#EAF4FA",
+      "shape": "rectangle",
+      "band": "waves",
+      "emblem": "sail",
+      "emblem_text": "三道浪上的小帆（海上商社）"
+    },
+    {
+      "id": "frost_clans",
+      "name": "霜峰氏族",
+      "regions": [
+        7
+      ],
+      "primary": "#EEF3F8",
+      "secondary": "#5C7A99",
+      "shape": "rectangle",
+      "band": "pale",
+      "emblem": "peak",
+      "emblem_text": "戴雪的双尖峰（大陆最高峰）"
+    },
+    {
+      "id": "polar_tribes",
+      "name": "极北霜原诸部",
+      "regions": [
+        1,
+        2,
+        3,
+        9
+      ],
+      "primary": "#4B4A9E",
+      "secondary": "#DCE6F5",
+      "shape": "swallowtail",
+      "band": "none",
+      "emblem": "snowstar",
+      "emblem_text": "六芒雪晶（长夜冰原）"
+    },
+    {
+      "id": "sand_traders",
+      "name": "黄沙商邦",
+      "regions": [
+        10
+      ],
+      "primary": "#E39A2C",
+      "secondary": "#8A5A2B",
+      "shape": "rectangle",
+      "band": "dune",
+      "emblem": "sun_dune",
+      "emblem_text": "沙丘上的日轮（绿洲商路）"
+    },
+    {
+      "id": "green_woods",
+      "name": "翠荫林邦",
+      "regions": [
+        4
+      ],
+      "primary": "#1E7F5A",
+      "secondary": "#9BD45A",
+      "shape": "pointed",
+      "band": "none",
+      "emblem": "leaves",
+      "emblem_text": "三片叶子（湿热林居）"
+    },
+    {
+      "id": "golden_fields",
+      "name": "金穗王国",
+      "regions": [
+        5,
+        12
+      ],
+      "primary": "#F2CE3E",
+      "secondary": "#8A6420",
+      "shape": "rectangle",
+      "band": "pale",
+      "emblem": "wheat",
+      "emblem_text": "一支麦穗（粮食出口国）"
+    },
+    {
+      "id": "wind_riders",
+      "name": "风驰游帐",
+      "regions": [
+        6
+      ],
+      "primary": "#45B8D1",
+      "secondary": "#F5F1E6",
+      "shape": "swallowtail",
+      "band": "none",
+      "emblem": "tent_wind",
+      "emblem_text": "帐篷与两道风线（马背部落）"
+    },
+    {
+      "id": "source_council",
+      "name": "清源议会",
+      "regions": [],
+      "anchor_from_biome": 5,
+      "anchor_2048": [
+        960,
+        1312
+      ],
+      "primary": "#9A7FD1",
+      "secondary": "#FFFFFF",
+      "shape": "pointed",
+      "band": "none",
+      "emblem": "drop_star",
+      "emblem_text": "水滴与四角星（河湖沿岸的法师行会）"
+    }
+  ]
+}

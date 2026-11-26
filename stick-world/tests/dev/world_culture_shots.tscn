@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://tests/dev/world_culture_shots.gd" id="1_shots"]
+[ext_resource type="Script" path="res://tests/dev/world_culture_watchdog.gd" id="2_watchdog"]
+
+[node name="WorldCultureShots" type="Node"]
+script = ExtResource("1_shots")
+
+[node name="Watchdog" type="Node" parent="."]
+script = ExtResource("2_watchdog")

@@ -44,7 +44,10 @@ modules/world_map/
 │   ├── world_map_intel.gd           # WorldMapIntel：战争/归属情报中枢（易手全消费端同步 + 战争登记/摘要/出征情报，api.get_intel）
 │   ├── war_marker_layer.gd          # WarMarkerLayer：战争标记层（交战叉 + 攻方色 + 脉冲环；L1/L2/L3 共用，可自管战争登记）
 │   ├── l3_territory_overlay.gd      # L3TerritoryOverlay：L3 城块归属覆染层（易手城块按新主色叠染，烘焙 mask 零重烘）
-│   └── l3_zoom_indicator.gd         # MapHUD：底部 HUD（地图模式条 + 缩放条 + L3 细分按钮，三视图共用组件）
+│   ├── l3_zoom_indicator.gd         # MapHUD：底部 HUD（地图模式条 + 缩放条 + L3 细分按钮，三视图共用组件）
+│   └── style/                       # 风格化地表（漫画式世界底图的运行时接入）
+│       ├── world_style.gd           # WorldStyle：底图资源单例（后台线程加载）+ 世界坐标裁切采样原语 + L2 context 世界原点
+│       └── map_style_base.gd        # 三视图「底面层」绘制件：底图 → [政治] 政权 fill → 浮雕叠层，及资源缺失时的原底面链
 ├── ui/
 │   ├── granularity_indicator.gd     # GranularityIndicator：当前层级（L1/L2/L3）+ 按键操作提示
 │   ├── l1_thumbnail.gd              # L1Thumbnail：顶部小地图区世界缩略窗（Tab 顶部态双窗之一，另一窗 = Minimap）
@@ -57,6 +60,11 @@ modules/world_map/
 │   ├── war_intel_panel.gd           # WarIntelPanel：战争情报侧栏（进行中战争 + 最近易手摘要，空态隐藏）
 │   ├── travel_dialog.gd             # TravelDialog：双击聚落弹窗 [走过去 | 快速旅行 | 取消]（敌城附带出征区）
 │   └── map_ocean_backdrop.gd        # MapOceanBackdrop：全屏海洋底（三视图共用，CanvasLayer 首子节点）
+├── assets/style/                    # 风格化世界底图烘焙产物（tools/worldgen/style/style_bake.py 产出，随包发布）
+│   ├── world_style_4096.png         # 彩色底图（RGB，世界域 4096 + 外圈 1 纹素海洋色）：地表 + 海洋，三视图按世界坐标裁切的唯一底面
+│   ├── world_relief_4096.png        # 浮雕叠层（RGBA，世界域 4096 + 外圈 1 纹素透明）：政治模式叠在不透明政权色上（海岸墨线 / 河流 / 山地阴阳面）
+│   ├── style_meta.json              # 坐标口径（世界边长 / 外圈纹素数 / L2 各地区 context 的世界原点）
+│   └── style_params.json            # 色板与阈值（烘焙参数表的同份拷贝，运行时图例读它）
 ├── scenes/
 │   ├── strategic_map.tscn           # L1 视图（CanvasLayer layer = LayerOrder.STRATEGIC_L1 = 100）
 │   ├── strategic_map_l3.tscn        # L3 视图（STRATEGIC_L3 = 101）
@@ -87,9 +95,24 @@ modules/world_map/
 
 **疆域染色（C4 全消费端同步）**：政治模式的地块填充按已占地块**逐格**覆盖（占多少染多少，不整国变色）——取色唯一出口 `MapRenderer.tile_fill_color`，玩家疆域色取自 `MapTokens.L1_PLAYER_TERRITORY_COLOR`（纯白，渲染器与政治图例同源）。归属写作入口 = api `set_tile_owner(tile_key, new_owner)`（战斗结算/离屏战争/成政权都汇于此）：情报中枢 `WorldMapIntel.apply_capture` 改写 L1 包数据（当前包+邻包+出生包）、重烘政治 mesh、广播 `EventBus.territory_owner_changed`；L3 城块由 `l3_territory_overlay.gd` 按新主色叠染；邻包懒装载/换包按归属累积表对齐防陈旧快照；读档/新开局 `sync_from_world` 按账面真值批量对账。详见战略图架构 §8.3。
 
-**政治模式观感（WorldBox 式）**：地形贴图（`l1_terrain.png`）打底 → 政权色**半透明**覆盖（`MapRenderer.POLITICAL_FILL_ALPHA`）→ 完。**无描边层**（创始人 2026-09-22 裁决删除——描边是语义强调不是修复手段，色块自身边界已可读），灰城界只留给地形模式。河流在贴图层（陆上线状水，城块归属穿河而过、色块盖不到水所以贴图河原样可见）；海/湖为面状水体（城块不进，贴图水原样透出）。L2/L3 世界图仍是烘焙 mask 的不透明政治填充 + 墨色界线。
+**底面（三视图共用）**：风格化世界底图（`assets/style/`，由 `WorldStyle` 按世界坐标裁切采样）——L3 整图一张、L2 取本地区 context 窗口、L1 取本包 context 窗口（裁成与 context 1:1 的像素图，建成区降档擦除按同一口径回贴）。贴图世界域外有 1 纹素外圈（底图 = 海洋色、浮雕 = 透明）：地区 context 窗口越出世界域的部分（region_004 东缘 / region_009 北缘）沿外圈采样，`WorldStyle.draw_world_tex` 显式分块，不依赖采样器钳位。政治层开时政权 fill 只管陆地，海 / 湖透出底图水面，其上叠浮雕叠层。底图资源缺失或加载失败时各视图回到原有的底面路径（海洋矩形 / 旧地形贴图 / 矢量回退层），不阻塞不报错。加载走 ResourceLoader 导入管线（导出包只带 `.ctex`），导入设置无损 + mipmap。
 
-**邻省上下文层（L1 政治模式）**：邻省块也是「地形透出 + 政权色」，只是比本省**暗一阶**（`MapTokens.L1_NEIGHBOR_DIM`）——色源是侧表 `data/province_politics.gd`（`ProvincePolitics`，读 `config/strategic_map/l1_province_politics.json`：69 个老 L1 省的**主导政权色 + 全局质心**，由 `tools/worldgen/l1/export_province_politics.py` 从 `l3_l1.json` 多边形 × 8192 政权 ID mask 众数采样；⚠️ `l3_l1.json` 的 polygons 与 centroid **同为 `[y,x]`**，侧表统一转存 `[x,y]`）。侧表缺失 → 回退旧平灰（`L1_NEIGHBOR_COLOR`），视图不锁死。
+**坐标轴序速查**（各视图包的字段轴序不统一，取数前对表；L2 原点的轴序由 `tests/unit/test_map_style_base.gd` 对着装载器校验）：
+
+| 数据 | 字段 | 轴序 | 坐标级 |
+|------|------|------|--------|
+| L1（出生包 / `l1_packs/`） | `world_origin`、`tiles[].polygon`、`settlement.position_px` | `[x, y]` | context（`world_origin` 为世界 8192 级，世界 = context + `world_origin`） |
+| L2（`l2_packs/*/l2_world.json`） | `tiles[].polygon`、`cities[].pos`、`rivers[].pts` | `[y, x]` | context（世界 = context + `style_meta.json` 的地区原点） |
+| `l3_world.json` | `regions[].land_polygon` | `[y, x]` | 2048 |
+| `l3_world.json` | `regions[].centroid` | `[x, y]` | 2048 |
+| `l3_city.json` | `tiles[].polygons` | `[y, x]` | 世界 8192 |
+| `l3_city.json` | `tiles[].anchor`、`tiles[].centroid` | `[x, y]` | 世界 8192 |
+| `l3_l1.json` | `tiles[].polygons` | `[y, x]` | 世界 8192 |
+| `l3_l1.json` | `tiles[].centroid` | `[x, y]` | 世界 8192 |
+
+**L1 政治模式观感（WorldBox 式）**：地形贴图打底 → 政权色**半透明**覆盖（`MapRenderer.POLITICAL_FILL_ALPHA`）→ 完。**无描边层**（创始人 2026-09-22 裁决删除——描边是语义强调不是修复手段，色块自身边界已可读），灰城界只留给地形模式。河流在贴图层（陆上线状水，城块归属穿河而过、色块盖不到水所以贴图河原样可见）；海/湖为面状水体（城块不进，贴图水原样透出）。L2/L3 世界图仍是烘焙 mask 的不透明政治填充 + 墨色界线。
+
+**邻省上下文层（L1 政治模式）**：邻省块也是「地形透出 + 政权色」，只是比本省**暗一阶**（`MapTokens.L1_NEIGHBOR_DIM`）——色源是侧表 `data/province_politics.gd`（`ProvincePolitics`，读 `config/strategic_map/l1_province_politics.json`：69 个老 L1 省的**主导政权色 + 全局质心**，由 `tools/worldgen/l1/export_province_politics.py` 从 `l3_l1.json` 多边形 × 8192 政权 ID mask 众数采样；⚠️ `l3_l1.json` 的 polygons 是 `[y,x]`、centroid 是 `[x,y]`（两者轴序不同，侧表统一存 `[x,y]`）。侧表缺失 → 回退旧平灰（`L1_NEIGHBOR_COLOR`），视图不锁死。
 
 ⚠️ **邻块多边形轴序**（2026-09-22 修）：L1 数据格式统一 `[x,y]`（同地块），但 `export_l1_view_context.py` 早先写邻居块时漏了 `to_xy`（mesh_extract 输出是 `(y,x)`），导致**邻块整体沿主对角轴翻转**——涂灰时看不出，邻省上色后立刻暴露为「色块像被左上右下对称轴翻转」。导出器已修；既有 70 包用 `tools/worldgen/l1/fix_neighbor_axis_l1.py` 换序并重烤 bin。
 

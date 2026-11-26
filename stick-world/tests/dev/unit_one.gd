@@ -24,9 +24,10 @@ func _ready() -> void:
 		get_tree().quit(2)
 		return
 	var path := "res://tests/unit/%s.gd" % _suite
+	# load() 对解析失败的脚本照样返回非空脚本对象——须另查 can_instantiate 才算装载成功
 	var script: GDScript = load(path) as GDScript
-	if script == null:
-		push_error("[unit_one] 套件加载失败: " + path)
+	if script == null or not script.can_instantiate():
+		push_error("[unit_one] 套件加载 / 解析失败: " + path)
 		get_tree().quit(2)
 		return
 	print("[unit_one] 跑 %s" % path)

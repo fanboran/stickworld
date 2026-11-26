@@ -27,9 +27,9 @@ const _StrongholdForm := preload("res://modules/combat/scripts/siege/stronghold_
 const OUT_DIR := "res://../temp/combat-content"
 ## 墙线 x 相对战场中线的偏移（右守左攻）
 const WALL_LINE_OFFSET: float = 400.0
-## 攻守出生线离墙线的距离
-const ATTACK_SPAWN_OFFSET: float = -520.0
-const DEFEND_SPAWN_OFFSET: float = 260.0
+## 攻守出生线离墙线的水平距离（攻方在墙线左侧城外 >6 格；守方城内纵深）
+const ATTACK_SPAWN_OFFSET: float = 260.0
+const DEFEND_SPAWN_OFFSET: float = 90.0
 ## 分镜兜底超时（s）——某阶段迟迟不来也出图不空等
 const PHASE_TIMEOUT: float = 150.0
 
@@ -86,6 +86,8 @@ func _run() -> void:
 	# 3D 相机竖直契约回默认档，地平线飘高、单位带压出画）
 	var hd: Node = map.get("_hd") if map.get("_hd") != null else null
 	if hd != null and is_instance_valid(hd) and hd.has_method("set_bf_ground_ratio"):
+		# 攻城构图：地面占比 1.06 —— 可视纵深带中心 ≈ z 46 格（布阵带
+		# [14, 78] 全入画；草远端 z 0 投到屏上 44% 处，天空仍占上带）
 		hd.set_bf_ground_ratio(0.5)
 	# 相机取景走廊（围攻战线：攻方出生线 → 城内纵深；地图本体不放宽——
 	# sim 边界随地图默认，rig 钳到走廊内推镜）
@@ -106,12 +108,15 @@ func _run() -> void:
 	var assault: Array = [
 		[0, 4], [7, 3], [8, 2], [9, 3], [10, 3], [11, 1], [1, 1],
 	]
+	# 攻方出生线：墙线左侧 260px（>6 格）起步向左展开；纵深 z 58~84（近端
+	# 屏下方——3D 相机 z 大=近），单位脚线画布 y = 516 + z×24
 	var row_i := 0
 	for pair in assault:
 		for k in int(pair[1]):
+			var az: float = 18.0 + float((row_i / 3) % 4) * 4.0
 			var u := _spawn_unit(map, Vector2(
-					_mid_x + ATTACK_SPAWN_OFFSET + (row_i % 4) * 60.0,
-					_spawn_y + (row_i / 4) * 90.0), int(pair[0]))
+					_wall_x - ATTACK_SPAWN_OFFSET - float(row_i % 3) * 56.0,
+					516.0 + az * 24.0), int(pair[0]))
 			if u != null:
 				_attacker.append(u)
 			row_i += 1
@@ -122,9 +127,10 @@ func _run() -> void:
 	var drow := 0
 	for pair in garrison:
 		for k in int(pair[1]):
+			var dz: float = 8.0 + float((drow / 3) % 3) * 14.0
 			var u2 := _spawn_unit(map, Vector2(
-					_wall_x + DEFEND_SPAWN_OFFSET + (drow % 3) * 60.0,
-					_spawn_y + (drow / 3) * 90.0), int(pair[0]))
+					_wall_x + DEFEND_SPAWN_OFFSET + float(drow % 3) * 56.0,
+					516.0 + dz * 24.0), int(pair[0]))
 			if u2 != null:
 				_defender.append(u2)
 			drow += 1
@@ -139,18 +145,66 @@ func _run() -> void:
 			% [structures.size(), _wall_x, _battle, _attacker.size(), _defender.size()])
 	if TimeManager != null and TimeManager.is_paused():
 		TimeManager.set_speed(TimeManager.Speed.X1)
+	# ── 远景层（天地空气感：远山剪影×2/地平线雾带/草地远景压暗）+ 夯土战道
+	# （城门向野外延伸——冲车/部队行进线；均挂 _hd 3D 侧，单位带之外不遮角色）
+	var hd_dress: Node = map.get("_hd")
+	if hd_dress != null:
+		var SiegeHorizon := preload("res://modules/combat/scripts/siege/siege_horizon.gd")
+		SiegeHorizon.build_horizon_dressing(hd_dress)
+		SiegeHorizon.build_dirt_road(hd_dress, _wall_x, 516.0 + 6.0 * 24.0,
+				516.0 + 25.0 * 24.0)
 
 	# ── 器械探针（STICK_SIEGE_PROBE=1：每 5s 打印器械/城门状态）──
 	if OS.get_environment("STICK_SIEGE_PROBE") == "1":
 		_probe_engines(structures)
 	# ── 分镜推进 ──
+	if OS.get_environment("STICK_SIEGE_PROJ") == "1":
+		await get_tree().create_timer(1.0).timeout
+		var cam3d: Camera3D = null
+		var hd_p: Node = map.get("_hd")
+		if hd_p != null:
+			var cams: Array = []
+			for ch in hd_p.get_children():
+				if ch is Camera3D:
+					cams.append("%s pos=%s" % [ch.name, str(ch.global_position)])
+			print("[Proj] _hd 相机清单: ", cams)
+
+		var cam2d_now: Camera2D = get_viewport().get_camera_2d()
+		var cam3d_now: Camera3D = get_viewport().get_camera_3d()
+		print("[Proj] 渲染3D=%s pos=%s" % [
+				cam3d_now.name if cam3d_now != null else "null",
+				str(cam3d_now.global_position) if cam3d_now != null else "null"])
+		print("[Proj] current2D=%s pos=%s zoom=%s | bf=%s ratio=%s" % [
+				cam2d_now.name if cam2d_now != null else "null",
+				str(cam2d_now.global_position) if cam2d_now != null else "null",
+				str(cam2d_now.zoom) if cam2d_now != null else "null",
+				str(hd_p.get("battlefield")), str(hd_p.get("_bf_ground_ratio"))])
+		if cam3d != null:
+			print("[Proj] 3D相机 pos=%s" % str(cam3d.global_position))
+		else:
+			print("[Proj] 3D相机: _hd 子树无 Camera3D")
+			for st in structures:
+				if st == null or not is_instance_valid(st):
+					continue
+				var v3: Node3D = st.get("_vis3d")
+				if v3 != null:
+					var sp: Vector2 = Hd2dPlacement.to_screen(cam3d, v3.global_position)
+					print("[Proj] %s 逻辑=%s 3D=%s 屏幕=%s" % [st.get("kind"),
+							str(st.global_position), str(v3.global_position), str(sp)])
 	await _shot_lineup(map)
 	await _shot_climb(map)
 	await _shot_breach(map)
+	if OS.get_environment("STICK_SIEGE_CLOSEUP") == "1":
+		await _shot_closeup(map)
 	await _shot_street(map)
 	if _headless:
 		print("[SiegeArena] 无头验证完成：阶段里程碑全数命中")
 	get_tree().quit(0)
+
+
+## 门洞画布 y（战形门洞 z=32 格 → 516 + 32×24 = 1284）
+func _wall_y() -> float:
+	return 516.0 + 32.0 * 24.0
 
 
 ## 器械状态探针（诊断用；分镜驱动前挂上，battle 结束自动停）
@@ -160,7 +214,8 @@ func _probe_engines(structures: Array) -> void:
 		await get_tree().create_timer(5.0).timeout
 		t += 5.0
 		var msg: String = "t=%.0f" % t
-		for st in structures:
+		var structs_now: Array = _battle.get_siege_structures() if is_instance_valid(_battle) else []
+		for st in structs_now:
 			if st == null or not is_instance_valid(st):
 				continue
 			var hp: Node = st.get_node_or_null("HealthComponent")
@@ -192,43 +247,35 @@ func _spawn_unit(map: Node2D, pos: Vector2, wtype: int) -> Node2D:
 	return e
 
 
-## 分镜相机（rig 直驱：走廊边界 + 1.5 倍用户缩放 + 纵向锁行动带——
-## battle_arena 同款装配；视口 720p 下有效缩放 ≈1.0，兵/unit 可读）
+## 分镜相机（导演相机：独立 Camera2D make_current——hd2d 3D 侧只镜像
+## current Camera2D 的 x/zoom；走 rig 会带出跟随状态漂移，实测 3D 相机被
+## 带到 -88 格全场景出画。导演相机位置/缩放即所得，rig 闲置让位）
 func _aim_camera(map: Node2D, at_x: float) -> void:
-	var rig: Node = _game_root.get("camera_rig")
-	if rig == null:
-		return
-	if _cam_proxy == null:
-		_cam_proxy = Marker2D.new()
-		_cam_proxy.name = "SiegeCamProxy"
-		add_child(_cam_proxy)
-	_cam_proxy.global_position = Vector2(at_x, _spawn_y)
-	if rig.has_method("set_vertical_lock"):
-		rig.set_vertical_lock(_spawn_y)
-	if rig.has_method("set_centered_mode"):
-		rig.set_centered_mode(true)
-	if rig.has_method("set_follow_target_y"):
-		rig.set_follow_target_y(true)
-	if rig.has_method("set_user_zoom"):
-		rig.set_user_zoom(1.25)
-	if rig.has_method("set_follow_target"):
-		rig.set_follow_target(_cam_proxy)
-	if rig.has_method("snap_to_follow_target"):
-		rig.snap_to_follow_target()
+	if _shot_cam == null:
+		# 缩放 = base × 3.5 user（uz 3.5：可视地面纵深 = aim z ±10 格；实测
+		# 构图/贴地正确的档位，四阶段同机位同档）
+		_shot_cam = preload("res://tests/dev/siege_director_cam.gd").new()
+		_shot_cam.name = "SiegeDirectorCam"
+		_shot_cam.zoom = Vector2(2.33, 2.33)
+		add_child(_shot_cam)
+	_shot_cam.make_current()
+	_shot_cam.global_position = Vector2(at_x, _spawn_y)
 
 
-## 分镜跟随代理（懒建）
-var _cam_proxy: Marker2D = null
+## 分镜导演相机（懒建；current 之后 rig 让位）
+var _shot_cam: Camera2D = null
 
 
 ## 分镜 1：列阵（攻击发起线 vs 城墙同框）
 func _shot_lineup(map: Node2D) -> void:
-	# 4.2s 起拍（billboard 装配启动期后——1.5s 起拍会赶上角色卡未上屏的空窗）
+	# 4.2s 起拍（billboard 装配启动期后）；机位 = 攻方器械列（左下近端，
+	# 画布 y = 516 + 66×24 = 2100 带中心）
 	await get_tree().create_timer(4.2).timeout
-	_aim_camera(map, _wall_x - 420.0)
+	_spawn_y = 516.0 + 23.5 * 24.0
+	_aim_camera(map, _wall_x - 180.0)
 	print("[SiegeArena] 阶段=列阵 t=%.1f 攻%d/守%d" % [_battle.get_duration(),
 			_battle.get_alive_count(1), _battle.get_alive_count(2)])
-	await _save_shot("siege_1_lineup.png")
+	await _save_shot("siege_1_lineup.png", map)
 
 
 ## 分镜 2：登城（首个攻方越过墙线，或攻城塔展开后 20s 兜底）
@@ -247,10 +294,11 @@ func _shot_climb(map: Node2D) -> void:
 			print("[SiegeArena] 战斗已收束（%s 分镜兜底）" % "登城")
 			crossed = true
 		if crossed or elapsed > PHASE_TIMEOUT:
-			_aim_camera(map, _wall_x - 120.0)
 			if is_instance_valid(_battle):
 				print("[SiegeArena] 阶段=登城 t=%.1f 越墙=%s" % [_battle.get_duration(), crossed])
-			await _save_shot("siege_2_climb.png")
+			_spawn_y = 516.0 + 24.5 * 24.0
+			_aim_camera(map, _wall_x - 140.0)
+			await _save_shot("siege_2_climb.png", map)
 			return
 
 
@@ -269,28 +317,42 @@ func _shot_breach(map: Node2D) -> void:
 			breached = true
 		if breached or elapsed > PHASE_TIMEOUT:
 			_street_at = elapsed
-			_aim_camera(map, _wall_x - 80.0)
+			_spawn_y = 516.0 + 23.5 * 24.0
+			_aim_camera(map, _wall_x - 60.0)
 			if is_instance_valid(_battle):
 				print("[SiegeArena] 阶段=破门 t=%.1f 城门破=%s" % [_battle.get_duration(), breached])
-			await _save_shot("siege_3_breach.png")
+			await _save_shot("siege_3_breach.png", map)
 			return
+
+
+## 贴地特写（取证参数）：城门底部/车轮/脚线同框（低机位高倍）
+func _shot_closeup(map: Node2D) -> void:
+	_spawn_y = 516.0 + 23.5 * 24.0
+	_aim_camera(map, _wall_x - 90.0)
+	if get_tree() == null:
+		return
+	_shot_cam.zoom = Vector2(3.2, 3.2)
+	await get_tree().create_timer(0.4).timeout
+	print("[SiegeArena] 特写=贴地（车轮/脚线）")
+	await _save_shot("siege_5_closeup.png", map)
 
 
 ## 分镜 4：巷战（street 后 8s——攻方入城逐屋推进）
 func _shot_street(map: Node2D) -> void:
 	var wait: float = 8.0 if _street_at >= 0.0 else 3.0
 	await get_tree().create_timer(wait).timeout
-	_aim_camera(map, _wall_x + 200.0)
+	_spawn_y = 516.0 + 11.0 * 24.0
+	_aim_camera(map, _wall_x + 240.0)
 	if is_instance_valid(_battle):
 		print("[SiegeArena] 阶段=巷战 t=%.1f 攻%d/守%d" % [_battle.get_duration(),
 				_battle.get_alive_count(1), _battle.get_alive_count(2)])
 	else:
 		print("[SiegeArena] 阶段=巷战（战斗已收束）")
-	await _save_shot("siege_4_street.png")
+	await _save_shot("siege_4_street.png", map)
 
 
 ## 落盘分镜截图（无头跑跳过；SHOT-SAVED 行 = 交付验收的绝对路径出口）
-func _save_shot(file_name: String) -> void:
+func _save_shot(file_name: String, map: Node2D = null) -> void:
 	if _headless:
 		print("[SiegeArena] 无头跳过截图: %s" % file_name)
 		return
@@ -299,6 +361,35 @@ func _save_shot(file_name: String) -> void:
 	var rig_r: Node = _game_root.get("camera_rig")
 	if rig_r != null and rig_r.has_method("set_vertical_lock"):
 		rig_r.set_vertical_lock(_spawn_y)
+	if OS.get_environment("STICK_SIEGE_PROJ") == "1":
+		var hd_p: Node = map.get("_hd") if map != null else null
+		var cam3d: Camera3D = null
+		if hd_p != null:
+			var cams: Array = []
+			for ch in hd_p.get_children():
+				if ch is Camera3D:
+					cams.append("%s pos=%s" % [ch.name, str(ch.global_position)])
+			print("[Proj] _hd 相机清单: ", cams)
+
+		var cam2d_now: Camera2D = get_viewport().get_camera_2d()
+		var cam3d_now: Camera3D = get_viewport().get_camera_3d()
+		print("[Proj] 渲染3D=%s pos=%s" % [
+				cam3d_now.name if cam3d_now != null else "null",
+				str(cam3d_now.global_position) if cam3d_now != null else "null"])
+		print("[Proj] current2D=%s pos=%s zoom=%s | 3D=%s" % [
+				cam2d_now.name if cam2d_now != null else "null",
+				str(cam2d_now.global_position) if cam2d_now != null else "null",
+				str(cam2d_now.zoom) if cam2d_now != null else "null",
+				str(cam3d.global_position) if cam3d != null else "no-cam3d"])
+		var structs_now: Array = _battle.get_siege_structures() if is_instance_valid(_battle) else []
+		for st in structs_now:
+			if st == null or not is_instance_valid(st):
+				continue
+			var v3: Node3D = st.get("_vis3d")
+			if v3 != null and cam3d != null:
+				print("[Proj] %s 画布=%s 3D=%s 屏=%s" % [st.get("kind"),
+						str(st.global_position), str(v3.global_position),
+						str(Hd2dPlacement.to_screen(cam3d, v3.global_position))])
 	var out_dir: String = OS.get_environment("STICK_SIEGE_SHOT_DIR")
 	if out_dir.is_empty():
 		out_dir = OUT_DIR

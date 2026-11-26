@@ -39,7 +39,7 @@ const _ResourceGenScript := preload("res://modules/world/scripts/map/resource_ge
 ## 构图契约"地面占屏幕下 1/3"——24px 换轨后默认 zoom=1.0 即旧 0.75 档构图，
 ## 分界线仍压屏幕下 1/4，见 HD-2D街景系统.md §4.0）——屏幕底沿、
 ## 2D ground_bottom（蓝线）、可行走深度三点合一，整条可见街面都能走。
-const walk_back_y := 516.0
+const walk_back_y := Hd2dPlacement.DEFAULT_BASE_PX
 ## 前界（屏幕底沿锚线）：_ready 经 _front_band_y() 初始化；战场图覆写钩子加深
 var walk_front_y: float = 970.5
 
@@ -86,7 +86,7 @@ var _gate_portals: RefCounted = null
 
 
 ## 深度视觉（HD-2D 最佳实践第一层）：行走带 y → 实体视觉近大远小 + 接地感。
-var depth_y_min: float = 516.0
+var depth_y_min: float = Hd2dPlacement.DEFAULT_BASE_PX
 var depth_y_max: float = 970.5
 const DEPTH_SCALE_MIN := 0.92
 const DEPTH_SCALE_MAX := 1.10
@@ -274,7 +274,7 @@ func _sync_character_render() -> void:
 		if ch.has_method("set_bracket_visible"):
 			ch.set_bracket_visible(e.has_method("is_user_controlled") and e.is_user_controlled())
 			# y 行走带 → 3D 纵深 z（道具/树同一映射，遮挡自动正确）；1 格 = CELL_PX
-		var z: float = (body.position.y - depth_y_min) / CELL_PX
+		var z: float = Hd2dPlacement.ground_z(body.position.y, depth_y_min)
 		var vel: Vector2 = (body as CharacterBody2D).velocity if body is CharacterBody2D else Vector2.ZERO
 		var moving: bool = vel.length_squared() > 25.0
 		if ch.has_method("set_world_pos"):

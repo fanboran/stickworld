@@ -113,7 +113,7 @@ func _run() -> void:
 	var row_i := 0
 	for pair in assault:
 		for k in int(pair[1]):
-			var az: float = 20.0 + float((row_i / 3) % 4) * 2.0
+			var az: float = 18.0 + float((row_i / 3) % 4) * 4.0
 			var u := _spawn_unit(map, Vector2(
 					_wall_x - ATTACK_SPAWN_OFFSET - float(row_i % 3) * 56.0,
 					516.0 + az * 24.0), int(pair[0]))
@@ -127,7 +127,7 @@ func _run() -> void:
 	var drow := 0
 	for pair in garrison:
 		for k in int(pair[1]):
-			var dz: float = 7.0 + float((drow / 3) % 3) * 5.0
+			var dz: float = 8.0 + float((drow / 3) % 3) * 14.0
 			var u2 := _spawn_unit(map, Vector2(
 					_wall_x + DEFEND_SPAWN_OFFSET + float(drow % 3) * 56.0,
 					516.0 + dz * 24.0), int(pair[0]))
@@ -149,9 +149,9 @@ func _run() -> void:
 	# （城门向野外延伸——冲车/部队行进线；均挂 _hd 3D 侧，单位带之外不遮角色）
 	var hd_dress: Node = map.get("_hd")
 	if hd_dress != null:
-		var SieveVis := preload("res://modules/combat/scripts/siege/siege_visuals.gd")
-		SieveVis.build_horizon_dressing(hd_dress)
-		SieveVis.build_dirt_road(hd_dress, _wall_x, 516.0 + 6.0 * 24.0,
+		var SiegeHorizon := preload("res://modules/combat/scripts/siege/siege_horizon.gd")
+		SiegeHorizon.build_horizon_dressing(hd_dress)
+		SiegeHorizon.build_dirt_road(hd_dress, _wall_x, 516.0 + 6.0 * 24.0,
 				516.0 + 25.0 * 24.0)
 
 	# ── 器械探针（STICK_SIEGE_PROBE=1：每 5s 打印器械/城门状态）──

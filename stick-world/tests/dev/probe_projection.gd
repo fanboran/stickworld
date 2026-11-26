@@ -19,7 +19,10 @@ extends Node
 ##   A 双相机对齐  remap_fx_pos（V）与 3D 相机 unproject（S）逐点误差 ≤ 1px
 ##   B 落地        2D 直绘件的绘制锚点贴其地面的 3D 投影 |dy| ≤ 4px；
 ##                 3D 视觉体包围盒底面贴 y=0
-##   C 左攻右守    攻方单位/器械在墙线左侧；城内建筑左缘在墙线右侧
+##   C 左攻右守    攻方单位/器械在墙线左侧；城内建筑左缘在墙线右侧；守方单位
+##                 全在墙线右侧。攻方越线只有落在已展开攀登通道的纵深带内才合法
+##                 （经通道登城；通道带口径同运动链放行）——这部分另计一行
+##                 「经通道越线」，不判红；带外越线才算错侧
 ##   D 墙贯穿      墙段 z 并集覆盖 [地平线, 行走带前缘]，缝只允许门洞带
 ##   E 在画        双方单位落视口内的数量（构图裁量，不计退出码）
 
@@ -33,12 +36,18 @@ const GROUND_TOL := 0.15         # 3D 视觉体包围盒底面离 y=0 的容差�
 const GATE_GAP_MAX := 6.0        # 门洞带宽上限（格）：墙段间不超过此宽的缝 = 门洞
 const LEAN_PX := 24.0            # 贴墙余量（px）：离墙线不足此距算「贴墙」（器械靠墙身作业）
 const ENGINE_KINDS: Array = ["ladder", "tower", "ram", "catapult"]
+const RUN_SEED: int = 20261126   # 固定随机种子：验收需可复现——同一代码连跑判定行一致
 
 var _arena: Node = null
 var _fail: Array[String] = []
 
 
 func _ready() -> void:
+	# 验收需可复现：战斗 AI、器械作业节拍的 randf* 都走全局 RNG，不固定种子则
+	# 每次跑的走位都不同，判据没法当验收门。本探针独占进程，改全局种子无副作用。
+	# 管得到的只有走全局 RNG 的随机——战斗链里按实体实例 id 派生的每单位骰子种子、
+	# 走墙钟的判定不在其内：可复现的是判定行，逐单位坐标仍会逐次微差
+	seed(RUN_SEED)
 	if DisplayServer.get_name() == "headless":
 		OS.set_environment("STICK_SIEGE_HEADLESS", "1")   # 演练场跳过截图
 	_arena = ArenaScene.instantiate()
@@ -285,10 +294,13 @@ func _check_wall_span(map: Node2D, walls: Array, base: float, horizon: float) ->
 			bad.size(), "；".join(gap_txt) if not gap_txt.is_empty() else "无", gates.size()])
 
 
-## 单位：侧别 / 在画 / billboard 跟手
+## 单位：侧别 / 在画 / billboard 跟手。攻方越线落在已展开通道纵深带内的记「经通道
+## 越线」（合法登城，另计一行），其余越线为错侧；守方越线一律错侧
 func _check_units(map: Node2D, cam3: Camera3D, base: float, wall_x: float, vps: Vector2) -> void:
 	var char_map: Dictionary = map.get("_char_map")
 	var n_bad := 0
+	var n_via := 0            # 经通道越线的攻方人数（合法，不判红）
+	var via_z: Array = []     # 这些单位越线处所属通道的 z（格），去重
 	for pair in [[1, _arena.get("_attacker"), "攻"], [2, _arena.get("_defender"), "守"]]:
 		var faction: int = pair[0]
 		var want_left: bool = faction == 1
@@ -311,16 +323,51 @@ func _check_units(map: Node2D, cam3: Camera3D, base: float, wall_x: float, vps: 
 				max_lag = maxf(max_lag, lag)
 			var left: bool = g.x < wall_x
 			var bad: bool = left != want_left
+			var mark: String = ""
+			if bad and faction == 1:
+				var via: Node = _passage_at_depth(g.y)
+				if via != null:
+					bad = false
+					mark = "^"
+					n_via += 1
+					var z: float = Hd2dPlacement.ground_z((via as Node2D).global_position.y, base)
+					if not via_z.has(z):
+						via_z.append(z)
+			if bad:
+				mark = "!"
 			n_bad += 1 if bad else 0
-			rows.append("%s%s(%5.0f,%4.0f→z%4.1f)" % ["!" if bad else "", "" if inside else "°",
+			rows.append("%s%s(%5.0f,%4.0f→z%4.1f)" % [mark, "" if inside else "°",
 					g.x, g.y, Hd2dPlacement.ground_z(g.y, base)])
 		print("[PROJ] E %s方 在画 %d/%d  距墙线 x∈[%+.0f,%+.0f]  billboard 最大滞后 %.1f px"
 				% [pair[2], onscreen, alive, _min_max_x(pair[1], wall_x, true),
 				_min_max_x(pair[1], wall_x, false), max_lag])
 		print("[PROJ]     " + " ".join(rows))
+		if faction == 1 and n_via > 0:
+			var z_txt: Array = []
+			for z in via_z:
+				z_txt.append("%.1f" % z)
+			print("[PROJ]     经通道越线 %d 人（通道 z=%s）" % [n_via, "、".join(z_txt)])
 	if n_bad > 0:
 		_flag("C 左攻右守")
-	print("[PROJ]   (! = 错侧，° = 出画；攻方须全在墙线左侧)")
+	print("[PROJ]   (! = 错侧，^ = 经通道越线，° = 出画；攻方越线须落在通道纵深带内，守方不得越线)")
+
+
+## 纵深 y（画布 px）上已展开的攀登通道（活云梯/已展开攻城塔），没有则 null。
+## 直接借运动链放行口径 has_passage_at——传结构自身 x，x 条件恒真，只剩
+## 「活云梯或已展开塔 ∧ 落在其纵深带内」；判据与 clamp_x 同源，不会各说各话
+func _passage_at_depth(y: float) -> Node:
+	var battle: Node = _arena.get("_battle")
+	if battle == null or not is_instance_valid(battle) or not battle.has_method("get_siege"):
+		return null
+	var siege: RefCounted = battle.call("get_siege")
+	if siege == null:
+		return null
+	for s in siege.structures:
+		if s == null or not is_instance_valid(s):
+			continue
+		if s.has_passage_at((s as Node2D).global_position.x, y):
+			return s
+	return null
 
 
 func _min_max_x(units: Array, wall_x: float, want_min: bool) -> float:

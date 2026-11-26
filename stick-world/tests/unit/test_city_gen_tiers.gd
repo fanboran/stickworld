@@ -26,6 +26,8 @@ const TestRunner := preload("res://tests/core/test_runner.gd")
 const CityGen := preload("res://modules/world/scripts/map/city_gen.gd")
 const SeqPlan := preload("res://modules/world/scripts/map/city_gen_seq.gd")
 const StreetLayout := preload("res://modules/world/scripts/map/city_gen_layout.gd")
+## 卡属性查询层：壳体卡的 def 推导与 dress 组装同一套算法（family(完整卡名)）
+const Cards := preload("res://modules/world/scripts/map/city_gen_cards.gd")
 ## plan 物化的管线 def → 运行时 def 反查（物化层与它同口；未收录 = 纯视觉卡）
 const _BuildingGenAPI := preload("res://modules/building_gen/api.gd")
 
@@ -227,7 +229,11 @@ func _test_materializable() -> void:
 		cards.append_array(SeqPlan.TIERS[t]["admin"])
 		var stray: Array[String] = []
 		for c: Variant in cards:
-			var def: String = str(c).rsplit("_w", true, 1)[0]
+			# def 推导与 dress 组装同口径：壳体卡按开口归族（family 吃完整卡名），
+			# 其余卡去 _wN——物化层拿到的就是这里算出的同一个 def
+			var card: String = str(c)
+			var def: String = Cards.family(card) if card.begins_with("shell_") \
+					else card.rsplit("_w", true, 1)[0]
 			if _BuildingGenAPI.runtime_def_for_pipeline(def).is_empty() \
 					and not VISUAL_ONLY_DEFS.has(def) and not stray.has(def):
 				stray.append(def)

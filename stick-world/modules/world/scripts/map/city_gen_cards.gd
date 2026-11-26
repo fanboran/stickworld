@@ -89,15 +89,27 @@ const ZONE_OF := {
 
 
 ## 卡名 → 管线功能族（去 `_wN`；店种立面变体 shop_books 等归 shop；壳体卡
-## shell_<材质>_f<层>_w<格>[_门脸] 归 shell_<材质>——层数与开间是壳体卡自己的变体，
-## 不是另一个功能族）
+## shell_<材质>_f<层>_w<格>[_门脸] 的功能由开口决定，见 shell_family）
 static func family(card: String) -> String:
 	var base: String = card.rsplit("_w", true, 1)[0]
 	if base.begins_with("shop_"):
 		return "shop"
 	if base.begins_with("shell_"):
-		return "_".join(base.split("_", false, 2).slice(0, 2))
+		return shell_family(card)
 	return base
+
+
+## 壳体卡的功能族由开口决定：门+窗＝住屋（茅草是小宅 cottage，其余材质是民宅 house），
+## 锻炉口＝铁匠铺（等级跟材质：茅草 1、木 2、石 3、砖 4），大门＝仓库，敞口＝店面。
+static func shell_family(card: String) -> String:
+	var mat: String = card.split("_")[1]
+	if card.ends_with("_door_forge"):
+		return {"thatch": "smithy1", "wood": "smithy2", "stone": "smithy3"}.get(mat, "smithy4")
+	if card.ends_with("_gate"):
+		return "warehouse"
+	if card.ends_with("_open_stall"):
+		return "shop"
+	return "cottage" if mat == "thatch" else "house"
 
 
 ## 分区（未知功能族按居住处理）

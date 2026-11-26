@@ -17,11 +17,18 @@
     BAKE_ONLY=council_hall,cathedral "F:/.../blender.exe" -b --factory-startup \
         -P stick-world/tests/dev/proto_25d/blender_proto.py
 
+材质族壳体卡（正交设计 L1；只烘壳体卡、合并 cards.json、不碰旧功能卡）::
+
+    BAKE_SHELLS=1 SHELL_SET=samples "F:/.../blender.exe" -b --factory-startup \
+        -P stick-world/tests/dev/proto_25d/blender_proto.py
+    BAKE_SHELLS=1 SHELL_SET=matrix  ...   # L1 推荐矩阵（tools/blender_buildings/shells.py）
+
 产物（stick-world/temp/proto25d/）::
 
     cards/<def>_w<N>.png        albedo 卡（透明底）
-    cards/<def>_w<N>_glow.png   glow 卡（黑底 + 自发光材质，加色叠加用）
-    cards/<def>_w<N>_night.png  夜版卡（月夜灯位 + 窗/火自发光，night_mix 切换用）
+    cards/shell_<material>_f<floors>_w<N>[_<opening>].png  壳体卡
+    cards/<卡>_glow.png         glow 卡（黑底 + 自发光材质，加色叠加用）
+    cards/<卡>_night.png        夜版卡（月夜灯位 + 窗/火自发光，night_mix 切换用）
     cards/cards.json            每卡的像素尺寸 / 世界锚点 / 单位尺寸（Godot 侧读）
     proto25d_buildings.glb      低模几何（材质为纯色回退，见 stdout 警告）
     build_report.json           三角面数 / 材质数 / 尺寸报表
@@ -43,6 +50,7 @@ if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 
 import buildings as B  # noqa: E402  只读导入
+import shells as S  # noqa: E402  材质族壳体装配器（正交设计 L1）
 
 # 台基/勒脚不生成（创始人 2026-09-15：地面灰白台基别烘进卡）——墙脚原本砌在
 # 台基顶（plinth_h）上，摘掉后整楼下沉贴地（见 layout() 的 _ground_shift）；
@@ -161,6 +169,14 @@ _SUN_FILL = None
 #: glb / build_report 这两个全量产物（避免被增量批次覆盖）。
 BAKE_ONLY = [s.strip() for s in os.environ.get("BAKE_ONLY", "").split(",")
              if s.strip()]
+#: 壳体卡模式（正交设计 L1）：BAKE_SHELLS=1 时只烘材质族壳体卡，按 SHELL_SET
+#: 选样（samples = 方案评审样板；matrix = L1 推荐矩阵），cards.json 合并写回。
+#: 旧功能卡不重烘、不删；默认（未设）行为完全不变。
+BAKE_SHELLS = os.environ.get("BAKE_SHELLS", "") not in ("", "0", "false")
+SHELL_SET = os.environ.get("SHELL_SET", "samples").strip().lower()
+#: 壳体卡点名过滤（调试/返工单卡）：SHELL_ONLY=shell_wood_f2_w8,...
+SHELL_ONLY = [s.strip() for s in os.environ.get("SHELL_ONLY", "").split(",")
+              if s.strip()]
 
 
 # ------------------------------------------------------------------ 场景
@@ -420,6 +436,58 @@ def layout():
     return built
 
 
+def layout_shells():
+    """壳体卡：按 SHELL_SET 取材质×宽度×层数×开口组合，沿 X 摆开。
+
+    items 元组顺序 = (material, width_cells, floors, opening)；卡名生成时再按
+    `shell_<material>_f<floors>_w<width>` 归位。SHELL_ONLY 点名时直接按卡名
+    解析（可烘矩阵外组合，返工单卡用）。
+    """
+    if SHELL_ONLY:
+        items = []
+        for name in SHELL_ONLY:
+            parts = name.split("_")
+            if len(parts) < 4 or parts[0] != "shell":
+                print("[SKIP] 非法壳体卡名: %s" % name)
+                continue
+            items.append((parts[1], int(parts[3][1:]), int(parts[2][1:]),
+                          "_".join(parts[4:]) if len(parts) > 4
+                          else S.DEFAULT_OPENING))
+    else:
+        items = S.SHELL_SAMPLES if SHELL_SET != "matrix" else S.SHELL_STREET
+    built = []
+    cursor = 0.0
+    for (mat, wc, fc, op) in items:
+        name = S.shell_name(mat, fc, wc, op)
+        if SHELL_ONLY and name not in SHELL_ONLY:
+            continue
+        ob, spec = S.assemble_shell(mat, wc, fc, op)
+        _strip_shadow_faces(ob)
+        _ground_shift(ob)
+        bpy.context.view_layer.update()
+        m = B.measure(ob)
+        width = m["x"][1] - m["x"][0]
+        bx = cursor + width / 2.0
+        ob.location.x = bx - (m["x"][0] + m["x"][1]) / 2.0
+        bpy.context.view_layer.update()
+        built.append({
+            "def": spec["def"], "cells": wc, "obj": ob, "spec": spec,
+            "card": spec["card"],
+            "meta_extra": {
+                "material": spec["material"],
+                "floors": spec["floors"],
+                "width": spec["width"],
+                "openings": spec["openings"],
+                "build_materials": spec["build_materials"],
+                "max_floors": spec["max_floors"],
+                "joint": spec["joint"],
+            },
+            "origin": Vector((bx, 0.0, 0.0)),
+        })
+        cursor = bx + width / 2.0 + 4.0
+    return built
+
+
 # ------------------------------------------------------------------ 烘焙
 
 def _flat_mat(name, color, emission=False, strength=0.0):
@@ -480,7 +548,7 @@ def bake_cards(entry, cam):
             saved_hide[other] = other.hide_render
             other.hide_render = True
 
-    tag = "%s_w%d" % (entry["def"], entry["cells"])
+    tag = entry.get("card") or "%s_w%d" % (entry["def"], entry["cells"])
     albedo_png = os.path.join(CARD_DIR, tag + ".png")
     glow_png = os.path.join(CARD_DIR, tag + "_glow.png")
 
@@ -536,7 +604,7 @@ def bake_cards(entry, cam):
     for other, hv in saved_hide.items():
         other.hide_render = hv
 
-    return {
+    meta = {
         "card": tag, "def": entry["def"], "cells": entry["cells"],
         "px": [rx, ry], "zoom": rx / w if w > 0 else ZOOM,
         "units": [rx / (rx / w) if w > 0 else w, ry / (rx / w) if w > 0 else h],
@@ -548,6 +616,10 @@ def bake_cards(entry, cam):
         "footprint_off": footprint_off(ob),
         "glow_mats": sorted(set(hit)),
     }
+    # 壳体卡追加字段（material/floors/width/openings/build_materials/joint）；
+    # 旧功能卡无 meta_extra，schema 保持原样（11 字段）。
+    meta.update(entry.get("meta_extra", {}))
+    return meta
 
 
 # ------------------------------------------------------------------ glb
@@ -598,13 +670,24 @@ def report(built, cards):
 
 
 def load_cards(path):
-    """读旧 cards.json（缺失/损坏返回空列表，增量合并不因旧档异常而中断）。"""
-    try:
-        with open(path, encoding="utf-8") as f:
-            data = json.load(f)
-        return data if isinstance(data, list) else []
-    except Exception:
-        return []
+    """读旧 cards.json（缺失/损坏返回空列表，增量合并不因旧档异常而中断）。
+
+    找不到烘焙工作区旧档时回退随包镜像 `modules/hd2d/assets/tex/proto25d/cards.json`
+    ——壳体卡增量烘焙在干净 worktree（temp/ 为空）里也能保留旧功能卡条目。
+    """
+    candidates = [path]
+    mirror = os.path.join(REPO, "stick-world", "modules", "hd2d", "assets", "tex",
+                          "proto25d", "cards.json")
+    candidates.append(mirror)
+    for p in candidates:
+        try:
+            with open(p, encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, list):
+                return data
+        except Exception:
+            continue
+    return []
 
 
 def merge_cards(new_cards):
@@ -632,24 +715,26 @@ def main():
     cam = make_camera()
     os.makedirs(CARD_DIR, exist_ok=True)
 
-    built = layout()
-    print("[proto] 装配 %d 栋" % len(built))
+    built = layout_shells() if BAKE_SHELLS else layout()
+    print("[proto] 装配 %d 栋%s" % (len(built),
+                                  "（壳体卡 %s）" % SHELL_SET if BAKE_SHELLS else ""))
 
     cards = []
     for e in built:
         c = bake_cards(e, cam)
         cards.append(c)
-        print("[card] %-18s %4dx%-5d anchor=(%.1f,%.1f,%.1f) glow=%s"
+        print("[card] %-34s %4dx%-5d anchor=(%.1f,%.1f,%.1f) glow=%s"
               % (c["card"], c["px"][0], c["px"][1], c["anchor"][0], c["anchor"][1],
                  c["anchor"][2], ",".join(c["glow_mats"]) or "-"))
 
-    if BAKE_ONLY:
+    if BAKE_ONLY or BAKE_SHELLS:
         # 增量模式：只合并写回 cards.json，不碰 glb / build_report 全量产物
         merged = merge_cards(cards)
         with open(os.path.join(OUT_DIR, "cards.json"), "w", encoding="utf-8") as f:
             json.dump(merged, f, ensure_ascii=False, indent=1)
-        print("[proto] BAKE_ONLY=(%s) 本批 %d 卡，合并后共 %d 条 -> cards.json"
-              % (",".join(BAKE_ONLY), len(cards), len(merged)))
+        print("[proto] %s本批 %d 卡，合并后共 %d 条 -> cards.json"
+              % ("BAKE_ONLY=(%s) " % ",".join(BAKE_ONLY) if BAKE_ONLY
+                 else "壳体卡集合=%s " % SHELL_SET, len(cards), len(merged)))
     else:
         export_glb(built)
         rep = report(built, cards)
@@ -670,4 +755,5 @@ def main():
     print("PROTO_OK")
 
 
-main()
+if __name__ == "__main__":
+    main()

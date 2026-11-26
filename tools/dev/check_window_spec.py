@@ -8,7 +8,7 @@ buildings.py 依赖 bpy，必须在 Blender 里跑（仓库根下执行）：
 
 核对对象＝居室窗（乡舍 / 城镇住宅两档的世俗窗），每种窗按开间 4 / 6 / 7 / 8 格
 （128 / 192 / 224 / 256 像素）各解一次实际窗宽，逐项核：
-  比例     高 / 宽落在 1 : 1.2 ~ 1 : 1.5（§5.4 表； taller 的落地窗 / 公建窗不在本表）
+  比例     高 / 宽落在 1 : 1.2 ~ 1 : 1.5（§5.4 表； taller 的落地窗 / 公建窗不在本表；拱窗的高 = 矩形段 + 拱头）
   最小宽   ≥ 0.7 米（禁细条窗；1 米 = STICKMAN_H / 1.70 像素）
   必备件   grid（窗棂分格）非空、arch（窗顶）有值、trim > 0（窗框）
 末行 `[WINSPEC] PASS` 或 `[WINSPEC] FAIL ← 不合规项`，FAIL 时退出码 1。
@@ -44,11 +44,12 @@ def main():
         s = B.WINDOW_SPEC[kind]
         for bay in BAY_WIDTHS:
             r = B.win_rect(kind, bay_w=bay)
-            ratio = r["oh"] / max(r["ow"], 1e-6)
+            ht = r["oh"] + r["head"]          # 拱窗的高含拱头（圆拱 / 弧拱的拱头是窗的一部分）
+            ratio = ht / max(r["ow"], 1e-6)
             wm = r["ow"] / px_per_m
             ok = RATIO_BAND[0] - 1e-6 <= ratio <= RATIO_BAND[1] + 1e-6 and wm >= MIN_W_M - 1e-6
             print("[WINSPEC] %-18s %6.0f %7.1f %7.1f %6.2f   %.2f×%.2f%s"
-                  % (kind, bay, r["ow"], r["oh"], ratio, wm, r["oh"] / px_per_m,
+                  % (kind, bay, r["ow"], ht, ratio, wm, ht / px_per_m,
                      "" if ok else "   ← 越界"))
             if not ok:
                 fails.append("%s@开间%.0f 高/宽=%.2f 宽=%.2f 米" % (kind, bay, ratio, wm))

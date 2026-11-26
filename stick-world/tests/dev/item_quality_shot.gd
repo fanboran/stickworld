@@ -21,9 +21,9 @@ class FakeService extends Node:
 
 func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_DIR))
+	# 按基准画布 1920×1080 出图（不放大内容缩放：一放大逻辑画布就缩到 1280×720，
+	# 场景化的大面板装不下，出图被裁）。界面字号本身够读；要更清的大图后期放大。
 	get_window().size = Vector2i(1920, 1080)
-	# 截图放大 1.5×（画布内 UI 可读；不动真实布局代码）
-	get_window().content_scale_factor = 1.5
 	var svc := FakeService.new()
 	svc.inventory = PlayerInventoryScript.new()
 	add_child(svc)

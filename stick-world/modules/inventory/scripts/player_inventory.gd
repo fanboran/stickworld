@@ -82,31 +82,51 @@ static func is_armor_slot(slot: int) -> bool:
 			and ItemsAPI.ARMOR_SLOTS.has(SLOT_KEYS[slot])
 
 
-## 护甲总减伤率（各护甲槽逐件 = 材料基础 + 品质加值，总和封顶 ARMOR_REDUCTION_CAP）。
-## 纯外观件（披风/背包/箭袋：damage_reduction 为 0）不计——品质加值只加在
+## 装备聚合数值（战斗落地与界面属性对比共用同一份算法）：
+##   reduction     护甲总减伤率（各护甲槽逐件 = 材料基础 + 品质加值，总和封顶）
+##   speed         护甲总移速乘子（各护甲槽 speed_penalty 连乘）
+##   attack        主手伤害倍率（武器档 × 品质系数）
+##   attack_speed  主手攻速倍率
+##   shield        副手是否有盾
+## override = {槽: ItemStack 或 null}：假设这些槽换成给定件（null = 空槽）后的结果
+## ——只做演算，不改状态（界面「换上后会怎样」的对比）。
+## 纯外观件（披风/背包/箭袋：damage_reduction 为 0）不进减伤——品质加值只加在
 ## 真挡刀的件上，与个体 loadout 侧（EntityLoadout._apply_quality_stats）同口径。
-func armor_damage_reduction() -> float:
+func equip_stats(override: Dictionary = {}) -> Dictionary:
 	var pieces: Array = []
-	for slot: int in equipped:
-		if not is_armor_slot(slot):
+	var speed: float = 1.0
+	for slot: int in SLOT_KEYS.size():
+		var s: ItemStack = override[slot] if override.has(slot) else equipped.get(slot, null)
+		if s == null or s.is_empty() or s.def() == null:
 			continue
-		var s: ItemStack = equipped[slot]
-		if s != null and not s.is_empty() and s.def() != null \
-				and s.def().stat("damage_reduction", 0.0) > 0.0:
-			pieces.append({"def": s.def(), "qual": s.qual})
-	return ItemQuality.armor_reduction_sum(pieces)
+		var def: ItemDef = s.def()
+		if is_armor_slot(slot):
+			if def.stat("damage_reduction", 0.0) > 0.0:
+				pieces.append({"def": def, "qual": s.qual})
+			speed *= def.stat("speed_penalty", 1.0)
+	var weapon: ItemStack = override[SlotType.MAIN_HAND] if override.has(SlotType.MAIN_HAND) \
+			else get_main_weapon()
+	var off: ItemStack = override[SlotType.OFF_HAND] if override.has(SlotType.OFF_HAND) \
+			else get_equipped(SlotType.OFF_HAND)
+	var wdef: ItemDef = weapon.def() if weapon != null and not weapon.is_empty() else null
+	return {
+		"reduction": ItemQuality.armor_reduction_sum(pieces),
+		"speed": speed,
+		"attack": ItemQuality.weapon_attack_mult(wdef,
+				weapon.qual if wdef != null else ItemQuality.NORMAL),
+		"attack_speed": ItemQuality.weapon_speed_mult(wdef),
+		"shield": off != null and not off.is_empty(),
+	}
 
 
-## 护甲总移速乘子（各护甲槽 speed_penalty 连乘）
+## 护甲总减伤率（见 equip_stats）
+func armor_damage_reduction() -> float:
+	return float(equip_stats()["reduction"])
+
+
+## 护甲总移速乘子（见 equip_stats）
 func armor_speed_factor() -> float:
-	var f: float = 1.0
-	for slot: int in equipped:
-		if not is_armor_slot(slot):
-			continue
-		var s: ItemStack = equipped[slot]
-		if s != null and not s.is_empty() and s.def() != null:
-			f *= s.def().stat("speed_penalty", 1.0)
-	return f
+	return float(equip_stats()["speed"])
 
 
 ## 装备皮肤 spec（护甲外观；与数值同一份 ItemDef 数据源——armor_tier /

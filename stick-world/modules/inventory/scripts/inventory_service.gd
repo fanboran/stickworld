@@ -207,14 +207,14 @@ func _apply_equipment_to_entity() -> void:
 		var wdef: ItemDef = weapon.def() if weapon != null and not weapon.is_empty() else null
 		if wdef != null:
 			wm.weapon_type = wdef.weapon_type
-			# 武器 stats 乘子 × 品质系数（加法制：品质每档 +10% 基础伤害，
-			# 与 attack_mult 各乘一次，不参与跨件连乘——不动基础值，
-			# battle_sim 校准锚点零影响，接管实体专属）
+			# 武器伤害倍率 = 武器档 attack_mult × 品质系数（加法制：品质每档 +10%
+			# 基础伤害，与 attack_mult 各乘一次，不参与跨件连乘——不动基础值，
+			# battle_sim 校准锚点零影响，接管实体专属）。公式单点在
+			# ItemQuality.weapon_attack_mult / weapon_speed_mult，界面属性对比同源。
 			if "equip_attack_mult" in wm:
-				wm.equip_attack_mult = maxf(0.05, wdef.stat("attack_mult", 1.0)) \
-						* ItemQuality.weapon_damage_mult(weapon.qual)
+				wm.equip_attack_mult = ItemQuality.weapon_attack_mult(wdef, weapon.qual)
 			if "equip_speed_mult" in wm:
-				wm.equip_speed_mult = maxf(0.05, wdef.stat("speed_mult", 1.0))
+				wm.equip_speed_mult = ItemQuality.weapon_speed_mult(wdef)
 		else:
 			wm.weapon_type = WEAPON_TYPE_NONE
 			if "equip_attack_mult" in wm:

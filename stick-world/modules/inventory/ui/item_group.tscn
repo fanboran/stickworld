@@ -1,0 +1,18 @@
+[gd_scene load_steps=2 format=3 uid="uid://9xjclc5g03wfb"]
+
+; 背包列表的一个分类块：分类小标题 + 行容器。由 inventory_screen.gd 按数据逐类实例化
+;（分类顺序与名称的真相源 = ItemPresenter.GROUPS，不在场景里预置）。
+
+[ext_resource type="Script" path="res://modules/inventory/ui/item_group.gd" id="1_group"]
+
+[node name="ItemGroup" type="VBoxContainer"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+script = ExtResource("1_group")
+
+[node name="Header" type="Label" parent="."]
+layout_mode = 2
+
+[node name="Rows" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 4

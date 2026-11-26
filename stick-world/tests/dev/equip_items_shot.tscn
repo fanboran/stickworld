@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://cequipitemsshot"]
+
+[ext_resource type="Script" path="res://tests/dev/equip_items_shot.gd" id="1_eis"]
+
+[node name="EquipItemsShot" type="Node"]
+script = ExtResource("1_eis")

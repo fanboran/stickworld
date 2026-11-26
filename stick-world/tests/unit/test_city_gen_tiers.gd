@@ -13,6 +13,10 @@ signal test_done(code: int)
 ##   3. 产物几何（8 档 × 3 seed）：前排整格/零重叠/街宽内；背景两排零重叠/不越
 ##      街宽；街道两端是城门；行政槽在产物中
 ##   4. 街具零穿模 + 契约键（plan 结构）
+##   5. 物化链：各档行政卡可物化为行政厅实体；池内映射表外的 def 均已显式登记
+##      为纯视觉（选池换卡若换到映射表外，行政厅/工位宿主会被静默跳过）
+##   6. 游戏内链路：进图实际生成的街只用三档、浮动名单不扩、前排栋数不超上限
+##      （街的规模不由档位表/选池往上加）
 ##
 ## batch 准入：纯逻辑（CityGen 全静态纯函数读盘元数据），零 autoload 触碰。
 
@@ -22,10 +26,39 @@ const TestRunner := preload("res://tests/core/test_runner.gd")
 const CityGen := preload("res://modules/world/scripts/map/city_gen.gd")
 const SeqPlan := preload("res://modules/world/scripts/map/city_gen_seq.gd")
 const StreetLayout := preload("res://modules/world/scripts/map/city_gen_layout.gd")
+## 卡属性查询层：壳体卡的 def 推导与 dress 组装同一套算法（family(完整卡名)）
+const Cards := preload("res://modules/world/scripts/map/city_gen_cards.gd")
+## plan 物化的管线 def → 运行时 def 反查（物化层与它同口；未收录 = 纯视觉卡）
+const _BuildingGenAPI := preload("res://modules/building_gen/api.gd")
 
 const TIERS: Array[String] = ["hamlet", "village", "townlet", "town",
 		"burgh", "city", "capital", "metropolis"]
 const SEEDS: Array[int] = [11, 22, 33]
+
+## 纯视觉管线 def：在选池里出现、但**按设计**不物化成实体的卡（店面/酒馆/教堂/
+## 城防/驿站等暂无运行时实体的族）。选池里新出现的映射表外 def 必须在此显式登记
+## ——要么它本就只做视觉，要么补 `building_gen/api.gd` 的 `_PIPELINE_DEF_MAP`；
+## 两者都不做，就会重演"行政阶梯换 town_hall 后镇政厅悄悄失去实体"。
+const VISUAL_ONLY_DEFS: Array[String] = [
+	"abbey", "academy", "bakery", "belfry", "cathedral", "coach_house", "flower_shop",
+	"gatehouse", "library", "mage_tower", "mint", "observatory", "stable", "tavern",
+	"tower", "waystation", "windmill",
+	"shop", "shop_apothecary", "shop_books", "shop_butchery", "shop_carpenter",
+	"shop_jeweller", "shop_tailor", "shop_weapons",
+]
+
+## 游戏内各档前排栋数上限（不含两端城门楼）：回退"放开民居重复上限"后游戏内
+## 逐街实测的最大值。基线为 18/20/26，city 多的 1 栋来自选池里不同卡更多、去重
+## 落选更少，不是重复。街长不靠选池/浮动名单/重复同名卡往上加——楼不够多样时
+## 宁可街短；街的规模最终由聚落真实拥有的建筑决定。
+const INGAME_FRONT_CAP := {"townlet": 18, "town": 20, "city": 27}
+## 游戏内三档的浮动建筑名单（既有口径）：市政/科研/宗教/宫殿类的窗口首现不进
+## 游戏内，体量等级定档后再接。
+const INGAME_FLOATS := {
+	"townlet": ["abbey_w24", "cathedral_w8", "mage_tower_w8", "tower_w6"],
+	"town": ["cathedral_w16", "mage_tower_w8", "tower_w6"],
+	"city": ["cathedral_w16", "mage_tower_w8", "tower_w6", "library_w12"],
+}
 
 var _runner: TestRunner
 
@@ -37,6 +70,10 @@ func _ready() -> void:
 	_runner.add_test("产物: 8 档 × 3 seed 前排整格/零重叠/街宽内", _test_front_geometry)
 	_runner.add_test("产物: 8 档 × 3 seed 背景两排零重叠/不越街宽", _test_background_geometry)
 	_runner.add_test("产物: 8 档 × 3 seed 城门在两端 + 行政槽存在", _test_gates_and_admin)
+	_runner.add_test("物化: 各档行政槽可物化 + 池内映射表外 def 均已登记为纯视觉",
+			_test_materializable)
+	_runner.add_test("游戏内: 可达档 ⊆ 三档 + 浮动名单不扩 + 前排栋数不超上限",
+			_test_ingame_chain)
 	_runner.add_test("产物: 8 档 × 3 seed 街具同带互斥 + 契约键", _test_props_and_contract)
 	_runner.run()
 	print(_runner.summary())
@@ -168,6 +205,70 @@ func _test_gates_and_admin() -> void:
 					found = true
 					break
 			_runner.assert_true(found, "%s/%d 行政槽在产物中: %s" % [t, seed_v, admin])
+
+
+## 物化链不变量：plan 前排条目经 `def` 反查运行时 def 才会物化成 Building 实体
+## （工位/交互/注册表的宿主）。① 该档实际取用的行政卡必须能物化——行政厅是
+## hall 家族唯一的确定性场景宿主；② 选池/浮动/行政候选里映射表外的 def 必须在
+## VISUAL_ONLY_DEFS 里登记（静态全量检查，不靠 seed 取样）。
+func _test_materializable() -> void:
+	var widths: Dictionary = CityGen.card_widths()
+	for t: String in TIERS:
+		var admin := ""
+		for d: String in SeqPlan.TIERS[t]["admin"]:
+			if widths.has(d):
+				admin = d
+				break
+		var admin_def: String = admin.rsplit("_w", true, 1)[0]
+		_runner.assert_equal(_BuildingGenAPI.runtime_def_for_pipeline(admin_def), "grand_hall",
+				"%s 行政卡 %s 可物化为行政厅实体" % [t, admin])
+		var cards: Array = [StreetLayout.GATE_DEF]
+		for z: Variant in SeqPlan.ZONE_POOLS[t]:
+			cards.append_array(SeqPlan.ZONE_POOLS[t][z])
+		cards.append_array(SeqPlan.FLOAT_DEFS[t])
+		cards.append_array(SeqPlan.TIERS[t]["admin"])
+		var stray: Array[String] = []
+		for c: Variant in cards:
+			# def 推导与 dress 组装同口径：壳体卡按开口归族（family 吃完整卡名），
+			# 其余卡去 _wN——物化层拿到的就是这里算出的同一个 def
+			var card: String = str(c)
+			var def: String = Cards.family(card) if card.begins_with("shell_") \
+					else card.rsplit("_w", true, 1)[0]
+			if _BuildingGenAPI.runtime_def_for_pipeline(def).is_empty() \
+					and not VISUAL_ONLY_DEFS.has(def) and not stray.has(def):
+				stray.append(def)
+		stray.sort()
+		_runner.assert_true(stray.is_empty(),
+				"%s 池内映射表外 def 均已登记为纯视觉: %s" % [t, ", ".join(stray)])
+
+
+## 游戏内链路口径：进图实际生成的街（map_id → 档 + hash 种子，与
+## Hd2dStreetMap._apply_hd_layout 同式）。① 可达的档只有三档——其余五档只有
+## 出图工位用；② 三档的浮动名单不扩；③ 每条街的前排栋数不超过 INGAME_FRONT_CAP。
+func _test_ingame_chain() -> void:
+	var props: Dictionary = CityGen.prop_names()
+	var streets: Array = []   # [map_id, tier]
+	for mid: String in Hd2dStreetMap.DIRECT_LAYOUT_MAP_IDS:
+		streets.append([mid, "townlet"])   # 壳场景默认档（主街/村B）
+	for mid: String in Hd2dStreetMap.SETTLEMENT_TIERS:
+		streets.append([mid, str(Hd2dStreetMap.SETTLEMENT_TIERS[mid])])
+	_runner.assert_false(streets.is_empty(), "游戏内街清单非空")
+	for s: Variant in streets:
+		var tier := str(s[1])
+		var cap: int = int(INGAME_FRONT_CAP.get(tier, 0))
+		_runner.assert_true(cap > 0, "游戏内可达的档已登记上限: %s（%s）" % [tier, s[0]])
+		var plan: Dictionary = CityGen.generate(tier, hash("city:" + str(s[0])), props)
+		var n := 0
+		for b: Variant in plan["buildings"]:
+			if int(b["row"]) == 0 and str(b["card"]) != StreetLayout.GATE_DEF:
+				n += 1
+		_runner.assert_true(n <= cap, "%s（%s）前排 %d 栋 ≤ 上限 %d" % [s[0], tier, n, cap])
+	for tier: String in INGAME_FLOATS:
+		var cur: Array = (SeqPlan.FLOAT_DEFS[tier] as Array).duplicate()
+		var want: Array = (INGAME_FLOATS[tier] as Array).duplicate()
+		cur.sort()
+		want.sort()
+		_runner.assert_true(cur == want, "%s 浮动名单 = 游戏内既有口径（实 %s）" % [tier, cur])
 
 
 func _test_props_and_contract() -> void:

@@ -15,8 +15,11 @@ class_name Hd2dStreetMap
 ## 侧的公共机制，仅覆写密度/行走带/出口等参数——不经本类。
 
 ## 初始城市档（CityGen 八档链键名）：默认 townlet（主街/村B 同口径——创始人
-## "东西稍全、工区两三栋"）。八城薄实例按 city_profiles.json 的 size 各自设定；
-## 城市规模只是建筑数量问题——扩建=换档重生成
+## "东西稍全、工区两三栋"）。八城薄实例按 city_profiles.json 的 size 各自设定。
+## 档位布局是过渡期的视觉兜底：按档位表铺一条定长的街，**不是**城市规模的来源
+## ——街上有几栋楼、什么楼，应当是聚落真实建出来的建筑的投影（创始人 2026-11-26
+## 裁决：城市规模必须涌现，禁止为了大而大）。往游戏内加楼先解决重复度与体量，
+## 不靠换更大的档。
 @export var city_tier: String = "townlet"
 
 ## 布局驱动模式（city_layout 算法村）：非空时 3D 场景按
@@ -81,8 +84,8 @@ func _apply_hd_layout(hd: Node3D) -> void:
 		return
 	hd.set("layout_name", layout_name)
 	# 城市生成时机（创始人 2026-09-15：第一次进入该城市生成）——确定性
-	# 种子（城名哈希）→ 多局尽量一致；同存档每次进图同城。城市扩建 =
-	# 换档重生成（城墙自动前移，野地资源窗随之露出）
+	# 种子（城名哈希）→ 多局尽量一致；同存档每次进图同城。街宽由建筑排完的
+	# 自然跨度推导（建筑变多 → 墙前移 → 野地资源窗随之露出）
 	var plan: Dictionary = CityGen.generate(city_tier, hash("city:" + layout_name), CityGen.prop_names())
 	hd.set("layout_data", plan)
 

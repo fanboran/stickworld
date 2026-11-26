@@ -7,10 +7,14 @@ extends RefCounted
 
 ## 间距口径属主在排布域（产物级修复沿用同一间隙承诺）
 const StreetLayout := preload("res://modules/world/scripts/map/city_gen_layout.gd")
+## 卡属性查询层（壳体卡的 def 归族走 family，见 _step_assemble）
+const Cards := preload("res://modules/world/scripts/map/city_gen_cards.gd")
 
 ## 有门脸的建筑（门前短径 + 高件避让门脸）：店面/工坊/行政阶梯/驿站族
 const DOOR_DEFS := ["guildhall", "gatehouse", "shop", "tavern", "smithy1", "council_hall",
-	"town_hall", "governor_palace", "imperial_palace", "inn_post", "coach_house"]
+	"town_hall", "governor_palace", "imperial_palace", "inn_post", "coach_house",
+	"shop_butchery", "shop_carpenter", "shop_tailor", "shop_weapons", "shop_books",
+	"shop_jeweller", "shop_apothecary"]
 const GROUND_DEFS := ["barn", "cottage"]
 
 ## 街具（2026-09-16 创始人定案：小件全撤、常识重摆）——**每件道具必须有
@@ -167,7 +171,12 @@ static func _step_assemble(tier: String, seed_v: int, prop_fp: Dictionary,
 			continue
 		var base: String = d.rsplit("_w", true, 1)[0]
 		var z: float = 2.4 if base in GROUND_DEFS else 0.45 + fposmod(absf(float(p["x"])) * 0.618, 0.85)
-		buildings.append({"card": d, "def": base, "x": snappedf(float(p["x"]), 0.01),
+		# 壳体卡的功能由开口决定（door_win→cottage/house、door_forge→smithy1~4、
+		# gate→warehouse、open_stall→shop）：物化/归族用的 def 取 family(完整卡名)
+		# ——同张壳体卡在不同开口下是不同功能，def 不能只去 _wN（那样 door_forge
+		# 与门+窗的同壳卡归成同一 def）。外观仍走 card 字段的完整卡名，不变壳。
+		var def_f: String = Cards.family(d) if d.begins_with("shell_") else base
+		buildings.append({"card": d, "def": def_f, "x": snappedf(float(p["x"]), 0.01),
 			"cells": snappedf(float(p["w"]), 0.01), "row": 0,
 			"door": bool(p.get("door", false)) or base in DOOR_DEFS, "z": snappedf(z, 0.01)})
 	for row: int in [1, 2]:
@@ -176,7 +185,9 @@ static func _step_assemble(tier: String, seed_v: int, prop_fp: Dictionary,
 			# 背景 x 向上取 0.01（不用 snappedf）：装填链的标称间隙恰为 MIN_GAP，
 			# 向下取整会把间隙缩到 0.59（触发下游"零重叠保距"断言误报/修复级联）；
 			# 向上取整间隙只增不减，右缘最多 +0.01 格
-			buildings.append({"card": d2, "def": d2.rsplit("_w", true, 1)[0],
+			# def 同前排口径：壳体卡按开口归族（背景排虽不物化，def 口径不分排）
+			buildings.append({"card": d2,
+				"def": Cards.family(d2) if d2.begins_with("shell_") else d2.rsplit("_w", true, 1)[0],
 				"x": ceilf(float(b["x"]) * 100.0) / 100.0,
 				"cells": snappedf(float(b["w"]), 0.01),
 				"row": row, "door": false})

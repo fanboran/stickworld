@@ -105,6 +105,10 @@ SIZE_BASELINE = {
     "modules/units/scripts/stickman_entity.gd": 1323,
     "modules/world/scripts/camera/camera_rig.gd": 673,
     "modules/world/scripts/game_root.gd": 786,
+    # 入册理由：档位选池数据表属主（TIERS/ZONE_POOLS/FLOAT_DEFS/TALL2_*/GAP_*，
+    # 8 档 × 6 分区名单 + 壳体卡一换一替换位）——表为主体、逻辑薄，拆走表会让
+    # 选池真相源离开排布编排文件，增行须以「新档位/新分区条目」为单位显式进来
+    "modules/world/scripts/map/city_gen_seq.gd": 402,
     "modules/world/scripts/map/hd2d_map_base.gd": 951,
     "modules/world/scripts/setup/save_handler.gd": 515,
     "modules/world/scripts/setup/system_setup.gd": 474,

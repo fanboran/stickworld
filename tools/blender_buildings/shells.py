@@ -7,8 +7,8 @@
 `docs/技术/架构/建筑管线/建筑外观与建材正交设计.md` §一/§五）。
 
 四族材质的外观识别（同宽并排必须一眼可辨）：
-* thatch 茅草：无石勒脚、编笆墙 + 木柱木骨、低平茅草顶；只允许 1 层。
-* wood 木板：深色石勒脚 + 横向木板墙 + 木骨、木瓦顶；上层逐层外挑（jetty）。
+* thatch 茅草：无石勒脚、做旧抹灰编壁 + 木柱木骨、低平茅草顶；只允许 1 层。
+* wood 木板：深色石勒脚 + 底层横向木板；上层抹灰填充的露明木骨、前挑（jetty）、木瓦顶。
 * stone 石：厚墙（wt 28）+ 白石隅石/腰线、窄窗、石板顶；层数 2~4。
 * brick 砖：红砖墙 + 白石腰线/隅石、陶瓦顶；层数 2~5。
 
@@ -36,13 +36,15 @@ DOOR_SILL = B.DOOR_SILL
 SHELL_MATERIALS = {
     "thatch": dict(
         max_floors=1, min_floors=1,
-        walls="wattle", roof="thatch", frame="timber",
-        win_frame="timber",
+        walls="plaster_old", roof="thatch", frame="timber",
+        win_frame="timber", win_layout="single",
         footing=None, footing_h=0.0, wt=16.0,
         storeys=(205.0,), rise=96.0,
-        window_ground=B.WIN_LOW, window_upper=B.WIN_UP,
+        win_ground="cottage_square", win_upper="cottage_square",
         win_scale=1.0, upper_win_scale=1.0,
         quoins=None, belt=None, jetty=0.0,
+        # 墙 = 做旧抹灰的编壁（木骨间填灰泥）：与草顶拉开明度，整栋不再读成一只草筐
+        walls_upper="plaster_old",
         roof_thickness=18.0, roof_cap=(34.0, 14.0), roof_board=10.0,
         build_materials={"timber": 8, "thatch": 6},
         desc="木柱+编笆 / 茅草顶",
@@ -50,12 +52,14 @@ SHELL_MATERIALS = {
     "wood": dict(
         max_floors=3, min_floors=1,
         walls="plank_wall", roof="shingle", frame="timber",
-        win_frame="timber",
+        win_frame="timber", win_layout="single",
         footing="stone_dark", footing_h=16.0, wt=20.0,
         storeys=(205.0, 200.0, 200.0), rise=112.0,
-        window_ground=B.WIN_LOW, window_upper=B.WIN_UP,
+        win_ground="town_cross", win_upper="town_cross",
         win_scale=1.0, upper_win_scale=1.0,
         quoins=None, belt="timber", jetty=8.0,
+        # 上层 = 抹灰填充的露明木骨（挑台）：底层横木板留住「木纹」，上层靠明暗骨架出木构味
+        walls_upper="plaster",
         roof_thickness=14.0, roof_cap=(30.0, 14.0), roof_board=9.0,
         build_materials={"plank": 8, "stone": 2, "nail": 1},
         desc="木板墙+石勒脚 / 木瓦顶",
@@ -63,11 +67,12 @@ SHELL_MATERIALS = {
     "stone": dict(
         max_floors=4, min_floors=2,
         walls="stone", roof="slate", frame=None,
-        win_frame="iron",
+        # 窗框用细白石：与灰石墙同料的框在成图里和墙分不开，读不出窗洞的边
+        win_frame="white_stone", win_layout="stone",
         footing="stone_dark", footing_h=22.0, wt=28.0,
         storeys=(215.0, 205.0, 205.0, 205.0), rise=110.0,
-        window_ground=B.WIN_SIDE, window_upper=B.WIN_SIDE,
-        win_scale=0.92, upper_win_scale=0.88,
+        win_ground="stone_arch", win_upper="stone_arch",
+        win_scale=0.95, upper_win_scale=0.9,
         quoins="white_stone", belt="white_stone", jetty=0.0,
         roof_thickness=14.0, roof_cap=(28.0, 12.0), roof_board=8.0,
         build_materials={"stone": 10, "lime": 2},
@@ -76,11 +81,11 @@ SHELL_MATERIALS = {
     "brick": dict(
         max_floors=5, min_floors=2,
         walls="brick", roof="tile", frame=None,
-        win_frame="timber",
+        win_frame="timber", win_layout="single",
         footing="stone_dark", footing_h=20.0, wt=24.0,
         storeys=(220.0, 205.0, 205.0, 205.0, 205.0), rise=118.0,
-        window_ground=B.WIN_LOW, window_upper=B.WIN_UP,
-        win_scale=1.0, upper_win_scale=0.92,
+        win_ground="brick_arch", win_upper="brick_arch",
+        win_scale=1.0, upper_win_scale=0.95,
         quoins="white_stone", belt="white_stone", jetty=0.0,
         roof_thickness=15.0, roof_cap=(30.0, 15.0), roof_board=9.0,
         build_materials={"brick": 10, "tile": 4, "lime": 2},
@@ -90,10 +95,11 @@ SHELL_MATERIALS = {
 
 #: 壳体宽度档：D = 进深、door_w = 门宽、bays = 开间数（与 buildings.py 的尺度口径一致）。
 SHELL_TIERS = {
-    6: dict(D=144.0, door_w=48.0, bays=2),
-    8: dict(D=176.0, door_w=52.0, bays=2),
-    12: dict(D=208.0, door_w=56.0, bays=3),
-    16: dict(D=240.0, door_w=58.0, bays=4),
+    12: dict(D=192.0, door_w=52.0, bays=2),   # 5.0 米：2 开间 × 6 格
+    16: dict(D=208.0, door_w=52.0, bays=2),   # 6.7 米：2 开间 × 8 格
+    18: dict(D=224.0, door_w=56.0, bays=3),   # 7.6 米：3 开间 × 6 格
+    20: dict(D=224.0, door_w=56.0, bays=3),   # 8.4 米：3 开间
+    24: dict(D=240.0, door_w=56.0, bays=3),   # 10.1 米：3 开间 × 8 格
 }
 
 OPENINGS = ("door_win", "door_forge", "open_stall", "gate")
@@ -131,6 +137,30 @@ def _belt(b, W, D, z, mat):
                  bevel=B.BEV_BIG)
 
 
+def _window_row(m, W, bays, floor_z, ground=False, door_w=None, door_bay=0):
+    """按材质构造语言布窗（19 §5.4「材质不共享窗位」）。
+
+    * thatch：乡舍小方窗（2×2），一开间一扇；
+    * wood：城镇住宅十字窗（2×3，瘦高），一开间一扇、逐层齐；
+    * stone：石砌圆拱窗，上层隔一间开窗（窗位疏、与木/砖不同）；
+    * brick：砖砌弧拱 + 横楣，一开间一扇。
+    """
+    cs = B.bay_centers(W, bays)
+    bw = W / float(bays)
+    wins = []
+    for i, cx in enumerate(cs):
+        if ground and door_w is not None and i == door_bay:
+            continue
+        if m["win_layout"] == "stone" and not ground and i % 2 == 1:
+            continue
+        kind = m["win_ground"] if ground else m["win_upper"]
+        scale = m["win_scale"] if ground else m["upper_win_scale"]
+        w = B.win_rect(kind, bay_w=bw, floor_z=floor_z, w_scale=scale)
+        w["cx"] = cx
+        wins.append(w)
+    return wins
+
+
 def _ground_front(b, m, W, D, plinth_h, door_w, bays, opening, yf):
     """地面前墙开口与门/窗/炉口/大门几何；返回 (front_openings, extra, wins)。"""
     extra = {}
@@ -158,15 +188,15 @@ def _ground_front(b, m, W, D, plinth_h, door_w, bays, opening, yf):
         extra["gate_w"] = gw
         return front, extra, []
     # door_win / door_forge：门固定落 0 号开间；炉口占最后一开间（该开间不布窗）
-    dx, wins = B.bay_openings(W, bays, m["window_ground"], door_w=door_w,
-                              door_bay=0, floor_z=plinth_h,
-                              w_scale=m["win_scale"])
+    cs = B.bay_centers(W, bays)
+    dx = cs[0]
+    wins = _window_row(m, W, bays, plinth_h, ground=True, door_w=door_w,
+                       door_bay=0)
     front = [(dx, door_w, DOOR_SILL, DOOR_SILL + DOOR_H)] + B.win_holes(wins)
     B.step_stone(b, w=door_w + 32.0, depth=26.0, h=10.0, x=dx, y=yf - 18.0)
     if opening == "door_forge":
         wins = wins[:-1] if len(wins) > 1 else []
         front = [(dx, door_w, DOOR_SILL, DOOR_SILL + DOOR_H)]
-        cs = B.bay_centers(W, bays)
         fx = cs[-1]
         fw = min(86.0, W * 0.36)
         fz0 = plinth_h + 26.0
@@ -185,14 +215,33 @@ def _ground_front(b, m, W, D, plinth_h, door_w, bays, opening, yf):
     return front, extra, wins
 
 
+def _bay_rails(b, W, bays, wins, y_face, post=16.0):
+    """窗顶横楣贯通到所在开间两侧柱子的内皮（只画有窗的开间）。
+
+    单扇窗自带的木楣只比洞口宽一点，两头悬在灰泥上像一片帽檐；接到柱子上才读得出
+    木骨架的「梁」。柱位公式与 `timber_frame` 的竖柱同一条，别各算各的。"""
+    n = bays + 1
+    xs = [-W / 2.0 + post / 2.0 + (W - post) * i / float(n - 1) for i in range(n)]
+    for w in wins:
+        for i in range(n - 1):
+            if xs[i] - 1.0 <= w["cx"] <= xs[i + 1] + 1.0:
+                B._seg(b, "X", (0.0, y_face), -1.0, xs[i] + post / 2.0,
+                       xs[i + 1] - post / 2.0, -3.0, 5.0, w["z1"] - 2.0, w["z1"] + 8.0,
+                       "timber", bevel=B.BEV_MID)
+                break
+
+
 def _upper_storey(b, m, W, D, z, h, wins, y_face, y_center, depth, bays):
-    """上层：整层墙体（真洞）+ 木骨（木/茅草族）；石/砖不做木骨。"""
-    B.wall_panel(b, W, h, depth, m["walls"], 0.0, y_center, z,
+    """上层：整层墙体（真洞）+ 木骨（木/茅草族）；石/砖不做木骨。
+
+    墙面材质取 `walls_upper`（没给就沿用 `walls`）：木族底层横木板、上层抹灰木骨。"""
+    B.wall_panel(b, W, h, depth, m.get("walls_upper") or m["walls"], 0.0, y_center, z,
                  openings=B.win_holes(wins))
     if m["frame"]:
         B.timber_frame(b, W, h, m["frame"], (0.0, y_face), z, depth=7.0,
-                       post=14.0, top_band=16.0, bays=bays, braces=True,
+                       post=16.0, top_band=16.0, bays=bays, braces=True, side_braces=True,
                        openings=[(w["cx"], w["ow"]) for w in wins])
+        _bay_rails(b, W, bays, wins, y_face, post=16.0)
     for w in wins:
         B.put_window(b, w, w["cx"], y_face, frame_mat=m["win_frame"])
 
@@ -292,11 +341,12 @@ def assemble_shell(material="thatch", width_cells=8, floors=1,
                                          for w in ground_wins]
         B.timber_frame(b, W, storeys[0], m["frame"], (0.0, yf0), plinth_h,
                        depth=7.0, post=15.0, top_band=18.0, bays=bays,
-                       braces=True, openings=openings)
+                       braces=True, side_braces=True, openings=openings)
+        _bay_rails(b, W, bays, ground_wins, yf0, post=15.0)
     if m["quoins"]:
         B.quoins(b, W - 2.0 * wt, D, max(0.0, eave - plinth_h - 6.0),
                  m["quoins"], 0.0, yf0 + wt / 2.0, plinth_h + 4.0,
-                 size=22.0, step=46.0, front=False, sides=True)
+                 size=22.0, step=46.0, front=True, sides=True)
     if m["footing"]:
         gap = None
         if opening in ("door_win", "door_forge"):
@@ -310,8 +360,7 @@ def assemble_shell(material="thatch", width_cells=8, floors=1,
     for i in range(1, floors):
         z = zs[i]
         h = storeys[i]
-        wins = B.bay_openings(W, bays, m["window_upper"], floor_z=z,
-                              w_scale=m["upper_win_scale"])[1]
+        wins = _window_row(m, W, bays, z, ground=False)
         _upper_storey(b, m, W, D, z, h, wins, y_face[i], y_center[i],
                       depth[i], bays)
         if m["belt"] == "timber":
@@ -338,7 +387,8 @@ def assemble_shell(material="thatch", width_cells=8, floors=1,
                  ao_faces=(yf_top, D / 2.0), y=yc)
     gable_w = B.win_rect(B.WIN_GABLE, bay_w=roof_depth * 0.5, floor_z=eave)
     gable_w["u"] = -roof_depth * 0.14
-    B.gable_infill(b, W, roof_depth, m["rise"], m["walls"], z=eave,
+    # 山墙与顶层同一面墙（木族的山墙是抹灰木骨，不是底层的木板）
+    B.gable_infill(b, W, roof_depth, m["rise"], m.get("walls_upper") or m["walls"], z=eave,
                    thickness=14.0, y=yc,
                    hole=(gable_w["u"], gable_w["ow"], gable_w["z0"],
                          gable_w["z1"]))
@@ -354,29 +404,22 @@ def assemble_shell(material="thatch", width_cells=8, floors=1,
     # ---- 烟囱（forge 必有；木/石/砖门+窗壳体给一座；茅草门+窗/敞口不设）
     ch_x = None
     ch_w = 30.0
-    ch_top = eave + m["rise"] - 12.0
     if opening == "door_forge" and "forge_x" in extra:
         ch_x = extra["forge_x"]
         # 烟囱落在炉体**后方**（yf0+92）：不挡炉口视线，只在屋面以上露出
         ch_y = yf0 + 92.0
         ch_foot = 0.0
     elif material in ("wood", "stone", "brick"):
-        # 烟囱落在窗间墙垛上（不压窗洞）：顶层用上层窗列找空档；单层用门+窗找空档
-        if floors > 1:
-            top_wins = B.bay_openings(W, bays, m["window_upper"],
-                                      floor_z=zs[-1],
-                                      w_scale=m["upper_win_scale"])[1]
-            blocks = B.wall_blocks(0.0, None, top_wins)
-        else:
-            dx = B.bay_centers(W, bays)[0]
-            blocks = B.wall_blocks(dx, door_w, ground_wins)
-        gap_w, gx = B.free_gap(W / 2.0, blocks, pad=8.0)
-        ch_x = gx if gap_w >= 34.0 else 0.0
-        ch_w = max(20.0, min(30.0, gap_w - 6.0)) if gap_w < 34.0 else 30.0
-        ch_y = yf_top - 13.0
-        # wood 上层外挑：烟囱贴顶层前脸落脚，避免悬在首层墙外
-        ch_foot = zs[top_i] if jt > 0.0 else 0.0
+        # 烟囱立在屋面**里侧**（顶层前墙之后、前坡靠前的位置），柱身从地面砌起、藏在楼体里，
+        # 只从屋面上露出来。不许贴前脸：贴前脸会读成立面上的一根壁柱，还会挡窗。
+        # 取前坡约 1/4 进深处——再靠屋脊，露在屋面以上的高度就不够了。
+        ch_x = -W * 0.22
+        ch_w = 30.0
+        ch_y = yf_top + roof_depth * 0.24
+        ch_foot = 0.0
     if ch_x is not None:
+        # 柱顶压到屋脊之下（不抬剪影），但要比所在处的屋面高出足够的可见段
+        ch_top = eave + m["rise"] - 4.0
         ch_roof = B.gable_roof_z(eave, m["rise"], roof_depth / 2.0 + over,
                                  ch_y, y_ridge=yc)
         B.chimney(b, ch_w, 28.0, ch_top,
@@ -406,8 +449,8 @@ def assemble_shell(material="thatch", width_cells=8, floors=1,
         "roof_t": m["roof_thickness"],
         "door": (door_w, DOOR_H) if opening != "open_stall" else None,
         "bays": bays,
-        "window": (B.win_rect(m["window_ground"])["ow"],
-                   B.WINDOW_SPEC[m["window_ground"]]["h"]),
+        "window": (B.win_rect(m["win_ground"])["ow"],
+                   B.WINDOW_SPEC[m["win_ground"]]["h"]),
         "chimney_x": ch_x,
         "material_desc": m["desc"],
         # §八 竖向拼接预留：标准层段重复 + 端头收口一次。base = 地面段（含勒脚/开口），
@@ -443,37 +486,36 @@ def assemble_shell(material="thatch", width_cells=8, floors=1,
 #: L1 推荐矩阵（内容驱动，覆盖设计 §五 的功能映射；其余组合用 assemble_shell 现生成）。
 #: 默认门+窗卡覆盖材质 × 代表性宽度 × 层数；开口变体只补 L2 映射真正用到的组合。
 SHELL_STREET = []
-for _mat, _widths in (("thatch", (6, 8, 12, 16)), ("wood", (6, 8, 12, 16)),
-                      ("stone", (8, 12, 16)), ("brick", (8, 12, 16))):
+for _mat, _widths in (("thatch", (12, 16, 18, 20, 24)), ("wood", (12, 16, 18, 20, 24)),
+                      ("stone", (12, 16, 18, 20, 24)), ("brick", (12, 16, 18, 20, 24))):
     _m = SHELL_MATERIALS[_mat]
     for _fc in range(_m["min_floors"], _m["max_floors"] + 1):
         for _wc in _widths:
             SHELL_STREET.append((_mat, _wc, _fc, DEFAULT_OPENING))
-# 开口变体：锻造 Lv1→Lv4 链 + 市集 + 仓储/军事大门（设计 §五 的映射）
+# 开口变体：锻造 Lv1→Lv4 链 + 市集 + 仓储/军事大门（块宽 18 / 24 格，组合后落 S3）
 SHELL_STREET += [
-    ("thatch", 8, 1, "door_forge"),   # smithy Lv1
-    ("wood", 8, 2, "door_forge"),     # smithy Lv2
-    ("stone", 12, 2, "door_forge"),   # smithy Lv3
-    ("brick", 12, 3, "door_forge"),   # smithy Lv4
-    ("thatch", 8, 1, "open_stall"),   # market
-    ("wood", 8, 2, "gate"),           # warehouse
-    ("stone", 12, 2, "gate"),         # stone warehouse / barracks
-    ("brick", 12, 3, "gate"),         # 砖族大门（材质覆盖）
+    ("thatch", 18, 1, "door_forge"),   # smithy Lv1
+    ("wood", 18, 2, "door_forge"),     # smithy Lv2
+    ("stone", 24, 2, "door_forge"),    # smithy Lv3
+    ("brick", 24, 3, "door_forge"),    # smithy Lv4
+    ("thatch", 18, 1, "open_stall"),   # market
+    ("wood", 18, 2, "gate"),           # warehouse
+    ("stone", 24, 2, "gate"),          # stone warehouse / barracks
+    ("brick", 24, 3, "gate"),          # 砖族大门
 ]
 
 #: 方案评审用样板（w8 逐层并排 + 四种开口各一；不全量烘）。
 SHELL_SAMPLES = [
-    ("thatch", 8, 1, "door_win"),
-    ("wood", 8, 1, "door_win"), ("wood", 8, 2, "door_win"),
-    ("wood", 8, 3, "door_win"),
-    ("stone", 8, 2, "door_win"), ("stone", 8, 3, "door_win"),
-    ("stone", 8, 4, "door_win"),
-    ("brick", 8, 2, "door_win"), ("brick", 8, 3, "door_win"),
-    ("brick", 8, 4, "door_win"), ("brick", 8, 5, "door_win"),
-    ("thatch", 8, 1, "open_stall"),
-    ("wood", 8, 2, "door_forge"),
-    ("wood", 8, 2, "gate"),
-    ("stone", 12, 2, "gate"),
+    ("thatch", 18, 1, "door_win"),
+    ("wood", 18, 1, "door_win"), ("wood", 18, 2, "door_win"),
+    ("wood", 18, 3, "door_win"),
+    ("stone", 18, 2, "door_win"), ("stone", 18, 3, "door_win"),
+    ("stone", 18, 4, "door_win"),
+    ("brick", 18, 2, "door_win"), ("brick", 18, 3, "door_win"),
+    ("brick", 18, 4, "door_win"), ("brick", 18, 5, "door_win"),
+    ("thatch", 18, 1, "open_stall"),
+    ("wood", 18, 2, "door_forge"),
+    ("stone", 24, 2, "gate"),
 ]
 
 

@@ -82,7 +82,11 @@ const _PIPELINE_DEF_MAP := {
 	"smithy_lv4": {"defs": ["smithy4"], "width": 12},
 	"warehouse": {"defs": ["warehouse"], "width": 16},
 	"barracks": {"defs": ["barracks"], "width": 12},
-	"grand_hall": {"defs": ["guildhall", "council_hall", "governor_palace",
+	# 行政阶梯五级同壳：L1 议事小屋 council_hall → L2 镇政厅/L3 城市政厅 town_hall
+	# → L4 总督府 governor_palace → L5 帝国宫殿 imperial_palace（CityGen 按档取
+	# admin 槽卡，见 city_gen_seq.TIERS）。缺任何一级，该档的行政厅就只剩 3D 卡、
+	# 没有实体——镇政厅工人没有岗位落点（settlement 的 hall 家族配对靠 def_id）
+	"grand_hall": {"defs": ["guildhall", "council_hall", "town_hall", "governor_palace",
 			"imperial_palace"], "width": 12},
 	"timber_cottage": {"defs": ["house", "townhouse", "rowhouse"], "width": 10},
 	# 草棚外壳兜底族：无专属运行时场景的卡（村舍/仓棚/驿站/药房/谷仓）共用

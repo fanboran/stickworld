@@ -11,6 +11,17 @@ extends Node
 ##     --out="F:/.../temp/city8tier" [--tiers=all|hamlet,town] \
 ##     [--seeds=11,22,33] [--cams=3] [--zoom=1.0]
 ##
+## 聚焦某张卡（新装配器/立面变体卡入库后的游戏内特写；产物名带卡名）::
+##   ... --focus=shop_books_w8 --tiers=town,burgh,city --cams=2
+##
+## 游戏内真实街（档与种子取自 Hd2dStreetMap：主街/村B = 壳场景默认 townlet，
+## l1_settlement_* 查 SETTLEMENT_TIERS，种子 = hash("city:"+map_id)），与进图同源::
+##   ... --maps=all --cams=3       （产物 = <map_id>_x<机位>.png）
+##
+## 固定机位（格）：不按街宽等分取机位，逐个对准给定 x——改前/改后同机位对照
+## （街宽变了机位也不变）::
+##   ... --maps=hd2d_street,l1_settlement_01 --camx=0,120
+##
 ## 依赖：烘卡元数据走 Hd2dAPI 检索链（temp 优先 → modules 随包镜像），无
 ## Blender 工作区也能出图；3D 世界与卡资产在 modules/hd2d/assets/tex/。
 
@@ -18,6 +29,7 @@ extends Node
 const CityGen := preload("res://modules/world/scripts/map/city_gen.gd")
 const SeqPlan := preload("res://modules/world/scripts/map/city_gen_seq.gd")
 const HD2D_WORLD := preload("res://modules/hd2d/api.gd").WORLD_SCENE
+const StreetMap := preload("res://modules/world/scripts/map/hd2d_street_map.gd")
 
 ## 街景机位视宽（格）：zoom 1.0 下 1920×1080 视宽 = 1080·16:9/(24·1.0) ≈ 80 格
 const VIEW_HALF_CELLS := 40.0
@@ -29,6 +41,13 @@ var _tiers: Array = []
 var _seeds: Array = []
 var _cams := 3
 var _zoom := 1.0
+## 聚焦卡名（--focus=<卡名>）：设了就不沿街等分取机位，改为逐个对准前排里该卡的
+## 建筑——新卡入库后的游戏内特写入口（每配置最多 _cams 张）
+var _focus := ""
+## 游戏内真实街（--maps=<map_id,…>，all = 全部）：设了就不走 --tiers/--seeds
+var _maps: Array = []
+## 固定机位 x（格，--camx=0,120）：设了就不按街宽等分取机位
+var _camx: Array = []
 
 
 func _ready() -> void:
@@ -48,11 +67,22 @@ func _ready() -> void:
 	var prop_set: Dictionary = CityGen.prop_names()
 	var t0 := Time.get_ticks_usec()
 	var n_shots := 0
-	for tier: String in _tiers:
-		for seed_v: int in _seeds:
-			n_shots += await _shoot_config(tier, seed_v, prop_set)
+	var jobs: Array = []   # {tier, seed, stem}
+	if _maps.is_empty():
+		for tier: String in _tiers:
+			for seed_v: int in _seeds:
+				jobs.append({"tier": tier, "seed": seed_v, "stem": "%s_s%d" % [tier, seed_v]})
+	else:
+		for mid: String in _maps:
+			var tier_m := "townlet"   # 壳场景默认值（主街/村B 同口径）
+			if StreetMap.SETTLEMENT_TIERS.has(mid):
+				tier_m = str(StreetMap.SETTLEMENT_TIERS[mid])
+			jobs.append({"tier": tier_m, "seed": hash("city:" + mid), "stem": mid})
+	for job: Dictionary in jobs:
+		n_shots += await _shoot_config(str(job["tier"]), int(job["seed"]), prop_set,
+				str(job["stem"]))
 	print("[city8] 完成 %d 张 / %d 配置，用时 %.1fs -> %s" % [
-		n_shots, _tiers.size() * _seeds.size(),
+		n_shots, jobs.size(),
 		float(Time.get_ticks_usec() - t0) / 1000000.0, _out_dir])
 	get_tree().quit(0)
 
@@ -71,11 +101,30 @@ func _parse_args() -> void:
 			_cams = int(a.get_slice("=", 1))
 		elif a.begins_with("--zoom="):
 			_zoom = float(a.get_slice("=", 1))
+		elif a.begins_with("--focus="):
+			_focus = a.get_slice("=", 1)
+		elif a.begins_with("--maps="):
+			var mv: String = a.get_slice("=", 1)
+			_maps = _ingame_map_ids() if mv == "all" else mv.split(",")
+		elif a.begins_with("--camx="):
+			for cx: String in a.get_slice("=", 1).split(","):
+				_camx.append(float(cx))
 
+
+## 游戏内全部街的 map_id（主街/村B + 八个 L1 聚落）
+func _ingame_map_ids() -> Array:
+	var ids: Array = []
+	for mid: String in StreetMap.DIRECT_LAYOUT_MAP_IDS:
+		ids.append(mid)
+	for mid: String in StreetMap.SETTLEMENT_TIERS:
+		ids.append(mid)
+	return ids
 
 ## 单配置出图：生成 plan → 独立世界摆街 → 沿街机位截图 → 释放。
-## 返回本配置出图张数。
-func _shoot_config(tier: String, seed_v: int, prop_set: Dictionary) -> int:
+## stem = 产物名前缀（档_s种子 或 map_id）。返回本配置出图张数。
+func _shoot_config(tier: String, seed_v: int, prop_set: Dictionary, stem: String = "") -> int:
+	if stem.is_empty():
+		stem = "%s_s%d" % [tier, seed_v]
 	# 与游戏宿主同一生成链（Hd2dStreetMap._apply_hd_layout 同款调用式）
 	var plan: Dictionary = CityGen.generate(tier, seed_v, prop_set)
 	var front := 0
@@ -92,6 +141,35 @@ func _shoot_config(tier: String, seed_v: int, prop_set: Dictionary) -> int:
 	add_child(w)
 	await _settle(SETTLE_BUILD)
 	w.set_cam_zoom(_zoom)
+	if not _focus.is_empty():
+		# 聚焦模式：机位逐个对准前排里的目标卡（产物 = <tier>_s<seed>_<卡名>_x<格>.png）
+		var xs: Array = []
+		for b: Variant in plan["buildings"]:
+			if int(b["row"]) == 0 and str(b["card"]) == _focus:
+				xs.append(float(b["x"]))
+		if xs.is_empty():
+			print("[city8] %s seed=%d 前排无 %s，跳过" % [tier, seed_v, _focus])
+			remove_child(w)
+			w.free()
+			return 0
+		var nf := 0
+		for i in mini(_cams, xs.size()):
+			w.set_cam_x(xs[i])
+			await _settle(SETTLE_CAM)
+			await _shot("%s_%s_x%d" % [stem, _focus, int(round(xs[i]))], _out_dir)
+			nf += 1
+		remove_child(w)
+		w.free()
+		return nf
+	if not _camx.is_empty():
+		# 固定机位：逐个对准给定 x（改前/改后同机位对照）
+		for cx: float in _camx:
+			w.set_cam_x(cx)
+			await _settle(SETTLE_CAM)
+			await _shot("%s_x%d" % [stem, int(round(cx))], _out_dir)
+		remove_child(w)
+		w.free()
+		return _camx.size()
 	# 机位：沿前排跨度等分取 _cams 个（视角半宽 40 格，两端各收半个视宽防出界）
 	var half: float = float(plan["width_cells"]) * 0.5
 	var lo: float = -half + VIEW_HALF_CELLS * 0.5
@@ -107,7 +185,7 @@ func _shoot_config(tier: String, seed_v: int, prop_set: Dictionary) -> int:
 		seen[key] = true
 		w.set_cam_x(cx)
 		await _settle(SETTLE_CAM)
-		await _shot("%s_s%d_x%d" % [tier, seed_v, key], _out_dir)
+		await _shot("%s_x%d" % [stem, key], _out_dir)
 		n += 1
 	remove_child(w)
 	w.free()

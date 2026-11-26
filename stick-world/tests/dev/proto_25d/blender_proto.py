@@ -50,6 +50,7 @@ if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 
 import buildings as B  # noqa: E402  只读导入
+import props as P  # noqa: E402  只读导入（店种立面变体卡的 props.DRESS 配方）
 import shells as S  # noqa: E402  材质族壳体装配器（正交设计 L1）
 
 # 台基/勒脚不生成（创始人 2026-09-15：地面灰白台基别烘进卡）——墙脚原本砌在
@@ -131,7 +132,29 @@ STREET = [
     # cathedral 补 w8 小礼拜堂档（CATHEDRAL_TIERS 有 8/12/16 三档，此前只烘了 16）
     ("cathedral", 8),
     ("abbey", 24),   # 大修道院（左塔右翼楼超宽连体，2026-09-16 创始人立项）
+    # 16 格宽档：3 层街屋/连排街屋/行会厅（装配器 TOWNHOUSE/ROWHOUSE/GUILDHALL_TIERS
+    # 早已支持 16 格，此前只烘了 12 格——city+ 的宽立面与富商材质档）
+    ("townhouse", 16),
+    ("rowhouse", 16),
+    ("guildhall", 16),
+    # 店种立面变体卡（载体 shop[8] + props.DRESS 的 shop_* 配方，道具烘进同一张卡；
+    # 识别元素见《聚落等级与建筑分级》§四）。三元组第三项 = 配方名，
+    # 卡名 = <配方名>_w<格>（如 shop_books_w8）
+    ("shop", 8, "shop_books"),
+    ("shop", 8, "shop_weapons"),
+    ("shop", 8, "shop_apothecary"),
+    ("shop", 8, "shop_tailor"),
+    ("shop", 8, "shop_carpenter"),
+    ("shop", 8, "shop_butchery"),
+    ("shop", 8, "shop_jeweller"),
 ]
+
+#: 立面变体卡的道具溢出幅度（× 网格宽）：0.20 恰为 8 格店的出檐比（52/256），道具
+#: 留在出檐之下、卡面不因道具变宽——道具出了卡面会与相邻的卡穿插（探针默认
+#: 0.30 是"堆在屋前"的读法，卡上不成立）
+DRESS_SPILL = 0.20
+#: 立面变体卡的道具种子（确定性；与城市布局默认 seed 同源）
+DRESS_SEED = 611036
 
 #: glow 卡里当作"自发光窗/火"的材质名（其余一律压成纯黑，加色叠加下不可见）
 GLOW_MATS = {"glass", "glass_win", "lamp", "fire", "ember", "candle", "torch"}
@@ -177,6 +200,23 @@ SHELL_SET = os.environ.get("SHELL_SET", "samples").strip().lower()
 #: 壳体卡点名过滤（调试/返工单卡）：SHELL_ONLY=shell_wood_f2_w8,...
 SHELL_ONLY = [s.strip() for s in os.environ.get("SHELL_ONLY", "").split(",")
               if s.strip()]
+
+#: 按卡名精确过滤：设 BAKE_CARDS=shop_books_w8,townhouse_w16 时只烘这几张（STREET
+#: 其余条目跳过）。与 BAKE_ONLY 的区别：后者按 def 名过滤，同名 def 的其它宽度档
+#: 与变体卡会被一并重烘——PNG 带 TAA 噪声，重烘即改字节，入库后是无谓的二进制
+#: 变动。增量模式口径同 BAKE_ONLY（cards.json 合并写回、不出 glb/report）。
+BAKE_CARDS = [s.strip() for s in os.environ.get("BAKE_CARDS", "").split(",")
+              if s.strip()]
+
+
+def _entry_name(row):
+    """STREET 条目 → (def 名, 格数, 立面配方名或 None)。二元组无配方。"""
+    return (tuple(row) + (None,))[:3]
+
+
+def _entry_card(name, wc, kind):
+    """条目的卡名：带配方的变体卡以配方名命名（shop_books_w8），否则 def_w格。"""
+    return "%s_w%d" % (kind or name, wc)
 
 
 # ------------------------------------------------------------------ 场景
@@ -411,12 +451,47 @@ def _verts_of(me, kill_mats):
     return vs
 
 
+def _measure_all(objs):
+    """多对象合并包围盒（与 B.measure 同构：各轴 (min, max)，世界坐标）。"""
+    xs, ys, zs = [], [], []
+    for o in objs:
+        mw = o.matrix_world
+        for v in o.data.vertices:
+            p = mw @ v.co
+            xs.append(p.x)
+            ys.append(p.y)
+            zs.append(p.z)
+    return {"x": (min(xs), max(xs)), "y": (min(ys), max(ys)),
+            "z": (min(zs), max(zs))}
+
+
+def _dress_object(ob, spec, kind, width_cells):
+    """立面变体卡：给建筑挂 props.DRESS 配方，道具成独立对象、与建筑同位（烘卡时
+    两个对象同帧入镜——道具进同一张卡）。占地/锚点仍按建筑本体算。"""
+    mx = B.measure(ob)
+    d = spec.get("door")
+    pb = B.Builder("props_%s_w%d" % (kind, width_cells))
+    placed = P.dress(pb, kind, spec.get("grid_w", width_cells * 32), mx["y"][0],
+                     seed=DRESS_SEED, door_x=spec.get("door_x", 0.0),
+                     door_w=(d[0] if d else 0.0), spill=DRESS_SPILL)
+    print("[dress] %s_w%d 落位 %d 件: %s" % (kind, width_cells, len(placed),
+          ", ".join("%s@%.0f" % (n, x) for (n, x, _y) in placed)))
+    pob = pb.to_object()
+    pob.location = ob.location.copy()
+    return pob
+
+
 def layout():
-    """沿 X 摆开一条街；返回 [{def,cells,obj,spec,origin}]。"""
+    """沿 X 摆开一条街；返回 [{card,def,cells,obj,pob,spec,origin}]。
+    pob = 立面变体卡的道具对象（无配方的条目为 None）。"""
     built = []
     cursor = 0.0
-    for (name, wc) in STREET:
+    for row in STREET:
+        name, wc, kind = _entry_name(row)
+        card = _entry_card(name, wc, kind)
         if BAKE_ONLY and name not in BAKE_ONLY:
+            continue
+        if BAKE_CARDS and card not in BAKE_CARDS:
             continue
         if name not in B.ASSEMBLERS:
             print("[SKIP] 无装配器: %s" % name)
@@ -424,14 +499,17 @@ def layout():
         ob, spec = B.ASSEMBLERS[name](wc)
         _strip_shadow_faces(ob)
         _ground_shift(ob)
+        pob = _dress_object(ob, spec, kind, wc) if kind else None
         bpy.context.view_layer.update()
-        m = B.measure(ob)
+        m = _measure_all([o for o in (ob, pob) if o is not None])
         width = m["x"][1] - m["x"][0]
         bx = cursor + width / 2.0
         ob.location.x = bx - (m["x"][0] + m["x"][1]) / 2.0
+        if pob is not None:
+            pob.location.x = ob.location.x   # 道具随建筑平移（同一局部坐标系）
         bpy.context.view_layer.update()
-        built.append({"def": name, "cells": wc, "obj": ob, "spec": spec,
-                      "origin": Vector((bx, 0.0, 0.0))})
+        built.append({"card": card, "def": kind or name, "cells": wc, "obj": ob,
+                      "pob": pob, "spec": spec, "origin": Vector((bx, 0.0, 0.0))})
         cursor = bx + width / 2.0 + 4.0
     return built
 
@@ -513,11 +591,20 @@ def _flat_mat(name, color, emission=False, strength=0.0):
 def bake_cards(entry, cam):
     """把单栋建筑烘成两张透明底卡（albedo / glow），返回卡的元数据。"""
     ob = entry["obj"]
+    pob = entry.get("pob")
+    # 立面变体卡：道具对象与建筑同帧入镜（取景/发光/夜档都按两个对象的并集算）
+    objs = [ob] if pob is None else [ob, pob]
+
+    def _slots():
+        return [s for o in objs for s in o.material_slots]
+
     origin = entry["origin"]
     right, up = B.cam_axes(YAW, TILT)
     fwd = -(right.cross(up))
 
-    pts = B.shape_points(ob, skip_ground=False)
+    pts = []
+    for o in objs:
+        pts += B.shape_points(o, skip_ground=False)
     us = [p.dot(right) for p in pts]
     vs = [p.dot(up) for p in pts]
     u0, u1 = min(us) - PAD, max(us) + PAD
@@ -544,7 +631,7 @@ def bake_cards(entry, cam):
     # 只留本体可见
     saved_hide = {}
     for other in bpy.data.objects:
-        if other.type == "MESH" and other is not ob:
+        if other.type == "MESH" and other not in objs:
             saved_hide[other] = other.hide_render
             other.hide_render = True
 
@@ -556,7 +643,7 @@ def bake_cards(entry, cam):
     bpy.ops.render.render(write_still=True)
 
     # -- glow 层：自发光材质留白，其余压黑（加色叠加下黑=透明）--
-    slots = [s.material for s in ob.material_slots]
+    slots = [s.material for s in _slots()]
     glow_repl = []
     hit = []
     for mat in slots:
@@ -566,11 +653,11 @@ def bake_cards(entry, cam):
             hit.append(nm)
         else:
             glow_repl.append(_flat_mat(nm + "_dark", (0.0, 0.0, 0.0)))
-    for i, s in enumerate(ob.material_slots):
+    for i, s in enumerate(_slots()):
         s.material = glow_repl[i]
     sc.render.filepath = glow_png
     bpy.ops.render.render(write_still=True)
-    for i, s in enumerate(ob.material_slots):
+    for i, s in enumerate(_slots()):
         s.material = slots[i]
     for m in glow_repl:
         bpy.data.materials.remove(m)
@@ -589,12 +676,12 @@ def bake_cards(entry, cam):
             night_repl.append(_night_glow_mat(mat, NIGHT_CRYSTAL_RGB, NIGHT_CRYSTAL_FAC))
         else:
             night_repl.append(None)
-    for i, s in enumerate(ob.material_slots):
+    for i, s in enumerate(_slots()):
         if night_repl[i] is not None:
             s.material = night_repl[i]
     sc.render.filepath = night_png
     bpy.ops.render.render(write_still=True)
-    for i, s in enumerate(ob.material_slots):
+    for i, s in enumerate(_slots()):
         if night_repl[i] is not None:
             s.material = slots[i]
     for m in [x for x in night_repl if x is not None]:
@@ -658,7 +745,7 @@ def report(built, cards):
             if m:
                 mats.add(m.name)
         m = B.measure(e["obj"])
-        per[e["def"] + "_w%d" % e["cells"]] = {
+        per[e["card"]] = {
             "tris": tri, "verts": len(me.vertices), "mat_slots": len(me.materials),
             "w": round(m["x"][1] - m["x"][0], 1), "h": round(m["z"][1] - m["z"][0], 1),
             "d": round(m["y"][1] - m["y"][0], 1),
@@ -727,14 +814,22 @@ def main():
               % (c["card"], c["px"][0], c["px"][1], c["anchor"][0], c["anchor"][1],
                  c["anchor"][2], ",".join(c["glow_mats"]) or "-"))
 
-    if BAKE_ONLY or BAKE_SHELLS:
+    if BAKE_ONLY or BAKE_CARDS or BAKE_SHELLS:
         # 增量模式：只合并写回 cards.json，不碰 glb / build_report 全量产物
         merged = merge_cards(cards)
         with open(os.path.join(OUT_DIR, "cards.json"), "w", encoding="utf-8") as f:
             json.dump(merged, f, ensure_ascii=False, indent=1)
+        # 增量模式标签：三种过滤可叠加（BAKE_ONLY 按 def / BAKE_CARDS 按卡名 /
+        # BAKE_SHELLS 壳体卡集合）
+        tags = []
+        if BAKE_ONLY:
+            tags.append("BAKE_ONLY=(%s)" % ",".join(BAKE_ONLY))
+        if BAKE_CARDS:
+            tags.append("BAKE_CARDS=(%s)" % ",".join(BAKE_CARDS))
+        if BAKE_SHELLS:
+            tags.append("壳体卡集合=%s" % SHELL_SET)
         print("[proto] %s本批 %d 卡，合并后共 %d 条 -> cards.json"
-              % ("BAKE_ONLY=(%s) " % ",".join(BAKE_ONLY) if BAKE_ONLY
-                 else "壳体卡集合=%s " % SHELL_SET, len(cards), len(merged)))
+              % ((" ".join(tags) + " ") if tags else "", len(cards), len(merged)))
     else:
         export_glb(built)
         rep = report(built, cards)

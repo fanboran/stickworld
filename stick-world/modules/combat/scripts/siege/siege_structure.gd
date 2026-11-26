@@ -40,6 +40,8 @@ const BUILDING_KINDS: Array = [KIND_WALL, KIND_GATE, KIND_HOUSE, "wall_end"]
 const PASSAGE_KINDS: Array = [KIND_LADDER, KIND_TOWER]
 ## 攀登通道纵深余量（px）：通道放行时在自身 z_span 两侧再外扩的量
 const PASSAGE_DEPTH_PAD: float = 12.0
+## 攀登通道 x 余量（px）：通道 x 带在自身 half_w 两侧再外扩的量
+const PASSAGE_X_PAD: float = 30.0
 ## 城门视觉卡（gatehouse 烘卡——城门楼）
 const GATE_CARD := "gatehouse_w8"
 ## 视觉件装配库（器械木构件/碎块/破门洞；同模块 preload）
@@ -245,20 +247,32 @@ func _in_z_span(y: float, pad: float = 0.0) -> bool:
 	return y >= zs.x - pad and y <= zs.y + pad
 
 
-## 该 (x, y) 处是否有攀登通道（云梯/已展开的攻城塔开点；墙段死亡=墙本体移出
-## 障碍表）。y 缺省 NAN = 不看纵深，只量 x（原口径）；给了 y 则还须落在本结构
-## 纵深带外扩 PASSAGE_DEPTH_PAD 内——通道只在自己的纵深带内放行，别处纵深的
-## 墙不因场上有活云梯而开门。
-func has_passage_at(x: float, y: float = NAN) -> bool:
+## 本结构在纵深 y 上是不是一个开着的攀登通道（存活云梯/已展开攻城塔，且 y 落在
+## 本结构纵深带外扩 PASSAGE_DEPTH_PAD 内）。y 缺省 NAN = 不看纵深。
+## 通道只在自己的纵深带内放行——别处纵深的墙不因场上有活云梯而开门。运动链
+## 钳边按它找「被挡障碍那一纵深上的通道器械」，has_passage_at 也以它为前提。
+func is_passage_at_depth(y: float = NAN) -> bool:
 	if is_dead():
 		return false
 	if not (kind in PASSAGE_KINDS):
 		return false
 	if kind == KIND_TOWER and not deployed:
 		return false
-	if not is_nan(y) and not _in_z_span(y, PASSAGE_DEPTH_PAD):
-		return false
-	return absf(global_position.x - x) <= half_w + 30.0
+	return is_nan(y) or _in_z_span(y, PASSAGE_DEPTH_PAD)
+
+
+## 攀登通道的 x 半宽（px）：结构中心两侧这么宽是它的通道 x 带。
+## 通道 x 带的算法只此一处——has_passage_at 量「x 是否落在通道带内」，运动链
+## 钳边量「通道带与被挡障碍的障碍带是否相接」，都从这里取。
+func passage_half_span() -> float:
+	return half_w + PASSAGE_X_PAD
+
+
+## 该 (x, y) 处是否有攀登通道（云梯/已展开的攻城塔开点；墙段死亡=墙本体移出
+## 障碍表）：该纵深上本结构是开着的通道（is_passage_at_depth），且 x 落在本结构
+## 的通道 x 带内。y 缺省 NAN = 不看纵深，只量 x。
+func has_passage_at(x: float, y: float = NAN) -> bool:
+	return is_passage_at_depth(y) and absf(global_position.x - x) <= passage_half_span()
 
 
 func _on_died() -> void:

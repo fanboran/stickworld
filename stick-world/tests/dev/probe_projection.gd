@@ -20,9 +20,10 @@ extends Node
 ##   B 落地        2D 直绘件的绘制锚点贴其地面的 3D 投影 |dy| ≤ 4px；
 ##                 3D 视觉体包围盒底面贴 y=0
 ##   C 左攻右守    攻方单位/器械在墙线左侧；城内建筑左缘在墙线右侧；守方单位
-##                 全在墙线右侧。攻方越线只有落在已展开攀登通道的纵深带内才合法
-##                 （经通道登城；通道带口径同运动链放行）——这部分另计一行
-##                 「经通道越线」，不判红；带外越线才算错侧
+##                 在墙线右侧。双方越线都只有落在已展开攀登通道的纵深带内才合法
+##                 （攻方经通道登城、守军经通道出城；通道带口径同运动链放行）
+##                 ——这部分按阵营各另计一行「经通道越线」（0 人也打），不判红；
+##                 带外越线才算错侧
 ##   D 墙贯穿      墙段 z 并集覆盖 [地平线, 行走带前缘]，缝只允许门洞带
 ##   E 在画        双方单位落视口内的数量（构图裁量，不计退出码）
 
@@ -294,13 +295,12 @@ func _check_wall_span(map: Node2D, walls: Array, base: float, horizon: float) ->
 			bad.size(), "；".join(gap_txt) if not gap_txt.is_empty() else "无", gates.size()])
 
 
-## 单位：侧别 / 在画 / billboard 跟手。攻方越线落在已展开通道纵深带内的记「经通道
-## 越线」（合法登城，另计一行），其余越线为错侧；守方越线一律错侧
+## 单位：侧别 / 在画 / billboard 跟手。越线 = 攻方到了墙线右、守方到了墙线左。
+## 越线且落在已展开通道纵深带内的记「经通道越线」（攻方登城、守军出城；按阵营
+## 各另计一行，0 人也打），其余越线为错侧
 func _check_units(map: Node2D, cam3: Camera3D, base: float, wall_x: float, vps: Vector2) -> void:
 	var char_map: Dictionary = map.get("_char_map")
 	var n_bad := 0
-	var n_via := 0            # 经通道越线的攻方人数（合法，不判红）
-	var via_z: Array = []     # 这些单位越线处所属通道的 z（格），去重
 	for pair in [[1, _arena.get("_attacker"), "攻"], [2, _arena.get("_defender"), "守"]]:
 		var faction: int = pair[0]
 		var want_left: bool = faction == 1
@@ -308,6 +308,8 @@ func _check_units(map: Node2D, cam3: Camera3D, base: float, wall_x: float, vps: 
 		var alive := 0
 		var onscreen := 0
 		var max_lag := 0.0
+		var n_via := 0            # 本方经通道越线的人数（合法，不判红）
+		var via_z: Array = []     # 这些单位越线处所属通道的 z（格），去重
 		for u in pair[1]:
 			if u == null or not is_instance_valid(u) or u.is_dead():
 				continue
@@ -321,10 +323,15 @@ func _check_units(map: Node2D, cam3: Camera3D, base: float, wall_x: float, vps: 
 			if ch != null and is_instance_valid(ch):
 				lag = (Hd2dPlacement.to_screen(cam3, ch.get("_pos")) - e).length()
 				max_lag = maxf(max_lag, lag)
+			# 错侧 = 越线且不在任何已展开通道的纵深带内；越线且在带内 = 经通道越线。
+			# 判据是取样时刻的快照：只看单位此刻在墙线哪一侧、此刻在不在通道纵深
+			# 带内——适用时刻 = 列阵分镜 4.2s（云梯已架、城门未破）。越线后走出
+			# 通道纵深带的单位、破门后经门洞越线的单位都会被记成错侧，更晚取样
+			# 会误报
 			var left: bool = g.x < wall_x
 			var bad: bool = left != want_left
 			var mark: String = ""
-			if bad and faction == 1:
+			if bad:
 				var via: Node = _passage_at_depth(g.y)
 				if via != null:
 					bad = false
@@ -342,19 +349,23 @@ func _check_units(map: Node2D, cam3: Camera3D, base: float, wall_x: float, vps: 
 				% [pair[2], onscreen, alive, _min_max_x(pair[1], wall_x, true),
 				_min_max_x(pair[1], wall_x, false), max_lag])
 		print("[PROJ]     " + " ".join(rows))
-		if faction == 1 and n_via > 0:
-			var z_txt: Array = []
+		# 经通道越线另计一行、不判红——双方各一行，0 人也打（验收按这一行机检人数）
+		var z_txt: String = ""
+		if not via_z.is_empty():
+			var z_parts: Array = []
 			for z in via_z:
-				z_txt.append("%.1f" % z)
-			print("[PROJ]     经通道越线 %d 人（通道 z=%s）" % [n_via, "、".join(z_txt)])
+				z_parts.append("%.1f" % z)
+			z_txt = "（通道 z=%s）" % "、".join(z_parts)
+		print("[PROJ]     %s方经通道越线 %d 人%s" % [pair[2], n_via, z_txt])
 	if n_bad > 0:
 		_flag("C 左攻右守")
-	print("[PROJ]   (! = 错侧，^ = 经通道越线，° = 出画；攻方越线须落在通道纵深带内，守方不得越线)")
+	print("[PROJ]   (! = 错侧，^ = 经通道越线，° = 出画；双方越线都须落在已展开通道纵深带内，带外越线为错侧)")
 
 
-## 纵深 y（画布 px）上已展开的攀登通道（活云梯/已展开攻城塔），没有则 null。
-## 直接借运动链放行口径 has_passage_at——传结构自身 x，x 条件恒真，只剩
-## 「活云梯或已展开塔 ∧ 落在其纵深带内」；判据与 clamp_x 同源，不会各说各话
+## 纵深 y（画布 px）上已展开的攀登通道器械（活云梯/已展开攻城塔），没有则 null。
+## 直接借运动链放行口径 is_passage_at_depth（「活云梯或已展开塔 ∧ 落在其纵深带
+## 内」——钳边按它找被挡障碍那一纵深上的通道器械），判据与 clamp_x 同源，不会
+## 各说各话
 func _passage_at_depth(y: float) -> Node:
 	var battle: Node = _arena.get("_battle")
 	if battle == null or not is_instance_valid(battle) or not battle.has_method("get_siege"):
@@ -365,7 +376,7 @@ func _passage_at_depth(y: float) -> Node:
 	for s in siege.structures:
 		if s == null or not is_instance_valid(s):
 			continue
-		if s.has_passage_at((s as Node2D).global_position.x, y):
+		if s.is_passage_at_depth(y):
 			return s
 	return null
 

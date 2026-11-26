@@ -269,9 +269,9 @@ func _cw(card: String) -> float:
 ## opts：{ skyline: bool }（远景剪影档）。返回卡 MeshInstance3D（null = 无此卡/
 ## 贴图缺失）——调用方持有引用自行管理损毁表现（visible/free）。
 func spawn_card_at(card: String, x_px: float, y_px: float, opts: Dictionary = {}) -> Node3D:
-	# 换算常量与 spawn_nature_card_at 同字面（24px/格、纵深基线 516）
-	var x: float = x_px / 24.0
-	var z: float = (y_px - 516.0) / 24.0
+	# 换算走投影契约（Hd2dPlacement）
+	var x: float = Hd2dPlacement.px_to_cells(x_px)
+	var z: float = Hd2dPlacement.ground_z(y_px)
 	if w._cards.has(card):
 		var mi: MeshInstance3D = _spawn_card(card, x, z, bool(opts.get("skyline", false)), 0.0)
 		if mi != null:

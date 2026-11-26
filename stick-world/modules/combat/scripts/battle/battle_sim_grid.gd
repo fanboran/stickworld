@@ -193,12 +193,13 @@ func clip_axis(sid: int, is_x: bool, delta: float, vx: float, vy: float) -> void
 						ny = minf(ny, oy - half_h * 2.0)
 					else:
 						ny = maxf(ny, oy + half_h * 2.0)
-	# 攻城障碍钳边（攻城战：墙/门/房/行进中塔在 x 跨度上挡通行；云梯/
-	# 攻城塔开攀登通道放行——城门/墙段破坏后天然通道，判定在宿主子域）
+	# 攻城障碍钳边（攻城战：墙/门/房/行进中塔在 x 跨度上挡通行，只挡自身
+	# 纵深带——传单位 y；云梯/攻城塔开攀登通道放行，同样只在通道自己的纵深
+	# 带内；城门/墙段破坏后天然通道，判定在宿主子域）
 	if is_x and siege_host != null and siege_host.has_method("get_siege"):
 		var siege: Variant = siege_host.get_siege()
 		if siege != null and siege.has_method("clamp_x"):
-			nx = siege.clamp_x(px, nx, half_w)
+			nx = siege.clamp_x(px, nx, half_w, py)
 	s.pos_x[sid] = nx
 	s.pos_y[sid] = ny
 

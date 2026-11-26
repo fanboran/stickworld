@@ -3543,6 +3543,63 @@ DRESS = {
         ("glass_lantern", 1, dict()),
         ("staff_rack", -1, dict()),
     ],
+    # ---- 店种立面配方（载体 shop，烘成立面变体卡；识别元素见《聚落等级与建筑分级》
+    # §四）。全部由现有道具组合，不新造几何。
+    #
+    # 预算（8 格店面）：门占左开间，右开间是整面橱窗——门右侧净宽约 156px，加出檐
+    # 之下的 52px（`dress(spill=0.20)`，道具不出卡面）。落地件按**登记占位宽**
+    # （WIDTH × GAME_SCALE）排布，预算只够 1~2 件；所以每种店的辨识件是：彩色
+    # 雨篷（大色块，红/蓝/赭）或橱窗陈列（挂在橱窗玻璃前），落地件作辅证。
+    # 雨篷登记宽 152 排不进预算，配方里用 `pack_w` 按实际宽度占位。
+    # 列表从前到后即优先级，宽度不够时从尾部丢弃。
+    #: 书店：蓝雨篷 + 卷轴架 + 立牌
+    "shop_books": [
+        ("awning", 1, dict(w=112.0, pack_w=112.0, z=168.0, cloth="cloth_blue")),
+        ("scroll_rack", 1, dict(w=46.0, h=78.0)),
+        ("standing_board", 1, dict(w=36.0, h=58.0)),
+        ("chest", 1, dict(w=40.0, h=34.0)),
+    ],
+    #: 兵器铺：红雨篷 + 兵器架 + 木桶
+    "shop_weapons": [
+        ("awning", 1, dict(w=112.0, pack_w=112.0, z=168.0, cloth="cloth_red")),
+        ("weapon_rack", 1, dict(w=64.0, h=100.0)),
+        ("barrel", 1, dict(r=14.0, h=40.0)),
+        ("shield_plaque", 1, dict(z=120.0)),
+    ],
+    #: 药剂店：赭雨篷 + 瓶架 + 立牌
+    "shop_apothecary": [
+        ("awning", 1, dict(w=112.0, pack_w=112.0, z=168.0, cloth="cloth_ochre")),
+        ("potion_bottles", 1, dict(w=52.0, h=56.0)),
+        ("standing_board", 1, dict(w=36.0, h=58.0)),
+        ("herb_rack", 1, dict(w=54.0, z=124.0)),
+    ],
+    #: 裁缝铺：晾衣绳（橱窗前）+ 布柜 + 布匹箱
+    "shop_tailor": [
+        ("clothesline", 1, dict(x0=-10.0, x1=86.0, z=118.0, items=3)),
+        ("chest", 1, dict(w=48.0, h=36.0, d=32.0)),
+        ("crate", 1, dict(s=36.0, h=30.0)),
+        ("hanging_sign", 1, dict(w=44.0, h=34.0, z=200.0, board_mat="cloth_blue")),
+    ],
+    #: 木匠铺：橱窗工具架 + 板料堆 + 木箱
+    "shop_carpenter": [
+        ("tools_rack", 1, dict(w=50.0, z=126.0)),
+        ("plank_pile", 1, dict(w=56.0, n=6)),
+        ("crate", 1, dict(s=38.0, h=30.0)),
+        ("ladder", 1, dict(h=96.0)),
+    ],
+    #: 肉铺：红雨篷 + 大案台
+    "shop_butchery": [
+        ("awning", 1, dict(w=112.0, pack_w=112.0, z=168.0, cloth="cloth_red")),
+        ("market_table", 1, dict(w=84.0)),
+        ("barrel", 1, dict(r=14.0, h=40.0)),
+    ],
+    #: 珠宝行：蓝招牌 + 托盘小柜 + 立牌
+    "shop_jeweller": [
+        ("hanging_sign", 1, dict(w=44.0, h=34.0, z=200.0, board_mat="cloth_blue")),
+        ("chest", 1, dict(w=52.0, h=40.0, d=36.0)),
+        ("standing_board", 1, dict(w=36.0, h=58.0)),
+        ("lantern", 1, dict(s=15.0, h=24.0)),
+    ],
 }
 
 #: 道具落地占位宽（建模尺寸，未乘 GAME_SCALE）——排布用，宁可略宽也不要重叠。
@@ -3757,7 +3814,9 @@ def pack_sides(W, items, door_x, door_w, gap=14.0, spill=0.30, clear=10.0,
 
     out = []
     for (name, side, kw) in items:
-        w = WIDTH.get(name, 40.0) * scale
+        # pack_w：配方显式给占位宽（模型单位），覆盖登记表——登记宽按道具默认
+        # 尺寸量定，配方把道具做窄时按登记宽排会白占位、把同侧后件挤掉
+        w = kw.get("pack_w", WIDTH.get(name, 40.0)) * scale
         if name in SPAN:                       # 跨度件：按自身跨度算占位
             w = abs(kw.get("x1", 0.0) - kw.get("x0", 0.0)) * scale + 20.0
         if name in SPAN:
@@ -3795,7 +3854,7 @@ def pack_sides(W, items, door_x, door_w, gap=14.0, spill=0.30, clear=10.0,
 
 def dress(b, kind, W, front_y, seed=0, door_x=0.0, door_w=50.0, y_jitter=4.0,
           scale=GAME_SCALE, max_items=None, wall_y=None, wall_depth=None,
-          reserved=None, flush_reserved=None):
+          reserved=None, flush_reserved=None, spill=0.30):
     """给一个立面挂上该类型的全部道具。
 
     参数
@@ -3805,6 +3864,9 @@ def dress(b, kind, W, front_y, seed=0, door_x=0.0, door_w=50.0, y_jitter=4.0,
     W        : 建筑网格宽（格 × 32）
     front_y  : 建筑**包围盒最外沿** y（= measure(ob)["y"][0]）；落地道具摆在它 -Y 侧
     seed     : 确定性种子（建议与建筑的 seed 派生同源）
+    spill    : 道具可溢出立面两端的幅度（× W）。探针默认 0.30（"堆在屋前"）；
+               烘成立面卡时收小——道具出了卡面会与邻卡穿插（店种配方用 0.20，
+               即出檐比 52/256，道具留在出檐之下）
     wall_y   : 真实前墙面 y（推荐传 `-spec["depth"]/2`）。挂墙件贴它而不是最外沿
     wall_depth : 从 `front_y` 往建筑内退多少才是墙面（与 `wall_y` 二选一，`wall_y` 优先）
     reserved : 装配器**自带前场家什已占的 x 区间** [(x0, x1), ...]；落地件绕开，只补空位
@@ -3828,7 +3890,7 @@ def dress(b, kind, W, front_y, seed=0, door_x=0.0, door_w=50.0, y_jitter=4.0,
         half = door_w / 2.0 + WALL_PORCH[kind]
         flush_reserved = [(-half, half)]
     plan = pack_sides(W, items, door_x, door_w, scale=scale, reserved=reserved,
-                      flush_reserved=flush_reserved)
+                      flush_reserved=flush_reserved, spill=spill)
     flush_y = wall_y_of(kind, W, front_y, wall_y, wall_depth) - 4.0
     placed = []
     for (pname, x, side, kw) in plan:
@@ -3836,6 +3898,7 @@ def dress(b, kind, W, front_y, seed=0, door_x=0.0, door_w=50.0, y_jitter=4.0,
         if fn is None:
             continue
         p = dict(kw)
+        p.pop("pack_w", None)         # 占位宽只管排布，不传给道具构造器
         zz = p.pop("z", 0.0)          # 挂墙件可自带 z 偏移（如晾衣绳挂高）
         if pname in FLUSH:
             y = flush_y

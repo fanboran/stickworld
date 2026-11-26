@@ -94,9 +94,10 @@ func _test_step_zone_queues() -> void:
 				_runner.assert_true(widths.has(d), "%s/%s 队列卡已烘: %s" % [tier, z, d])
 				seen[d] = int(seen.get(d, 0)) + 1
 			for d: String in seen:
-				# 同名卡张数 ≤ 该 def 的每区重复上限（DUP_CAP：民居成片、地标唯一）
-				_runner.assert_true(int(seen[d]) <= SeqPlan.dup_cap(d),
-						"%s/%s 同名卡 ≤ 重复上限: %s×%d" % [tier, z, d, seen[d]])
+				# 同名卡去重：每区至多 1 张；2 层卡（连排街屋同款相邻）至多 2 张
+				var cap: int = 2 if SeqPlan.TALL2_DEFS.has(d.rsplit("_w", true, 1)[0]) else 1
+				_runner.assert_true(int(seen[d]) <= cap,
+						"%s/%s 同名卡 ≤ 去重上限: %s×%d" % [tier, z, d, seen[d]])
 
 
 func _test_step_build_sequences() -> void:

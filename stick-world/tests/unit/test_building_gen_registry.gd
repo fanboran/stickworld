@@ -59,13 +59,16 @@ func _test_unknown_def_null() -> void:
 
 
 func _test_runtime_def_lookup() -> void:
-	# 命中：铁匠四卡各归当级运行时壳（lv2~4 场景注册后解禁）；其余多卡共壳
+	# 命中：铁匠四卡各归当级运行时壳（lv2~4 场景注册后解禁）；其余多卡共壳；
+	# 行政阶梯五级（L1~L5）同归 grand_hall——缺一级，该档行政厅就没有实体
 	var hits := {
 		"smithy1": "smithy_lv1", "smithy2": "smithy_lv2",
 		"smithy3": "smithy_lv3", "smithy4": "smithy_lv4",
 		"warehouse": "warehouse",
 		"barracks": "barracks",
-		"guildhall": "grand_hall", "imperial_palace": "grand_hall",
+		"guildhall": "grand_hall", "council_hall": "grand_hall",
+		"town_hall": "grand_hall", "governor_palace": "grand_hall",
+		"imperial_palace": "grand_hall",
 		"house": "timber_cottage", "rowhouse": "timber_cottage",
 		"cottage": "placeholder", "inn_post": "placeholder",
 	}

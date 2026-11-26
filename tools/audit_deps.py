@@ -163,6 +163,18 @@ def read(path: str) -> str:
         return ""
 
 
+# 本文件自己的类名声明：`class_name X`。只认这一处名字，声明行其余部分照常算引用
+_CLASS_DECL = re.compile(r"^(\s*class_name\s+)\w+", re.M)
+
+
+def file_idents(code_no_str: str) -> set:
+    """正文里出现过的全部标识符（整词）。
+
+    本文件 `class_name X` 声明里的 X 不算对外引用——只抹掉声明的名字、保留同一行的其余
+    部分（`class_name X extends Y` 里的 Y 仍是引用）。"""
+    return set(re.findall(r"\w+", _CLASS_DECL.sub(r"\1", code_no_str)))
+
+
 # 1. 收集每个模块声明的 class_name
 class_name_owner = {}   # class_name -> (module, rel_path)
 for dirpath, dirs, files in os.walk(ROOT):
@@ -219,13 +231,14 @@ for dirpath, dirs, files in os.walk(ROOT):
         if re.search(r'["\']res://core/', code_keep_str):
             deps.add("core")
 
+        # 类名引用：本文件的标识符只切一次，再逐类名查表。整词等价于 `\bCN\b`（标识符
+        # 两端不是 \w 就是词边界）。不要按「每个类名重拼一遍正文再搜索」写——那是
+        # 文件数 × 类名数 × 行数，仓库上千个脚本后跑不完。
+        idents = file_idents(code_no_str)
         for cn, (owner_mod, owner_rel) in class_name_owner.items():
             if owner_mod == mod:
                 continue
-            body = "\n".join(
-                l for l in code_no_str.split("\n")
-                if not re.match(r"^\s*class_name\s+" + re.escape(cn) + r"\b", l))
-            if re.search(r"\b" + re.escape(cn) + r"\b", body):
+            if cn in idents:
                 deps.add(owner_mod)
 
         deps.discard("core")    # core 是基础设施，不计入环

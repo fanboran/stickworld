@@ -12,6 +12,9 @@ signal test_done(code: int)
 ##   ⑤ 城门 = 胜利目标：破门切巷战阶段（战斗不因破门结束）
 ##   ⑥ StrongholdForm.form_of：三战形参数（营地=野战无结构 / 要塞=墙+门+器械 /
 ##      城镇=巷战房群）
+##   ⑦ 攀登通道对双方开放：通道按被挡的那道障碍判——守方在通道纵深带内出城、
+##      攻方与守方在同一通道反向越带、攻城塔展开位、相接的边界、民居照旧全挡、
+##      云梯被拆即关口、不传纵深不放开双向
 
 @warning_ignore("shadowed_global_identifier")
 const TestRunner := preload("res://tests/core/test_runner.gd")
@@ -36,6 +39,7 @@ func _ready() -> void:
 	_runner.add_test("攻城: 钳边纵深带与带沿", _test_clamp_depth)
 	_runner.add_test("攻城: 破门切巷战阶段", _test_gate_phase)
 	_runner.add_test("攻城: 三战形参数表", _test_forms)
+	_runner.add_test("攻城: 攀登通道对双方开放", _test_passage_bidirectional)
 	_runner.run()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
@@ -88,7 +92,10 @@ func _test_clamp_and_passage() -> void:
 	var battle := _make_battle()
 	var siege: ScriptSiegeBattle = ScriptSiegeBattle.new(battle)
 	var wall: Node = ScriptStructure.make("wall", 2, 0.0, 0.0, 800.0, null)
-	var ladder: Node = ScriptStructure.make("ladder", 1, -128.0, 0.0, 800.0, null)
+	# 云梯贴墙（要塞战形 x_off −2 格）：通道 x 带 [−112, −16] 与墙带 [−64, 64] 的
+	# 左沿重叠。离得再远就够不着墙带——如 x=−128 时带 [−176, −80] 与墙带隔着
+	# 16px，开不了墙
+	var ladder: Node = ScriptStructure.make("ladder", 1, -64.0, 0.0, 800.0, null)
 	siege.register_structure(wall)
 	siege.register_structure(ladder)
 	# 墙段（half_w 40）+ 单位半宽 24 = 带宽 64：从左试走被截停在墙左沿 -64
@@ -97,9 +104,18 @@ func _test_clamp_and_passage() -> void:
 	# 从右侧试走截停在右沿 +64
 	var stopped_r: float = siege.clamp_x(200.0, -200.0, 24.0)
 	_runner.assert_true(absf(stopped_r - 64.0) < 0.01, "墙段右沿截停（实得 %.0f）" % stopped_r)
-	# 云梯带内放行（正在登城）
-	var via_ladder: float = siege.clamp_x(-200.0, -128.0, 24.0)
-	_runner.assert_true(absf(via_ladder - (-128.0)) < 0.01, "云梯带内放行（实得 %.0f）" % via_ladder)
+	# 云梯开通道放行（正在登城；本用例不传纵深 = 只按试走终点的 x 判）。
+	# 云梯带内：越墙左沿那一试走的终点落在通道 x 带内 → 不钳；进带后靠「已在
+	# 带内放行」走完——逐帧从带外压进带内、穿过墙带
+	var first_in: float = siege.clamp_x(-64.0, -61.6, 24.0)
+	_runner.assert_true(absf(first_in - (-61.6)) < 0.01,
+			"云梯带内：从墙带左沿压进带内的试走放行（实得 %.1f）" % first_in)
+	var walked_via: float = _walk(siege, -200.0, 2.4, 170, NAN)
+	_runner.assert_true(walked_via > 64.0, "云梯带内：逐帧从带外压进带内、穿过墙带（实得 %.1f）" % walked_via)
+	# 云梯带外：一步跨过通道 x 带的试走（终点落在通道带外）照旧钳在墙带左沿
+	var jumped: float = siege.clamp_x(-70.0, 60.0, 24.0)
+	_runner.assert_true(absf(jumped - (-64.0)) < 0.01,
+			"云梯带外：一步跨过通道 x 带的试走钳在左沿（实得 %.0f）" % jumped)
 	# 已在带内的人放行（出生重叠不卡死）
 	var inside: float = siege.clamp_x(10.0, 30.0, 24.0)
 	_runner.assert_true(absf(inside - 30.0) < 0.01, "带内单位放行（实得 %.0f）" % inside)
@@ -114,10 +130,12 @@ func _test_clamp_and_passage() -> void:
 ##   墙段 x=0、锚点 y=774（z 10.75 格）、run 纵深 [504, 1044]（z −0.5→22 格，
 ##   deploy 的注入写法——跨度必须是正的画布 y，≤0 会被当成没给）；
 ##   云梯 x=−64（x_off −2 格 × 32）、锚点 y=996（z 20 格）——通道 x 带
-##   [−112, −16] 与墙带 [−64, 64] 的左沿重叠，攻方从左沿登城。
+##   [−112, −16] 与墙带 [−64, 64] 的左沿重叠，双方经这里越墙。
 ## 取样单位半宽 24 → 墙带 [−64, 64]、墙段挡人的纵深 [480, 1068]。
-## with_ladder = false 只落墙段。返回 {"wall": 节点, "ladder": 节点或 null}
-func _make_depth_fixture(siege: ScriptSiegeBattle, with_ladder: bool) -> Dictionary:
+## with_ladder = false 只落墙段；ladder_x = 云梯落位（缺省贴墙位）。
+## 返回 {"wall": 节点, "ladder": 节点或 null}
+func _make_depth_fixture(siege: ScriptSiegeBattle, with_ladder: bool,
+		ladder_x: float = -64.0) -> Dictionary:
 	var wall = _runner.track_node(ScriptStructure.make("wall", 2, 0.0, 516.0, 2316.0, null))
 	wall.position = Vector2(0.0, 774.0)
 	wall.vis_z0_px = 504.0
@@ -125,8 +143,8 @@ func _make_depth_fixture(siege: ScriptSiegeBattle, with_ladder: bool) -> Diction
 	siege.register_structure(wall)
 	var ladder = null
 	if with_ladder:
-		ladder = _runner.track_node(ScriptStructure.make("ladder", 1, -64.0, 516.0, 2316.0, null))
-		ladder.position = Vector2(-64.0, DEPTH_LADDER)
+		ladder = _runner.track_node(ScriptStructure.make("ladder", 1, ladder_x, 516.0, 2316.0, null))
+		ladder.position = Vector2(ladder_x, DEPTH_LADDER)
 		siege.register_structure(ladder)
 	return {"wall": wall, "ladder": ladder}
 
@@ -244,6 +262,125 @@ func _test_clamp_depth() -> void:
 			"前置：钳边结果存回 float32 确实落进沿内一丝（沿 %.6f，存回 %.6f）" % [edge_true, store[0]])
 	var stored: float = _walk(siege_e, store[0], -2.4, 40, DEPTH_WALL_ONLY, store)
 	_runner.assert_true(absf(stored - edge_true) < 0.01, "存回舍入后持续压向带沿仍停在沿上（实得 %.6f）" % stored)
+
+
+## 攀登通道对双方开放：通道按「被挡的那道障碍」判，不按「试走终点落在器械自身
+## 的 x 带内」判。
+## 为什么按障碍判而不是按器械判：云梯/攻城塔立在墙的外侧，器械自身的通道 x 带
+## （中心 ± passage_half_span）只够得着墙带的攻方一沿。按器械判时，守方从城内
+## 压到墙带右沿，试走终点离器械还远，永远判「无通道」钳在沿上——守军出不了城，
+## 「出城拆器械」的敌序列形同虚设。通道是墙上的口子：某段纵深上有器械的通道
+## x 带与这道障碍的障碍带相接，这道障碍在该纵深就是口子，谁越都放行。
+func _test_passage_bidirectional() -> void:
+	# ① 守方在云梯纵深带内，从墙带右沿向左试走：不钳
+	var siege_a := _new_siege()
+	var fa: Dictionary = _make_depth_fixture(siege_a, true)
+	var out_step: float = siege_a.clamp_x(70.0, 60.0, 24.0, DEPTH_LADDER)
+	_runner.assert_true(absf(out_step - 60.0) < 0.01,
+			"守方在云梯纵深带内从墙带右沿向左试走放行（实得 %.0f）" % out_step)
+	# 运动链实跑路径：单位先在通道纵深外被钳停在右沿 64，再挪进通道纵深带——
+	# 从沿上起步的逐帧试走也要出得去
+	var out_walk: float = _walk(siege_a, 64.0, -2.4, 170, DEPTH_LADDER)
+	_runner.assert_true(out_walk < -64.0, "守方从墙带右沿逐帧出城、穿过墙带（实得 %.1f）" % out_walk)
+	# 同一单位在云梯纵深带外 → 钳住（口子只开在通道的纵深）
+	var held_step: float = siege_a.clamp_x(70.0, 60.0, 24.0, DEPTH_WALL_ONLY)
+	_runner.assert_true(absf(held_step - 64.0) < 0.01,
+			"同一试走在云梯纵深带外钳在右沿（实得 %.0f）" % held_step)
+	var held_walk: float = _walk(siege_a, 200.0, -2.4, 170, DEPTH_WALL_ONLY)
+	_runner.assert_true(absf(held_walk - 64.0) < 0.01,
+			"云梯纵深带外逐帧压向墙带始终停在右沿（实得 %.1f）" % held_walk)
+	# ② 同一通道、两个方向：攻方从左侧越带，守方反向越带——逐帧交替试走都放行
+	var att_x: float = -200.0
+	var def_x: float = 200.0
+	for i in 170:
+		att_x = siege_a.clamp_x(att_x, att_x + 2.4, 24.0, DEPTH_LADDER)
+		def_x = siege_a.clamp_x(def_x, def_x - 2.4, 24.0, DEPTH_LADDER)
+	_runner.assert_true(att_x > 64.0, "攻方经通道从左侧越带（实得 %.1f）" % att_x)
+	_runner.assert_true(def_x < -64.0, "守方在同一通道反向越带（实得 %.1f）" % def_x)
+	# ③ 云梯被拆 → 口子关上，守方又钳在右沿
+	fa["ladder"].get_node("HealthComponent").take_damage(9999.0, null)
+	var closed_r: float = siege_a.clamp_x(70.0, 60.0, 24.0, DEPTH_LADDER)
+	_runner.assert_true(absf(closed_r - 64.0) < 0.01, "云梯被拆后守方又钳在右沿（实得 %.0f）" % closed_r)
+
+	# ④ 不传纵深（旧调用面）保守：纵深未知不放开双向——守方照旧钳在右沿；攻方
+	#    越沿那一试走的终点落在通道 x 带内才放行（见「钳边挡通行与通道放行」）
+	var siege_b := _new_siege()
+	_make_depth_fixture(siege_b, true)
+	var noy_r: float = siege_b.clamp_x(70.0, 60.0, 24.0)
+	_runner.assert_true(absf(noy_r - 64.0) < 0.01, "不传纵深：守方试走照旧钳在右沿（实得 %.0f）" % noy_r)
+	var noy_walk: float = _walk(siege_b, 200.0, -2.4, 170, NAN)
+	_runner.assert_true(absf(noy_walk - 64.0) < 0.01,
+			"不传纵深：守方逐帧压向墙带始终停在右沿（实得 %.1f）" % noy_walk)
+
+	# ⑤ 已展开攻城塔同样是通道，同样双向：贴墙展开位（离墙心 80 + 墙半宽 40 =
+	#    120px），通道 x 带 [−184, −56] 与墙带 [−64, 64] 重叠 8px。行进中它是障碍
+	#    而不是通道——攻方停在塔身左沿、守方停在墙带右沿
+	var siege_c := _new_siege()
+	_make_depth_fixture(siege_c, false)
+	var tower: Node2D = _runner.track_node(
+			ScriptStructure.make("tower", 1, -120.0, 516.0, 2316.0, null))
+	tower.position = Vector2(-120.0, DEPTH_LADDER)
+	siege_c.register_structure(tower)
+	var march_l: float = siege_c.clamp_x(-200.0, -60.0, 24.0, DEPTH_LADDER)
+	_runner.assert_true(absf(march_l - (-178.0)) < 0.01,
+			"攻城塔行进中是障碍：攻方停在塔身左沿（实得 %.0f）" % march_l)
+	var march_r: float = siege_c.clamp_x(70.0, 60.0, 24.0, DEPTH_LADDER)
+	_runner.assert_true(absf(march_r - 64.0) < 0.01,
+			"攻城塔行进中不开通道：守方停在右沿（实得 %.0f）" % march_r)
+	tower.set("deployed", true)
+	var tower_l: float = _walk(siege_c, -200.0, 2.4, 170, DEPTH_LADDER)
+	_runner.assert_true(tower_l > 64.0, "攻城塔展开后攻方经通道越带（实得 %.1f）" % tower_l)
+	var tower_r: float = _walk(siege_c, 200.0, -2.4, 170, DEPTH_LADDER)
+	_runner.assert_true(tower_r < -64.0, "攻城塔展开后守方经同一通道反向越带（实得 %.1f）" % tower_r)
+
+	# ⑥ 相接的边界：通道 x 带右端正好接上墙带左沿（云梯 x=−112 → 带 [−160, −64]）
+	#    算相接、双向放行；再远 1px（x=−113 → 带 [−161, −65]）接不上，双向照旧钳住
+	var siege_d := _new_siege()
+	_make_depth_fixture(siege_d, true, -112.0)
+	var touch_r: float = siege_d.clamp_x(70.0, 60.0, 24.0, DEPTH_LADDER)
+	_runner.assert_true(absf(touch_r - 60.0) < 0.01, "通道带正好接上墙带左沿：守方放行（实得 %.0f）" % touch_r)
+	var touch_l: float = siege_d.clamp_x(-70.0, -60.0, 24.0, DEPTH_LADDER)
+	_runner.assert_true(absf(touch_l - (-60.0)) < 0.01, "通道带正好接上墙带左沿：攻方放行（实得 %.0f）" % touch_l)
+	var siege_e := _new_siege()
+	_make_depth_fixture(siege_e, true, -113.0)
+	var gap_l: float = siege_e.clamp_x(-70.0, -60.0, 24.0, DEPTH_LADDER)
+	_runner.assert_true(absf(gap_l - (-64.0)) < 0.01, "通道带离墙带 1px：攻方钳在左沿（实得 %.0f）" % gap_l)
+	var gap_r: float = siege_e.clamp_x(70.0, 60.0, 24.0, DEPTH_LADDER)
+	_runner.assert_true(absf(gap_r - 64.0) < 0.01, "通道带离墙带 1px：守方钳在右沿（实得 %.0f）" % gap_r)
+
+	# ⑦ 没有通道的障碍照旧全挡：要塞战形最靠墙的一张民居（house_w8，x_off 6.5 格）
+	#    障碍带 [138, 278]，离云梯通道 x 带右端（−16）还差 154px，接不上——同一
+	#    纵深墙开着口，民居两个方向都钳；攻方穿墙后也停在民居左沿
+	var siege_f := _new_siege()
+	_make_depth_fixture(siege_f, true)
+	var house: Node2D = _runner.track_node(
+			ScriptStructure.make("house", 2, 208.0, 516.0, 2316.0, null))
+	house.position = Vector2(208.0, DEPTH_LADDER)
+	siege_f.register_structure(house)
+	var wall_open: float = siege_f.clamp_x(70.0, 60.0, 24.0, DEPTH_LADDER)
+	_runner.assert_true(absf(wall_open - 60.0) < 0.01, "对照组：同一纵深墙开着口（实得 %.0f）" % wall_open)
+	var house_l: float = siege_f.clamp_x(128.0, 140.0, 24.0, DEPTH_LADDER)
+	_runner.assert_true(absf(house_l - 138.0) < 0.01, "民居仍挡人：攻方停在民居左沿（实得 %.0f）" % house_l)
+	var house_r: float = siege_f.clamp_x(288.0, 276.0, 24.0, DEPTH_LADDER)
+	_runner.assert_true(absf(house_r - 278.0) < 0.01, "民居仍挡人：城内一侧停在民居右沿（实得 %.0f）" % house_r)
+	var to_house: float = _walk(siege_f, -200.0, 2.4, 170, DEPTH_LADDER)
+	_runner.assert_true(absf(to_house - 138.0) < 0.01, "攻方穿过墙带后停在民居左沿（实得 %.1f）" % to_house)
+
+	# ⑧ 行进中的攻城塔不被别人的通道打开：塔推到最后会贴进云梯的通道 x 带，按「相接
+	#    即开」判会让人从塔身里穿过去——塔是实物，不是墙上的口子。同一纵深、同一把
+	#    云梯：墙开着口，塔照挡
+	var siege_g := _new_siege()
+	_make_depth_fixture(siege_g, true)
+	var march: Node2D = _runner.track_node(
+			ScriptStructure.make("tower", 1, -120.0, 516.0, 2316.0, null))
+	march.position = Vector2(-120.0, DEPTH_LADDER)
+	siege_g.register_structure(march)
+	var tower_hold: float = siege_g.clamp_x(-200.0, -60.0, 24.0, DEPTH_LADDER)
+	_runner.assert_true(absf(tower_hold - (-178.0)) < 0.01,
+			"云梯开着口时行进中的攻城塔仍挡人：攻方停在塔身左沿（实得 %.0f）" % tower_hold)
+	var wall_open2: float = siege_g.clamp_x(70.0, 60.0, 24.0, DEPTH_LADDER)
+	_runner.assert_true(absf(wall_open2 - 60.0) < 0.01,
+			"对照组：同一纵深的墙经云梯开着口（实得 %.0f）" % wall_open2)
 
 
 func _test_gate_phase() -> void:

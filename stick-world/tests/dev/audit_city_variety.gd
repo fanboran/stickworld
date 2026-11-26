@@ -5,6 +5,7 @@ extends Node
 ## 改造前后各出一份对照。入口：
 ##   godot --headless --path . res://tests/dev/audit_city_variety.tscn
 ##   godot --headless --path . res://tests/dev/audit_city_variety.tscn -- --tiers=hamlet,town --seeds=11,22
+##   godot --headless --path . res://tests/dev/audit_city_variety.tscn -- --dups=1    # 另打印雷同对与一屏重复的是哪些卡
 ##
 ## 硬指标（退出码 = 四条的与）：
 ##   T1 平均面宽 ≥ 现状基线 × 2（创始人：建筑宽度起码翻一倍）
@@ -120,6 +121,7 @@ func _audit(tier: String, seed_v: int, plan: Dictionary, meta: Dictionary) -> Di
 	var civic_all := 0
 	var viol: Dictionary = {}   # 卡 → [次数, 面宽米, 下限, 上限]
 	var dup_pairs := 0
+	var dups: Array[String] = []   # 诊断：雷同对「序号:卡名」（--dups=1 时打印）
 	var run_best := 0
 	var run := 0
 	var prev_w := NAN
@@ -152,6 +154,7 @@ func _audit(tier: String, seed_v: int, plan: Dictionary, meta: Dictionary) -> Di
 			var p: Dictionary = bs[i - 1]
 			if p["card"] == b["card"]:
 				dup_pairs += 1
+				dups.append("%d:%s" % [i, str(b["card"])])
 			var gap: float = (float(b["x"]) - w * 0.5) - (float(p["x"]) + float(p["cells"]) * 0.5)
 			if gap <= 1.0:
 				gaps["贴"] += 1
@@ -180,14 +183,20 @@ func _audit(tier: String, seed_v: int, plan: Dictionary, meta: Dictionary) -> Di
 			sum_w / maxf(float(n), 1.0), sum_w / maxf(float(n), 1.0) / M_PER_CELL])
 	print("[CITY]   面宽分布（格→栋数）：%s" % _fmt_hist(hist))
 	print("[CITY]   类型 %d 种 | 最多重复 %s ×%d | 一屏内同卡最多 %d 次 | 最长同宽连续 %d 栋"
-			% [cards.size(), top_card, top_n, _screen_repeat(bs), run_best])
+			% [cards.size(), top_card, top_n, int(_screen_repeat(bs)[0]), run_best])
 	print("[CITY]   贴建率 %.0f%% | 间距：%s | 相邻雷同 %d 对 | 高度台阶合规 %.0f%%（层数可知 %d/%d）"
 			% [100.0 * sum_w / M_PER_CELL / maxf(span, 0.01), _fmt_gaps(gaps), dup_pairs,
 			100.0 * float(step_ok) / maxf(float(step_all), 1.0), floors_known, n])
 	print("[CITY]   体量级合规 %d/%d%s" % [civic_ok, civic_all,
 			"" if viol.is_empty() else " —— 越界：" + _fmt_viol(viol)])
+	var rep: Array = _screen_repeat(bs)
+	if _arg("dups", "0") == "1" and (not dups.is_empty() or int(rep[0]) > 2):
+		print("[CITY]   雷同对（前排序号:卡名）：%s%s" % [
+				"  ".join(dups) if not dups.is_empty() else "无",
+				"" if int(rep[0]) <= 2
+					else "  | 一屏重复最多 %s ×%d（窗自序号 %d 起）" % [rep[1], int(rep[0]), int(rep[2])]])
 	return {"n": n, "avg_w": sum_w / maxf(float(n), 1.0), "civic_ok": civic_ok,
-		"civic_all": civic_all, "dup_pairs": dup_pairs, "screen_repeat": _screen_repeat(bs)}
+		"civic_all": civic_all, "dup_pairs": dup_pairs, "screen_repeat": int(rep[0])}
 
 
 ## 越界清单（按卡汇总，多者在前，至多 6 项）：「卡 面宽m×次数 应 下限~上限」
@@ -203,9 +212,9 @@ func _fmt_viol(viol: Dictionary) -> String:
 	return "、".join(parts)
 
 
-## 一屏宽度的滑窗内，同一张卡出现的最多次数（窗左沿取每栋楼的左缘）
-func _screen_repeat(bs: Array) -> int:
-	var best := 0
+## 一屏宽度的滑窗内，同一张卡出现的最多次数；返回 [次数, 卡名, 窗左沿所在序号]（窗左沿取每栋楼的左缘）
+func _screen_repeat(bs: Array) -> Array:
+	var best: Array = [0, "", 0]
 	for i in bs.size():
 		var lo: float = float(bs[i]["x"]) - float(bs[i]["cells"]) * 0.5
 		var cnt: Dictionary = {}
@@ -214,7 +223,8 @@ func _screen_repeat(bs: Array) -> int:
 				break
 			cnt[bs[j]["card"]] = int(cnt.get(bs[j]["card"], 0)) + 1
 		for c: Variant in cnt:
-			best = maxi(best, int(cnt[c]))
+			if int(cnt[c]) > int(best[0]):
+				best = [int(cnt[c]), str(c), i]
 	return best
 
 

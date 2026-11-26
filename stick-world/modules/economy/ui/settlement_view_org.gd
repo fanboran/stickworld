@@ -10,11 +10,12 @@ const Model := preload("res://modules/economy/ui/settlement_model.gd")
 const Row := preload("res://modules/economy/ui/settlement_slot_row.gd")
 const Head := preload("res://modules/economy/ui/settlement_org_head.gd")
 const Side := preload("res://modules/economy/ui/settlement_org_side.gd")
+const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
 
-const COL_MAX := 300.0
-const COL_MIN := 176.0
-## 列间：竖线 8 + 两侧间距各 8
-const COL_GAP := 24.0
+const COL_MAX := 320.0
+const COL_MIN := 196.0
+## 列间：竖线 + 两侧间距
+const COL_GAP := 30.0
 
 
 static func build(panel, parent: VBoxContainer) -> void:
@@ -31,7 +32,7 @@ static func build(panel, parent: VBoxContainer) -> void:
 	body.add_child(scroll)
 	var cols := HBoxContainer.new()
 	cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cols.add_theme_constant_override("separation", 8)
+	cols.add_theme_constant_override("separation", 10)
 	scroll.add_child(cols)
 	var columns: Array = Model.org_columns(api)
 	var col_nodes: Array = []
@@ -42,7 +43,7 @@ static func build(panel, parent: VBoxContainer) -> void:
 			sep.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			cols.add_child(sep)
 		var col := VBoxContainer.new()
-		col.add_theme_constant_override("separation", 8)
+		col.add_theme_constant_override("separation", 12)
 		cols.add_child(col)
 		col_nodes.append(col)
 		for org in columns[ci]:
@@ -69,7 +70,7 @@ static func _build_card(panel, col: VBoxContainer, org: Dictionary) -> void:
 		card.outline_override = StickTokens.ACCENT
 	col.add_child(card)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 2)
+	box.add_theme_constant_override("separation", 4)
 	card.add_child(box)
 	var head := Head.new(panel, org)
 	head.name = "Head_" + org_id
@@ -125,7 +126,7 @@ static func _build_ops(panel, box: VBoxContainer, org: Dictionary, slot_name: St
 	var persons: Array = slot.get("persons", [])
 	var bar := HBoxContainer.new()
 	bar.name = "Ops_%s_%s" % [org_id, slot_name]
-	bar.add_theme_constant_override("separation", 6)
+	bar.add_theme_constant_override("separation", 8)
 	box.add_child(bar)
 	var idles: Array = api.state.idle_people()
 	if not String(slot.get("institution", "")).is_empty():
@@ -133,8 +134,7 @@ static func _build_ops(panel, box: VBoxContainer, org: Dictionary, slot_name: St
 		return
 	var full := bool(def.get("homog", false)) and persons.size() >= Model.slot_cap(api, org, slot_name)
 	# 手动派人（点名）
-	var pick := SketchOptionButton.new()
-	pick.custom_minimum_size = Vector2(150, 24)
+	var pick := TypeFace.option(bar, 156.0)
 	pick.add_item("坑位已满" if full else ("点名派入…（%d 待业）" % idles.size() if not idles.is_empty() else "无待业者"))
 	for p in idles:
 		var skills: Array = p.get("skills", [])
@@ -148,11 +148,11 @@ static func _build_ops(panel, box: VBoxContainer, org: Dictionary, slot_name: St
 		if not pid.is_empty():
 			api.put_person(org_id, slot_name, pid)
 			panel.request_refresh())
-	bar.add_child(pick)
 	# 撤岗：有筹建在办时撤走经办人＝作废，两步确认
 	if not persons.is_empty():
 		var task := Model.task_on(api, org_id, slot_name)
-		var pull := StickKit.auto_button(bar, "撤岗", Callable(), StickKit.ButtonKind.NORMAL, 24.0)
+		# 撤岗＝毁损操作：红字 14（比同级操作大一号）
+		var pull := TypeFace.danger_button(bar, "撤岗", Callable())
 		if not task.is_empty():
 			pull.text = "撤岗·作废筹建"
 			pull.tooltip_text = "撤走全部在编者回待业。本槽有筹建在办：经办人离岗＝任务作废"
@@ -176,10 +176,9 @@ static func _build_ops(panel, box: VBoxContainer, org: Dictionary, slot_name: St
 	for tpl in candidates:
 		var tpl_id := String(tpl.get("id", ""))
 		var blocked := Model.candidate_blocked(api, org, slot_name, tpl)
-		var btn := StickKit.auto_button(bar, "筹建 " + String(tpl.get("name_zh", tpl_id)), func() -> void:
+		var btn := TypeFace.button(bar, "筹建 " + String(tpl.get("name_zh", tpl_id)), func() -> void:
 			api.start_org_task(org_id, slot_name, tpl_id)
-			panel.request_refresh(),
-				StickKit.ButtonKind.ACCENT if blocked.is_empty() else StickKit.ButtonKind.NORMAL, 24.0)
+			panel.request_refresh())
 		btn.name = "Build_%s_%s_%s" % [org_id, slot_name, tpl_id]
 		btn.disabled = not blocked.is_empty()
 		var tip := String(Model.candidate_desc(tpl)) + "\n" + (blocked if not blocked.is_empty()
@@ -191,8 +190,4 @@ static func _build_ops(panel, box: VBoxContainer, org: Dictionary, slot_name: St
 
 
 static func _hint(parent: Control, text: String) -> void:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", StickTokens.FONT_HINT)
-	l.modulate = StickTokens.TEXT_DIM
-	parent.add_child(l)
+	TypeFace.label(parent, text, TypeFace.Kind.AUX)

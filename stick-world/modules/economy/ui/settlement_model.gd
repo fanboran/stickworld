@@ -6,18 +6,14 @@ extends RefCounted
 const DB := preload("res://modules/economy/scripts/economy_db.gd")
 const SimOrgsScript := preload("res://modules/economy/scripts/sim/sim_orgs.gd")
 
-## 岗位三分类（必须/半必须/增益）的标签色——类属由标签色表达，说明文字不重复
+## 岗位三分类（必须/半必须/增益）：类属是「画在画面里的颜色」——走内容色母题
+## （槽位行首那根细条），不占语义色位（红＝缺、琥珀＝选中、绿＝在编另有其义）
 const POS_LABEL := {"must": "必须", "semi": "半必须", "gain": "增益"}
+const POS_COLOR := {"must": &"blood_earth", "semi": &"sand", "gain": &"sky_blue"}
 
 
 static func pos_color(pos: String) -> Color:
-	match pos:
-		"must":
-			return StickTokens.DANGER
-		"semi":
-			return StickTokens.WARN
-		_:
-			return StickTokens.SUCCESS
+	return StickTokens.content_color(POS_COLOR.get(pos, &"sky_blue"))
 
 
 static func _join(values: Array) -> String:
@@ -158,7 +154,10 @@ static func person_chips(api, pids: Array) -> Array:
 		if not groups.has(name):
 			groups[name] = {"count": 0, "tips": PackedStringArray()}
 		groups[name]["count"] = int(groups[name]["count"]) + 1
-		(groups[name]["tips"] as PackedStringArray).append(person_line(p))
+		# 取出再写回：对字典里的打包数组做转换后 append 落在副本上（单测抓过——提示只剩空串）
+		var tips: PackedStringArray = groups[name]["tips"]
+		tips.append(person_line(p))
+		groups[name]["tips"] = tips
 	var out: Array = []
 	for name in groups:
 		var g: Dictionary = groups[name]
@@ -184,7 +183,7 @@ static func two_step(panel, key: String, on_expire: Callable = Callable()) -> bo
 		panel.armed.erase(key)
 		return true
 	panel.armed[key] = now + ARM_MS
-	var tree: SceneTree = panel.get_tree()
+	var tree: SceneTree = panel.get_tree() if panel.is_inside_tree() else null
 	if tree != null and on_expire.is_valid():
 		tree.create_timer(ARM_MS / 1000.0).timeout.connect(func() -> void:
 			if int(panel.armed.get(key, 0)) <= Time.get_ticks_msec():
@@ -282,14 +281,29 @@ static func cost_text(cost: Dictionary) -> String:
 	return " ".join(parts)
 
 
-## 工序配方文案：投入→产出（半成品带厂内标注）。与 sim.js stepDesc 同口径。
+## 厂内半成品的中文名（01 §2.6：铁水/毛坯/淬火件一类中间物不出厂，物品表不登）。
+## 键 = 工序表的 wip / wip_in 标识——配方文案与剖视图读这里，内部标识不进画面。
+const WIP_NAMES := {
+	"molten_iron": "铁水", "billet": "毛坯", "quenched_blade": "淬火件",
+	"refined_herb": "净药材", "cart_parts": "车料",
+}
+
+
+static func wip_name(wip_id: String) -> String:
+	if WIP_NAMES.has(wip_id):
+		return String(WIP_NAMES[wip_id])
+	var named := DB.goods_name(wip_id)
+	return named if not named.is_empty() else wip_id
+
+
+## 工序配方文案：投入→产出（半成品为厂内物品，取中文名）。与 sim.js stepDesc 同口径。
 static func step_recipe(st: Dictionary) -> String:
 	var left := ""
 	var in_city: Dictionary = st.get("in_city", {})
 	if not in_city.is_empty():
 		left = _goods_short(in_city)
 	else:
-		left = String(st.get("wip_in", ""))
+		left = wip_name(String(st.get("wip_in", "")))
 		var alt: Dictionary = st.get("alt_city", {})
 		if not alt.is_empty():
 			left += "/" + _goods_short(alt)
@@ -298,8 +312,34 @@ static func step_recipe(st: Dictionary) -> String:
 	if not out_city.is_empty():
 		right = _goods_short(out_city)
 	else:
-		right = String(st.get("wip", ""))
+		right = wip_name(String(st.get("wip", "")))
 	return "%s→%s" % [left, right]
+
+
+## 料单缺口文案（空 = 付得起）：只列缺的那几项——「缺 3铁矿 2木瓦」比整张料单一眼看得清。
+static func shortage_text(api, cost: Dictionary) -> String:
+	var stocks: Dictionary = api.get_stocks()
+	var parts := PackedStringArray()
+	for goods_id in cost:
+		var lack := float(cost[goods_id]) - float(stocks.get(String(goods_id), 0.0))
+		if lack > 0.001:
+			parts.append("%d%s" % [int(ceilf(lack)), DB.goods_name(String(goods_id))])
+	return "" if parts.is_empty() else "缺 " + " ".join(parts)
+
+
+## 组织指令现值：设置缺键取 sim 的默认档（SimOrgs.DEFAULT_SETTINGS，按模板 id 或模板
+## 中文名查——那张表两种键都出现过），再缺取首选项——画面不出现「装卸规则：」这种空值。
+static func setting_of(org: Dictionary, key: String, choices: Array = []) -> String:
+	var value := String((org.get("settings", {}) as Dictionary).get(key, ""))
+	if not value.is_empty():
+		return value
+	var template := String(org.get("template", ""))
+	var defaults: Dictionary = SimOrgsScript.DEFAULT_SETTINGS.get(template,
+			SimOrgsScript.DEFAULT_SETTINGS.get(String(DB.get_org(template).get("name_zh", "")), {}))
+	var fallback := String(defaults.get(key, ""))
+	if not fallback.is_empty():
+		return fallback
+	return String(choices[0]) if not choices.is_empty() else ""
 
 
 static func _goods_short(cost: Dictionary) -> String:

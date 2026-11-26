@@ -3,8 +3,10 @@ extends Control
 ##
 ## 过渡：解锁度 _mix 逐帧向目标收敛（解锁/上锁都走渐变，不闪跳），解锁瞬间起一次
 ## 琥珀扫光；页签矩形恒定不变，解锁不会挤动相邻页签。
-## 示因：悬停出提示（锁页＝缺哪个槽；开页＝谁在编）；点锁页发 locked_pressed（不切页）。
-## 页脚徽标 _badges 挂各页的要紧数（施工排队数 / 停摆数），一眼看出哪页有事。
+## 示因：悬停出提示（锁页＝缺哪个槽；开页＝谁在编 + 角标原因）；点锁页发 locked_pressed（不切页）。
+## 页签角标（settlement_gate.tab_badges）：各页的要紧数——红＝停摆 / 堵 / 缺料缺工，
+## 琥珀＝新呈报（关键数），中性＝在办施工数；悬停见逐条原因。
+## 选中页签＝琥珀马克笔底线（当前页被上锁时转红——页面盖锁卡不强行跳走）。
 
 signal tab_selected(tab_id: String)
 signal locked_pressed(tab_id: String)
@@ -12,17 +14,18 @@ signal locked_pressed(tab_id: String)
 const Gate := preload("res://modules/economy/ui/settlement_gate.gd")
 const Draw := preload("res://modules/economy/ui/settlement_draw.gd")
 
-const TAB_H := 38.0
+const TAB_H := 44.0
 const TAB_W := 176.0
 ## 解锁收敛速率（指数收敛系数/秒；≈0.3s 走完 95%）；上锁慢一拍，读得清变化
 const BLEND_UNLOCK := 10.0
 const BLEND_LOCK := 5.0
 ## 解锁扫光衰减（每秒）
 const FLASH_DECAY := 1.6
-const ICON_SIZE := 18.0
+const ICON_SIZE := 20.0
 
 var _states: Array = []
 var _badges: Array = []
+var _notes: Array = []
 var _mix: Array = []
 var _flash: Array = []
 var _hover := -1
@@ -36,6 +39,7 @@ func _init() -> void:
 	custom_minimum_size = Vector2(Gate.TABS.size() * TAB_W, TAB_H)
 	_states = Gate.TABS.map(func(_t): return {"unlocked": false, "reason": "", "who": ""})
 	_badges = Gate.TABS.map(func(_t): return "")
+	_notes = Gate.TABS.map(func(_t): return PackedStringArray())
 	_mix = Gate.TABS.map(func(_t): return 0.0)
 	_flash = Gate.TABS.map(func(_t): return 0.0)
 
@@ -69,8 +73,8 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
-## 刷新门控状态（宿主每拍调）。解锁沿（锁→开）起一次扫光；徽标同步。
-func set_states(states: Array, badges: Array = []) -> void:
+## 刷新门控状态（宿主每拍调）。解锁沿（锁→开）起一次扫光；徽标与悬停注解同步。
+func set_states(states: Array, badges: Array = [], notes: Array = []) -> void:
 	for i in mini(states.size(), _states.size()):
 		var now := bool(states[i].get("unlocked", false))
 		var was := bool(_states[i].get("unlocked", false))
@@ -80,6 +84,8 @@ func set_states(states: Array, badges: Array = []) -> void:
 		_primed = true
 		if i < badges.size():
 			_badges[i] = String(badges[i])
+		if i < notes.size():
+			_notes[i] = notes[i]
 	queue_redraw()
 
 
@@ -138,6 +144,8 @@ func _get_tooltip(at_position: Vector2) -> String:
 		if not String(s.get("who", "")).is_empty():
 			lines.append("现：%s" % String(s.get("who", "")))
 		lines.append("去组织页点该空槽放人即解锁")
+	for note in (_notes[i] as PackedStringArray):
+		lines.append(String(note))
 	return "\n".join(lines)
 
 
@@ -162,25 +170,51 @@ func _draw() -> void:
 		# 母题图标：锁页压暗
 		var tex: Texture2D = StickIcons.tex(StringName(String(Gate.TABS[i].get("icon", ""))))
 		if tex != null:
-			var ir := Rect2(r.position.x + 12.0, cy - ICON_SIZE * 0.5, ICON_SIZE, ICON_SIZE)
+			var ir := Rect2(r.position.x + 13.0, cy - ICON_SIZE * 0.5, ICON_SIZE, ICON_SIZE)
 			draw_texture_rect(tex, ir, false, Color(1.0, 1.0, 1.0, lerpf(0.2, 0.95, mix)))
-		# 页签名
-		Draw.text(self, Vector2(r.position.x + 12.0 + ICON_SIZE + 6.0, r.position.y),
-				String(Gate.TABS[i]["label"]), StickTokens.FONT_BODY,
-				Color(StickTokens.TEXT, lerpf(0.3, 1.0, mix)), r.size.y)
-		# 徽标（要紧数）
-		var badge := String(_badges[i])
-		if not badge.is_empty():
-			Draw.text_r(self, r.end.x - 30.0, r.position.y, badge, StickTokens.FONT_HINT,
-					StickTokens.WARN, r.size.y)
+		# 页签名（卡片标题档，伪粗）
+		Draw.text_b(self, Vector2(r.position.x + 13.0 + ICON_SIZE + 7.0, r.position.y),
+				String(Gate.TABS[i]["label"]), Draw.FS_CARD, Color(StickTokens.TEXT, lerpf(0.3, 1.0, mix)), r.size.y)
 		# 锁标：解锁渐变中缩小淡出
 		if mix < 0.995:
-			Draw.glyph_lock(self, Vector2(r.end.x - 16.0, cy + 1.0), 7.0 - 2.5 * mix,
+			Draw.glyph_lock(self, Vector2(r.end.x - 17.0, cy + 1.0), 7.0 - 2.5 * mix,
 					Color(StickTokens.TEXT, 0.75 * (1.0 - mix)))
-		# 选中：琥珀马克笔底线（当前页被上锁时转警告色——页面盖锁卡不强行跳走）
+		else:
+			_draw_badge(i, r)
+		# 选中：马克笔底线（当前页被上锁时转红——缺人在编）
 		if selected:
-			var line_color := Color(StickTokens.ACCENT, 0.95) if mix > 0.5 else Color(StickTokens.WARN, 0.9)
+			var line_color := Color(StickTokens.ACCENT, 0.95) if mix > 0.5 else Color(StickTokens.DANGER, 0.9)
 			var y := r.end.y - 0.75
-			var from := Vector2(r.position.x + 2.5, y)
-			var to := Vector2(r.end.x - 2.5, y)
-			SketchDraw.draw_wavy_line(self, from, to, _boil.phase + 53, line_color, 2.4)
+			SketchDraw.draw_wavy_line(self, Vector2(r.position.x + 2.5, y), Vector2(r.end.x - 2.5, y),
+					_boil.phase + 53, line_color, 2.4)
+
+
+## 页签角标：语义段（停 / 堵 / 缺）红底小签，关键数（新）琥珀小签，在办数（建）中性字。
+## 「建2·缺料」拆成「建2」+「·缺料」两段各上各的色。
+func _draw_badge(i: int, r: Rect2) -> void:
+	var badge := String(_badges[i])
+	if badge.is_empty():
+		return
+	var x := r.end.x - 13.0
+	var parts: PackedStringArray = badge.split("·")
+	for j in range(parts.size() - 1, -1, -1):
+		var part := String(parts[j])
+		var shown := part if j == parts.size() - 1 else part + "·"   # 右起画：前段带尾点
+		var w := Draw.text_w(shown, Draw.FS_AUX)
+		var color := _badge_color(part)
+		if color == StickTokens.TEXT_DIM:
+			Draw.text_r(self, x, r.position.y, shown, Draw.FS_AUX, color, r.size.y)
+			x -= w + 3.0
+		else:
+			var cr := Rect2(Vector2(x - w - 5.0, r.get_center().y - 10.0), Vector2(w + 10.0, 20.0))
+			Draw.chip(self, cr, _boil.phase + i * 29, color, 0.16, 0.6)
+			Draw.text_r(self, x - 5.0, cr.position.y, part, Draw.FS_AUX, color, cr.size.y)
+			x = cr.position.x - 3.0
+
+
+static func _badge_color(part: String) -> Color:
+	if part.begins_with("停") or part.begins_with("堵") or part.begins_with("缺"):
+		return StickTokens.DANGER
+	if part.begins_with("新"):
+		return StickTokens.ACCENT
+	return StickTokens.TEXT_DIM

@@ -1,14 +1,16 @@
 extends Control
-## 独立芯片（容器内摆放的语义色小标签）：手绘小底 + 手写字 + 可选母题图标。
+## 独立芯片（容器内摆放的小标签）：手绘小底 + 手写字 + 可选母题图标。
 ##
-## 用在库存数/状态标签/岗位分类图例这类「摆在容器里、数值逐拍变」的位置——
-## 改 text 只重绘自身，不重建节点。整行自绘的槽位行/工序列不用它（行内直接
-## Draw.chip 画，少节点）。
+## 用在状态标签 / 关键数这类「摆在容器里、数值逐拍变」的位置——改 text 只重绘自身，
+## 不重建节点。整行自绘的槽位行/工序列不用它（行内直接 Draw.chip 画，少节点）。
+## 配色：中性（白系）＝细白描边浅灰白字；语义色（红缺 / 绿在编 / 琥珀关键）＝同色垫底
+## 同色字（settlement_type.chip_style）。
 
 const Draw := preload("res://modules/economy/ui/settlement_draw.gd")
+const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
 
-const H := 20.0
-const PAD_X := 7.0
+const H := 22.0
+const PAD_X := 8.0
 const ICON := 14.0
 
 var text := "":
@@ -26,7 +28,7 @@ var icon := &"":
 		icon = v
 		_fit()
 		queue_redraw()
-var font_size := StickTokens.FONT_HINT
+var font_size := Draw.FS_BODY
 var _boil := SketchBoil.new()   # boiling 相位（种子+节拍公共件，_draw 读 _boil.phase）
 
 
@@ -57,7 +59,8 @@ func _fit() -> void:
 
 func _draw() -> void:
 	var r := Rect2(Vector2(1.0, 2.0), size - Vector2(2.0, 5.0))
-	Draw.chip(self, r, _boil.phase, tone, 0.14, 0.4)
+	var style := TypeFace.chip_style(tone)
+	Draw.chip(self, r, _boil.phase, tone, style.x, style.y)
 	var x := r.position.x + PAD_X
 	if not String(icon).is_empty():
 		var tex: Texture2D = StickIcons.tex(icon)
@@ -66,4 +69,4 @@ func _draw() -> void:
 					false, Color(1.0, 1.0, 1.0, 0.9))
 		x += ICON
 	Draw.text(self, Vector2(x, r.position.y), text, font_size,
-			StickTokens.TEXT.lerp(tone, 0.45), r.size.y)
+			StickTokens.TEXT if style.x < 0.1 else StickTokens.TEXT.lerp(tone, 0.6), r.size.y)

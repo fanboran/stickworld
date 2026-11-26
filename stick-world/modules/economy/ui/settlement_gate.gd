@@ -1,5 +1,5 @@
 extends RefCounted
-## 聚落面板·页签门控（模拟台裁决43）与面板共享的只读视图查询。
+## 聚落面板·页签门控（模拟台裁决43）、页签角标与面板共享的只读视图查询。
 ##
 ## 信息有主人，不是 UI 免费送的：除组织页外，各页要对应槽位在编才解锁——
 ## 生产←根组织「生产」槽 / 建造←任一「建造」槽（建造线归生产辖，工程队入驻即算）/
@@ -9,8 +9,20 @@ extends RefCounted
 ## 这一份规则（校验双轨会漂移）。
 ##
 ## gate 写法："root:槽名"（根组织某槽）/ "any:槽名"（全树任一同名槽）/ ""（常开）。
+## 页签角标（各页的要紧数，一眼看出哪页有事）：生产「停N」/ 建造「建N·缺料/缺工」/
+## 运输「堵N」/ 情报「新N」，悬停页签见逐条原因。
+
+const DB := preload("res://modules/economy/scripts/economy_db.gd")
+const Orgs := preload("res://modules/economy/scripts/sim/sim_orgs.gd")
+const Production := preload("res://modules/economy/scripts/sim/sim_production.gd")
 
 const ROOT_ORG_ID := "o001"
+## 仓库分类（与运输页分类容量条同序）
+const CATEGORIES: Array[String] = ["basic", "mat", "prod"]
+## 矿洞场地堆离满几件算「将满」
+const MINE_NEAR_FULL := 5.0
+## 分类容量过了这个比例算「将满」
+const CAP_HOT := 0.9
 ## 设计岗 = 工程队·大匠（掌墨师即设计师，裁决52）：在编才解锁内部结构预览
 const DESIGNER_TEMPLATE := "construction_crew"
 const DESIGNER_SLOT := "大匠"
@@ -65,6 +77,28 @@ static func subtree_staffed(api, org_id: String) -> bool:
 			if not inst.is_empty() and not seen.has(inst):
 				queue.append(inst)
 	return false
+
+
+## 机构子树的在编总数（本机构 + 沿入驻边下辖的各级机构）：卡头「在编 N」与槽行
+## 「下辖在编 N」的口径——机构自己 0 人、下辖有人时，履职的是整棵子树。
+static func subtree_members(api, org_id: String) -> int:
+	var seen := {}
+	var queue: Array = [org_id]
+	var total := 0
+	while not queue.is_empty():
+		var current := String(queue.pop_back())
+		if seen.has(current):
+			continue
+		seen[current] = true
+		var o: Dictionary = api.get_org(current)
+		if o.is_empty():
+			continue
+		total += api.state.members_of(o)
+		for fn in (o.get("slots", {}) as Dictionary):
+			var inst := String(o.slots[fn].get("institution", ""))
+			if not inst.is_empty() and not seen.has(inst):
+				queue.append(inst)
+	return total
 
 
 ## 槽是否履职：有人在编，或入驻机构子树有在编（机构入驻即算在岗）。
@@ -152,6 +186,127 @@ static func all_tab_states(api) -> Array:
 	for tab in TABS:
 		out.append(tab_state(api, String(tab["id"])))
 	return out
+
+
+# ───────────────────────── 页签角标 ─────────────────────────
+
+## 页签角标与悬停注解：{badges: [按 TABS 序的文案], notes: [按 TABS 序的原因行数组]}。
+## 生产「停N」＝在办却停摆的厂数；建造「建N」＝在办施工单数（队首卡住时缀「·缺料/·缺工」）；
+## 运输「堵N」＝haul_jams 条数；情报「新N」＝上次看情报页（intel_seen_t）之后的呈报条数。
+static func tab_badges(api, intel_seen_t: float = -INF) -> Dictionary:
+	var badges: Array = []
+	var notes: Array = []
+	for tab in TABS:
+		badges.append("")
+		notes.append(PackedStringArray())
+	var stalls := stalled_lines(api)
+	if not stalls.is_empty():
+		badges[tab_index("prod")] = "停%d" % stalls.size()
+		notes[tab_index("prod")] = stalls
+	var build := build_stuck(api)
+	badges[tab_index("build")] = String(build.get("badge", ""))
+	notes[tab_index("build")] = build.get("notes", PackedStringArray())
+	var jams := haul_jams(api)
+	if not jams.is_empty():
+		badges[tab_index("haul")] = "堵%d" % jams.size()
+		notes[tab_index("haul")] = jams
+	var fresh := intel_unread(api, intel_seen_t)
+	if fresh > 0:
+		badges[tab_index("intel")] = "新%d" % fresh
+		notes[tab_index("intel")] = PackedStringArray(["上次看情报页之后新增 %d 条呈报" % fresh])
+	return {"badges": badges, "notes": notes}
+
+
+## 停摆的厂（有工序、有人在编、却报停摆原因）：「锻造坊：缺原料」逐厂一行。
+static func stalled_lines(api) -> PackedStringArray:
+	var out := PackedStringArray()
+	for oid_v in api.get_order():
+		var o: Dictionary = api.get_org(String(oid_v))
+		if (o.get("steps", []) as Array).is_empty() or api.state.members_of(o) == 0:
+			continue
+		var why := String(api.get_stall_info(String(oid_v)))
+		if not why.is_empty():
+			out.append("%s：%s" % [String(o.get("name", "")), why])
+	return out
+
+
+## 在办施工与卡点：{badge: "建N·缺料", notes: [逐单一行]}。只推进队首，卡点看队首
+## 第一道前置已齐的环节（与 settlement_city_model.phase_state 同判：料 → 工种）。
+static func build_stuck(api) -> Dictionary:
+	var orders: Array = api.get_build_orders()
+	if orders.is_empty():
+		return {"badge": "", "notes": PackedStringArray()}
+	var notes := PackedStringArray()
+	for o_v in orders:
+		var o: Dictionary = o_v
+		notes.append("%s%s%s · %d%%" % [String(DB.get_building(String(o.get("type", ""))).get("name_zh", "")),
+				"第%d座" % (int(o.get("idx", -1)) + 1) if int(o.get("idx", -1)) >= 0 else "新座",
+				{"floor": "·加层", "interior": "·装%s" % String(o.get("item", "")), "shell": ""}.get(
+					String(o.get("kind", "shell")), ""),
+				int(100.0 * float(o.get("done", 0.0)) / maxf(1.0, float(o.get("vol", 1.0))))])
+	var head: Dictionary = orders[0]
+	var stuck := ""
+	var phases: Array = head.get("phases", [])
+	var crews := Orgs.collect_crews(api.state)
+	for ph in phases:
+		var ready := true
+		for dep in (ph.get("deps", []) as Array):
+			if not _phase_done(phases, String(dep)):
+				ready = false
+		if float(ph.get("done", 0.0)) >= float(ph.get("vol", 0.0)) or not ready:
+			continue
+		if not bool(ph.get("paid", false)) and not api.can_pay(ph.get("cost", {})):
+			stuck = "缺料"
+			notes.append("队首卡在「%s」：缺料" % String(ph.get("name", "")))
+		elif (crews.get(String(ph.get("trade", "小工")), []) as Array).is_empty():
+			stuck = "缺工"
+			notes.append("队首卡在「%s」：没有%s在编" % [String(ph.get("name", "")), String(ph.get("trade", "小工"))])
+		break
+	return {"badge": "建%d" % orders.size() + ("·" + stuck if not stuck.is_empty() else ""), "notes": notes}
+
+
+static func _phase_done(phases: Array, phase_id: String) -> bool:
+	for ph in phases:
+		if String(ph.get("id", "")) == phase_id:
+			return float(ph.get("done", 0.0)) >= float(ph.get("vol", 0.0))
+	return true
+
+
+## 运输「堵」的原因：收货关着而场地堆过了堆线 / 矿洞场地堆将满（堆满停采）/ 某类仓容将满。
+static func haul_jams(api) -> PackedStringArray:
+	var out := PackedStringArray()
+	var buffers: Dictionary = api.get_buffers()
+	var intake: Dictionary = api.get_intake()
+	var line := float(api.state.knobs.get("buffer", 40.0))
+	for key in buffers:
+		var parts: PackedStringArray = String(key).split("|")
+		if parts.size() < 2:
+			continue
+		var amount := float(buffers[key])
+		if String(parts[0]) == "矿洞":
+			var cap := float(Production.mine_buf_cap(api.state))
+			if cap - amount < MINE_NEAR_FULL:
+				out.append("矿洞场地堆将满（%d / %d）——堆满停采，开收货或加卫星仓/支护" % [int(amount), int(cap)])
+		elif not bool(intake.get(String(parts[1]), true)) and amount > line:
+			out.append("%s收货关着，场地堆 %d 已过堆线 %d" % [DB.goods_name(String(parts[1])), int(amount), int(line)])
+	for cat in CATEGORIES:
+		var cap2 := float(api.get_category_cap(String(cat)))
+		if cap2 > 0.0 and float(api.get_category_total(String(cat))) >= cap2 * CAP_HOT:
+			out.append("%s仓将满（%d / %d）" % [String(CAT_LABEL[String(cat)]), int(float(api.get_category_total(String(cat)))),
+					int(cap2)])
+	return out
+
+
+const CAT_LABEL := {"basic": "基础原料", "mat": "材料", "prod": "制品"}
+
+
+## 情报「新」：呈报流里时刻晚于 intel_seen_t 的条数（-INF = 从未看过，全算新）。
+static func intel_unread(api, seen_t: float) -> int:
+	var n := 0
+	for row in api.state.feed:
+		if float((row as Dictionary).get("t", 0.0)) > seen_t:
+			n += 1
+	return n
 
 
 ## 设计岗在编（裁决43）：工程队·大匠有人在编才看得到建筑的内部结构预览。

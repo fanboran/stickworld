@@ -22,6 +22,7 @@ const Gate := preload("res://modules/economy/ui/settlement_gate.gd")
 const Model := preload("res://modules/economy/ui/settlement_model.gd")
 const Header := preload("res://modules/economy/ui/settlement_header.gd")
 const TabStrip := preload("res://modules/economy/ui/settlement_tab_strip.gd")
+const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
 ## 页签 id → 页面视图 {script, fill}。各页自带 build(panel, box)；fill = 页面自管滚动
 ## （整页撑满页面区，内部各栏各自滚动——控制台式分栏布局），否则走宿主的纵向滚动。
 const VIEWS := {
@@ -48,6 +49,8 @@ var armed := {}
 var ui_state := {"city_menu": "", "placing_type": "", "floor_open": false}
 ## ESC 的页面优先消费权（如先关扩建菜单再关面板）；返回 true = 已消费
 var escape_handler: Callable = Callable()
+## 上次看情报页时的呈报时刻（情报页签「新N」的起算点；看情报页时逐拍跟上）
+var _intel_seen_t := -INF
 
 var _tab_index := 0
 var _tab_strip: Control = null
@@ -74,6 +77,11 @@ func setup(_game_root: Node) -> void:
 	window_title = "聚落管理"
 	behavior = StickWindow.Behavior.FLOATING
 	_build_window()
+	# 面板标题落面板字号阶梯（窗口骨架按全游戏口径取 FONT_TITLE）
+	_title_label.add_theme_font_size_override("font_size", TypeFace.SIZES[TypeFace.Kind.TITLE])
+	var bold: Font = SketchFonts.bold()
+	if bold != null:
+		_title_label.add_theme_font_override("font", bold)
 	if api != null and api.has_signal("settlement_changed"):
 		api.settlement_changed.connect(_on_changed)
 		if api.has_signal("feed_posted"):
@@ -91,7 +99,7 @@ func open() -> void:
 	elif _page != null and _page.get_child_count() == 0:
 		_clear_now(_header)
 		_clear_now(_page)
-		StickKit.label(_page, "经济内核未初始化（新开局或读档后出现）", StickKit.LabelKind.HINT)
+		TypeFace.label(_page, "经济内核未初始化（新开局或读档后出现）", TypeFace.Kind.AUX)
 
 
 # ───────────────────────── 页面契约（视图 / 工装共用） ─────────────────────────
@@ -124,12 +132,12 @@ func request_refresh() -> void:
 		_sync(false)
 
 
-## 行内提示（页签条右端）：拒因/警示的面板内落点，自动淡去。
+## 行内提示（页签条右端）：拒因/警示的面板内落点，自动淡去（拒因＝缺人/缺料，红字）。
 func notify(text: String, kind: String = "warn") -> void:
 	if _notice == null:
 		return
 	_notice.text = text
-	_notice.modulate = StickTokens.DANGER if kind == "bad" else (StickTokens.WARN if kind == "warn" else StickTokens.TEXT)
+	_notice.modulate = StickTokens.DANGER if kind != "ok" else StickTokens.TEXT
 	_notice_left = NOTICE_HOLD
 
 
@@ -151,7 +159,9 @@ func focus_building(building_type: String, idx: int) -> void:
 
 ## ESC 先给页面消费（扩建菜单开着＝先关菜单），没消费才关面板。
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and escape_handler.is_valid() and event is InputEventKey and event.pressed 			and not event.is_echo() and event.keycode == KEY_ESCAPE:
+	var key := event as InputEventKey
+	var esc := key != null and key.pressed and not key.is_echo() and key.keycode == KEY_ESCAPE
+	if visible and esc and escape_handler.is_valid():
 		if bool(escape_handler.call()):
 			get_viewport().set_input_as_handled()
 			return
@@ -187,8 +197,11 @@ func _sync(instant: bool) -> void:
 	if api == null or not api.is_initialized() or _page == null:
 		return
 	var tab_id := current_tab_id()
+	if tab_id == "intel":
+		_intel_seen_t = _feed_head_t()
 	var states := Gate.all_tab_states(api)
-	_tab_strip.set_states(states, _badges())
+	var tags: Dictionary = Gate.tab_badges(api, _intel_seen_t)
+	_tab_strip.set_states(states, tags["badges"], tags["notes"])
 	var key := _key(tab_id)
 	if instant or key != _structure:
 		_rebuild(tab_id, instant)
@@ -202,31 +215,10 @@ func _key(tab_id: String) -> String:
 	return Model.structure_key(api, "%s|%s|%s" % [tab_id, str(selection), str(ui_state)])
 
 
-## 页签徽标：各页的要紧数（停摆数 / 施工排队与卡点），一眼看出哪页有事。
-func _badges() -> Array:
-	var out: Array = []
-	out.append("")
-	var stalls := 0
-	for oid_v in api.get_order():
-		var o: Dictionary = api.get_org(String(oid_v))
-		if not (o.get("steps", []) as Array).is_empty() and api.state.members_of(o) > 0 \
-				and not String(api.get_stall_info(String(oid_v))).is_empty():
-			stalls += 1
-	out.append("停%d" % stalls if stalls > 0 else "")
-	var orders: Array = api.get_build_orders()
-	var tag := ""
-	var stuck := ""
-	if not orders.is_empty():
-		tag = "建%d" % orders.size()
-		for ph in (orders[0].get("phases", []) as Array):
-			if bool(ph.get("waiting", false)):
-				stuck = "·缺料"
-			elif bool(ph.get("nostaff", false)):
-				stuck = "·缺工"
-	out.append(tag + stuck)
-	out.append("")
-	out.append("")
-	return out
+## 呈报流最新一条的时刻（没有呈报＝当前时钟）：情报页签「新N」以它为已读线。
+func _feed_head_t() -> float:
+	var feed: Array = api.state.feed
+	return float((feed[feed.size() - 1] as Dictionary).get("t", 0.0)) if not feed.is_empty() else api.get_hours()
 
 
 ## 重建当前页：旧节点同帧摘除释放（不走 queue_free——新旧并存一帧会顶出双倍布局
@@ -243,7 +235,11 @@ func _rebuild(tab_id: String, cross_fade: bool) -> void:
 	_clear_now(_page)
 	Header.build(self, _header)
 	var view: Dictionary = VIEWS[tab_id]
-	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED 			if bool(view.get("fill", false)) else ScrollContainer.SCROLL_MODE_AUTO
+	# 自管滚动的页：禁滚轴
+	if bool(view.get("fill", false)):
+		_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	else:
+		_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_page.size_flags_vertical = Control.SIZE_EXPAND_FILL   # 自管滚动的页：禁滚轴向上撑满页面区
 	(view["script"] as GDScript).build(self, _page)
 	_scroll.scroll_vertical = scroll_y
@@ -337,12 +333,9 @@ func _build_content() -> void:
 		notify("「%s」页未解锁：%s" % [String(Gate.tab_def(tab_id).get("label", tab_id)),
 				String(state["reason"])], "warn"))
 	strip_row.add_child(_tab_strip)
-	_notice = Label.new()
+	_notice = TypeFace.label(strip_row, "", TypeFace.Kind.AUX, StickTokens.DANGER)
 	_notice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_notice.add_theme_font_size_override("font_size", StickTokens.FONT_HINT)
-	_notice.add_theme_color_override("font_color", StickTokens.WARN)
-	strip_row.add_child(_notice)
 	# 页面区：裁剪容器 + 滚动页；蒙版（锁页卡）盖其上
 	_page_host = MarginContainer.new()
 	_page_host.name = "PageHost"
@@ -356,12 +349,11 @@ func _build_content() -> void:
 	_page = VBoxContainer.new()
 	_page.name = "Page"
 	_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_page.add_theme_constant_override("separation", 8)
+	_page.add_theme_constant_override("separation", 12)
 	_scroll.add_child(_page)
 	_veil = _build_veil()
 	_page_host.add_child(_veil)
-	StickKit.label(_body, "B / ESC 关闭 · 点空槽＝自动放人 · 悬停看详情 · 锁页页签悬停示因",
-			StickKit.LabelKind.HINT)
+	TypeFace.label(_body, "B / ESC 关闭 · 点空槽＝自动放人 · 悬停看详情 · 锁页页签悬停示因", TypeFace.Kind.AUX)
 
 
 ## 锁页蒙版：当前页被上锁（在编被撤走）时不强行跳页，盖一张锁卡说明缺谁，页面压暗留在原位。
@@ -380,11 +372,11 @@ func _build_veil() -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	card.add_child(box)
-	_veil_title = StickKit.label(box, "", StickKit.LabelKind.SECTION, StickTokens.WARN)
-	_veil_reason = StickKit.label(box, "", StickKit.LabelKind.BODY)
+	_veil_title = TypeFace.label(box, "", TypeFace.Kind.CARD, StickTokens.DANGER)
+	_veil_reason = TypeFace.label(box, "")
 	_veil_reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_veil_reason.custom_minimum_size = Vector2(380, 0)
-	var btn := StickKit.sketch_button(box, "回到组织页", func() -> void: set_tab("org"),
-			StickKit.ButtonKind.ACCENT, StickTokens.BTN_H)
+	var btn := TypeFace.button(box, "回到组织页", func() -> void: set_tab("org"),
+			StickKit.ButtonKind.ACCENT, TypeFace.BTN_H)
 	btn.mouse_filter = Control.MOUSE_FILTER_STOP
 	return veil

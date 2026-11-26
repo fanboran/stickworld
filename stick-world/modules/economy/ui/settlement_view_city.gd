@@ -6,6 +6,7 @@ extends RefCounted
 ## 模式区二选一：扩建菜单开＝候选卡阵 + 街带落位预览；否则选中建筑＝详情
 ## （剖视图 / 软装 / 加层六环节 / 产线配置），未选＝导览卡。
 
+const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
 const CityModel := preload("res://modules/economy/ui/settlement_city_model.gd")
 const Strip := preload("res://modules/economy/ui/settlement_city_strip.gd")
 const QueueBar := preload("res://modules/economy/ui/settlement_queue_bar.gd")
@@ -80,16 +81,16 @@ static func _guide(panel, area: VBoxContainer) -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	card.add_child(box)
-	StickKit.label(box, "这一页怎么用", StickKit.LabelKind.SECTION)
+	TypeFace.label(box, "这一页怎么用", TypeFace.Kind.CARD)
 	for line in [
 		"点街带两端的扩建位 → 选建筑 → 落到这一翼（卫星区只收仓库）",
 		"点街带上的建筑块 → 内部结构预览（需工程队大匠在编）/ 软装设备 / 加层 / 产线配置",
 		"加层＝对既有座的施工单：拆旧顶→接柱立架→架楼板→上层墙→楼梯→盖新顶，层数上限由材质定",
 	]:
-		var l := StickKit.label(box, "· " + line, StickKit.LabelKind.HINT)
+		var l := TypeFace.label(box, "· " + line, TypeFace.Kind.AUX)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var mats := StickKit.row(box, 8)
-	StickKit.label(mats, "材质定层", StickKit.LabelKind.HINT)
+	TypeFace.label(mats, "材质定层", TypeFace.Kind.AUX)
 	for key in ["thatch", "wood", "stone", "brick"]:
 		var m: Dictionary = CityModel.MATERIALS[key]
 		var chip := Chip.new("%s %d 层" % [String(m["name"]), int(m["floors"])],
@@ -100,6 +101,6 @@ static func _guide(panel, area: VBoxContainer) -> void:
 	var parts := PackedStringArray()
 	for trade in ["木匠", "瓦匠", "小工"]:
 		parts.append("%s %d" % [trade, (crews.get(trade, []) as Array).size()])
-	var crew_l := StickKit.label(box, "施工人力：" + " / ".join(parts) + "（工程队与入驻匠班的在编；对应工种无人＝该环节停摆）",
-			StickKit.LabelKind.HINT)
+	var crew_l := TypeFace.label(box, "施工人力：" + " / ".join(parts) + "（工程队与入驻匠班的在编；对应工种无人＝该环节停摆）",
+			TypeFace.Kind.AUX)
 	crew_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

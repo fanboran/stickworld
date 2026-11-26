@@ -6,13 +6,14 @@ extends RefCounted
 ## 载具磨损是物理 sink：手推车每 240 搬运人时折损一辆（木器坊持续有单）。
 ## 数值走活绑定（宿主 bind），瓦片与容量条逐拍回填。
 
+const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
 const DB := preload("res://modules/economy/scripts/economy_db.gd")
 const Model := preload("res://modules/economy/ui/settlement_model.gd")
 const Chip := preload("res://modules/economy/ui/settlement_chip.gd")
 const Bar := preload("res://modules/economy/ui/settlement_bar.gd")
 
 const CATS := [["basic", "基础原料"], ["mat", "材料"], ["prod", "制品"]]
-const SIDE_W := 430.0
+const SIDE_W := 440.0
 ## 手推车折损周期（搬运人时/辆），与 SimLogistics.advance_haul 同值
 const CART_WEAR := 240.0
 
@@ -20,15 +21,16 @@ const CART_WEAR := 240.0
 static func build(panel, parent: VBoxContainer) -> void:
 	var api: Node = panel.api
 	var body := HBoxContainer.new()
-	body.add_theme_constant_override("separation", 10)
+	body.add_theme_constant_override("separation", 14)
 	parent.add_child(body)
 	var left := VBoxContainer.new()
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.add_theme_constant_override("separation", 8)
+	left.add_theme_constant_override("separation", 12)
 	body.add_child(left)
 	var right := VBoxContainer.new()
 	right.custom_minimum_size = Vector2(SIDE_W, 0)
-	right.add_theme_constant_override("separation", 8)
+	right.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	right.add_theme_constant_override("separation", 12)
 	body.add_child(right)
 	_intake(panel, left)
 	_capacity(panel, left)
@@ -42,16 +44,16 @@ static func build(panel, parent: VBoxContainer) -> void:
 static func _intake(panel, left: VBoxContainer) -> void:
 	var api: Node = panel.api
 	var card := _card(left)
-	StickKit.label(card, "仓库收货政策", StickKit.LabelKind.SECTION)
-	StickKit.label(card, "三类基础原料各自独立；开＝搬运工把产地堆拉回仓库，关＝继续堆产地", StickKit.LabelKind.HINT)
+	TypeFace.label(card, "仓库收货政策", TypeFace.Kind.CARD)
+	TypeFace.label(card, "三类基础原料各自独立；开＝搬运工把产地堆拉回仓库，关＝继续堆产地", TypeFace.Kind.AUX)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	card.add_child(row)
 	for gid in ["log", "iron_ore", "crops"]:
 		var id := String(gid)
-		var btn := StickKit.auto_button(row, "", func() -> void:
+		var btn := TypeFace.button(row, "", func() -> void:
 			api.set_intake(id, not bool(api.get_intake().get(id, false)))
-			panel.request_refresh(), StickKit.ButtonKind.NORMAL, 26.0)
+			panel.request_refresh())
 		btn.name = "Intake_" + id
 		btn.tooltip_text = "这条线的场地堆要不要回运"
 		panel.bind(func() -> void:
@@ -64,14 +66,14 @@ static func _intake(panel, left: VBoxContainer) -> void:
 static func _capacity(panel, left: VBoxContainer) -> void:
 	var api: Node = panel.api
 	var card := _card(left)
-	StickKit.label(card, "分类容量", StickKit.LabelKind.SECTION)
+	TypeFace.label(card, "分类容量", TypeFace.Kind.CARD)
 	for cat_v in CATS:
 		var cat := String(cat_v[0])
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		card.add_child(row)
-		StickKit.label(row, String(cat_v[1]), StickKit.LabelKind.HINT).custom_minimum_size = Vector2(64, 0)
-		var bar := Bar.new(0.0, StickTokens.INFO)
+		TypeFace.label(row, String(cat_v[1]), TypeFace.Kind.AUX).custom_minimum_size = Vector2(64, 0)
+		var bar := Bar.new(0.0, StickTokens.TEXT_DIM)
 		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(bar)
 		var text := Chip.new("", StickTokens.TEXT)
@@ -81,7 +83,7 @@ static func _capacity(panel, left: VBoxContainer) -> void:
 			var total := float(api.get_category_total(cat))
 			var cap := maxf(1.0, float(api.get_category_cap(cat)))
 			bar.ratio = total / cap
-			bar.color = StickTokens.DANGER if total >= cap - 0.5 else (StickTokens.WARN if total >= cap * 0.9 else StickTokens.INFO)
+			bar.color = StickTokens.DANGER if total >= cap * 0.9 else StickTokens.TEXT_DIM   # 将满＝堵
 			text.text = "%d / %d" % [int(total), int(cap)])
 
 
@@ -89,7 +91,7 @@ static func _capacity(panel, left: VBoxContainer) -> void:
 static func _tiles(panel, left: VBoxContainer) -> void:
 	var api: Node = panel.api
 	var card := _card(left)
-	StickKit.label(card, "库存", StickKit.LabelKind.SECTION)
+	TypeFace.label(card, "库存", TypeFace.Kind.CARD)
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 14)
@@ -104,17 +106,17 @@ static func _tiles(panel, left: VBoxContainer) -> void:
 		row.add_theme_constant_override("separation", 8)
 		row.tooltip_text = String(def.get("desc", ""))
 		grid.add_child(row)
-		StickKit.label(row, String(def.get("name_zh", gid)), StickKit.LabelKind.BODY).custom_minimum_size = Vector2(62, 0)
-		var amount := StickKit.label(row, "", StickKit.LabelKind.BODY)
+		TypeFace.label(row, String(def.get("name_zh", gid)), TypeFace.Kind.BODY).custom_minimum_size = Vector2(62, 0)
+		var amount := TypeFace.label(row, "", TypeFace.Kind.BODY)
 		amount.custom_minimum_size = Vector2(58, 0)
 		amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		var rate := StickKit.label(row, "", StickKit.LabelKind.HINT)
+		var rate := TypeFace.label(row, "", TypeFace.Kind.AUX)
 		rate.custom_minimum_size = Vector2(66, 0)
 		panel.bind(func() -> void:
 			var flow := float(api.get_rates().get(gid, 0.0))
 			amount.text = "%d" % int(float(api.get_stocks().get(gid, 0.0)))
 			rate.text = "%+.1f/时" % flow
-			rate.modulate = StickTokens.SUCCESS if flow > 0.01 else (StickTokens.WARN if flow < -0.01 else StickTokens.TEXT_FAINT))
+			rate.modulate = StickTokens.TEXT_DIM if absf(flow) > 0.01 else StickTokens.TEXT_FAINT)
 
 
 ## 产地场地堆：等搬运的量（矿洞受堆容）。
@@ -122,17 +124,17 @@ static func _buffers(panel, right: VBoxContainer) -> void:
 	var api: Node = panel.api
 	var card := _card(right)
 	var head := StickKit.row(card, 8)
-	StickKit.label(head, "产地场地堆", StickKit.LabelKind.SECTION)
+	TypeFace.label(head, "产地场地堆", TypeFace.Kind.CARD)
 	var total := Chip.new("", StickTokens.TEXT)
 	head.add_child(total)
-	StickKit.label(card, "树林/耕地无上限；矿洞 40 + 80×卫星仓 + 20×支护 + 10×排水，堆满停采", StickKit.LabelKind.HINT)
+	TypeFace.label(card, "树林/耕地无上限；矿洞 40 + 80×卫星仓 + 20×支护 + 10×排水，堆满停采", TypeFace.Kind.AUX)
 	var lines := {}
 	for key in api.get_buffers():
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", 8)
 		card.add_child(line)
 		var name := String(key).split("|")[0] + " · " + DB.goods_name(String(String(key).split("|")[1]))
-		StickKit.label(line, name, StickKit.LabelKind.BODY).custom_minimum_size = Vector2(150, 0)
+		TypeFace.label(line, name).custom_minimum_size = Vector2(156, 0)
 		var amount := Chip.new("", StickTokens.TEXT)
 		line.add_child(amount)
 		var state := Chip.new("", StickTokens.TEXT)
@@ -148,7 +150,9 @@ static func _buffers(panel, right: VBoxContainer) -> void:
 			var gid := parts[1]
 			var hauled: bool = bool(api.get_intake().get(gid, true))
 			(lines[key]["state"] as Control).text = "回运中" if hauled else "收货关·堆着"
-			(lines[key]["state"] as Control).tone = StickTokens.SUCCESS if hauled else StickTokens.WARN
+			# 在运＝绿；关着收货还堆过线＝堵（红）；关着没堆起来＝中性
+			(lines[key]["state"] as Control).tone = StickTokens.SUCCESS if hauled else (
+					StickTokens.DANGER if amount > float(api.state.knobs.get("buffer", 40.0)) else StickTokens.TEXT_DIM)
 		total.text = "共 %d" % int(sum))
 
 
@@ -156,7 +160,7 @@ static func _buffers(panel, right: VBoxContainer) -> void:
 static func _wip(panel, right: VBoxContainer) -> void:
 	var api: Node = panel.api
 	var card := _card(right)
-	StickKit.label(card, "厂内半成品", StickKit.LabelKind.SECTION)
+	TypeFace.label(card, "厂内半成品", TypeFace.Kind.CARD)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 2)
 	card.add_child(box)
@@ -173,31 +177,31 @@ static func _wip(panel, right: VBoxContainer) -> void:
 					var line := HBoxContainer.new()
 					line.add_theme_constant_override("separation", 8)
 					box.add_child(line)
-					var who := StickKit.label(line, "%s · %s" % [String(org.get("name", "")), DB.goods_name(String(item))],
-							StickKit.LabelKind.BODY)
+					var who := TypeFace.label(line, "%s · %s" % [String(org.get("name", "")), DB.goods_name(String(item))],
+							TypeFace.Kind.BODY)
 					who.custom_minimum_size = Vector2(190, 0)
-					var chip := Chip.new("", StickTokens.ACCENT)
+					var chip := Chip.new("", StickTokens.TEXT)
 					line.add_child(chip)
 					rows[key] = chip
 				var chip2: Control = rows[key]
 				chip2.text = "%.1f / 20" % amount
-				chip2.tone = StickTokens.DANGER if amount >= 18.0 else StickTokens.ACCENT)
+				chip2.tone = StickTokens.DANGER if amount >= 18.0 else StickTokens.TEXT)
 
 
 ## 运输队：载具（库中手推车）与磨损、装卸规则、运输计划。
 static func _transport(panel, right: VBoxContainer) -> void:
 	var api: Node = panel.api
 	var card := _card(right)
-	StickKit.label(card, "运输队", StickKit.LabelKind.SECTION)
+	TypeFace.label(card, "运输队", TypeFace.Kind.CARD)
 	var team: Dictionary = api.state.first_org_of_template("transport_team")
 	if team.is_empty():
-		StickKit.label(card, "尚未筹建运输队——组织页「运输」槽放人后筹建", StickKit.LabelKind.HINT)
+		TypeFace.label(card, "尚未筹建运输队——组织页「运输」槽放人后筹建", TypeFace.Kind.AUX)
 		return
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	card.add_child(row)
-	StickKit.label(row, "手推车磨损", StickKit.LabelKind.HINT).custom_minimum_size = Vector2(84, 0)
-	var wear := Bar.new(0.0, StickTokens.WARN)
+	TypeFace.label(row, "手推车磨损", TypeFace.Kind.AUX).custom_minimum_size = Vector2(84, 0)
+	var wear := Bar.new(0.0, StickTokens.DANGER)
 	wear.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(wear)
 	var stock := Chip.new("", StickTokens.TEXT)
@@ -207,7 +211,7 @@ static func _transport(panel, right: VBoxContainer) -> void:
 		var w := float(api.state.wear.get("cart", 0.0))
 		wear.ratio = w / CART_WEAR
 		stock.text = "库中 %d 辆" % int(float(api.get_stocks().get("handcart", 0.0)))
-		stock.tone = StickTokens.SUCCESS if float(api.get_stocks().get("handcart", 0.0)) > 0.0 else StickTokens.WARN)
+		stock.tone = StickTokens.TEXT if float(api.get_stocks().get("handcart", 0.0)) > 0.0 else StickTokens.DANGER)
 	wear.get_parent().tooltip_text = "每 %d 搬运人时折损一辆——车是用坏的，木器坊持续有单" % int(CART_WEAR)
 	var settings: Dictionary = team.get("settings", {})
 	var org_id := String(team.get("id", ""))
@@ -222,21 +226,21 @@ static func _transport(panel, right: VBoxContainer) -> void:
 		var choices: Array = Side.SETTING_CHOICES.get(k, [])
 		if choices.is_empty():
 			continue
-		var btn := StickKit.auto_button(card, "", func() -> void:
+		var btn := TypeFace.button(card, "", func() -> void:
 			var idx := choices.find(String(settings.get(k, "")))
 			api.set_setting(org_id, k, String(choices[(idx + 1) % choices.size()]) if idx >= 0 else String(choices[0]))
-			panel.request_refresh(), StickKit.ButtonKind.NORMAL, 24.0)
+			panel.request_refresh())
 		btn.tooltip_text = String(tips[k])
-		panel.bind(func() -> void: btn.text = "%s：%s" % [k, String(settings.get(k, ""))])
+		# 现值：设置缺键取 sim 默认档（画面不出「装卸规则：」这种空值）
+		panel.bind(func() -> void: btn.text = "%s：%s" % [k, Model.setting_of(team, k, choices)])
 
 
 static func _card(parent: VBoxContainer) -> VBoxContainer:
 	var card := SketchPanel.new()
 	card.tone = SketchPanel.Tone.LIGHT
-	card.compact = true
 	parent.add_child(card)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
+	box.add_theme_constant_override("separation", 8)
 	card.add_child(box)
 	return box
 

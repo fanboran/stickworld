@@ -10,16 +10,36 @@ const ELLIPSIS := ".."
 ## 状态图形默认细线宽
 const STROKE := 1.5
 
+# 字号阶梯（面板内唯一口径；引擎控件侧同值常量在 settlement_type.gd）
+## 面板标题
+const FS_TITLE := 18
+## 卡片标题（组织名 / 区块题 / 页签名）
+const FS_CARD := 15
+## 正文（岗位名 / 人名 / 按钮）
+const FS_BODY := 13
+## 辅助（计数 / 提示 / 角标）
+const FS_AUX := 11
+
 
 ## 面板自绘用字体（手写体；缺字体回引擎默认）
-static func font() -> Font:
-	var hand: Font = SketchFonts.hand()
+static func font(bold: bool = false) -> Font:
+	var hand: Font = SketchFonts.bold() if bold else SketchFonts.hand()
 	return hand if hand != null else ThemeDB.fallback_font
 
 
 ## 文字像素宽
-static func text_w(s: String, size: int) -> float:
-	return font().get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+static func text_w(s: String, size: int, bold: bool = false) -> float:
+	return font(bold).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+
+
+## 卡片标题（伪粗手写体）：卡片名 / 页签名这类要压过正文的题
+static func text_b(c: CanvasItem, pos: Vector2, s: String, size: int, color: Color,
+		row_h: float = -1.0) -> void:
+	if s.is_empty() or color.a <= 0.0:
+		return
+	var f := font(true)
+	var baseline := pos.y + (row_h - f.get_height(size)) * 0.5 + f.get_ascent(size) if row_h > 0.0 else pos.y
+	c.draw_string(f, Vector2(pos.x, baseline), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
 
 
 ## 超宽裁字（尾缀省略号）

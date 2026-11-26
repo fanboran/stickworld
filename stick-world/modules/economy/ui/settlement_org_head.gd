@@ -1,17 +1,26 @@
 extends Control
-## 组织卡头（单控件自绘）：名称 / 入驻槽与所驻建筑 / 停摆徽标 / 在编数 / 解散位。
+## 组织卡头（单控件自绘）：名称 / 入驻槽与所驻建筑 / 在编数 / 解散位；停摆原因另起一行。
 ##
-## 点卡头＝选中该组织（右栏切到它的控制面板）。停摆 ⏸ 悬停见原因；解散两步确认
-## （首点布防 2.5s，再点执行——误点毁树无确认是审计教训）。
+## 点卡头＝选中该组织（右栏切到它的控制面板）。停摆原因不挤在名称那一行——卡窄时
+## 挤出来只剩「缺…」一个碎字，等于没说；停摆时卡头多一行红字「‖ 缺原料——工序停摆」，
+## 整句可见。解散两步确认（首点布防 2.5s，再点执行——误点毁树无确认是审计教训）：
+## 解散位平时不占位，鼠标进卡头才显形，红字 14（危险操作比同级操作大一号）。
 
 signal head_pressed(org_id: String)
 
 const Model := preload("res://modules/economy/ui/settlement_model.gd")
 const Draw := preload("res://modules/economy/ui/settlement_draw.gd")
+const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
 
-const H := 30.0
-const DISSOLVE_W := 24.0
-const TAG_H := 18.0
+## 首行高（名称 / 入驻槽 / 在编数 / 解散位）
+const H := 36.0
+## 附加行高（停摆原因一行）
+const LINE_H := 22.0
+const PAD_X := 8.0
+const TAG_H := 24.0
+## 「解散」位 / 「确认解散」位（布防中）宽
+const DISBAND_W := 54.0
+const DISBAND_W_ARMED := 90.0
 
 var panel: Control = null
 var org: Dictionary = {}
@@ -33,7 +42,9 @@ func _init(p: Control, o: Dictionary) -> void:
 
 func _ready() -> void:
 	_boil.reset()
-	panel.bind(queue_redraw)
+	panel.bind(_sync_size)
+	resized.connect(_sync_size)
+	_sync_size()
 
 
 func _process(delta: float) -> void:
@@ -59,11 +70,24 @@ func _get_tooltip(at_position: Vector2) -> String:
 	var org_id := String(org.get("id", ""))
 	if not is_root and _disband_rect.has_point(at_position):
 		return "解散：人员回待业，入驻它的槽位清空（点两次确认）"
-	var lines: PackedStringArray = [String(_building_info().get("tip", ""))]
-	var stall := String(panel.api.get_stall_info(org_id))
+	return String(_building_info().get("tip", ""))
+
+
+## 附加行（名称行之下，逐行）：[{text, color}]——停摆原因整句一行。
+func _lines() -> Array:
+	var out: Array = []
+	var stall := String(panel.api.get_stall_info(String(org.get("id", ""))))
 	if not stall.is_empty():
-		lines.append("停摆：" + stall)
-	return "\n".join(lines)
+		out.append({"text": stall, "color": StickTokens.DANGER})
+	return out
+
+
+## 行高随附加行数走（停摆起停都重判；不变不动，免得容器反复排版）
+func _sync_size() -> void:
+	var h := H + LINE_H * float(_lines().size())
+	if not is_equal_approx(custom_minimum_size.y, h):
+		custom_minimum_size.y = h
+	queue_redraw()
 
 
 ## 所驻建筑：{short: 卡头短文案, tip: 悬停明细（座号 + 已装设备）, missing: 缺对应建筑}
@@ -75,7 +99,7 @@ func _building_info() -> Dictionary:
 	var bid := String(org.get("building_id", ""))
 	if bid.is_empty():
 		return {"short": "", "tip": "未驻建筑" + ("——缺%s，进阶职能受限" % need_name if not need_name.is_empty() else ""),
-				"missing": not need_name.is_empty()}
+			"missing": not need_name.is_empty()}
 	var inst: Dictionary = api.state.building_by_id(bid)
 	var btype := String(inst.get("type", ""))
 	var def: Dictionary = Model.DB.get_building(btype)
@@ -101,35 +125,37 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(StickTokens.ACCENT, 0.16))
 	elif _hover:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(1.0, 1.0, 1.0, 0.06))
-	var x := 6.0
+	var armed := int(panel.armed.get("disband|" + org_id, 0)) > Time.get_ticks_msec()
+	var show_disband := not is_root and (_hover or armed)
+	# ── 首行：名称（伪粗）→ 入驻槽 / 所驻建筑 ··· 在编数 → 解散位 ──
+	var x := PAD_X
 	var name := String(org.get("name", ""))
-	Draw.text(self, Vector2(x, 0.0), name, StickTokens.FONT_BODY, StickTokens.TEXT, H)
-	x += Draw.text_w(name, StickTokens.FONT_BODY) + 8.0
-	# 右侧固定区从右往左排：解散位 → 在编数 → 停摆徽标
-	var right := size.x - (0.0 if is_root else DISSOLVE_W + 2.0)
+	Draw.text_b(self, Vector2(x, 0.0), name, Draw.FS_CARD, StickTokens.TEXT, H)
+	x += Draw.text_w(name, Draw.FS_CARD, true) + 10.0
+	var right := size.x - PAD_X
+	if show_disband:
+		right -= (DISBAND_W_ARMED if armed else DISBAND_W) + 6.0
 	var members := "在编 %d" % api.state.members_of(org)
-	Draw.text_r(self, right, 0.0, members, StickTokens.FONT_HINT, Color(StickTokens.TEXT, 0.8), H)
-	right -= Draw.text_w(members, StickTokens.FONT_HINT) + 10.0
-	var stall := String(api.get_stall_info(org_id))
-	if not stall.is_empty():
-		var text := Draw.fit(stall, maxf(20.0, right - x - 90.0), StickTokens.FONT_TINY)
-		Draw.glyph_pause(self, Vector2(right - Draw.text_w(text, StickTokens.FONT_TINY) - 8.0, H * 0.5),
-				4.0, StickTokens.WARN)
-		Draw.text_r(self, right, 0.0, text, StickTokens.FONT_TINY, StickTokens.WARN, H)
-		right -= Draw.text_w(text, StickTokens.FONT_TINY) + 20.0
-	# 副标：根节点徽标 / 入驻槽；后接所驻建筑（放不下让位）
+	Draw.text_r(self, right, 0.0, members, Draw.FS_AUX, StickTokens.TEXT_DIM, H)
+	right -= Draw.text_w(members, Draw.FS_AUX) + 10.0
+	# 副标：根节点 / 入驻槽；后接所驻建筑（放不下让位）
 	if is_root:
-		pass   # 根卡不挂徽标：省出位给所驻建筑
+		if right - x - 8.0 > 24.0:
+			Draw.text(self, Vector2(x, 0.0), "根节点", Draw.FS_AUX, StickTokens.TEXT_FAINT, H)
 	else:
 		var host = Model.hosts(api).get(org_id)
 		if host is Dictionary:
-			# 入驻槽徽标：宽裕写全，窄列缩成「X槽」（悬停出全称）
+			# 入驻槽：宽裕写全，窄列缩成「X槽」
 			var full := "入驻·%s槽" % String(host["fn"])
 			var short := "%s槽" % String(host["fn"])
-			var label := full if x + Draw.text_w(full, StickTokens.FONT_TINY) + 10.0 < right - 60.0 else short
-			x += _tag(Vector2(x, 0.0), label, StickTokens.INFO) + 6.0
+			var label := full if x + Draw.text_w(full, Draw.FS_AUX) + 10.0 < right - 60.0 else short
+			var w := Draw.text_w(label, Draw.FS_AUX)
+			if x + w + 8.0 < right:
+				Draw.text(self, Vector2(x, 0.0), label, Draw.FS_AUX, StickTokens.TEXT_DIM, H)
+				x += w + 10.0
 		else:
-			x += _tag(Vector2(x, 0.0), "未入驻", StickTokens.TEXT_DIM) + 6.0
+			Draw.text(self, Vector2(x, 0.0), "未入驻", Draw.FS_AUX, StickTokens.TEXT_FAINT, H)
+			x += Draw.text_w("未入驻", Draw.FS_AUX) + 10.0
 	var info := _building_info()
 	var sub := String(info.get("short", ""))
 	var missing := bool(info.get("missing", false))
@@ -137,33 +163,27 @@ func _draw() -> void:
 		sub = "缺%s" % String(Model.DB.get_building(String(Model.DB.get_org(
 				String(org.get("template", ""))).get("bldg", ""))).get("name_zh", ""))
 	if not sub.is_empty() and right - x - 8.0 > 24.0:
-		Draw.text(self, Vector2(x, 0.0), Draw.fit(sub, right - x - 8.0, StickTokens.FONT_TINY),
-				StickTokens.FONT_TINY, StickTokens.WARN if missing else StickTokens.TEXT_DIM, H)
-	elif is_root and right - x - 8.0 > 24.0:
-		Draw.text(self, Vector2(x, 0.0), "根节点", StickTokens.FONT_TINY, StickTokens.TEXT_DIM, H)
-	# 解散位（根组织不可解散）：悬停或布防中才显形
+		Draw.text(self, Vector2(x, 0.0), Draw.fit(sub, right - x - 8.0, Draw.FS_AUX),
+				Draw.FS_AUX, StickTokens.DANGER if missing else StickTokens.TEXT_DIM, H)
+	# ── 附加行：停摆原因整句（‖ 红字） ──
+	var y := H
+	for line in _lines():
+		Draw.glyph_pause(self, Vector2(PAD_X + 5.0, y + LINE_H * 0.5), 4.2, Color(line["color"]))
+		Draw.text(self, Vector2(PAD_X + 16.0, y), Draw.fit(String(line["text"]), size.x - PAD_X * 2.0 - 16.0,
+				Draw.FS_AUX), Draw.FS_AUX, Color(line["color"]), LINE_H)
+		y += LINE_H
+	# ── 解散位（根组织不可解散）：悬停或布防中才显形 ──
 	_disband_rect = Rect2()
 	if is_root:
 		return
-	_disband_rect = Rect2(Vector2(size.x - DISSOLVE_W, 3.0), Vector2(DISSOLVE_W, H - 6.0))
-	var armed := int(panel.armed.get("disband|" + org_id, 0)) > Time.get_ticks_msec()
-	if _hover or armed:
-		var hot := armed or _disband_rect.has_point(get_local_mouse_position())
-		Draw.chip(self, _disband_rect, _boil.phase, StickTokens.DANGER, 0.3 if hot else 0.12, 0.6)
-		if armed:
-			Draw.text_c(self, _disband_rect.get_center().x, _disband_rect.position.y, "?",
-					StickTokens.FONT_HINT, StickTokens.DANGER, _disband_rect.size.y)
-		else:
-			Draw.glyph_cross(self, _disband_rect.get_center(), 4.0, StickTokens.DANGER)
-
-
-func _tag(pos: Vector2, label: String, color: Color) -> float:
-	var r := Rect2(Vector2(pos.x, (H - TAG_H) * 0.5),
-			Vector2(Draw.text_w(label, StickTokens.FONT_TINY) + 10.0, TAG_H))
-	Draw.chip(self, r, _boil.phase + 3, color, 0.18, 0.5)
-	Draw.text(self, Vector2(r.position.x + 5.0, r.position.y), label, StickTokens.FONT_TINY,
-			StickTokens.TEXT.lerp(color, 0.3), r.size.y)
-	return r.size.x
+	var w2 := DISBAND_W_ARMED if armed else DISBAND_W
+	_disband_rect = Rect2(Vector2(size.x - PAD_X * 0.5 - w2, (H - TAG_H) * 0.5), Vector2(w2, TAG_H))
+	if not show_disband:
+		return
+	var hot := armed or _disband_rect.has_point(get_local_mouse_position())
+	Draw.chip(self, _disband_rect, _boil.phase, StickTokens.DANGER, 0.9 if hot else 0.14, 0.0 if hot else 0.7)
+	Draw.text_c(self, _disband_rect.get_center().x, _disband_rect.position.y, "确认解散" if armed else "解散",
+			TypeFace.DANGER_FS, StickTokens.ACCENT_TEXT if hot else StickTokens.DANGER, _disband_rect.size.y)
 
 
 func _notification(what: int) -> void:

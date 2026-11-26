@@ -2,15 +2,18 @@ extends RefCounted
 ## 组织页右栏：未选组织＝待业名册；选中组织＝它的控制面板。
 ##
 ## 控制面板（01 §5.3 各组织专属的运行操作所在地）：简介 / 所驻建筑与设备 / 指令面板
-## （设置循环钮）/ 构筑候选（父组织面板下达筹建任务，拒因挂在按钮禁用态上）。
-## 候选的禁用态与 SimOrgs 的校验同序（settlement_model.candidate_blocked）。
+## （设置循环钮）/ 构筑候选（父组织面板下达筹建任务）。
+## 候选的禁用态与 SimOrgs 的校验同序（settlement_model.candidate_blocked）；拒因写在
+## 按钮右侧一行（红字）——不藏在悬停里，空 section 不出题。已入驻机构的槽不出筹建钮
+## （没有可筹建的），给一句去处。
 
+const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
 const Model := preload("res://modules/economy/ui/settlement_model.gd")
 const Gate := preload("res://modules/economy/ui/settlement_gate.gd")
 const Chip := preload("res://modules/economy/ui/settlement_chip.gd")
 const PersonRow := preload("res://modules/economy/ui/settlement_person_row.gd")
 
-const SIDE_W := 340.0
+const SIDE_W := 360.0
 
 ## 组织指令设置（01 §5.3；sim 的 ORG_PANELS 选项回铸）
 const SETTING_CHOICES := {
@@ -39,12 +42,22 @@ const SETTING_TIPS := {
 const FACTORY_TEMPLATES := ["sawmill_shop", "smithy_shop", "alchemy_shop", "woodcraft_shop", "smelter_shop"]
 
 
+## 右栏 = 一张浅底卡（内容撑高）外套滚动区：名册或控制面板再长也滚得到底。
 static func build(panel, parent: Control) -> void:
+	var scroll := ScrollContainer.new()
+	scroll.name = "Side"
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size = Vector2(SIDE_W, 0)
+	parent.add_child(scroll)
+	var card := SketchPanel.new()
+	card.tone = SketchPanel.Tone.LIGHT
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(card)
 	var side := VBoxContainer.new()
-	side.name = "Side"
-	side.custom_minimum_size = Vector2(SIDE_W, 0)
-	side.add_theme_constant_override("separation", 8)
-	parent.add_child(side)
+	side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	side.add_theme_constant_override("separation", 10)
+	card.add_child(side)
 	var api: Node = panel.api
 	var org: Dictionary = api.get_org(String(panel.selection["org"])) \
 			if not String(panel.selection["org"]).is_empty() else {}
@@ -58,13 +71,13 @@ static func _roster(panel, side: VBoxContainer) -> void:
 	var api: Node = panel.api
 	var idles: Array = api.state.idle_people()
 	var head := StickKit.row(side, 8)
-	StickKit.label(head, "待业名册", StickKit.LabelKind.SECTION)
+	TypeFace.label(head, "待业名册", TypeFace.Kind.CARD)
 	var count := Chip.new("", StickTokens.TEXT)
 	head.add_child(count)
-	var hint := StickKit.label(side, "点组织页的空槽＝自动挑最合适的入岗：会本组织手艺优先，对应属性次之",
-			StickKit.LabelKind.HINT)
+	var hint := TypeFace.note(side, "点组织页的空槽＝自动挑最合适的入岗：会本组织手艺优先，对应属性次之")
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var empty := StickKit.label(side, "待业池空了——要人先从别的槽撤，或等移民来投", StickKit.LabelKind.HINT)
+	var empty := TypeFace.label(side, "待业池空了——要人先从别的槽撤，或等移民来投", TypeFace.Kind.AUX,
+			StickTokens.DANGER)
 	panel.bind(func() -> void:
 		count.text = "%d 人" % api.state.idle_people().size()
 		empty.visible = api.state.idle_people().size() == 0)
@@ -79,21 +92,19 @@ static func _control(panel, side: VBoxContainer, org: Dictionary) -> void:
 	var org_id := String(org.get("id", ""))
 	var tpl: Dictionary = Model.DB.get_org(String(org.get("template", "")))
 	var head := StickKit.row(side, 8)
-	StickKit.label(head, String(org.get("name", "")), StickKit.LabelKind.SECTION)
+	TypeFace.label(head, String(org.get("name", "")), TypeFace.Kind.CARD)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(spacer)
-	StickKit.auto_button(head, "收起", func() -> void: panel.select_org(""), StickKit.ButtonKind.NORMAL, 24.0)
-	var desc := StickKit.label(side, Model.candidate_desc(tpl), StickKit.LabelKind.HINT)
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	TypeFace.button(head, "收起", func() -> void: panel.select_org(""), StickKit.ButtonKind.NORMAL)
+	TypeFace.note(side, Model.candidate_desc(tpl))
 	# 所驻建筑与设备（设备解锁看本组织所驻那座，不蹭全城）
 	var bid := String(org.get("building_id", ""))
 	if bid.is_empty():
 		var need := String(tpl.get("bldg", ""))
 		if not need.is_empty():
-			var miss := StickKit.label(side, "未驻建筑：缺%s——可先运转，建成落成后自动进驻" % String(
-					Model.DB.get_building(need).get("name_zh", need)), StickKit.LabelKind.HINT)
-			miss.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			TypeFace.note(side, "未驻建筑：缺%s——可先运转，建成落成后自动进驻" % String(
+					Model.DB.get_building(need).get("name_zh", need)), StickTokens.DANGER)
 	else:
 		var inst: Dictionary = api.state.building_by_id(bid)
 		var def: Dictionary = Model.DB.get_building(String(inst.get("type", "")))
@@ -101,9 +112,8 @@ static func _control(panel, side: VBoxContainer, org: Dictionary) -> void:
 		for entry in (def.get("interior", []) as Array):
 			equip.append(("已装 " if (inst.get("interior", {}) as Dictionary).has(String(entry.get("item", ""))) else "")
 					+ String(entry.get("item", "")))
-		var bl := StickKit.label(side, "驻%s：%s" % [String(def.get("name_zh", "")),
-				" / ".join(equip) if not equip.is_empty() else "无设备"], StickKit.LabelKind.HINT)
-		bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		TypeFace.note(side, "驻%s：%s" % [String(def.get("name_zh", "")),
+				" / ".join(equip) if not equip.is_empty() else "无设备"])
 	_build_settings(panel, side, org_id, org)
 	# 构筑候选：逐槽列出（先放人后构筑——空槽候选禁用并示因）
 	var shown := false
@@ -114,30 +124,41 @@ static func _control(panel, side: VBoxContainer, org: Dictionary) -> void:
 			continue
 		if not shown:
 			StickKit.separator(side)
-			StickKit.label(side, "构筑", StickKit.LabelKind.SECTION)
+			TypeFace.label(side, "构筑", TypeFace.Kind.CARD)
 			shown = true
 		_candidates(panel, side, org, slot_name, candidates)
 
 
-## 构筑候选：候选按槽名给出（构筑树的选择题）；拒因挂禁用态（悬停见）。
+## 构筑候选：候选按槽名给出（构筑树的选择题）。每个候选一行——钮 + 右侧一句
+## （建不了＝拒因红字；能建＝「读条 3 时成编制」淡字），全文另有悬停。
 static func _candidates(panel, side: VBoxContainer, org: Dictionary, slot_name: String,
 		candidates: Array) -> void:
 	var api: Node = panel.api
 	var org_id := String(org.get("id", ""))
 	var row := StickKit.row(side, 6)
-	StickKit.label(row, "「%s」槽" % slot_name, StickKit.LabelKind.BODY)
-	var chip := Chip.new(Gate.slot_who(api, org, slot_name), StickTokens.TEXT)
-	row.add_child(chip)
+	TypeFace.label(row, "「%s」槽" % slot_name)
+	var slot: Dictionary = (org.get("slots", {}) as Dictionary).get(slot_name, {})
+	if not String(slot.get("institution", "")).is_empty():
+		TypeFace.note(row, "已入驻机构——点卡里的机构芯片排岗", StickTokens.TEXT_DIM)
+		return
+	var who := Gate.slot_who(api, org, slot_name)
+	TypeFace.label(row, "空槽" if who.is_empty() else who, TypeFace.Kind.AUX,
+			StickTokens.TEXT_FAINT if who.is_empty() else StickTokens.TEXT_DIM)
 	for tpl in candidates:
 		var tpl_id := String(tpl.get("id", ""))
 		var blocked := Model.candidate_blocked(api, org, slot_name, tpl)
-		var btn := StickKit.auto_button(side, "筹建 " + String(tpl.get("name_zh", tpl_id)),
+		var line := StickKit.row(side, 6)
+		var btn := TypeFace.button(line, "筹建 " + String(tpl.get("name_zh", tpl_id)),
 				func() -> void:
 					api.start_org_task(org_id, slot_name, tpl_id)
-					panel.request_refresh(),
-				StickKit.ButtonKind.ACCENT if blocked.is_empty() else StickKit.ButtonKind.NORMAL, 26.0)
+					panel.request_refresh())
 		btn.name = "SideBuild_%s_%s_%s" % [org_id, slot_name, tpl_id]
 		btn.disabled = not blocked.is_empty()
+		var why := TypeFace.label(line, _short_blocked(api, tpl, blocked), TypeFace.Kind.AUX,
+				StickTokens.DANGER if not blocked.is_empty() else StickTokens.TEXT_DIM)
+		why.clip_text = true
+		why.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		why.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var tip := Model.candidate_desc(tpl)
 		if not blocked.is_empty():
 			tip += "\n" + blocked
@@ -147,36 +168,60 @@ static func _candidates(panel, side: VBoxContainer, org: Dictionary, slot_name: 
 		if not warning.is_empty() and blocked.is_empty():
 			tip += "\n" + warning
 		btn.tooltip_text = tip
+		why.tooltip_text = tip
+
+
+## 钮旁的短句：能建＝成编制口径；建不了给短拒因——先放人 / 缺哪几样料 / 其余照原文
+## （全文在悬停）。
+static func _short_blocked(api, tpl: Dictionary, blocked: String) -> String:
+	if blocked.is_empty():
+		return "读条 3 时成编制"
+	if blocked.begins_with("先放人"):
+		return "先放人 · 在编者转任主管"
+	if blocked.begins_with("资源不足"):
+		var lack: String = Model.shortage_text(api, (tpl.get("cost", {}) as Dictionary).get("goods", {}))
+		if not lack.is_empty():
+			return lack
+	return blocked
 
 
 ## 指令面板：按已有 settings 键渲染循环按钮（点一下换下一档）；训练营受训组织单列。
 static func _build_settings(panel, side: VBoxContainer, org_id: String, org: Dictionary) -> void:
 	var api: Node = panel.api
-	StickKit.separator(side)
-	StickKit.label(side, "指令面板", StickKit.LabelKind.SECTION)
 	var settings: Dictionary = org.get("settings", {})
+	var keys: Array = []
 	for key in settings:
 		var k := String(key)
 		if k == "库存目标" and not FACTORY_TEMPLATES.has(String(org.get("template", ""))):
 			continue
-		var choices: Array = SETTING_CHOICES.get(k, [])
-		if choices.is_empty():
+		if (SETTING_CHOICES.get(k, []) as Array).is_empty():
 			continue
-		var btn := StickKit.auto_button(side, "", Callable(), StickKit.ButtonKind.NORMAL, 24.0)
+		keys.append(k)
+	if String(org.get("template", "")) == "training_camp":
+		keys.append("受训组织")
+	if keys.is_empty():
+		return   # 这类组织没有运行选项：不出空题
+	StickKit.separator(side)
+	TypeFace.label(side, "指令面板", TypeFace.Kind.CARD)
+	for key in keys:
+		var k := String(key)
+		if k == "受训组织":
+			_trainee_picker(panel, side, org_id, settings)
+			continue
+		var choices: Array = SETTING_CHOICES.get(k, [])
+		var btn := TypeFace.button(side, "", Callable(), StickKit.ButtonKind.NORMAL)
 		btn.tooltip_text = String(SETTING_TIPS.get(k, ""))
 		btn.pressed.connect(func() -> void:
 			var idx := choices.find(String(settings.get(k, "")))
 			api.set_setting(org_id, k, String(choices[(idx + 1) % choices.size()]) if idx >= 0 else String(choices[0]))
 			panel.request_refresh())
-		panel.bind(func() -> void: btn.text = "%s：%s" % [k, String(settings.get(k, ""))])
-	if String(org.get("template", "")) == "training_camp":
-		_trainee_picker(panel, side, org_id, settings)
+		panel.bind(func() -> void: btn.text = "%s：%s" % [k, Model.setting_of(org, k, choices)])
 
 
 ## 训练营·受训组织：循环切换到下一只组织（整只编制开过来受训）。
 static func _trainee_picker(panel, side: VBoxContainer, org_id: String, settings: Dictionary) -> void:
 	var api: Node = panel.api
-	var btn := StickKit.auto_button(side, "", Callable(), StickKit.ButtonKind.NORMAL, 24.0)
+	var btn := TypeFace.button(side, "", Callable(), StickKit.ButtonKind.NORMAL)
 	btn.tooltip_text = "整只编制组织开过来受训（受训层级不高于训练营 +1）；换目标清进度"
 	btn.pressed.connect(func() -> void:
 		var ids: Array = []

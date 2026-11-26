@@ -21,13 +21,14 @@ const FORM_LABEL := {"棚": "棚", "屋": "屋", "架": "架"}
 const UNLOCK_NAMES := {
 	"tech_smithing": "锻造", "tech_medicine": "医药", "tech_education": "教育", "tech_military_1": "军制",
 }
-## 环节态 → 文案与色（施工队列条 / 加层步进条 / 街带施工块共用）
+## 环节态 → 文案与色（施工队列条 / 加层步进条 / 街带施工块共用）。
+## 色 = 语义色口径（settlement_type.gd）：完成绿 / 等料·缺工种红 / 施工中浅灰白 / 待前置·排队淡
 const PHASE_STATE := {
 	"done": {"label": "完成", "color": "ok"},
 	"wait": {"label": "待前置", "color": "dim"},
-	"material": {"label": "等料", "color": "warn"},
+	"material": {"label": "等料", "color": "bad"},
 	"crew": {"label": "缺工种", "color": "bad"},
-	"run": {"label": "施工中", "color": "hot"},
+	"run": {"label": "施工中", "color": "ink"},
 	"queue": {"label": "排队", "color": "dim"},
 }
 ## 工序态 → 文案（产出 / 停摆原因）
@@ -41,12 +42,12 @@ static func state_color(kind: String) -> Color:
 	match kind:
 		"ok":
 			return StickTokens.SUCCESS
-		"warn":
-			return StickTokens.WARN
 		"bad":
 			return StickTokens.DANGER
 		"hot":
 			return StickTokens.ACCENT
+		"ink":
+			return StickTokens.TEXT
 		_:
 			return StickTokens.TEXT_DIM
 
@@ -71,6 +72,20 @@ static func material_color(def: Dictionary) -> Color:
 ## 层数上限：取材质表（与 def.floors 由数据表一致性单测钉死，防两处漂移）。
 static func floor_cap(def: Dictionary) -> int:
 	return int(MATERIALS[material_of(def)]["floors"])
+
+
+## 壳体文案：宽度 × 形制 × 材质 × 层数上限（建筑外观与建材正交设计 §一：壳体＝材质 ×
+## 宽度 × 层数）。四项都读经济 def 的 width / form / material / floors——材质定外观与
+## 层数、建造消耗归材质表，功能归模块；建材链接上后壳体卡按同一组字段对号。
+static func shell_text(def: Dictionary) -> String:
+	return "占%d格·%s·%s·上限%d层" % [int(def.get("width", 8)),
+			String(FORM_LABEL.get(String(def.get("form", "")), "")), material_name(def), floor_cap(def)]
+
+
+## 壳体卡标识（卡库命名 `shell_<material>_f<floors>_w<width>`，建筑线烘卡；这里只拼名字
+## 供对照，不取素材——街带摆卡归 HD-2D）。
+static func shell_id(def: Dictionary) -> String:
+	return "shell_%s_f%d_w%d" % [material_of(def), floor_cap(def), int(def.get("width", 8))]
 
 
 # ───────────────────────── 城市街带布局 ─────────────────────────
@@ -250,12 +265,12 @@ static func step_state(api, org: Dictionary, st: Dictionary) -> String:
 	return "running"
 
 
+## 工序态配色：运转绿（在编在产）；各种「缺」红（缺人 / 缺建筑 / 缺设备 / 缺手艺 / 缺原料 /
+## 堆满停机）；达标歇线淡（是决策不是故障）。
 static func step_state_color(code: String) -> Color:
 	match code:
 		"running":
 			return StickTokens.SUCCESS
-		"no_worker", "no_building":
-			return StickTokens.WARN
 		"target":
 			return StickTokens.TEXT_DIM
 		_:

@@ -6,6 +6,7 @@ extends RefCounted
 ## 「拆旧顶→接柱立架→架楼板→上层墙→楼梯→盖新顶」（裁决38），层数上限由材质定。
 ## 产线配置与生产页同一张厂卡（settlement_line_rows.gd）——同一份数据两处摆。
 
+const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
 const CityModel := preload("res://modules/economy/ui/settlement_city_model.gd")
 const Model := preload("res://modules/economy/ui/settlement_model.gd")
 const Gate := preload("res://modules/economy/ui/settlement_gate.gd")
@@ -72,7 +73,7 @@ static func _title(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 	var list: Array = api.state.buildings_of_type(btype)
 	var no := idx + 1
 	var head := StickKit.row(box, 8)
-	StickKit.label(head, "%s 第 %d 座" % [String(def.get("name_zh", btype)), no], StickKit.LabelKind.SECTION)
+	TypeFace.label(head, "%s 第 %d 座" % [String(def.get("name_zh", btype)), no], TypeFace.Kind.CARD)
 	var mat := Chip.new(CityModel.material_name(def), CityModel.material_color(def))
 	mat.tooltip_text = "材质定层：茅草棚 1 / 木板房 3 / 石头房 4 / 砖瓦房 5——本座上限 %d 层" % CityModel.floor_cap(def)
 	head.add_child(mat)
@@ -84,10 +85,10 @@ static func _title(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(spacer)
-	StickKit.auto_button(head, "收起", func() -> void:
+	TypeFace.button(head, "收起", func() -> void:
 		panel.selection = {"org": "", "slot": "", "building_type": "", "building_idx": -1}
 		panel.ui_state["floor_open"] = false
-		panel.request_refresh(), StickKit.ButtonKind.NORMAL, 24.0)
+		panel.request_refresh(), StickKit.ButtonKind.NORMAL)
 
 
 ## 加层：入口钮 + 六环节步进条（展开或在办时显示）。
@@ -96,18 +97,18 @@ static func _floor(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 	var def: Dictionary = CityModel.DB.get_building(btype)
 	StickKit.separator(box)
 	var head := StickKit.row(box, 6)
-	StickKit.label(head, "加层", StickKit.LabelKind.SECTION)
+	TypeFace.label(head, "加层", TypeFace.Kind.CARD)
 	var phases: Array = CityModel.plan_of(api, "floor", btype)
 	var total := CityModel.plan_total(phases)
-	StickKit.label(head, "六环节 · 料 %s · 工作量 %d" % [Model.cost_text(total["cost"]), int(float(total["vol"]))],
-			StickKit.LabelKind.HINT).tooltip_text = "拆顶期房屋无顶；时长＝工作量÷作队出力（涌现值）"
+	TypeFace.label(head, "六环节 · 料 %s · 工作量 %d" % [Model.cost_text(total["cost"]), int(float(total["vol"]))],
+			TypeFace.Kind.AUX).tooltip_text = "拆顶期房屋无顶；时长＝工作量÷作队出力（涌现值）"
 	var order := CityModel.floor_order_on(api, btype, idx)
 	var blocked := CityModel.blocked(api, "floor", btype, "", idx)
 	var open: bool = bool(panel.ui_state.get("floor_open", false)) or not order.is_empty()
 	if order.is_empty():
-		var btn := StickKit.auto_button(head, "六环节 ▾" if open else "加层 ▸", func() -> void:
+		var btn := TypeFace.button(head, "六环节 ▾" if open else "加层 ▸", func() -> void:
 			panel.ui_state["floor_open"] = not bool(panel.ui_state.get("floor_open", false))
-			panel.request_refresh(), StickKit.ButtonKind.ACCENT if blocked.is_empty() else StickKit.ButtonKind.NORMAL, 24.0)
+			panel.request_refresh(), StickKit.ButtonKind.ACCENT if blocked.is_empty() else StickKit.ButtonKind.NORMAL)
 		btn.name = "FloorOpen"
 		btn.disabled = not blocked.is_empty()
 		btn.tooltip_text = blocked if not blocked.is_empty() else "展开六环节明细后开工"
@@ -127,9 +128,9 @@ static func _floor(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 			label.tooltip_text = "前置：%s" % ("、".join(ph.get("deps", [])) if not (ph.get("deps", []) as Array).is_empty() else "无"))
 	var actions := StickKit.row(box, 6)
 	if order.is_empty():
-		var go := StickKit.auto_button(actions, "开工（逐环节扣料）", func() -> void:
+		var go := TypeFace.button(actions, "开工（逐环节扣料）", func() -> void:
 			panel.api.queue_floor(btype, idx)
-			panel.request_refresh(), StickKit.ButtonKind.ACCENT, 26.0)
+			panel.request_refresh(), StickKit.ButtonKind.ACCENT)
 		go.name = "FloorGo"
 		go.disabled = not blocked.is_empty()
 		go.tooltip_text = blocked
@@ -138,10 +139,10 @@ static func _floor(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 		actions.add_child(pct)
 		panel.bind(func() -> void:
 			pct.text = "加层 %d%%" % int(100.0 * float(order.get("done", 0.0)) / maxf(1.0, float(order.get("vol", 1.0)))))
-		StickKit.auto_button(actions, "撤单", func() -> void:
+		TypeFace.button(actions, "撤单", func() -> void:
 			panel.api.cancel_build(String(order.get("id", "")))
 			panel.ui_state["floor_open"] = false
-			panel.request_refresh(), StickKit.ButtonKind.NORMAL, 24.0).tooltip_text = "未开工环节全额返料；已开工的料已砌进结构不返"
+			panel.request_refresh(), StickKit.ButtonKind.NORMAL).tooltip_text = "未开工环节全额返料；已开工的料已砌进结构不返"
 
 
 ## 软装设施槽：逐座装/拆（状态：已装 / 安装中 / 未装）。
@@ -150,13 +151,13 @@ static func _soft(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 	var def: Dictionary = CityModel.DB.get_building(btype)
 	StickKit.separator(box)
 	var head := StickKit.row(box, 6)
-	StickKit.label(head, "软装 · 设备与陈设", StickKit.LabelKind.SECTION)
+	TypeFace.label(head, "软装 · 设备与陈设", TypeFace.Kind.CARD)
 	var cells := Chip.new("", StickTokens.TEXT)
 	head.add_child(cells)
 	panel.bind(func() -> void:
 		cells.text = "室内格 %d/%d" % [CityModel.interior_used(api, btype, idx), CityModel.interior_cap(api, btype, idx)])
-	StickKit.label(box, "设备装了就分走在编工人的工时——按需装/拆；拆卸全额返料，拆掉的设备对应工序停摆",
-			StickKit.LabelKind.HINT).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	TypeFace.label(box, "设备装了就分走在编工人的工时——按需装/拆；拆卸全额返料，拆掉的设备对应工序停摆",
+			TypeFace.Kind.AUX).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for entry in (def.get("interior", []) as Array):
 		var item := String((entry as Dictionary).get("item", ""))
 		var row := HBoxContainer.new()
@@ -166,13 +167,13 @@ static func _soft(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 		var status := Chip.new("", StickTokens.TEXT)
 		status.custom_minimum_size.x = 78.0
 		row.add_child(status)
-		var name_l := StickKit.label(row, item, StickKit.LabelKind.BODY)
+		var name_l := TypeFace.label(row, item, TypeFace.Kind.BODY)
 		name_l.custom_minimum_size = Vector2(84, 0)
-		var meta := StickKit.label(row, "占%d格 · %s" % [int((entry as Dictionary).get("w", 1)),
-				Model.cost_text((entry as Dictionary).get("cost", {}))], StickKit.LabelKind.HINT)
+		var meta := TypeFace.label(row, "占%d格 · %s" % [int((entry as Dictionary).get("w", 1)),
+				Model.cost_text((entry as Dictionary).get("cost", {}))], TypeFace.Kind.AUX)
 		meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.tooltip_text = String((entry as Dictionary).get("unlock", (entry as Dictionary).get("effect", "")))
-		var btn := StickKit.auto_button(row, "", Callable(), StickKit.ButtonKind.NORMAL, 24.0)
+		var btn := TypeFace.button(row, "", Callable(), StickKit.ButtonKind.NORMAL)
 		panel.bind(func() -> void: _sync_soft(api, btype, idx, item, status, btn))
 		btn.pressed.connect(func() -> void:
 			if bool(btn.get_meta("installed", false)):
@@ -225,15 +226,15 @@ static func _line(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 	var api: Node = panel.api
 	var inst: Dictionary = api.state.building(btype, idx)
 	StickKit.separator(box)
-	StickKit.label(box, "产线配置", StickKit.LabelKind.SECTION)
+	TypeFace.label(box, "产线配置", TypeFace.Kind.CARD)
 	var org: Dictionary = api.get_org(String(inst.get("org_id", "")))
 	if org.is_empty() or (org.get("steps", []) as Array).is_empty():
 		var need := ""
 		for tpl_v in CityModel.DB.all_orgs():
 			if String((tpl_v as Dictionary).get("bldg", "")) == btype and not ((tpl_v as Dictionary).get("steps", []) as Array).is_empty():
 				need = String((tpl_v as Dictionary).get("name_zh", ""))
-		StickKit.label(box, "本座暂无产线：%s" % ("同类组织落成或筹建后自动进驻，再逐道工序派人" % need if not need.is_empty()
-				else "这一型不设工序（居住/办公/屯驻），软装照上面配"), StickKit.LabelKind.HINT).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		TypeFace.label(box, "本座暂无产线：%s" % ("同类组织落成或筹建后自动进驻，再逐道工序派人" % need if not need.is_empty()
+				else "这一型不设工序（居住/办公/屯驻），软装照上面配"), TypeFace.Kind.AUX).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		return
 	var card := SketchPanel.new()
 	card.compact = true

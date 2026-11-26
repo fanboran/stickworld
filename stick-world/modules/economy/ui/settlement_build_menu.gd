@@ -7,22 +7,23 @@ extends RefCounted
 ##   ③ 或直接去街带上点：虚影在各可落位的扩建位间按格吸附，点哪落哪（左右翼任选）。
 ## 卡片禁用态与开工校验同一真相源（settlement_build_card.gd 头注）。
 
+const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
 const CityModel := preload("res://modules/economy/ui/settlement_city_model.gd")
 const Card := preload("res://modules/economy/ui/settlement_build_card.gd")
 
-const COLUMNS := 6
+const COLUMNS := 5
 
 
 static func build(panel, area: VBoxContainer, side: String, strip: Control) -> void:
 	var api: Node = panel.api
 	var head := StickKit.row(area, 8)
-	StickKit.label(head, "扩建 · %s" % _label(side), StickKit.LabelKind.SECTION)
-	StickKit.label(head, "悬停卡片＝街带出占地预览 · 点卡片＝落到这端 · 或直接在街带上点选落位（虚影按格吸附）· 右键/ESC 取消",
-			StickKit.LabelKind.HINT)
+	TypeFace.label(head, "扩建 · %s" % _label(side), TypeFace.Kind.CARD)
+	TypeFace.label(head, "悬停卡片＝街带出占地预览 · 点卡片＝落到这端 · 或直接在街带上点选落位（虚影按格吸附）· 右键/ESC 取消",
+			TypeFace.Kind.AUX)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(spacer)
-	StickKit.auto_button(head, "取消", func() -> void: close(panel), StickKit.ButtonKind.NORMAL, 24.0)
+	TypeFace.button(head, "取消", func() -> void: close(panel), StickKit.ButtonKind.NORMAL)
 	var grid := GridContainer.new()
 	grid.columns = COLUMNS
 	grid.add_theme_constant_override("h_separation", 8)

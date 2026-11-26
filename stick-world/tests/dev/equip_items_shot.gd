@@ -112,7 +112,9 @@ func _ready() -> void:
 	external.add(&"arm_chest_mail", 1, 2)
 	external.add(&"arm_head_cloth_hood", 1, 1)
 	external.add(&"con_bandage", 4)
-	external.add(&"mat_stone", 20)
+	# 对面留的余量要装得下背包那一整堆（石料堆叠上限 50；32 + 10 才转得完，
+	# 20 的话按上限截断会剩 2 件，「整类转完」这条断言就永远过不了）
+	external.add(&"mat_stone", 10)
 	external.add(&"con_coin", 120)
 	var container_screen: Control = ContainerScreenScript.new()
 	add_child(container_screen)
@@ -131,9 +133,10 @@ func _ready() -> void:
 	var n_stone: int = inv.count_of(&"mat_stone")
 	var bag_stone: Control = _find_row(container_screen._right_box, &"mat_stone", 1)
 	if bag_stone != null:
+		await _reveal(bag_stone)
 		await _click(_center(bag_stone), MOUSE_BUTTON_RIGHT)
 	_check("容器右键整类转完（石料 %d → 0）" % n_stone,
-			inv.count_of(&"mat_stone") == 0 and external.count_of(&"mat_stone") == 20 + n_stone)
+			inv.count_of(&"mat_stone") == 0 and external.count_of(&"mat_stone") == 10 + n_stone)
 	await _wait_frames(SETTLE_FRAMES)
 	_save(SHOT_CONTAINER)
 
@@ -213,6 +216,17 @@ func _hover(c: Control) -> void:
 
 func _center(c: Control) -> Vector2:
 	return c.get_global_rect().get_center()
+
+
+## 把行滚进所在滚动区的可视范围再点：行在折叠线外时中心点落在滚动区之外，
+## 合成点击会打到别处（玩家真实操作前总会先滚动，自检要照做）
+func _reveal(c: Control) -> void:
+	var p: Node = c.get_parent()
+	while p != null and not p is ScrollContainer:
+		p = p.get_parent()
+	if p != null:
+		(p as ScrollContainer).ensure_control_visible(c)
+	await _wait_frames(2)
 
 
 ## 容器窗口某侧列表里 (def_id, qual) 那一行（找不到返回 null）

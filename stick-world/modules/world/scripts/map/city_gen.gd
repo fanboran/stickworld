@@ -18,10 +18,13 @@ extends RefCounted
 ##
 ## 生成时机：宿主首次进入该城时按**确定性种子**生成（多局尽量一致）。
 ##
-## 管线分域（generate 只做编排，各段实现在同目录三份纯函数域文件）：
+## 管线分域（generate 只做编排，各段实现在同目录的纯函数域文件）：
 ##   city_gen_seq.gd    第 1~3.7 段 序列规划（档位配置/侧位配平/区队列/拼接杂物配额）
 ##   city_gen_layout.gd 第 4~5 段   街道排布（行政居中整格排布/背景两层）
 ##   city_gen_dress.gd  第 6~7 段   街具与组装（道具互斥落位/组装修复）
+## 成街规则（19 §八）横跨选池与排布两段，规则本身另立两份只读域：
+##   city_gen_street.gd 同卡额度 / 前排排序 / 贴建率四档间距的规则属主
+##   city_gen_cards.gd  卡属性查询层（层数/材质/开间/体量级，卡库元数据优先）
 
 const SeqPlan := preload("res://modules/world/scripts/map/city_gen_seq.gd")
 const StreetLayout := preload("res://modules/world/scripts/map/city_gen_layout.gd")
@@ -44,6 +47,15 @@ static func _read_meta(rel: String) -> Array:
 		if v is Array:
 			return v
 	return []
+
+
+## 卡元数据表（卡 → cards.json 条目）：成街规则排前后比「像不像」查它（层数/
+## 材质/开间以卡库为准；旧功能卡没写这两项的，由 city_gen_cards 的推算表兜底）。
+static func card_meta() -> Dictionary:
+	var out: Dictionary = {}
+	for c: Variant in _read_meta("proto25d/cards.json"):
+		out[str(c["card"])] = c
+	return out
 
 
 ## 道具卡宽表（格 = props.json units[0]/32；兼当"已烘卡名集合"用——
@@ -89,11 +101,12 @@ static func prop_footprints() -> Dictionary:
 
 ## 生成布局（tier ∈ 八档链，查 SeqPlan.TIERS；seed 确定性 → 多局尽量一致）。
 ## 返回 proto_hd2d 的 layout_data 契约（width_cells/buildings/props/trees）。
-## 编排顺序即原 7 段管线顺序，rng 调用序列与拆分前逐位一致（确定性契约）；
+## 编排顺序即原 7 段管线顺序；全部随机走同一个 rng（种子驱动，确定性契约）；
 ## 段间共享中间态走局部 Dictionary 传递，无类级可变状态。
 static func generate(tier: String, seed_v: int, prop_set: Dictionary = {}) -> Dictionary:
 	var widths := card_widths()
-	var prop_fp := prop_footprints()   # 杂物占格宽/贴楼 z 用（footprint=[宽,纵深]）
+	var meta := card_meta()   # 层数/材质/开间：成街规则的排序与退界查它
+	var prop_fp := prop_footprints()   # 杂物占格宽/贴楼 z 用（footprint=[宽,纵深])
 	var conf: Dictionary = SeqPlan.resolve_profile(tier)
 	var prof: Dictionary = conf["prof"]
 	var pools: Dictionary = conf["pools"]
@@ -104,9 +117,11 @@ static func generate(tier: String, seed_v: int, prop_set: Dictionary = {}) -> Di
 	var zq: Dictionary = SeqPlan._step_zone_queues(prof, pools, widths, rng)
 	var seq_out: Dictionary = SeqPlan._step_build_sequences(tier, pools, widths,
 			prop_set, zq["sides"], zq["queues"], rng)
-	# 4 行政居中 + 前排整格排布（推挤保底）；5 背景两层随分区锚点落
+	# 4 行政居中 + 两侧序列按成街规则（排序 / 贴建率四档间距）排开（整格吸附 +
+	# 推挤保底）；5 背景两层随分区锚点落
 	var front: Dictionary = StreetLayout._step_layout_front_row(prof, zq["queues"],
-			widths, prop_fp, prop_set, seq_out["seq"], seq_out["clutter"])
+			widths, prop_fp, prop_set, seq_out["seq"], seq_out["clutter"],
+			StreetLayout.stage_of_tier(tier), rng, meta)
 	var bg: Dictionary = StreetLayout._step_background_rows(pools, widths,
 			front["placements"], rng)
 	# 6 街具/道具落位；7 组装 + 产物级重叠修复

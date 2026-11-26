@@ -4,6 +4,11 @@ extends RefCounted
 ## （浮动建筑插位 / 杂物占格 / 刻意空档 / 前排 2 层补额）。
 ## 纯静态纯函数：入参状态、出参结果，rng 显式传参（种子驱动，确定性契约）。
 ## 属主常量：TIERS / ZONE_POOLS / FLOAT_DEFS / TALL2_* / GAP_*。
+## 选池受成街规则约束（《建筑规制与模块化拼接》19 §八~九，规则属主 city_gen_street.gd）：
+## 同一张卡全排至多 StreetRules.CARD_COPIES_MAX 张，区队列 / 浮动建筑 / 2 层补额三处
+## 共用这一份额度——排序那边只管把同卡隔开，这里管不让它多出来。
+
+const StreetRules := preload("res://modules/world/scripts/map/city_gen_street.gd")
 
 ## 八档链（§一）。zones 的分区栋数是该档的**上限**（同名卡去重后只会更少）。
 ## 游戏内只走得到三档：主街/村B = townlet，l1_settlement_00/06 = town，其余
@@ -37,9 +42,10 @@ const TIERS := {
 ## card_widths 过滤，未烘的自动跳过——资产侧补烘后即生效，生成器无需改码）。
 ##
 ## 写法 = 带权名单：同一张卡重复书写即加权。池长于配额时先洗牌再取前 n 张
-## （同档不同 seed 的楼群配比各异）。**同名卡每区只取一张，2 层卡至多 2 张**
-## （连排街屋本就同款相邻）——落选的名额不补不顺延：街不用重复的楼凑长，
-## 楼不够多样时宁可街短。
+## （同档不同 seed 的楼群配比各异）。**同名卡每区只取一张，2 层卡每区至多 2 张；
+## 同一张卡全排（两侧合计）至多 2 张**——跨区共用的卡（rowhouse 在市场带与居住带、
+## inn_post 在生产带与仓储带）共用全排额度。落选的名额不补不顺延：街不用重复的楼
+## 凑长，楼不够多样时宁可街短。
 ##
 ## 窗口要点：
 ##   · 铁匠 3 级封顶：smithy1=Lv1（hamlet~townlet）→ smithy2/3=Lv2（village~city）
@@ -172,7 +178,9 @@ const FLOAT_DEFS := {
 
 ## 一格/两格空位：小概率塞入建筑序列的占格空档（不出任何卡）——街景偶尔
 ## 出现刻意的整格留白（创始人：较小概率随机出现，偶尔两格宽）。
-## 识别端在排布域（city_gen_layout 第 4 段按同名字面量比对）。
+## 识别端在排布域（city_gen_layout 第 4 段按同名字面量比对）：留白落在哪两栋楼
+## 之间，那对楼的目标间距就以此为下限——街面的开合由成街规则的间距分布给，
+## 留白只兜底不让那对楼贴死。
 const GAP_SLOT := "_gap"
 const GAP_SLOT_WIDE := "_gap2"
 const GAP_SLOT_CHANCE := 0.09
@@ -182,6 +190,7 @@ const GAP_SLOT_WIDE_CHANCE := 0.03
 ## 只对池内已出现的 def 复制补位，不越级引进新 def）。千篇一律一层楼的
 ## 解法：按档配额保前排 2 层占比（townlet 2 / town 5 / burgh 8 / city 9 /
 ## capital 14 / metropolis 18，hamlet/village 村貌不上配额）。
+## 配额是上限不是指标：补位的卡同受「全排同卡 ≤ 2 张」约束，额度用尽即止。
 const TALL2_DEFS := ["tavern", "townhouse", "rowhouse", "inn_post",
 	"coach_house", "academy", "mint", "barracks", "library", "guildhall"]
 const TALL2_QUOTA := {"townlet": 2, "town": 5, "burgh": 8, "city": 9,
@@ -218,11 +227,18 @@ static func _step_zone_queues(prof: Dictionary, pools: Dictionary,
 		sides[z] = s
 		load[s] = float(load[s]) + zload
 
-	# ── 2. 各区塞够建筑（未烘卡过滤 + 同名卡去重）
+	# ── 2. 各区塞够建筑（未烘卡过滤 + 同卡限量）
 	# 池长于配额 → 先洗牌再取前 n 张（按池内重复数加权的不放回抽样：同档不同
 	# seed 的楼群配比各异）；池不长于配额 → 按书写序循环。同名卡每区只取一张，
-	# 2 层卡（TALL2_DEFS，连排街屋本就同款相邻）放宽到 2 张；落选的名额不补、
-	# 不顺延——分区配额是上限，栋数不靠重复同名卡凑。
+	# 2 层卡（TALL2_DEFS）每区至多 2 张；同一张卡全排至多 StreetRules.CARD_COPIES_MAX
+	# 张——跨区共用的卡共用额度，先到的区先用。行政卡占满额度：街心那一栋全排唯一，
+	# 两侧首楼与它必不同卡。落选的名额不补、不顺延——分区配额是上限，栋数不靠
+	# 重复同名卡凑。
+	var used: Dictionary = {}   # 卡 → 全排已取张数
+	for a: String in prof["admin"]:
+		if widths.has(a):
+			used[a] = StreetRules.CARD_COPIES_MAX
+			break
 	var queues: Dictionary = {}
 	for z: String in zones:
 		var defs: Array = []
@@ -233,15 +249,31 @@ static func _step_zone_queues(prof: Dictionary, pools: Dictionary,
 			_shuffle_rng(src, rng)
 		for i in n:
 			var d: String = str(src[i % src.size()])
-			var dup_ok: bool = TALL2_DEFS.has(d.rsplit("_w", true, 1)[0]) \
-					and defs.count(d) < 2
-			if widths.has(d) and (not d in defs or dup_ok):
-				defs.append(d)
+			var zone_cap: int = 2 if TALL2_DEFS.has(d.rsplit("_w", true, 1)[0]) else 1
+			if not widths.has(d) or defs.count(d) >= zone_cap \
+					or int(used.get(d, 0)) >= StreetRules.CARD_COPIES_MAX:
+				continue
+			defs.append(d)
+			used[d] = int(used.get(d, 0)) + 1
 		if defs.is_empty():
 			defs.append("house_w8")   # 池全未烘兜底（民居通用填充件）
 		_shuffle_rng(defs, rng)
 		queues[z] = defs
 	return {"sides": sides, "queues": queues}
+
+
+## 全排已取卡数（区队列合计；行政卡记满额——与 _step_zone_queues 同一口径）：
+## 浮动建筑与 2 层补额插入前查它，别把同卡加到 CARD_COPIES_MAX 张以上
+static func _row_usage(tier: String, widths: Dictionary, queues: Dictionary) -> Dictionary:
+	var used: Dictionary = {}
+	for z: String in queues:
+		for d: String in queues[z]:
+			used[d] = int(used.get(d, 0)) + 1
+	for a: String in TIERS.get(tier, TIERS["townlet"])["admin"]:
+		if widths.has(a):
+			used[a] = StreetRules.CARD_COPIES_MAX
+			break
+	return used
 
 
 ## 步骤 3~3.7：两侧序列拼接 + 浮动建筑随机插位（未烘过滤）+ 杂物占格/
@@ -266,9 +298,15 @@ static func _step_build_sequences(tier: String, pools: Dictionary,
 	for d: String in ZONE_POOLS.get(tier, {}).get("float_extra", []):
 		if widths.has(d):
 			float_list.append(d)
+	# 全排同卡额度：浮动建筑先查后插（浮动卡不进分区池，正常只有名单里写了两次的
+	# 同名卡才会触到额度）
+	var used := _row_usage(tier, widths, queues)
 	for d: String in float_list:
 		if not widths.has(d):
 			continue
+		if int(used.get(d, 0)) >= StreetRules.CARD_COPIES_MAX:
+			continue
+		used[d] = int(used.get(d, 0)) + 1
 		var side2: int = -1 if rng.randf() < 0.5 else 1
 		var at: int = rng.randi_range(0, seq[side2].size())
 		seq[side2].insert(at, d)
@@ -312,8 +350,9 @@ static func _step_build_sequences(tier: String, pools: Dictionary,
 			gi2 -= 1
 
 	# ── 3.7 前排 2 层配额（创始人：主街别千篇一律一层楼）：配额按档取
-	#     （TALL2_QUOTA），缺额从已有 2 层卡的区队列复制补位（每 def ≤2 张，
-	#     连排街屋同款相邻属真实肌理）；池内无 2 层卡（hamlet/village）不动。
+	#     （TALL2_QUOTA），缺额从已有 2 层卡的区队列复制补位——只补还有全排额度
+	#     的卡（每张最多补到第 2 张），逐张轮着补到配额为止；额度用尽时差多少
+	#     就差多少，配额是上限不是指标。池内无 2 层卡（hamlet/village）不动。
 	var quota: int = int(TALL2_QUOTA.get(tier, 0))
 	if quota > 0:
 		var n_tall := 0
@@ -321,17 +360,20 @@ static func _step_build_sequences(tier: String, pools: Dictionary,
 			for d: String in seq[s]:
 				if TALL2_DEFS.has(str(d).rsplit("_w", true, 1)[0]):
 					n_tall += 1
+		used = _row_usage(tier, widths, queues)
 		var guard := 0
-		while n_tall < quota and guard < 32:
+		while n_tall < quota and guard < 64:
 			guard += 1
 			var placed := false
 			for z: String in queues:
 				for d: String in queues[z]:
-					if TALL2_DEFS.has(d.rsplit("_w", true, 1)[0]):
+					if TALL2_DEFS.has(d.rsplit("_w", true, 1)[0]) \
+							and int(used.get(d, 0)) < StreetRules.CARD_COPIES_MAX:
 						var side4: int = int(sides.get(z, -1))
 						if side4 == 0:
 							continue
 						seq[side4].append(d)
+						used[d] = int(used.get(d, 0)) + 1
 						n_tall += 1
 						placed = true
 						break

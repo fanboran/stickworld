@@ -543,7 +543,10 @@ modules/combat/
   损毁表现 = 就地 dressing（碎块/破门洞/瓦砾卡 + 尘土，`siege_visuals` 装配）。
 - **`siege_battle.gd`**（BattleInstance 攻城子域，宿主只留 facade）：结构登记、
   攻防阶段（`wall` 城墙攻坚 → 城门毁 → `street` 巷战）、运动链 x 钳边
-  （墙段挡通行；云梯/已展开攻城塔开攀登通道放行 = 登城；破段天然通道）、
+  （墙/门/房/行进中塔只在自己的纵深带 `z_span` 内挡通行，带外扩单位半宽；
+  云梯/已展开攻城塔开攀登通道放行 = 登城，通道同样只在自己的纵深带内放行；
+  破段天然通道）。「已在带内放行」按严格带内判、带沿留 `EDGE_EPS` 容差——
+  钳边把单位正好停在带沿上，含沿判会让它下一刻直接穿墙（贴墙即穿）。
   阵营敌结构序列（并入存活敌缓存——目标选举/遇阻打通自然集火城门；
   结构不入 `_units_*`，胜负清点只数士兵）。城门 = 守城战胜利目标
   （02-战斗 §八-A）：破门不直接结束战斗。
@@ -556,7 +559,8 @@ modules/combat/
   挂 map 根/EntityHost 会破坏 hd2d billboard 合成，实测角色全数失影）。
 
 运动链接线：`battle_sim_grid.siege_host`（BattleInstance.setup 注入）→ x 轴
-钳边查宿主攻城子域；behavior_move 拦路候选并入敌结构（士兵被墙拦住即攻击
+钳边查宿主攻城子域 `clamp_x`（带单位纵深 y——障碍与通道都按纵深带判）；
+behavior_move 拦路候选并入敌结构（士兵被墙拦住即攻击
 拦段——打通态，遇阻接战既有语义复用）。攻城演练场
 `tests/dev/siege_arena.tscn`（带窗分镜截图/`STICK_SIEGE_HEADLESS=1` 无头
 里程碑验证）。

@@ -86,7 +86,9 @@ func _tick_ram(delta: float) -> void:
 		p.is_blockable = false
 		DamagePipeline.apply(gate, p)
 		FxPool.spawn_burst_dir(_host.get_tree(), FxLibrary.HIT_DUST,
-				(gate as Node2D).global_position + Vector2(0, -30), p.direction, false)
+				FxLibrary.remap_pos(_host.get_tree(),
+						(gate as Node2D).global_position) + Vector2(0, -30),
+				p.direction, false)
 
 
 ## 攻城塔：向城墙推进 → 贴墙展开（开攀登通道）
@@ -198,4 +200,5 @@ func _impact_stone(host: Node, impact: Vector2) -> void:
 		if (e as Node2D).global_position.distance_to(impact) <= CATAPULT_AOE:
 			DamagePipeline.apply(e, p0)
 	# 落点尘土（压制观感；FxPool 节流兜底）
-	FxPool.spawn_burst_dir(host.get_tree(), FxLibrary.HIT_DUST, impact, Vector2.UP, false)
+	FxPool.spawn_burst_dir(host.get_tree(), FxLibrary.HIT_DUST,
+			FxLibrary.remap_pos(host.get_tree(), impact), Vector2.UP, false)

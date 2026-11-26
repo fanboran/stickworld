@@ -31,9 +31,10 @@ const KIND_RAM := "ram"
 const KIND_CATAPULT := "catapult"
 
 ## 阻挡通行的种类（存续期=障碍物；死亡即移出）
-const BLOCKING_KINDS: Array = [KIND_WALL, KIND_GATE, KIND_HOUSE, KIND_TOWER]
+const BLOCKING_KINDS: Array = [KIND_WALL, KIND_GATE, KIND_HOUSE, KIND_TOWER,
+		"wall_end"]
 ## 建筑（吃 ×0.3 钝化的种类——入 group "building"）
-const BUILDING_KINDS: Array = [KIND_WALL, KIND_GATE, KIND_HOUSE]
+const BUILDING_KINDS: Array = [KIND_WALL, KIND_GATE, KIND_HOUSE, "wall_end"]
 ## 登城通道提供者（架设/展开后在所属墙段开攀登点）
 const PASSAGE_KINDS: Array = [KIND_LADDER, KIND_TOWER]
 ## 城门视觉卡（gatehouse 烘卡——城门楼）
@@ -77,8 +78,8 @@ signal structure_destroyed(structure: Node)
 
 ## 3D 视觉实体（墙 run / 烘卡；null = 未落或退化 2D）
 var _vis3d: Node3D = null
-## 损毁 dressing（碎块/破门洞；挂本节点 2D 侧）
-var _dressing: Node2D = null
+## 损毁 dressing（碎块/破门洞；3D 侧挂 _hd）
+var _dressing: Node = null
 ## 中度损毁已 dressing（<55% 一次性小碎块）
 var _dressed_light: bool = false
 
@@ -131,7 +132,11 @@ func _attach_visual() -> void:
 	var pos := global_position
 	match kind:
 		KIND_LADDER, KIND_TOWER, KIND_RAM, KIND_CATAPULT:
-			add_child(SiegeVis.build_engine(kind, half_w * 2.0, body_h))
+			# 器械 3D 化（与单位/墙同层同地面——canvas 拼装会悬空，已退役）
+			var hd: Node = _map_hd()
+			if hd != null:
+				_vis3d = SiegeVis.build_engine(kind, hd, pos.x, pos.y,
+						half_w * 2.0 / 24.0, body_h / 24.0)
 		_:
 			var hd: Node = _map_hd()
 			if hd == null:
@@ -158,7 +163,7 @@ func _map_hd() -> Node:
 
 func _draw() -> void:
 	# 退化剪影（无 3D 视觉实体的场合——单测桩/非 HD-2D 图）：细描边占位
-	if _vis3d != null or kind in [KIND_LADDER, KIND_TOWER, KIND_RAM, KIND_CATAPULT]:
+	if _vis3d != null:
 		return
 	var band_h: float = clampf(band_bottom - global_position.y, 40.0, 400.0)
 	draw_rect(Rect2(-half_w, -body_h, half_w * 2.0, body_h + band_h),
@@ -169,12 +174,18 @@ func _process(_delta: float) -> void:
 	# 器械动线（冲车/攻城塔/投石车推进-作业循环；引擎暂停门由宿主树承担）
 	if engine_ai != null and not is_dead():
 		engine_ai.tick(_delta)
-	# 攻城塔展开表现：前桥放平（搭上墙垛）
+	# 攻城塔展开表现：前桥 pivot 放平（搭上墙垛；3D/2D 通吃）
 	if deployed and _bridge_pending:
 		_bridge_pending = false
-		var vis: Node2D = get_node_or_null("EngineVisual")
+		var vis: Node = get_node_or_null("Engine_" + kind)
+		if vis == null:
+			vis = get_node_or_null("EngineVisual")
 		if vis != null and vis.has_meta("bridge"):
-			(vis.get_meta("bridge") as Node2D).rotation = -0.12
+			var bp: Node = vis.get_meta("bridge")
+			if bp is Node3D:
+				(bp as Node3D).rotation = Vector3(0, 0, 0)
+			elif bp is Node2D:
+				(bp as Node2D).rotation = -0.12
 	# 中度损毁 dressing（<55% 一次性小碎块；重损可读但不糊屏）
 	if not _dressed_light and not is_dead():
 		var health: Node = get_node_or_null("HealthComponent")
@@ -236,21 +247,32 @@ func _on_died() -> void:
 	_dust_burst()
 
 
+## 地面线位置（画布 px → 视觉域：贴 3D 地面投影，尘土/反馈共用）
+func _ground_fx_pos() -> Vector2:
+	return FxLibrary.remap_pos(get_tree(), global_position)
+
+
 ## 满级/中度 dressing（siege_visuals 装配；挂本节点随动）
 func _spawn_dressing(level: String) -> void:
 	if _dressing != null:
 		_dressing.queue_free()
+	var hd: Node = _map_hd()
+	if hd == null:
+		return
+	var pos := _ground_px()
 	if level == "full":
 		if kind == KIND_GATE:
-			add_child(SiegeVis.build_breach(half_w * 2.0))
-		var d := SiegeVis.build_debris(kind, half_w * 2.0)
-		add_child(d)
-		_dressing = d
+			SiegeVis.build_breach(half_w * 2.0 / 24.0, hd, pos.x, pos.y)
+		_dressing = SiegeVis.build_debris(kind, hd, pos.x, pos.y,
+				half_w * 2.0 / 24.0)
 	else:
-		var d2: Node2D = SiegeVis.build_debris(kind, half_w * 2.2)
-		d2.modulate.a = 0.55
-		add_child(d2)
-		_dressing = d2
+		_dressing = SiegeVis.build_debris(kind, hd, pos.x + half_w * 0.4,
+				pos.y + 20.0, half_w * 2.2 / 24.0)
+
+
+## 结构逻辑锚点（画布 px；dressing/落卡共用）
+func _ground_px() -> Vector2:
+	return global_position
 
 
 ## 瓦砾烘卡（wall/house/gate 毁后：rubble 自然物卡散落 2 张——3D 侧残迹）
@@ -271,11 +293,11 @@ func _dust_burst() -> void:
 	if tree == null:
 		return
 	FxPool.spawn_burst_dir(tree, FxLibrary.BUILD_DUST,
-			global_position + Vector2(0, -8.0), Vector2.UP, false)
+			_ground_fx_pos() + Vector2(0, -8.0), Vector2.UP, false)
 	get_tree().create_timer(0.35).timeout.connect(func() -> void:
 		if is_instance_valid(self):
 			FxPool.spawn_burst_dir(tree, FxLibrary.BUILD_DUST,
-					global_position + Vector2(-half_w * 0.4, -4.0), Vector2.UP, false))
+					_ground_fx_pos() + Vector2(-half_w * 0.4, -4.0), Vector2.UP, false))
 
 
 ## 几何工厂（演练场/生产装配共用）：按种类落位并返回实例。
@@ -287,6 +309,7 @@ static func make(kind: String, faction: int, x: float, band_top: float, band_bot
 	var body_h: float = 160.0
 	match kind:
 		KIND_WALL: half_w = 40.0; body_h = 150.0
+		"wall_end": half_w = 40.0; body_h = 150.0
 		KIND_GATE: half_w = 45.0; body_h = 150.0
 		KIND_HOUSE: half_w = 46.0; body_h = 110.0
 		KIND_LADDER: half_w = 18.0; body_h = 150.0

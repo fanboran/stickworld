@@ -16,17 +16,21 @@ extends RefCounted
 ## CONSUMABLE（护甲/材料无高频切换语义）；wield() 是数字键/滚轮切换武器
 ## 的共用路径。
 
-## 装备槽位
-enum SlotType { HEAD, CHEST, LEGS, MAIN_HAND, OFF_HAND }
+## 装备槽位（9 槽）。序号只追加不移位：前 5 个是既有序（旧代码/测试按序号
+## 引用），部位化的四槽接在尾部。存档按 SLOT_KEYS 的名字落库，不存序号。
+enum SlotType { HEAD, CHEST, LEGS, MAIN_HAND, OFF_HAND, SHOULDER, HANDS, FEET, BACK }
 
 ## Hotbar 指派格数（数字键 1-9/0）
 const HOTBAR_SIZE: int = 10
-## 护甲减伤硬上限（三件上乘锁子 0.52 仍留余量；防未来词条堆穿）。
+## 护甲减伤硬上限（防词条堆穿）。
 ## 数值真源在 items 域 ItemQuality（材质+品质共同决定后封顶同一常量）
 const ARMOR_REDUCTION_CAP: float = ItemQuality.ARMOR_REDUCTION_CAP
 
-## slot key 序列化名（to_dict/from_dict 用；顺序对齐 SlotType）
-const SLOT_KEYS: Array[String] = ["head", "chest", "legs", "main_hand", "off_hand"]
+## slot key 序列化名（to_dict/from_dict 用；顺序对齐 SlotType）。名字 = 物品域的
+## 槽位词汇（ItemDef.equip_slot）——物品按自己的槽位名入槽，加槽只改这两处。
+const SLOT_KEYS: Array[String] = [
+	"head", "chest", "legs", "main_hand", "off_hand", "shoulder", "hands", "feet", "back",
+]
 
 ## 背包（items 域列表制容器；无总数量限制）
 var bag: ItemContainer = ItemContainer.new()
@@ -72,40 +76,73 @@ func is_offhand_locked() -> bool:
 	return w != null and not w.is_empty() and w.def() != null and w.def().two_handed
 
 
-## 护甲总减伤率（三件逐件 = 材料基础 + 品质加值，总和封顶 ARMOR_REDUCTION_CAP）
-func armor_damage_reduction() -> float:
+## 该槽是否护甲槽（穿带外观件的部位甲；主手/副手不算）
+static func is_armor_slot(slot: int) -> bool:
+	return slot >= 0 and slot < SLOT_KEYS.size() \
+			and ItemsAPI.ARMOR_SLOTS.has(SLOT_KEYS[slot])
+
+
+## 装备聚合数值（战斗落地与界面属性对比共用同一份算法）：
+##   reduction     护甲总减伤率（各护甲槽逐件 = 材料基础 + 品质加值，总和封顶）
+##   speed         护甲总移速乘子（各护甲槽 speed_penalty 连乘）
+##   attack        主手伤害倍率（武器档 × 品质系数）
+##   attack_speed  主手攻速倍率
+##   shield        副手是否有盾
+## override = {槽: ItemStack 或 null}：假设这些槽换成给定件（null = 空槽）后的结果
+## ——只做演算，不改状态（界面「换上后会怎样」的对比）。
+## 纯外观件（披风/背包/箭袋：damage_reduction 为 0）不进减伤——品质加值只加在
+## 真挡刀的件上，与个体 loadout 侧（EntityLoadout._apply_quality_stats）同口径。
+func equip_stats(override: Dictionary = {}) -> Dictionary:
 	var pieces: Array = []
-	for slot in [SlotType.HEAD, SlotType.CHEST, SlotType.LEGS]:
-		var s: ItemStack = get_equipped(slot)
-		if s != null and not s.is_empty() and s.def() != null:
-			pieces.append({"def": s.def(), "qual": s.qual})
-	return ItemQuality.armor_reduction_sum(pieces)
-
-
-## 护甲总移速乘子（三件乘积）
-func armor_speed_factor() -> float:
-	return _stat_product(SlotType.HEAD, "speed_penalty", 1.0) \
-			* _stat_product(SlotType.CHEST, "speed_penalty", 1.0) \
-			* _stat_product(SlotType.LEGS, "speed_penalty", 1.0)
-
-
-## 装备皮肤 spec（护甲/头盔外观档；与数值同一份 ItemDef 数据源——
-## armor_tier 在 ItemDB 定义，视觉层不按 def_id 猜材质）。
-## head/chest/legs = ItemsAPI.armor_visual_tier；空槽 = 0。
-func equip_visual() -> Dictionary:
+	var speed: float = 1.0
+	for slot: int in SLOT_KEYS.size():
+		var s: ItemStack = override[slot] if override.has(slot) else equipped.get(slot, null)
+		if s == null or s.is_empty() or s.def() == null:
+			continue
+		var def: ItemDef = s.def()
+		if is_armor_slot(slot):
+			if def.stat("damage_reduction", 0.0) > 0.0:
+				pieces.append({"def": def, "qual": s.qual})
+			speed *= def.stat("speed_penalty", 1.0)
+	var weapon: ItemStack = override[SlotType.MAIN_HAND] if override.has(SlotType.MAIN_HAND) \
+			else get_main_weapon()
+	var off: ItemStack = override[SlotType.OFF_HAND] if override.has(SlotType.OFF_HAND) \
+			else get_equipped(SlotType.OFF_HAND)
+	var wdef: ItemDef = weapon.def() if weapon != null and not weapon.is_empty() else null
 	return {
-		"head": ItemsAPI.armor_visual_tier(_equipped_id(SlotType.HEAD)),
-		"chest": ItemsAPI.armor_visual_tier(_equipped_id(SlotType.CHEST)),
-		"legs": ItemsAPI.armor_visual_tier(_equipped_id(SlotType.LEGS)),
-		"shield": 1 if has_shield() else 0,
-		"weapon": 1,
+		"reduction": ItemQuality.armor_reduction_sum(pieces),
+		"speed": speed,
+		"attack": ItemQuality.weapon_attack_mult(wdef,
+				weapon.qual if wdef != null else ItemQuality.NORMAL),
+		"attack_speed": ItemQuality.weapon_speed_mult(wdef),
+		"shield": off != null and not off.is_empty(),
 	}
 
 
-## 装备槽当前物品 def_id（空槽 = 空 StringName）
-func _equipped_id(slot: SlotType) -> StringName:
-	var s: ItemStack = get_equipped(slot)
-	return s.def_id if s != null and not s.is_empty() else &""
+## 护甲总减伤率（见 equip_stats）
+func armor_damage_reduction() -> float:
+	return float(equip_stats()["reduction"])
+
+
+## 护甲总移速乘子（见 equip_stats）
+func armor_speed_factor() -> float:
+	return float(equip_stats()["speed"])
+
+
+## 装备皮肤 spec（护甲外观；与数值同一份 ItemDef 数据源——armor_tier /
+## armor_kind 在 ItemDB 定义，视觉层不按 def_id 猜材质）。
+## 逐个已装备条目取外观片段（ItemsAPI.armor_skin：槽 = 物品自己的 equip_slot，
+## 带材质档的件才写），空槽/武器/盾不写外观键。加新装备槽无需改这里。
+func equip_visual() -> Dictionary:
+	var pieces: Array = []
+	for slot: int in equipped:
+		var s: ItemStack = equipped[slot]
+		if s != null and not s.is_empty():
+			pieces.append(s)
+	var spec: Dictionary = ItemsAPI.skin_spec(pieces)
+	spec["shield"] = 1 if has_shield() else 0
+	spec["weapon"] = 1
+	return spec
 
 
 # ─────────────────────────────── 背包存取 ────────────────────────────────
@@ -147,22 +184,14 @@ func use_item(def_id: StringName) -> StringName:
 
 # ─────────────────────────────── 装备操作 ────────────────────────────────
 
-## 物品对应的装备槽（不合法返回 -1）
+## 物品对应的装备槽（不合法返回 -1）。槽位名单一出处 = ItemDef.equip_slot
+## （类别 → 槽位名），本类只认 SLOT_KEYS 里已有的槽：双手约束在 equip 事务里
+## 校验（要看当前主手状态）。
 func slot_for(def_id: StringName) -> int:
 	var def: ItemDef = ItemDB.get_def(def_id)
 	if def == null or not def.is_equipment():
 		return -1
-	match def.category:
-		ItemDef.Category.WEAPON, ItemDef.Category.SHIELD:
-			# 双手约束在 equip 事务里校验（要看当前主手状态）
-			return SlotType.MAIN_HAND if def.category == ItemDef.Category.WEAPON else SlotType.OFF_HAND
-		ItemDef.Category.ARMOR_HEAD:
-			return SlotType.HEAD
-		ItemDef.Category.ARMOR_CHEST:
-			return SlotType.CHEST
-		ItemDef.Category.ARMOR_LEGS:
-			return SlotType.LEGS
-	return -1
+	return SLOT_KEYS.find(String(def.equip_slot()))
 
 
 ## 装备是否可行（UI 灰显用）。列表制无"背包满"，唯一不可行项=盾进被双手锁的副手。
@@ -339,12 +368,3 @@ func from_dict(d: Dictionary) -> void:
 	hotbar_selected = clampi(int(d.get("hotbar_selected", 0)), 0, HOTBAR_SIZE - 1)
 	inventory_changed.emit()
 	equipment_changed.emit()
-
-
-# ─────────────────────────────── 内部 ────────────────────────────────
-
-func _stat_product(slot: SlotType, key: String, fallback: float) -> float:
-	var s: ItemStack = get_equipped(slot)
-	if s == null or s.is_empty() or s.def() == null:
-		return fallback
-	return s.def().stat(key, fallback)

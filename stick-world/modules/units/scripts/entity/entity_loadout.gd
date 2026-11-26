@@ -13,10 +13,14 @@ extends RefCounted
 ##    "main_hand_qual": 1~3,        # 主手品质（缺省/旧档 = 1 普通）
 ##    "off_hand": def_id,           # 副手盾（兵种默认盾=矛兵/显式配盾）
 ##    "off_hand_qual": 1~3,         # 副手品质（缺省 = 1）
-##    "armor_head|armor_chest|armor_legs": def_id,
+##    "armor_head|armor_chest|armor_legs|…": def_id,
+##                                  # 护甲各槽 = armor_<槽>，槽名见
+##                                  # ItemsAPI.ARMOR_SLOTS（头/肩/胸/手/腿/脚/背）
 ##    "armor_*_qual": 1~3,          # 护甲品质（缺省 = 1）
 ##    "ammo": {def_id: count}}      # 出生弹药（弓手一束箭；NPC 消耗=E-4）
 ## 条目缺省即无——不写空键，读侧 get 兜底（品质缺省按普通，向前兼容）。
+## 护甲外观（材质档/形态/品质点缀）与数值（减伤/移速）读同一批 def，不在
+## 视觉层按 def_id 猜材质：皮肤 spec 由 ItemsAPI.skin_spec 生成。
 
 ## 矛兵兵种默认盾规则（weapon_mount.shield_visual_enabled 同款：SPEAR+enabled）
 const WEAPON_TYPE_SPEAR: int = 1
@@ -25,9 +29,14 @@ const WEAPON_TYPE_BOW: int = 2
 ## 出生弹药缺省（bow def.stats.spawn_ammo 缺省回落；数值取整十不膨胀）
 const SPAWN_AMMO_FALLBACK: int = 20
 
-## loadout 护甲键（个体装备记录的槽位名；PlayerInventory 用 head/chest/legs，
-## 个体记录沿用蓝图 §3.4 的 armor_* 前缀，读侧两套都认，写侧保持原风格）
-const ARMOR_KEYS: Array[String] = ["armor_head", "armor_chest", "armor_legs"]
+## loadout 护甲键前缀（个体装备记录沿用蓝图 §3.4 的 armor_<槽>；PlayerInventory
+## 的装备槽键是不带前缀的裸槽名 head/chest/legs…，读侧两套都认，写侧保持原风格）
+const ARMOR_KEY_PREFIX: String = "armor_"
+
+
+## 槽名 → loadout 护甲键（armor_head / armor_shoulder / …）
+static func armor_key(slot: String) -> String:
+	return ARMOR_KEY_PREFIX + slot
 
 
 ## 按兵种武器类型生成 spawn loadout。
@@ -61,24 +70,23 @@ static func for_spawn(weapon_type: int, shield: bool,
 	return out
 
 
-## loadout → 装备皮肤 spec（护甲外观档由 ItemDef.stats["armor_tier"] 决定，
-## 不在视觉层按 def_id 猜材质）。缺键/def 不存在 = 0（无护甲），安全回退。
-## 护甲键两套都认：armor_head|head、armor_chest|chest、armor_legs|legs。
+## loadout → 装备皮肤 spec（原始字典，视觉层入口归一化）。外观由各件 def 的
+## armor_tier / armor_kind / 品质决定（ItemsAPI.armor_skin），不在视觉层按 def_id
+## 猜材质。护甲键两套都认：armor_head|head、armor_chest|chest…逐槽同式；
+## 缺键/def 不存在的槽不写（= 无护甲），安全回退。
 static func skin_from_loadout(d: Dictionary) -> Dictionary:
-	return {
-		"head": ItemsAPI.armor_visual_tier(_armor_id(d, "armor_head", "head")),
-		"chest": ItemsAPI.armor_visual_tier(_armor_id(d, "armor_chest", "chest")),
-		"legs": ItemsAPI.armor_visual_tier(_armor_id(d, "armor_legs", "legs")),
-	}
+	var pieces: Array = []
+	for slot: String in ItemsAPI.ARMOR_SLOTS:
+		var id: StringName = _armor_id(d, armor_key(slot), slot)
+		if id == &"":
+			continue
+		pieces.append({"id": id, "qual": _qual_of(d, armor_key(slot) + "_qual", slot + "_qual")})
+	return ItemsAPI.skin_spec(pieces)
 
 
-## 三槽护甲 def → 皮肤 spec（玩家背包/工装共用；空 id = 0）
+## 三个 id → 皮肤 spec（工装/测试按槽喂的便捷入口；顺序 头/胸/腿，空 id = 该槽无）
 static func skin_from_armor(head: StringName, chest: StringName, legs: StringName) -> Dictionary:
-	return {
-		"head": ItemsAPI.armor_visual_tier(head),
-		"chest": ItemsAPI.armor_visual_tier(chest),
-		"legs": ItemsAPI.armor_visual_tier(legs),
-	}
+	return ItemsAPI.skin_spec([head, chest, legs])
 
 
 static func _armor_id(d: Dictionary, primary: String, fallback: String) -> StringName:
@@ -93,7 +101,7 @@ static func _qual_of(d: Dictionary, primary: String, fallback: String = "") -> i
 
 
 ## 应用个体装备记录（实体薄壳转发）：main_hand 覆盖兵种默认 weapon_type；
-## 护甲三槽 def → 皮肤 spec（视觉与数值同一份数据源）；武器/护甲品质 →
+## 护甲各槽 def → 皮肤 spec（视觉与数值同一份数据源）；武器/护甲品质 →
 ## 战斗读取链（weapon_mount.equip_attack_mult / entity.armor_damage_reduction）。
 static func apply_to_entity(e, d: Dictionary) -> void:
 	e._loadout = d
@@ -109,8 +117,10 @@ static func apply_to_entity(e, d: Dictionary) -> void:
 			return
 
 
-## 品质 → 战斗数值（武器品质系数进 weapon_mount 乘子链；护甲逐件按
+## 品质 → 战斗数值（武器品质系数进 weapon_mount 乘子链；护甲逐槽逐件按
 ## 材料基础 + 品质加值聚合减伤与移速惩罚）。缺键/无对应属性安全跳过。
+## 纯外观件（披风/背包/箭袋：damage_reduction 为 0）不进减伤聚合——品质
+## 加值只加在真挡刀的件上，不因披风精良而更耐打；移速乘子照乘（它们为 1.0）。
 static func _apply_quality_stats(e, d: Dictionary) -> void:
 	var wm: Variant = e.get("weapon_mount")
 	if wm != null and is_instance_valid(wm) and "equip_attack_mult" in wm:
@@ -120,15 +130,16 @@ static func _apply_quality_stats(e, d: Dictionary) -> void:
 		return
 	var pieces: Array = []
 	var speed: float = 1.0
-	for slot in ["head", "chest", "legs"]:
-		var id: StringName = _armor_id(d, "armor_" + slot, slot)
+	for slot: String in ItemsAPI.ARMOR_SLOTS:
+		var id: StringName = _armor_id(d, armor_key(slot), slot)
 		if id == &"":
 			continue
 		var def: ItemDef = ItemDB.get_def(id)
 		if def == null:
 			continue
-		pieces.append({"def": def,
-				"qual": _qual_of(d, "armor_" + slot + "_qual", slot + "_qual")})
+		if def.stat("damage_reduction", 0.0) > 0.0:
+			pieces.append({"def": def,
+					"qual": _qual_of(d, armor_key(slot) + "_qual", slot + "_qual")})
 		speed *= def.stat("speed_penalty", 1.0)
 	e.armor_damage_reduction = ItemQuality.armor_reduction_sum(pieces)
 	e.armor_speed_factor = speed
@@ -141,5 +152,6 @@ static func note_spawn_weapon(e, weapon_type: int) -> void:
 		return
 	var shield: bool = false
 	if e.weapon_mount != null and is_instance_valid(e.weapon_mount):
-		shield = bool(e.weapon_mount.equipped_shield) 				or (bool(e.weapon_mount.shield_enabled) and weapon_type == WEAPON_TYPE_SPEAR)
+		shield = bool(e.weapon_mount.equipped_shield) \
+				or (bool(e.weapon_mount.shield_enabled) and weapon_type == WEAPON_TYPE_SPEAR)
 	e._loadout = for_spawn(weapon_type, shield)

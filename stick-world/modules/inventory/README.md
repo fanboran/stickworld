@@ -1,7 +1,8 @@
 # inventory：玩家背包与装备（L2，消费 items 域）
 
 > 背包跟着玩家走，不跟火柴人：**列表制背包（无总数量限制，唯一上限=每类
-> max_stack）** + 5 装备槽 + Hotbar 指派（10 格，仅武器/工具/消耗品）。
+> max_stack）** + 9 装备槽（主手/副手 + 头肩胸手腿脚背七部位）+ Hotbar 指派
+> （10 格，仅武器/消耗品）。
 > 装备变化实时落地到当前接管实体（weapon_type/盾/护甲聚合/武器 stats 乘子），
 > 脱离接管恢复原状；NPC 不感知背包。
 > 物品定义/容器/转移原语在 [modules/items/](../items/README.md)（L1 物品域）；
@@ -15,13 +16,25 @@
 modules/inventory/
 ├── api.gd                       # 对外契约（InventoryAPI）：static get_service() 取全局背包服务 + 信号清单
 ├── scripts/
-│   ├── player_inventory.gd      # 纯数据模型：列表制背包（items 域 ItemContainer 组合）/ 装备规则（双手锁副手）
-│   │                            #   / Hotbar 指派与滚轮循环切武器（wield 共用路径）/ to_dict
+│   ├── player_inventory.gd      # 纯数据模型：列表制背包（items 域 ItemContainer 组合）/ 9 装备槽
+│   │                            #   （SlotType + SLOT_KEYS 槽位词汇；物品按 ItemDef.equip_slot 入槽）
+│   │                            #   / 逐槽聚合减伤与移速 / Hotbar 指派与滚轮循环切武器 / to_dict
 │   ├── inventory_service.gd     # 运行时中枢（GameRoot 子节点）：接管桥接（weapon_type/盾/护甲/stats 乘子）
 │   │                            #   / 消耗品治疗 / 开局发放 / world_state 表存档（module_name="inventory"）
 │   └── ui/
+│       ├── inventory_screen.tscn/.gd # E 键背包·角色屏：三栏骨架在场景里（左 立绘 + 九装备格 + 属性摘要 /
+│       │                            #   中 分类列表 / 右 详情卡）；宿主只管开关、刷新、悬停选中与回执出口
+│       ├── inventory_screen_actions.gd # 背包屏动作子域（持宿主回引）：穿上 / 使用 / 卸下 / 指派快捷栏
+│       ├── item_row.tscn/.gd        # 列表行（背包屏与容器窗口共用；手绘按钮，选中 = 琥珀档）
+│       ├── item_group.tscn/.gd      # 分类块（小标题 + 行）
+│       ├── equip_slot.tscn/.gd      # 立绘旁的装备格（64×64；格下 部位名 + 物品名；点有货的格 = 卸下）
+│       ├── equip_portrait.gd        # 立绘：stick_rig 游戏内骨架摆成正面站姿，穿什么长什么样
+│       ├── item_detail_card.tscn/.gd # 详情卡：名字 + 品质纸签 + 数值 +「换上后」对比 + 穿上/卸下/指派钮
+│       ├── character_card.tscn/.gd  # 角色状态块（生命 / 五属性 / 伤痕；右栏总览态）
+│       ├── item_presenter.gd        # 纯函数：行与卡的文案、排序分组、前后对比、品质签取色
+│       ├── inv_ui_type.gd           # 字号 / 颜色 / 纸签 / 按钮手感：一律从 StickTokens 贴到场景里的控件
+│       ├── item_icon.gd             # 物品图标（委托 item_slot_widget 绘制）
 │       ├── hotbar.gd            # 底部三段式物品栏（主副手镜像 | 指派格×10 可视 8 格滑动窗口 | 动作格 F/E）
-│       ├── inventory_screen.gd  # E 键背包·角色合一模态（左装备+角色卡 / 右分类列表；StatsScreen 已并入）
 │       ├── container_screen.gd  # 双栏容器转移窗口（翻包「翻检遗物」/ 村仓共用；ItemTransfer 原子转移）
 │       ├── building_menu_screen.gd # 建筑交互菜单预制（actions 数据驱动；仓库实装/占位灰显）
 │       └── item_slot_widget.gd  # 通用格子控件（背包/装备/Hotbar/动作四模式共用，缺图程序绘简笔）
@@ -48,6 +61,8 @@ modules/inventory/
 ## 依赖
 
 - `modules/items/`（L1 物品域：ItemContainer/ItemTransfer/ItemDB——本模块零物品定义职责）。
+- `modules/ui_global/`（手绘控件族 SketchPanel / SketchButton / SketchSeparator、StickTokens 字号与色板、
+  UIModalStack）；`modules/stick_rig/`（立绘骨架，经 `StickRigAPI`）。
 - `core/autoload/event_bus.gd`（接管/存档信号）；图标 `assets/icons/`。
 - 被依赖：`modules/world/`（SystemSetup 装配服务与四块 UI；GameRoot 滚轮/数字键转发）、
   `modules/units/`（尸体遗物容器经 ItemsAPI 映射生成、翻包交互）。

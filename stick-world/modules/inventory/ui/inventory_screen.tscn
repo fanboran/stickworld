@@ -1,0 +1,341 @@
+[gd_scene load_steps=9 format=3 uid="uid://344apnm83qwt9"]
+
+; 背包·角色屏的三栏骨架（UI 布局单一真相源）：
+;   遮罩 → 居中大面板（占屏 80% × 85%，SketchPanel DARK 档）→ 标题栏 / 操作提示 / 三栏
+;   左「角色」34：立绘（正面站姿，髋落在 Portrait 节点原点、放大 2.1）+ 九个装备格
+;       按部位贴身落位 + 属性摘要四行
+;   中「背包」40：分类列表（行与分类块由 inventory_screen.gd 按数据实例化）
+;   右「详情」26：总览态（角色状态）/ 详情卡，两块互补显示
+; 栏间 16，栏与栏之间一道手绘竖分隔线。全屏根由装配器经 UIKit.full_rect() 创建，
+; 本场景挂在它下面。字号与颜色不在场景里写，进树时由脚本从 StickTokens 贴。
+;
+; 装备格落位（立绘髋在 (185, 272)、缩放 2.1；格块 96×83，格心 = 块顶 + 32）：
+;   右列（立绘右手一侧）  头 -232 → 胸 -140 → 手 -48 → 主手 +44   （自髋起算的 y，骨架像素 × 2.1）
+;   左列（立绘左手一侧）  肩 -200 → 背 -108 → 副手 +25 → 腿 +126 → 脚 +276
+;   部位高度取自立绘摆好正面站姿后的骨骼位置（头心约 -105 / 肩 -90 / 胸中段 -46 /
+;   手 +19 / 膝 +65 / 脚尖 +134 骨架像素；摆法见 equip_portrait.gd）。
+;   改立绘缩放或姿势时这些落位要一起改。
+; 手写场景注意：脚本自有的属性（SketchSeparator.direction 等）必须写在 script = 之后
+; ——写在 script 之前的会被引擎静默丢弃，不报错。
+
+[ext_resource type="Script" path="res://modules/ui_global/scripts/effects/generative_backdrop.gd" id="1_backdrop"]
+[ext_resource type="Script" path="res://modules/ui_global/scripts/sketch/sketch_panel.gd" id="2_panel"]
+[ext_resource type="Script" path="res://modules/ui_global/scripts/sketch/sketch_button.gd" id="3_button"]
+[ext_resource type="Script" path="res://modules/ui_global/scripts/sketch/sketch_separator.gd" id="4_sep"]
+[ext_resource type="PackedScene" path="res://modules/inventory/ui/equip_slot.tscn" id="5_slot"]
+[ext_resource type="Script" path="res://modules/inventory/ui/equip_portrait.gd" id="6_portrait"]
+[ext_resource type="PackedScene" path="res://modules/inventory/ui/item_detail_card.tscn" id="7_detail"]
+[ext_resource type="PackedScene" path="res://modules/inventory/ui/character_card.tscn" id="8_character"]
+
+[node name="InventoryLayout" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Dim" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_backdrop")
+
+[node name="Panel" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.1
+anchor_top = 0.075
+anchor_right = 0.9
+anchor_bottom = 0.925
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("2_panel")
+
+[node name="Frame" type="VBoxContainer" parent="Panel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TitleBar" type="HBoxContainer" parent="Panel/Frame"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Panel/Frame/TitleBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+text = "背包"
+
+[node name="CloseButton" type="Button" parent="Panel/Frame/TitleBar"]
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+focus_mode = 0
+text = "关闭（ESC）"
+script = ExtResource("3_button")
+
+[node name="Hint" type="Label" parent="Panel/Frame"]
+layout_mode = 2
+text = "左键穿上 / 使用 · 右键指派快捷栏 · 点角色上的格子卸下"
+
+[node name="Columns" type="HBoxContainer" parent="Panel/Frame"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 16
+
+[node name="Left" type="VBoxContainer" parent="Panel/Frame/Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 34.0
+theme_override_constants/separation = 8
+
+[node name="ColTitle" type="Label" parent="Panel/Frame/Columns/Left"]
+layout_mode = 2
+text = "角色"
+
+[node name="Doll" type="Control" parent="Panel/Frame/Columns/Left"]
+custom_minimum_size = Vector2(440, 608)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+
+[node name="Ground" type="Control" parent="Panel/Frame/Columns/Left/Doll"]
+layout_mode = 0
+offset_left = 110.0
+offset_top = 580.0
+offset_right = 320.0
+offset_bottom = 588.0
+mouse_filter = 2
+script = ExtResource("4_sep")
+
+[node name="Portrait" type="Node2D" parent="Panel/Frame/Columns/Left/Doll"]
+position = Vector2(185, 272)
+scale = Vector2(2.1, 2.1)
+script = ExtResource("6_portrait")
+
+[node name="SlotHead" parent="Panel/Frame/Columns/Left/Doll" instance=ExtResource("5_slot")]
+layout_mode = 0
+offset_left = 329.0
+offset_top = 8.0
+offset_right = 425.0
+offset_bottom = 91.0
+slot_index = 0
+
+[node name="SlotChest" parent="Panel/Frame/Columns/Left/Doll" instance=ExtResource("5_slot")]
+layout_mode = 0
+offset_left = 329.0
+offset_top = 100.0
+offset_right = 425.0
+offset_bottom = 183.0
+slot_index = 1
+
+[node name="SlotHands" parent="Panel/Frame/Columns/Left/Doll" instance=ExtResource("5_slot")]
+layout_mode = 0
+offset_left = 329.0
+offset_top = 192.0
+offset_right = 425.0
+offset_bottom = 275.0
+slot_index = 6
+
+[node name="SlotMainHand" parent="Panel/Frame/Columns/Left/Doll" instance=ExtResource("5_slot")]
+layout_mode = 0
+offset_left = 329.0
+offset_top = 284.0
+offset_right = 425.0
+offset_bottom = 367.0
+slot_index = 3
+
+[node name="SlotShoulder" parent="Panel/Frame/Columns/Left/Doll" instance=ExtResource("5_slot")]
+layout_mode = 0
+offset_left = 14.0
+offset_top = 40.0
+offset_right = 110.0
+offset_bottom = 123.0
+slot_index = 5
+
+[node name="SlotBack" parent="Panel/Frame/Columns/Left/Doll" instance=ExtResource("5_slot")]
+layout_mode = 0
+offset_left = 14.0
+offset_top = 132.0
+offset_right = 110.0
+offset_bottom = 215.0
+slot_index = 8
+
+[node name="SlotOffHand" parent="Panel/Frame/Columns/Left/Doll" instance=ExtResource("5_slot")]
+layout_mode = 0
+offset_left = 14.0
+offset_top = 265.0
+offset_right = 110.0
+offset_bottom = 348.0
+slot_index = 4
+
+[node name="SlotLegs" parent="Panel/Frame/Columns/Left/Doll" instance=ExtResource("5_slot")]
+layout_mode = 0
+offset_left = 14.0
+offset_top = 366.0
+offset_right = 110.0
+offset_bottom = 449.0
+slot_index = 2
+
+[node name="SlotFeet" parent="Panel/Frame/Columns/Left/Doll" instance=ExtResource("5_slot")]
+layout_mode = 0
+offset_left = 14.0
+offset_top = 516.0
+offset_right = 110.0
+offset_bottom = 599.0
+slot_index = 7
+
+[node name="Sep" type="Control" parent="Panel/Frame/Columns/Left"]
+layout_mode = 2
+script = ExtResource("4_sep")
+
+[node name="Summary" type="VBoxContainer" parent="Panel/Frame/Columns/Left"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Row0" type="HBoxContainer" parent="Panel/Frame/Columns/Left/Summary"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Key" type="Label" parent="Panel/Frame/Columns/Left/Summary/Row0"]
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+size_flags_vertical = 4
+text = "减伤"
+
+[node name="Value" type="Label" parent="Panel/Frame/Columns/Left/Summary/Row0"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+
+[node name="Row1" type="HBoxContainer" parent="Panel/Frame/Columns/Left/Summary"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Key" type="Label" parent="Panel/Frame/Columns/Left/Summary/Row1"]
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+size_flags_vertical = 4
+text = "移速"
+
+[node name="Value" type="Label" parent="Panel/Frame/Columns/Left/Summary/Row1"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+
+[node name="Row2" type="HBoxContainer" parent="Panel/Frame/Columns/Left/Summary"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Key" type="Label" parent="Panel/Frame/Columns/Left/Summary/Row2"]
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+size_flags_vertical = 4
+text = "伤害"
+
+[node name="Value" type="Label" parent="Panel/Frame/Columns/Left/Summary/Row2"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+
+[node name="Row3" type="HBoxContainer" parent="Panel/Frame/Columns/Left/Summary"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Key" type="Label" parent="Panel/Frame/Columns/Left/Summary/Row3"]
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+size_flags_vertical = 4
+text = "格挡"
+
+[node name="Value" type="Label" parent="Panel/Frame/Columns/Left/Summary/Row3"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+
+[node name="SepLeft" type="Control" parent="Panel/Frame/Columns"]
+layout_mode = 2
+size_flags_vertical = 3
+script = ExtResource("4_sep")
+direction = 1
+
+[node name="Mid" type="VBoxContainer" parent="Panel/Frame/Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 40.0
+theme_override_constants/separation = 8
+
+[node name="Head" type="HBoxContainer" parent="Panel/Frame/Columns/Mid"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ColTitle" type="Label" parent="Panel/Frame/Columns/Mid/Head"]
+layout_mode = 2
+size_flags_vertical = 4
+text = "背包"
+
+[node name="Count" type="Label" parent="Panel/Frame/Columns/Mid/Head"]
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="Note" type="Label" parent="Panel/Frame/Columns/Mid/Head"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+horizontal_alignment = 2
+text_overrun_behavior = 3
+
+[node name="Scroll" type="ScrollContainer" parent="Panel/Frame/Columns/Mid"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="List" type="VBoxContainer" parent="Panel/Frame/Columns/Mid/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 16
+
+[node name="Empty" type="Label" parent="Panel/Frame/Columns/Mid"]
+visible = false
+layout_mode = 2
+text = "背包空空如也"
+
+[node name="SepRight" type="Control" parent="Panel/Frame/Columns"]
+layout_mode = 2
+size_flags_vertical = 3
+script = ExtResource("4_sep")
+direction = 1
+
+[node name="Right" type="VBoxContainer" parent="Panel/Frame/Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 26.0
+theme_override_constants/separation = 12
+
+[node name="ColTitle" type="Label" parent="Panel/Frame/Columns/Right"]
+layout_mode = 2
+text = "详情"
+
+[node name="Overview" type="VBoxContainer" parent="Panel/Frame/Columns/Right"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 16
+
+[node name="Hint" type="Label" parent="Panel/Frame/Columns/Right/Overview"]
+layout_mode = 2
+autowrap_mode = 3
+text = "鼠标停在背包里的装备上，这里显示它的详情和换上后的变化。"
+
+[node name="Character" parent="Panel/Frame/Columns/Right/Overview" instance=ExtResource("8_character")]
+layout_mode = 2
+
+[node name="Detail" parent="Panel/Frame/Columns/Right" instance=ExtResource("7_detail")]
+visible = false
+layout_mode = 2

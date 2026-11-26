@@ -95,7 +95,7 @@
 | `units` | combat, formation, fx, inventory, items, player_control, stick_rig, tactics, town_life + organization(注入), resources(注入) |
 | `formation` | tactics, ui_global + organization(注入) |
 | `town_life` | units |
-| `inventory` | items, ui_global |
+| `inventory` | items, stick_rig, ui_global |
 | `construction` | building_gen, fx, player_control, ui_global + resources(注入) |
 | `player_control` | ui_global |
 | `debug_gui` | fx, ui_global |
@@ -442,12 +442,13 @@ units 消费方的 `ResourcesStorageBackend` 适配器提供）。
 
 #### `modules/inventory/` — 玩家背包与装备（items 域消费者）
 
-**职责**：列表制背包（无总数量限制）+ 5 装备槽 + Hotbar 指派（10 格，仅武器/工具/消耗品）+
+**职责**：列表制背包（无总数量限制）+ 9 装备槽 + Hotbar 指派（10 格，仅武器/工具/消耗品）+
 装备→接管实体桥接（weapon_type/盾/护甲聚合/武器 stats 乘子）+ 翻包与村仓 UI。
 
 **核心件**：`PlayerInventory`（纯数据模型：背包+装备+wield+滚轮循环切武器）·
 `InventoryService`（运行时中枢：桥接/消耗品治疗/开局发放/world_state 表存档）·
-UI 四件套：`inventory_screen`（背包·角色合一，StatsScreen 已并入）/
+UI：`inventory_screen`（E 键背包·角色屏：三栏骨架声明在 `inventory_screen.tscn`，左立绘 +
+九装备格 + 属性摘要 / 中分类列表 / 右详情卡；场景化的行 / 格 / 分类块 / 详情卡各是一个小场景）/
 `hotbar`（三段式，可视 8 格滑动窗口）/ `container_screen`（双栏转移：翻包/村仓共用）/
 `building_menu_screen`（建筑交互菜单，actions 数据驱动预制）。
 

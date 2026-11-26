@@ -5,7 +5,7 @@ extends RefCounted
 ## 的 _bidx/_xform/_color 表。护甲几何不在 SKELETON_DATA 里（stickman_armor
 ## 运行时建节点），批渲染只能扫描；身体件仍按参数表烘（批路径 rig 不建肢体节点）。
 ##
-## 覆盖序由宿主控制：behind 件（头盔壳）在身体之前扫、前层件在身体之后扫——
+## 覆盖序由宿主控制：behind 件（披风/背包/箭袋）在身体之前扫、前层件在身体之后扫——
 ## 填充桶实例序即绘制序。隐藏/零缩放件跳过（无护甲单位零成本）。
 ##
 ## 尺寸语义与 stickman_batch_rig._emit_limb 同口径：矩形=胶囊中段、圆头=两端

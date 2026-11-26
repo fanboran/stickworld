@@ -8,9 +8,9 @@ resource_name = "cultures"
 _meta = {
 	"resource_name": "cultures",
 	"version": "0.1.0",
-	"description": "文化区特色（设计稿 docs/设计/系统/18-文化区特色.md，AI 提案/待定；手写表，不经 Excel 管线）",
+	"description": "文化区特色（设计稿 docs/设计/系统/20-文化区特色.md，AI 提案/待定；手写表，不经 Excel 管线）",
 	"category": "hand_authored",
-	"source_file": "docs/设计/系统/18-文化区特色.md",
+	"source_file": "docs/设计/系统/20-文化区特色.md",
 	"source_sheet": "文化区表"
 }
 variables = {

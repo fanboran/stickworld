@@ -197,7 +197,12 @@ func _shot_board(path: String, shot_name: String) -> void:
 	if script == null or not script.can_instantiate():
 		push_warning("WC_SHOTS board not instantiable, skip: " + path)
 		return
-	var host: Node = script.new()
+	var host: Node
+	if script.get_instance_base_type() == "Control":
+		# 代码建全屏 UI 的合规出口（脚本 new() 出来的 Control 没有 anchor，尺寸为零、静默不可见）
+		host = UIKit.full_rect(script, "Board")
+	else:
+		host = script.new()
 	add_child(host)
 	# 图板自带的就绪协程（等纹理/字体/3D 视口就绪）；没有就直接拍
 	if host.has_method("ready_board"):

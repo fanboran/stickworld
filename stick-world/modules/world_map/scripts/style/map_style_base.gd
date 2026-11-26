@@ -8,6 +8,8 @@ extends RefCounted
 ##   未就绪 / 资源缺失 = 各视图原有的底面链原样（旧底图、海洋矩形、矢量回退层），不阻塞不黑屏。
 ## 色值 / 线宽在宿主的 MapTokens 别名层；坐标口径在 WorldStyle。本文件零新增色值字面量。
 
+const _Kingdoms := preload("res://modules/world_map/scripts/style/map_style_kingdoms.gd")
+
 
 ## WorldStyle 就绪 / 失败回调（宿主 set_data 经 WorldStyle.ensure 注册）：
 ## 就绪 → 重绘换上；失败 → fill 回到不透明旧口径（海 / 湖重新由矢量 fill 垫底）、
@@ -20,6 +22,20 @@ static func on_style_state(h) -> void:
 		if h.has_method("_ensure_terrain"):
 			h._ensure_terrain()
 	h.queue_redraw()
+	attach_kingdoms(h)
+
+
+## 给 L3 宿主挂王国标注层（旗帜 + 名牌；幂等）。在风格化底图出结局的回调里挂——底图未就绪 /
+## 缺失时回调同样会到，王国标注不依赖底图是否就绪；宿主文件行数在棘轮上，不在宿主里加行。
+## L2 宿主的世界数据没有 regions 字段，跳过。
+static func attach_kingdoms(h) -> void:
+	var data: Variant = h.get("_data")
+	if data == null or not ("regions" in data) or h.get_node_or_null(_Kingdoms.NODE_NAME) != null:
+		return
+	var layer: Node2D = _Kingdoms.new()
+	layer.name = _Kingdoms.NODE_NAME
+	h.add_child(layer)
+	layer.setup(data)
 
 
 ## L1 底图装配：风格化世界底图按本包 context 窗口裁出 1:1 的像素图，落位宿主

@@ -30,6 +30,7 @@ const C_SLATE := Color(0.42, 0.44, 0.48)
 const C_OCHRE := Color(0.70, 0.56, 0.32)
 const C_GREEN := Color(0.45, 0.58, 0.36)
 const C_WATER := Color(0.36, 0.50, 0.62)
+const C_BRICK := Color(0.62, 0.30, 0.20)
 
 ## def → [类型, 近似色]。键同时收两类建筑标识：管线烘卡 def（CityGen 卡名去
 ## `_wN`，如 cottage/smithy2——3D 街景排楼）与运行时建筑 def_id（config/
@@ -48,6 +49,12 @@ const STYLE: Dictionary = {
 	"placeholder": [TYPE_RESIDENTIAL, C_WOOD_WARM],
 	"timber_cottage": [TYPE_RESIDENTIAL, C_WOOD_WARM],
 	"manor": [TYPE_RESIDENTIAL, C_WOOD_WARM],
+	# ── 壳体卡（材质族，按材质给近似色）。壳体卡的功能由开口后缀决定，而本表按 def
+	# （卡名去 `_wN` 与后缀）归档，拿不到开口——绝大多数壳体卡是住屋，故统一记居住。──
+	"shell_thatch": [TYPE_RESIDENTIAL, C_WOOD_WARM],
+	"shell_wood": [TYPE_RESIDENTIAL, C_WOOD_DARK],
+	"shell_stone": [TYPE_RESIDENTIAL, C_STONE],
+	"shell_brick": [TYPE_RESIDENTIAL, C_BRICK],
 	# ── 生产（深木/灰石：作坊烟熏、谷仓原木、风车石基）──
 	"smithy1": [TYPE_PRODUCTION, C_WOOD_DARK],
 	"smithy2": [TYPE_PRODUCTION, C_WOOD_DARK],
@@ -74,6 +81,14 @@ const STYLE: Dictionary = {
 	"waystation": [TYPE_COMMERCIAL, C_OCHRE],
 	"coach_house": [TYPE_COMMERCIAL, C_OCHRE],
 	"flower_shop": [TYPE_COMMERCIAL, C_GREEN],
+	# 店种立面变体卡（载体 shop[8]，卡内 dress）：与 shop 同族同色
+	"shop_apothecary": [TYPE_COMMERCIAL, C_OCHRE],
+	"shop_books": [TYPE_COMMERCIAL, C_OCHRE],
+	"shop_butchery": [TYPE_COMMERCIAL, C_OCHRE],
+	"shop_carpenter": [TYPE_COMMERCIAL, C_OCHRE],
+	"shop_jeweller": [TYPE_COMMERCIAL, C_OCHRE],
+	"shop_tailor": [TYPE_COMMERCIAL, C_OCHRE],
+	"shop_weapons": [TYPE_COMMERCIAL, C_OCHRE],
 	# ── 市政/宗教（灰石 → 宫殿深石）──
 	"guildhall": [TYPE_CIVIC, C_STONE],
 	"council_hall": [TYPE_CIVIC, C_STONE],

@@ -1,72 +1,66 @@
 extends RefCounted
 ## 城市生成·街道排布域（city_gen 管线第 4~5 段，由 CityGen.generate 编排）。
-## 职责：行政居中 → 两侧序列从中心向两侧整格排布（推挤保底）→ 跨度中点
-## 回正 → 背景两层随分区锚点落（跨度拉伸 + 行内推挤）。
-## 纯静态纯函数：入参状态、出参结果；排布几何口径（MIN_GAP/WALL_MARGIN/
-## GATE_DEF）属主在本文件。
+## 职责：行政居中 → 两侧序列按成街规则排序与定距（规则属主在 city_gen_street.gd：
+## 《建筑规制与模块化拼接》19 §八）→ 从街心向两侧排开 → 跨度中点回正 → 整格吸附 +
+## 推挤保底 → 城门 → 背景两层随分区锚点落（跨度拉伸 + 行内推挤）。
+## 纯静态纯函数：入参状态、出参结果；排布几何口径（MIN_GAP/WALL_MARGIN/GATE_DEF）
+## 属主在本文件。
 
-## 空档槽字面量属主在序列规划域（插入端），本文件只按值识别
+## 空档槽字面量属主在序列规划域（插入端）。街面的开合由成街规则的间距分布给
+## （贴墙/窄巷/小院/院场），空档槽不再单出占格——它落在哪两栋楼之间，那对楼的
+## 目标间距就以此为下限（创始人：较小概率随机出现、偶尔两格宽的刻意留白）
 const SeqPlan := preload("res://modules/world/scripts/map/city_gen_seq.gd")
+const StreetRules := preload("res://modules/world/scripts/map/city_gen_street.gd")
+const Cards := preload("res://modules/world/scripts/map/city_gen_cards.gd")
 
-const MIN_GAP := 0.6
+## 相邻两件（画面宽口径）的保底间隙（格）：檐口不相压；「贴墙」落位即取本值
+## （成街规则域的 StreetRules.ABUT_GAP 是同一个数，那边算贴建率要用）
+const MIN_GAP := StreetRules.ABUT_GAP
 const WALL_MARGIN := 3.0
 const GATE_DEF := "gatehouse_w8"
 
 
-## 步骤 4：行政居中（当级行政槽，§二）+ 前排整格排布（推挤保底）+ 城门。
+## 档 → 聚落阶段（成街规则的街区性质按阶段取）：村 / 镇 / 城
+static func stage_of_tier(tier: String) -> int:
+	if tier in ["hamlet", "village"]:
+		return 0
+	return 1 if tier in ["townlet", "town", "burgh"] else 2
+
+
+## 步骤 4：行政居中（当级行政槽，§二）+ 两侧序列按成街规则排序定距后从街心向外
+## 排开（整格吸附 + 推挤保底）+ 城门。
 ## 返回 {"placements": Array[{def,x,w,zone,...}], "width_cells": int}。
+## stage：聚落阶段（0 村 / 1 镇 / 2 城，见 stage_of_tier）；rng：间距抽样的随机源
+## （种子驱动；未传时用固定种子——单测/工位直调仍确定）；meta：卡库元数据（卡 →
+## cards.json 条目；层数/材质/开间以它为准，缺省只用推算表）。
 static func _step_layout_front_row(prof: Dictionary, queues: Dictionary,
-		widths: Dictionary, prop_fp: Dictionary, prop_set: Dictionary,
-		seq: Dictionary, clutter: Dictionary) -> Dictionary:
+		widths: Dictionary, prop_fp: Dictionary, _prop_set: Dictionary,
+		seq: Dictionary, clutter: Dictionary, stage: int = 1,
+		rng: RandomNumberGenerator = null, meta: Dictionary = {}) -> Dictionary:
+	if rng == null:
+		# 未传随机源（单测/工位直调）：固定种子，保证确定性
+		rng = RandomNumberGenerator.new()
+		rng.seed = 20261126
 	var admin: String = "guildhall_w12"
 	for d: String in prof["admin"]:
 		if widths.has(d):
 			admin = d
 			break
-	var placements: Array = []   # {def, x, w, zone}
+	var placements: Array = []   # {def,x,w,zone}
 	var w_a := float(widths.get(admin, 12.0))
-	placements.append({"def": admin, "x": 0.0, "w": w_a, "zone": "core"})
-	var cursor := {-1: -w_a * 0.5 - MIN_GAP, 1: w_a * 0.5 + MIN_GAP}
-	var qi := {-1: 0, 1: 0}
-	while int(qi[-1]) < seq[-1].size() or int(qi[1]) < seq[1].size():
-		for s: int in [-1, 1]:
-			if int(qi[s]) < seq[s].size():
-				var d: String = seq[s][int(qi[s])]
-				qi[s] = int(qi[s]) + 1
-				if d == SeqPlan.GAP_SLOT or d == SeqPlan.GAP_SLOT_WIDE:
-					# 刻意留白：占 1~2 整格不出卡
-					var gw: float = 2.0 if d == SeqPlan.GAP_SLOT_WIDE else 1.0
-					var xg: float = float(cursor[s]) + s * gw * 0.5
-					placements.append({"def": d, "x": xg, "w": gw, "zone": "gap",
-						"gap": true})
-					cursor[s] = float(cursor[s]) + s * (gw + MIN_GAP)
-				else:
-					# 杂物占格宽按**真实地面占地**（footprint[0]）向上取整——画面宽
-					# 含透视外扩，按它取整会让盆/筐这类小件虚占 2~3 格（创始人
-					# 2026-09-15 指正）；卡库缺失兜底 footprint [2.0,1.5]→2 格。
-					# 建筑照旧查卡宽表。
-					var w_default := 2.0 if clutter.has(d) else float(widths.get(d, 8.0))
-					var w := float(prop_set.get(d, w_default))
-					if clutter.has(d):
-						var fpw: Array = prop_fp.get(d, [2.0, 1.5])
-						w = ceilf(float(fpw[0]))
-					var x: float = float(cursor[s]) + s * w * 0.5
-					var zone := "float"
-					if clutter.has(d):
-						zone = "clutter"
-					else:
-						for z: String in queues:
-							if d in queues[z]:
-								zone = z
-								break
-					placements.append({"def": d, "x": x, "w": w, "zone": zone,
-						"clutter": clutter.has(d)})
-					cursor[s] = float(cursor[s]) + s * (w + MIN_GAP)
+	placements.append({"def": admin, "x": 0.0, "w": w_a, "zone": "core", "g_center": 0.0})
+	var attrs_of := func(card: String) -> Dictionary:
+		return Cards.attrs(card, meta.get(card, {}))
+	var plaza_of := func(card: String) -> bool:
+		return Cards.is_plaza(card, meta.get(card, {}))
 	for s: int in [-1, 1]:
+		_place_side(placements, s, seq.get(s, PackedStringArray()), queues, widths, prop_fp,
+				clutter, w_a, stage, rng, attrs_of, plaza_of)
 		var w2 := float(widths.get(GATE_DEF, 10.5))
-		var x2: float = float(cursor[s]) + s * w2 * 0.5
-		placements.append({"def": GATE_DEF, "x": x2, "w": w2, "zone": "gate", "door": true})
-		cursor[s] = float(cursor[s]) + s * (w2 + MIN_GAP)
+		var gate_edge := _outer_edge(placements, s) + MIN_GAP
+		placements.append({"def": GATE_DEF, "x": s * (gate_edge + w2 * 0.5), "w": w2,
+			"zone": "gate", "door": true, "g_center": MIN_GAP})
+	_set_sorted_gaps(placements)
 
 	# 城市中心 = 前排跨度中点（创始人 2026-09-15：出生点应在城市中心——
 	# 分区非对称时行政槽自然偏于一侧属城区分布，出生点仍落跨度正中）
@@ -79,16 +73,12 @@ static func _step_layout_front_row(prof: Dictionary, queues: Dictionary,
 	for p: Dictionary in placements:
 		p["x"] = float(p["x"]) - shift
 	# 整格吸附（创始人 2026-09-15：建筑位置必须整格摆放——宽度本就是格
-	# 整数倍）：中心取整，同排整格步进推开（间隙承诺 ≥MIN_GAP 由整格步距
-	# ≥1 格兑现），再把跨度中点回正（整数平移保持整格）
+	# 整数倍）：中心取整，再从街心向两侧各自整格步进推开——间隙承诺 = 各自
+	# 的目标间距与 MIN_GAP 取大，由取整上取兑现；最后把跨度中点回正（整数
+	# 平移保持整格）
 	for p: Dictionary in placements:
 		p["x"] = float(roundi(float(p["x"])))
-	placements.sort_custom(func(a, b): return float(a["x"]) < float(b["x"]))
-	for i in range(1, placements.size()):
-		var need_i: float = float(placements[i - 1]["x"]) + float(placements[i - 1]["w"]) * 0.5 \
-				+ MIN_GAP + float(placements[i]["w"]) * 0.5
-		if float(placements[i]["x"]) < need_i:
-			placements[i]["x"] = float(ceilf(need_i))
+	_push_apart(placements)
 	left = INF
 	right = -INF
 	for p: Dictionary in placements:
@@ -104,7 +94,135 @@ static func _step_layout_front_row(prof: Dictionary, queues: Dictionary,
 		left = minf(left, float(p["x"]) - float(p["w"]) * 0.5)
 		right = maxf(right, float(p["x"]) + float(p["w"]) * 0.5)
 	var width_cells := int(round(right - left + WALL_MARGIN * 2.0))
+	for p: Dictionary in placements:
+		p.erase("g_center")
 	return {"placements": placements, "width_cells": width_cells}
+
+
+## 一侧的排布：拆出「楼」与「杂物组」→ 楼按成街规则排序定距 → 杂物贴楼摆 →
+## 从街心（行政卡外沿）向外依次落位。每件记 g_center = 它与靠街心一侧邻件的
+## 目标间距。groups[j] = 第 j 栋楼之前（靠街心一侧）的杂物，按位置槽归组，
+## 不随楼的重排而动；blanks[j] = 第 j 栋楼之前的刻意留白下限（空档槽给的）。
+static func _place_side(placements: Array, s: int, side_seq: PackedStringArray,
+		queues: Dictionary, widths: Dictionary, prop_fp: Dictionary, clutter: Dictionary,
+		w_a: float, stage: int, rng: RandomNumberGenerator, attrs_of: Callable,
+		plaza_of: Callable) -> void:
+	var blds: Array = []
+	var groups: Array = [[]]
+	var blanks: Array = [0.0]
+	for d: String in side_seq:
+		if d == SeqPlan.GAP_SLOT or d == SeqPlan.GAP_SLOT_WIDE:
+			# 刻意留白（1 / 2 格，两侧各带保底间隙）= 这对楼的目标间距下限
+			var bi := blds.size()
+			blanks[bi] = maxf(float(blanks[bi]),
+					(2.0 if d == SeqPlan.GAP_SLOT_WIDE else 1.0) + 2.0 * MIN_GAP)
+			continue
+		if clutter.has(d):
+			# 杂物占格宽按真实地面占地（footprint[0]）向上取整（创始人 2026-09-15）
+			var fpw: Array = prop_fp.get(d, [2.0, 1.5])
+			(groups[groups.size() - 1] as Array).append({"def": d, "w": ceilf(float(fpw[0]))})
+			continue
+		var zone := "float"
+		for z: String in queues:
+			if d in queues[z]:
+				zone = z
+				break
+		blds.append({"card": d, "w": float(widths.get(d, 8.0)), "zone": zone})
+		groups.append([])
+		blanks.append(0.0)
+	# 末栋楼之后的杂物并进末栋楼之前那一组（留白之后不再有楼可贴）；整侧无楼时
+	# 杂物全归首组、贴行政卡摆
+	if not blds.is_empty():
+		var tail: Array = groups.pop_back()
+		(groups[groups.size() - 1] as Array).append_array(tail)
+	var edge := w_a * 0.5
+	if blds.is_empty():
+		for c: Dictionary in groups[0]:
+			edge += MIN_GAP
+			_put(placements, s, edge, c, "clutter", {"clutter": true})
+			edge += float(c["w"])
+		return
+	var ordered: Array = StreetRules.order(blds, attrs_of, str(placements[0]["def"]))
+	var gs: Array = StreetRules.gaps(ordered, stage, rng, plaza_of)
+	var g0: float = StreetRules.core_gap(rng, bool(plaza_of.call(str(placements[0]["def"]))),
+			bool(plaza_of.call(str(ordered[0]["card"]))))
+	for j in ordered.size():
+		var g: float = g0 if j == 0 else float(gs[j - 1])
+		g = maxf(g, float(blanks[mini(j, blanks.size() - 1)]))
+		var need := MIN_GAP
+		for c: Dictionary in groups[j]:
+			need += float(c["w"]) + MIN_GAP
+		# 留白与杂物都要的地方取大者；杂物贴楼脚摆，余下的留白空着
+		edge += maxf(g, need)
+		var b_edge := edge
+		for k in range((groups[j] as Array).size() - 1, -1, -1):
+			var c: Dictionary = groups[j][k]
+			edge -= MIN_GAP + float(c["w"])
+			_put(placements, s, edge, c, "clutter", {"clutter": true})
+		_put(placements, s, b_edge, ordered[j], str(ordered[j]["zone"]), {"g_center": g})
+		edge = b_edge + float(ordered[j]["w"])
+
+
+## 落一件（x = 该件中心，按侧取符号；item 的卡名在 def 或 card 键上）；extra 并入条目
+static func _put(placements: Array, s: int, inner_edge: float, item: Dictionary,
+		zone: String, extra: Dictionary) -> void:
+	var w := float(item["w"])
+	var p := {"def": str(item.get("def", item.get("card"))),
+		"x": s * (inner_edge + w * 0.5), "w": w, "zone": zone,
+		"g_center": float(extra.get("g_center", MIN_GAP))}
+	for k: String in extra:
+		p[k] = extra[k]
+	placements.append(p)
+
+
+## 某侧最外一件的外沿（到街心的距离，正数）
+static func _outer_edge(placements: Array, s: int) -> float:
+	var best := 0.0
+	for p: Dictionary in placements:
+		if s * float(p["x"]) > 0.0:
+			best = maxf(best, s * float(p["x"]) + float(p["w"]) * 0.5)
+	return best
+
+
+## 排序后每件的 gap_in = 它与排序里前一件（左邻）之间须保住的目标间距。
+## g_center 的定义是「与靠街心一侧邻件的间距」：右半街（街心 → 外）的左邻就是
+## 靠街心的那件，用本件的；左半街（外 → 街心）与行政卡，其左邻更靠外，
+## 这一对的间距记在**左邻**的 g_center 上。
+static func _set_sorted_gaps(placements: Array) -> void:
+	placements.sort_custom(func(a, b): return float(a["x"]) < float(b["x"]))
+	var n := placements.size()
+	for i in n:
+		var p: Dictionary = placements[i]
+		if i == 0:
+			p["gap_in"] = 0.0
+		elif float(p["x"]) > 0.0:
+			p["gap_in"] = float(p["g_center"])
+		else:
+			p["gap_in"] = float(placements[i - 1]["g_center"])
+
+
+## 从街心向两侧各自整格步进推开：落位不小于「前一外沿 + 目标间距 + 半宽」的最小
+## 整格（左半街取最大整格）。间隙承诺 = max(目标间距, MIN_GAP)。
+static func _push_apart(placements: Array) -> void:
+	var n := placements.size()
+	var core_i := 0
+	for i in n:
+		if str(placements[i]["zone"]) == "core":
+			core_i = i
+	for i in range(core_i + 1, n):
+		var prev: Dictionary = placements[i - 1]
+		var need: float = float(prev["x"]) + float(prev["w"]) * 0.5 \
+				+ maxf(float(placements[i].get("gap_in", MIN_GAP)), MIN_GAP) \
+				+ float(placements[i]["w"]) * 0.5
+		if float(placements[i]["x"]) < need:
+			placements[i]["x"] = float(ceilf(need))
+	for i in range(core_i - 1, -1, -1):
+		var next: Dictionary = placements[i + 1]
+		var need2: float = float(next["x"]) - float(next["w"]) * 0.5 \
+				- maxf(float(next.get("gap_in", MIN_GAP)), MIN_GAP) \
+				- float(placements[i]["w"]) * 0.5
+		if float(placements[i]["x"]) > need2:
+			placements[i]["x"] = float(floorf(need2))
 
 
 ## 步骤 5：背景两层随分区锚点落（行内推挤 + 跨度拉伸）。

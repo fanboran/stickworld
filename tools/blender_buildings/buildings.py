@@ -113,13 +113,53 @@ def bays_of(width_cells):
 #   muntins 窗棂数 / shutters 窗板 / bars 铁栅 / mat 玻璃材质
 WINDOW_SPEC = {
     # ---- 民居（走开间比例；开间 = 4 格 = 128，故 frac×128 要落在 0.80~1.00m 窗宽带内）
-    "street":  dict(sill=76.0, h=96.0, frac=0.55, min_w=62.0, cap=76.0, muntins=1),
-    "hall":    dict(sill=69.0, h=100.0, frac=0.50, min_w=54.0, cap=72.0, muntins=1),
-    "chamber": dict(sill=69.0, h=92.0, frac=0.46, min_w=46.0, cap=62.0, muntins=1,
-                    shutters=True),
-    "pitch":   dict(sill=69.0, h=94.0, frac=0.52, min_w=54.0, cap=70.0, muntins=1),
-    "side":    dict(sill=69.0, h=92.0, frac=0.42, min_w=46.0, cap=62.0, muntins=1),
-    "garret":  dict(sill=14.0, h=30.0, frac=0.30, min_w=24.0, cap=34.0, muntins=0),
+    # 窗形制（19 §5.4）：每扇窗必须有窗框、窗台与窗棂分格；grid=(横格数, 竖格数)，
+    # arch=窗顶（flat 平楣 / round 圆拱 / segmental 弧拱），lintel=楣/拱券材质。
+    "street":  dict(sill=76.0, h=96.0, frac=0.55, min_w=62.0, cap=76.0,
+                    muntins=1, grid=(2, 3), arch="flat", lintel="timber",
+                    trim=2.0, trim_mat="wood_light"),
+    "hall":    dict(sill=69.0, h=100.0, frac=0.50, min_w=68.0, cap=72.0,
+                    muntins=1, grid=(2, 3), arch="flat", lintel="timber",
+                    trim=2.0, trim_mat="wood_light"),
+    "chamber": dict(sill=69.0, h=92.0, frac=0.46, min_w=62.0, cap=62.0, muntins=1,
+                    grid=(2, 2), arch="flat", lintel="timber", trim=2.0,
+                    trim_mat="wood_light", shutters=True),
+    "pitch":   dict(sill=69.0, h=94.0, frac=0.52, min_w=54.0, cap=70.0, muntins=1,
+                    grid=(2, 2), arch="flat", lintel="timber", trim=2.0,
+                    trim_mat="wood_light"),
+    "side":    dict(sill=69.0, h=92.0, frac=0.42, min_w=62.0, cap=62.0, muntins=1,
+                    grid=(2, 2), arch="flat", lintel="timber", trim=2.0,
+                    trim_mat="wood_light"),
+    "garret":  dict(sill=14.0, h=30.0, frac=0.30, min_w=24.0, cap=34.0, muntins=0,
+                    grid=(2, 2), arch="flat", lintel="timber", trim=1.5,
+                    trim_mat="wood_light"),
+    # ---- 新窗形制（19 §5.4）：乡舍小方窗 / 城镇住宅十字窗 / 石砌圆拱 / 砖砌弧拱。
+    # 拱窗的 h 只是矩形段高，拱头矢高由 arch_head() 按窗型解出（圆拱半跨、弧拱 21% 跨）；
+    # 窗的完整高 = h + 拱头，连同窗台高要装得下「层高 − 腰线 14 − 余量」。
+    "cottage_square": dict(sill=72.0, h=78.0, w=64.0, muntins=0, grid=(2, 2),
+                           muntin_w=3.0, arch="flat", lintel="timber", trim=2.0,
+                           trim_mat="wood_light", shutters=True),
+    "town_cross": dict(sill=69.0, h=108.0, frac=0.36, min_w=78.0, cap=84.0,
+                       muntins=0, grid=(2, 3), muntin_w=3.0, arch="flat",
+                       lintel="timber", trim=2.0, trim_mat="wood_light"),
+    # 石砌圆拱：矩形段 77 + 半圆拱头 39 = 116（1.52 米），窗台降到 62 让拱顶离开腰线
+    "stone_arch": dict(sill=62.0, h=77.0, w=78.0, muntins=0, grid=(2, 3),
+                       muntin_w=3.0, arch="round", lintel="stone", trim=3.0,
+                       trim_mat="white_stone", sill_mat="white_stone"),
+    # 砖砌弧拱：矩形段 98 + 浅弧拱头 ≈16 = 114（1.49 米），窗台 66 让拱顶离开腰线
+    "brick_arch": dict(sill=66.0, h=98.0, frac=0.36, min_w=76.0, cap=84.0,
+                       muntins=0, grid=(2, 3), muntin_w=3.0, transom=0.20,
+                       arch="segmental", lintel="brick", trim=2.0,
+                       trim_mat="white_stone", sill_mat="stone"),
+    "french": dict(sill=12.0, h=160.0, frac=0.52, min_w=68.0, cap=84.0,
+                   muntins=0, grid=(3, 5), arch="flat", lintel="timber",
+                   trim=2.0, trim_mat="wood_light"),
+    "shop_display": dict(sill=44.0, h=130.0, frac=0.70, min_w=110.0, cap=160.0,
+                         muntins=0, grid=(4, 2), transom=0.20, arch="flat",
+                         lintel="timber", trim=2.0, trim_mat="wood_light"),
+    "public_arch": dict(sill=24.0, h=170.0, w=100.0, muntins=0, grid=(2, 4),
+                        transom=0.24, arch="round", lintel="stone", trim=3.0,
+                        trim_mat="white_stone", sill_mat="white_stone"),
     # ---- 非居室开口（固定宽）
     "vent":    dict(sill=40.0, h=48.0, w=24.0, muntins=0, bars=True,
                     trim_sill=False),                                  # 谷仓通风窄缝
@@ -127,9 +167,12 @@ WINDOW_SPEC = {
     "peephole": dict(sill=0.0, h=34.0, w=26.0, muntins=0),              # 塔身小窗
     "lancet":  dict(sill=69.0, h=96.0, w=61.0, muntins=0),              # 尖拱长窗
     "belfry":  dict(sill=0.0, h=112.0, w=0.0, muntins=0),               # 钟楼开口（宽随塔宽）
-    # ---- D3b 追加：图书馆/学院的竖向长铅条窗（**固定宽**，不走开间比例，故不参与
-    # 居室窗高带 lint）；h=124 是"大跨高窗"的显式自声明档，靠两扇成组读竖向。
-    "tall_lead": dict(sill=69.0, h=124.0, w=44.0, muntins=0),           # 铅条高窗（成组）
+    # ---- 高窗：宽 ≥1.2m（92px）+ 横楣 + 圆拱的成组高窗；旧宫殿/铸币厂自定义拱窗
+    # 的尺寸基准保留在 palace_arch（它们用 aw["ow"] 乘系数自建，不能跟着变宽）。
+    "tall_lead": dict(sill=20.0, h=170.0, w=92.0, muntins=0, grid=(2, 4),
+                      transom=0.24, arch="round", lintel="stone", trim=3.0,
+                      trim_mat="white_stone", bars=True),
+    "palace_arch": dict(sill=69.0, h=124.0, w=44.0, muntins=0, bars=True),
 }
 
 
@@ -151,24 +194,62 @@ def win_rect(kind, bay_w=None, floor_z=0.0, w_scale=1.0, h_scale=1.0, **over):
     oh = s["h"] * h_scale
     z0 = floor_z + s["sill"]
     return {"kind": kind, "ow": round(ow, 1), "oh": round(oh, 1), "z0": z0,
-            "z1": z0 + oh, "muntins": s.get("muntins", 1),
+            "z1": z0 + oh,
+            "muntins": s.get("muntins", 1),
             "shutters": bool(s.get("shutters")), "bars": bool(s.get("bars")),
             "trim_sill": bool(s.get("trim_sill", True)),
-            "mat": s.get("mat", "glass"), "head": s.get("head", 0.0)}
+            # 拱头矢高：规格里显式给了 head 就用它，否则按窗型解（圆拱半跨 / 弧拱 21% 跨）
+            "mat": s.get("mat", "glass"),
+            "head": round(s["head"] if s.get("head") else arch_head(s.get("arch"), ow), 1),
+            "grid": s.get("grid"), "transom": s.get("transom", 0.0),
+            "arch": s.get("arch"), "lintel": s.get("lintel"),
+            "trim": s.get("trim", 0.0), "trim_mat": s.get("trim_mat", "white_stone"),
+            "sill_mat": s.get("sill_mat", "stone"),
+            "frame": s.get("frame", 6.0), "muntin_w": s.get("muntin_w", 2.0)}
+
+
+
+#: 弧拱矢高 = 跨度的 21%（不足 1/4 跨的浅弧；砖砌弧拱档）
+SEGMENTAL_RISE = 0.21
+
+
+def arch_head(arch, ow):
+    """窗顶拱头矢高（像素）：圆拱 = 半圆（半跨）；弧拱 = 跨度 × SEGMENTAL_RISE；平楣 / 未给 = 0。"""
+    if arch == "round":
+        return ow / 2.0
+    if arch == "segmental":
+        return ow * SEGMENTAL_RISE
+    return 0.0
 
 
 def win_holes(wins):
-    """窗 dict 列表 → wall_panel/arch_wall 的洞口元组 [(cx, ow, z0, z1), ...]。"""
-    return [(w["cx"], w["ow"], w["z0"], w["z1"]) for w in wins]
+    """窗 dict 列表 → 墙洞元组 [(cx, ow, z0, z1[, head]), ...]。
+
+    矩形窗 4 元组；拱头窗（`win_rect` 给了 head > 0）追加第 5 元 head，`wall_panel` 见到就转
+    `wall_arches` 挖真拱。只给**正面**墙用：侧墙 / 背面的窗退化成平楣，不要带 head。
+    """
+    out = []
+    for w in wins:
+        hole = (w["cx"], w["ow"], w["z0"], w["z1"])
+        if w.get("head", 0.0) > 0.5:
+            hole += (w["head"],)
+        out.append(hole)
+    return out
 
 
 def put_window(b, w, u, face, axis="X", face_dir=-1.0, frame_mat="timber"):
     """按窗 dict 落一扇窗（窗参数全部来自 WINDOW_SPEC；u = 沿墙位置、face = 墙面）。"""
     kw = dict(ow=w["ow"], oh=w["oh"], z=w["z0"], mat=w["mat"], frame_mat=frame_mat,
               muntins=w["muntins"], bars=w["bars"], axis=axis, face_dir=face_dir,
-              sill=w.get("trim_sill", True))
+              sill=w.get("trim_sill", True), grid=w.get("grid"),
+              transom=w.get("transom", 0.0), arch=w.get("arch"),
+              lintel=w.get("lintel"), trim=w.get("trim", 0.0),
+              trim_mat=w.get("trim_mat", "white_stone"),
+              sill_mat=w.get("sill_mat", "stone"),
+              frame=w.get("frame", 6.0), muntin_w=w.get("muntin_w", 2.0),
+              head=w.get("head", 0.0))
     if w.get("shutters"):
-        kw.update(shutters=True, shutter_mat="wood_dark")
+        kw.update(shutters=True, shutter_mat="wood_light")
     if axis == "X":
         return window(b, x=u, y=face, **kw)
     return window(b, x=face, y=u, **kw)
@@ -711,6 +792,87 @@ def wall_block(b, w, h, d, mat, x=0.0, y=0.0, z=0.0):
     return {"w": w, "h": h, "d": d}
 
 
+def arc_of(half, head):
+    """拱弧参数：跨半宽 `half`、矢高 `head` → (半径 R, 圆心高出拱脚的距离 dz, 半张角 phi0)。
+
+    局部坐标里拱脚线在 z1、拱心线在 u = 0：u = R·sin(phi)，z = z1 + dz + R·cos(phi)。
+    半圆（head = half）时 R = half、dz = 0；弧拱（head < half）的圆心落到拱脚线以下。
+    """
+    R = (half * half + head * head) / (2.0 * head)
+    return R, head - R, math.asin(min(1.0, half / R))
+
+
+def wall_arches(b, w, h, d, mat, x=0.0, y=0.0, z=0.0, openings=(), eps=0.0,
+                axis="X", steps=12):
+    """带拱头洞口的墙板：**真洞 + 平滑拱腹**——洞沿是圆弧，不做竖条近似，正面看不出阶梯。
+
+    openings = [(cu, ow, z0, z1[, head]), ...]（cu 相对墙心、z 绝对）；head = 拱头矢高
+    （圆拱 ow/2、弧拱更小，圆弧由跨与矢高解出，见 `arc_of`）；head = 0 / 缺省 = 矩形洞。
+    各洞口沿 cu 方向不得重叠。`wall_panel` 见到带拱头的洞口就转到这里。
+
+    做法：以各洞口的左右沿把墙板竖切成「整高实心柱」与「洞口柱」；洞口柱内再分
+    洞口下方 / 拱肩（前后两张面 + 拱腹条）/ 拱顶以上。相邻件的贴合面共面，面片 UV 按
+    世界坐标投影，砖缝在接缝两侧对得上。
+    """
+    ops = sorted([tuple(float(c) for c in o) for o in openings], key=lambda o: o[0])
+    for a, c in zip(ops, ops[1:]):
+        if a[0] + a[1] / 2.0 > c[0] - c[1] / 2.0 + 1e-6:
+            raise ValueError("wall_arches: 洞口在沿墙方向重叠（cu=%.1f 与 cu=%.1f）"
+                             % (a[0], c[0]))
+    origin, fdir = (x, y), -1.0
+    ho = d / 2.0
+
+    def seg(u0, u1, z0, z1):
+        if u1 - u0 > 1e-6 and z1 - z0 > 1e-6:
+            _seg(b, axis, origin, fdir, u0, u1, -ho, ho, z0, z1, mat)
+
+    def pt(u, o, zz):
+        return _pt(axis, origin, fdir, u, o, zz)
+
+    def dirv(nu, nz):
+        return ((nu, 0.0, nz) if axis == "X" else (0.0, nu, nz))
+
+    face_out = (0.0, fdir, 0.0) if axis == "X" else (fdir, 0.0, 0.0)
+    back_out = tuple(-c for c in face_out)
+    z_end = z + h
+
+    # ---- 整高实心柱：墙左端 → 各洞口之间 → 墙右端
+    cur = -w / 2.0
+    for o in ops:
+        seg(cur, o[0] - o[1] / 2.0, z, z_end)
+        cur = o[0] + o[1] / 2.0
+    seg(cur, w / 2.0, z, z_end)
+
+    # ---- 洞口柱
+    for o in ops:
+        cu, ow = o[0], o[1]
+        z0, z1 = max(z, o[2]), min(z_end, o[3])
+        head = o[4] if len(o) > 4 else 0.0
+        u0, u1 = cu - ow / 2.0, cu + ow / 2.0
+        seg(u0, u1, z, z0)                                   # 洞口下方
+        if head <= 0.5:
+            seg(u0, u1, z1, z_end)
+            continue
+        R, dz, phi0 = arc_of(ow / 2.0, head)
+        zc = z1 + dz
+        ztop = z1 + head
+        if ztop < z_end - eps:
+            seg(u0, u1, ztop, z_end)                         # 拱顶以上
+        arc = [(cu + R * math.sin(phi0 - 2.0 * phi0 * k / float(steps)),
+                zc + R * math.cos(phi0 - 2.0 * phi0 * k / float(steps)))
+               for k in range(steps + 1)]                    # 右拱脚 → 拱顶 → 左拱脚
+        # 拱肩：前后两张面（凹多边形：弧 + 左竖边 + 顶边）
+        for (o_, out) in ((ho, face_out), (-ho, back_out)):
+            pts = [pt(u, o_, zz) for (u, zz) in arc]
+            pts += [pt(u0, o_, ztop), pt(u1, o_, ztop)]
+            b.poly(pts, mat, outward=out)
+        # 拱腹：沿弧的条带面，朝洞内
+        for (ua, za), (ub, zb) in zip(arc, arc[1:]):
+            b.poly([pt(ua, -ho, za), pt(ub, -ho, zb), pt(ub, ho, zb), pt(ua, ho, za)],
+                   mat, outward=dirv(cu - (ua + ub) / 2.0, zc - (za + zb) / 2.0))
+    return {"w": w, "h": h, "openings": list(openings), "axis": axis, "arched": True}
+
+
 def wall_panel(b, w, h, d, mat, x=0.0, y=0.0, z=0.0, openings=(), eps=0.0, axis="X"):
     """带洞墙体：真正挖出门/窗洞（可做凹进、见洞口侧壁与投影）。
 
@@ -718,6 +880,9 @@ def wall_panel(b, w, h, d, mat, x=0.0, y=0.0, z=0.0, openings=(), eps=0.0, axis=
     axis="X"：w 沿 X、厚度 d 沿 Y（正面墙）；axis="Y"：w 沿 Y、厚度 d 沿 X（侧墙）。
     实现：按洞口的 z 边界切水平条带，条带内再按 u 求补集。
     """
+    # 带拱头的洞口走 wall_arches（竖切 + 拱肩面 + 拱腹条），下面的水平条带法切不出弧
+    if any(len(o) > 4 and float(o[4]) > 0.5 for o in openings):
+        return wall_arches(b, w, h, d, mat, x, y, z, openings, eps, axis)
     cu0 = x if axis == "X" else y
     zs = sorted({z, z + h})
     for (_cx, _ow, z0, z1) in openings:
@@ -1075,8 +1240,26 @@ def door(b, h=DOOR_H, w=50.0, mat="wood_dark", x=0.0, y=0.0, z=DOOR_SILL,
 
 def window(b, ow=52.0, oh=58.0, x=0.0, y=0.0, z=0.0, mat="glass",
            frame_mat="timber", frame=6.0, depth=5.0, sill=True, shutters=False,
-           shutter_mat="wood", muntins=1, bars=False, axis="X", face_dir=-1.0):
-    """窗：洞口净尺寸 ow×oh（z 为窗台高），带木框、凹进玻璃、窗台石、百叶/格栅。
+           shutter_mat="wood", muntins=1, bars=False, axis="X", face_dir=-1.0,
+           grid=None, transom=0.0, arch=None, lintel=None, trim=0.0,
+           trim_mat="white_stone", sill_mat="stone", muntin_w=2.0, head=0.0,
+           muntin_mat="wood_light"):
+    """窗：洞口净尺寸 ow×oh（z 为洞口底；拱头窗的 oh 不含拱头），带窗框、凹进玻璃、
+    窗台石、窗棂分格。
+
+    19 §5.4 窗形制：每扇窗必须有窗框、窗台与窗棂分格（不画纯黑的洞）。
+    洞口由墙真挖出来（`wall_panel` 的 openings，带拱头的转 `wall_arches`），本函数只往洞口里
+    填窗；墙上没开洞的外贴式窗（图书馆高窗）同样成立——整扇窗贴在墙面上。
+
+    深度方向（`_pt` 约定：偏移 o >= 0 朝外，墙面在 o = 0）三样东西的前后次序不能乱：
+    玻璃前皮退在墙面之后（读得出凹进）< 窗棂 / 铁栏（贴在玻璃之外——画到玻璃后面会被
+    玻璃整块盖住，成图里窗就是个黑洞）< 窗框前皮（最外）。
+    窗框画在洞口**内侧**、压住洞沿：画在洞外会被墙埋掉，只露出倒角边。
+
+    grid=(横格数, 竖格数) 优先于旧 muntins 十字；transom = 横楣占可见窗高的比例；
+    arch = flat 平楣 / round 圆拱 / segmental 弧拱（只在正面 X 向生效，侧墙/背面退化为平楣）；
+    head = 拱头矢高（arch 为 round / segmental 时必给）；lintel = 楣 / 券石材质；
+    trim = 洞口外一圈浅色压边（让窗从深色墙面上跳出来）。
 
     axis="X"：(x, y) = (窗中心 x, 墙面 y)，贴正面/背面墙；
     axis="Y"：(x, y) = (墙面 x, 窗中心 y)，贴 ±X 侧墙（face_dir=+1 → 朝 +X）。
@@ -1090,37 +1273,147 @@ def window(b, ow=52.0, oh=58.0, x=0.0, y=0.0, z=0.0, mat="glass",
         _seg(b, axis, origin, face_dir, a0, a1, o0, o1, z0, z1, m, bevel=bevel,
              ends=ends)
 
-    ao, ai = depth / 2.0, -depth / 2.0
-    # 木框：左右立柱 + 上楣 + 下槛（都比洞口外扩 frame）
-    seg(u0 - ow / 2.0 - frame, u0 - ow / 2.0, ai, ao, z - frame, z + oh + frame,
-        frame_mat, bevel=BEV_MID)
-    seg(u0 + ow / 2.0, u0 + ow / 2.0 + frame, ai, ao, z - frame, z + oh + frame,
-        frame_mat, bevel=BEV_MID)
-    seg(u0 - ow / 2.0 - frame, u0 + ow / 2.0 + frame, ai, ao, z + oh, z + oh + frame,
-        frame_mat, bevel=BEV_MID)
-    seg(u0 - ow / 2.0, u0 + ow / 2.0, ai, ao, z - frame, z, frame_mat)
-    # 玻璃（凹进墙面 depth/2 之后）
-    g0, g1 = -depth / 2.0 + 1.0, -depth / 2.0 + 5.0
-    seg(u0 - ow / 2.0, u0 + ow / 2.0, g0, g1, z, z + oh, mat)
-    if muntins:                                      # 窗棂（十字）
-        seg(u0 - ow / 2.0, u0 + ow / 2.0, g0 - 1.5, g1 - 1.5, z + oh / 2.0 - 2.0,
-            z + oh / 2.0 + 2.0, frame_mat)
-        seg(u0 - 2.0, u0 + 2.0, g0 - 1.5, g1 - 1.5, z, z + oh, frame_mat)
+    def pt(u, o, zz):
+        return _pt(axis, origin, face_dir, u, o, zz)
+
+    def dirv(nu, nz):
+        # 局部 (沿墙, 高) 方向 → 世界方向
+        return ((nu, 0.0, nz) if axis == "X" else (0.0, nu, nz))
+
+    half = ow / 2.0
+    fo = depth / 2.0                     # 窗框前皮
+    fi = -depth / 2.0                    # 窗框内皮
+    gf = fi + 3.0                        # 玻璃前皮：退到窗框后 2px
+    ia0, ia1 = u0 - half + frame, u0 + half - frame     # 可见玻璃的左右沿
+    z1 = z + oh                          # 矩形段顶 = 拱脚
+    arch_mat = lintel or frame_mat
+    arch_ok = (axis == "X" and face_dir < 0.0 and head > 0.5
+               and arch in ("round", "segmental"))
+    face_out = (0.0, face_dir, 0.0) if axis == "X" else (face_dir, 0.0, 0.0)
+
+    # ---- 洞外浅色压边（半埋在墙里，露出 3px 的一圈唇边）
+    if trim > 0.0:
+        tw = trim
+        seg(u0 - half - tw, u0 - half, fi, fo + 0.5, z, z1, trim_mat)
+        seg(u0 + half, u0 + half + tw, fi, fo + 0.5, z, z1, trim_mat)
+
+    # ---- 窗框：左右立柱 + 下槛（都在洞口内侧，压住洞沿）
+    seg(u0 - half, ia0, fi, fo, z, z1, frame_mat, bevel=BEV_MID)
+    seg(ia1, u0 + half, fi, fo, z, z1, frame_mat, bevel=BEV_MID)
+    seg(ia0, ia1, fi, fo, z, z + frame, frame_mat)
+
+    # ---- 玻璃（只铺可见部分；矩形段，拱头另画）
+    seg(ia0, ia1, fi, gf, z + frame, z1, mat)
+
+    # ---- 窗棂分格（grid 优先；旧 muntins 退化为 2×2 十字）——贴在玻璃前皮之外
+    if grid:
+        gx, gy = int(grid[0]), int(grid[1])
+    elif muntins:
+        gx, gy = 2, 2
+    else:
+        gx, gy = 1, 1
+    m0, m1 = gf - 0.5, gf + 1.5
+    gz0, gz1 = z + frame, z1              # 窗棂铺满的范围：下槛以上到拱脚
+    for i in range(1, gx):
+        uu = ia0 + (ia1 - ia0) * i / float(gx)
+        seg(uu - muntin_w / 2.0, uu + muntin_w / 2.0, m0, m1, gz0, gz1, muntin_mat)
+    for j in range(1, gy):
+        zz = gz0 + (gz1 - gz0) * j / float(gy)
+        seg(ia0, ia1, m0, m1, zz - muntin_w / 2.0, zz + muntin_w / 2.0, muntin_mat)
+    if transom > 0.0:
+        zt = gz0 + (gz1 - gz0) * (1.0 - transom)
+        seg(ia0, ia1, m0 - 0.5, m1 + 0.5, zt - muntin_w * 0.8, zt + muntin_w * 0.8,
+            frame_mat)
     if bars:
         for i in range(1, 4):
-            uu = u0 - ow / 2.0 + ow * i / 4.0
-            seg(uu - 1.25, uu + 1.25, g0 - 3.0, g0, z, z + oh, "iron")
+            uu = ia0 + (ia1 - ia0) * i / 4.0
+            seg(uu - 1.25, uu + 1.25, m0, m1 + 0.5, gz0, gz1, "iron")
+
+    # ---- 窗顶：拱头（拱头玻璃 + 沿洞沿的框 + 贴墙券石）或 上楣 + 平楣
+    if arch_ok:
+        R, dz, phi0 = arc_of(half, head)
+        zc = z1 + dz                      # 圆心高
+        iu = half - frame                 # 立柱内皮 = 拱头玻璃的半跨
+        n = 12
+        phis = [phi0 - 2.0 * phi0 * k / float(n) for k in range(n + 1)]
+
+        def on_arc(phi, r):
+            return (u0 + r * math.sin(phi), zc + r * math.cos(phi))
+
+        # 拱头玻璃的边线 inner（左拱脚 → 左柱内皮 → 内弧 → 右柱内皮 → 右拱脚）：
+        # 内弧 = 洞沿弧往里收一个框宽的同心弧；弧拱的内弧比柱内皮窄，用一小段竖线接上。
+        ri = R - frame
+        phi1 = math.asin(min(1.0, iu / ri))
+        z_meet = zc + ri * math.cos(phi1)
+        inner = [(u0 - iu, z1)]
+        if z_meet > z1 + 0.5:
+            inner.append((u0 - iu, z_meet))
+        inner += [on_arc(-phi1 + 2.0 * phi1 * k / float(n), ri) for k in range(n + 1)]
+        if z_meet > z1 + 0.5:
+            inner.append((u0 + iu, z_meet))
+        inner.append((u0 + iu, z1))
+
+        # 拱头玻璃：下沿压进矩形段 1.5，避免与矩形玻璃的接缝露头发丝
+        pts = [pt(u0 - iu, gf, z1 - 1.5)]
+        pts += [pt(u, gf, zz) for (u, zz) in inner]
+        pts += [pt(u0 + iu, gf, z1 - 1.5)]
+        b.poly(pts, mat, outward=face_out)
+        # 窗棂正中的竖梃伸进拱头，到内弧为止
+        if gx % 2 == 0:
+            zt = zc + ri
+            seg(u0 - muntin_w / 2.0, u0 + muntin_w / 2.0, m0, m1, z1 - 2.0, zt,
+                muntin_mat)
+
+        # 沿拱的框：前脸一张拱带 = 外圈（洞沿弧，右拱脚 → 拱顶 → 左拱脚）接内圈（inner，
+        # 左拱脚 → 内弧 → 右拱脚）。两圈必须首尾相接绕一圈：**内圈不能再翻转**，
+        # 否则外圈终点直接跳到右柱内皮，多边形自交，整片拱头被当成实心面填掉。
+        outer = [on_arc(phi, R) for phi in phis]
+        band = [pt(u, fo, zz) for (u, zz) in outer]
+        band += [pt(u, fo, zz) for (u, zz) in inner]
+        b.poly(band, frame_mat, outward=face_out)
+        for (ua, za), (ub, zb) in zip(inner, inner[1:]):
+            out = dirv(u0 - (ua + ub) / 2.0, z1 - (za + zb) / 2.0)
+            b.poly([pt(ua, gf, za), pt(ub, gf, zb), pt(ub, fo, zb), pt(ua, fo, za)],
+                   frame_mat, outward=out)
+
+        # 券石：贴在拱肩墙面上、沿洞沿弧排一圈（奇数块 → 正中一块拱顶石），凸出墙面
+        nb = 9 if arch == "round" else 7
+        vt = 9.0
+        # 每块的切向半长按**外半径**的弦长给：券石是直块、洞沿是弧，按中径给会在外沿
+        # 露出楔形缝，整圈读成一串分开的小瓷砖。
+        half_t = (R + vt) * math.tan(phi0 / float(nb)) * 1.02
+        for k in range(nb):
+            th = phi0 - 2.0 * phi0 * (k + 0.5) / float(nb)
+            key = (arch == "round" and k == nb // 2)      # 正中一块 = 拱顶石，略大
+            rm = R + vt / 2.0 + (1.5 if key else 0.0)
+            c = pt(u0 + rm * math.sin(th), 2.0, zc + rm * math.cos(th))
+            radial = dirv(math.sin(th), math.cos(th))
+            tang = dirv(math.cos(th), -math.sin(th))
+            b.box_oriented(c, (radial, face_out, tang),
+                           (vt / 2.0 + (1.5 if key else 0.0), 3.5,
+                            max(4.0, half_t * (1.15 if key else 1.0))), arch_mat,
+                           bevel=BEV_SMALL)
+    else:
+        seg(ia0, ia1, fi, fo, z1 - frame, z1, frame_mat, bevel=BEV_MID)
+        if arch == "flat" and arch_mat:
+            # 平楣：压在洞口顶沿上、凸出墙面 5
+            seg(u0 - half - frame - 4.0, u0 + half + frame + 4.0, fi, fo + 2.5,
+                z1 - 2.0, z1 + 8.0, arch_mat, bevel=BEV_MID)
+
+    # ---- 窗台板：厚石台 + 白石薄唇（高光带来源，真倒角）
     if sill:
-        # 窗台板 = §2.1 点名的高光带来源 → 真倒角 + 两端收边（端面换细料石）
-        seg(u0 - ow / 2.0 - frame - 3.0, u0 + ow / 2.0 + frame + 3.0, ai, ao + 1.0,
-            z - frame - 6.0, z - frame, "stone", bevel=BEV_MID,
+        sw = half + frame + 4.0
+        seg(u0 - sw, u0 + sw, fi, fo + 1.5, z - 8.0, z, sill_mat, bevel=BEV_MID,
             ends=("u", "white_stone"))
+        seg(u0 - sw - 2.0, u0 + sw + 2.0, fi, fo + 2.0, z - 10.0, z - 8.0,
+            "white_stone", bevel=BEV_SMALL)
     if shutters:
         for sx in (-1.0, 1.0):
-            uu = u0 + sx * (ow / 2.0 + frame + ow * 0.22)
-            seg(uu - ow * 0.20, uu + ow * 0.20, ao - 3.0, ao + 1.0, z - 2.0,
-                z + oh + 2.0, shutter_mat)
-    return {"ow": ow, "oh": oh, "z0": z, "z1": z + oh, "u": u0, "axis": axis}
+            uu = u0 + sx * (half + ow * 0.22 + 2.0)
+            seg(uu - ow * 0.20, uu + ow * 0.20, fo - 3.0, fo + 1.0, z - 2.0,
+                z1 + 2.0, shutter_mat)
+    return {"ow": ow, "oh": oh, "z0": z, "z1": z1, "u": u0, "axis": axis,
+            "head": head}
 
 
 def _roof_flash(b, x, y, w, d, roof_z, up=15.0, out=13.0, mat="slate"):
@@ -1284,12 +1577,16 @@ def _seg(b, axis, origin, fdir, u0, u1, o0, o1, z0, z1, mat, bevel=None, ends=No
 
 def timber_frame(b, w, h, mat="timber", origin=(0.0, 0.0), z=0.0, depth=7.0,
                  post=12.0, top_band=16.0, mid_band=None, bays=3, braces=True,
-                 openings=(), axis="X", face_dir=-1.0, embed=3.0, bevel=BEV_MID):
+                 openings=(), axis="X", face_dir=-1.0, embed=3.0, bevel=BEV_MID,
+                 side_braces=False):
     """木骨架（半露木/木骨墙）：上下横带 + 竖柱 + 斜撑，贴墙面凸出。
 
     origin / axis / face_dir 见 `_pt`。openings=[(u, ow), ...] 为洞口（u 相对墙心），
     竖柱与斜撑自动避让洞口，避免木骨横穿门窗。
     木骨是"梁"族 → 默认真倒角（20° 俯视下横带的顶棱就是立面高光线）。
+    side_braces=True 另加**抱柱斜撑**：柱与洞口之间的墙垛够宽（≥36）时，从柱身斜上撑到
+    顶带下沿，始终留在洞口这一侧的墙垛里、不压门窗——每个开间都有窗时整跨 X 撑画不了，
+    靠它让露明木骨读得出「骨架」而不是一圈格子。
     """
     half = w / 2.0
     o_in, o_out = -embed, depth - embed
@@ -1324,6 +1621,25 @@ def timber_frame(b, w, h, mat="timber", origin=(0.0, 0.0), z=0.0, depth=7.0,
             zt = zb + bay_h * 0.42
             strut(b, pt(u0 + 3.0, zb), pt(u1 - 3.0, zt), post * 0.7, mat, bevel=bevel)
             strut(b, pt(u1 - 3.0, zb), pt(u0 + 3.0, zt), post * 0.7, mat, bevel=bevel)
+    if side_braces:
+        top_z = z + h - top_band
+        posts = sorted(set(xs) | set((-half + post / 2.0, half - post / 2.0)))
+        for (u, ow) in openings:
+            for sx in (-1.0, 1.0):
+                edge = u + sx * ow / 2.0
+                # sx = -1 取洞口左沿左侧的柱、+1 取右沿右侧的柱（不等号写反会把撑画到楼外）
+                near = [q for q in posts if (q - edge) * sx > 0.0]
+                if not near:
+                    continue
+                a = (max(near) if sx < 0.0 else min(near)) - sx * post / 2.0   # 柱内皮
+                gap = abs(edge - a) - 2.0
+                if gap < 36.0:
+                    continue
+                run = min(44.0, gap - 2.0)
+                rise = min(46.0, run + 2.0)
+                # 从柱内皮**朝洞口那侧**斜上撑到顶带（方向是 -sx；写成 +sx 端柱上的撑会戳出墙外）
+                strut(b, pt(a - sx * 1.0, top_z - rise), pt(a - sx * (1.0 + run), top_z - 1.0),
+                      post * 0.62, mat, bevel=bevel)
 
 
 def gable_timber(b, span, rise, mat="timber", origin=(0.0, 0.0), z=0.0,
@@ -4864,15 +5180,14 @@ def assemble_library(width_cells=12):
         step_stone(b, w=dw, depth=26.0, h=dh, x=0.0, y=yf - fp - dy - 13.0, z=0.0)
     for sx in (-1.0, 1.0):
         lamp_post(b, sx * (fp_w / 2.0 + 34.0), yf - fp - 60.0, 0.0, h=186.0)
-    # ---- 成组铅条高窗：每开间成对两扇、上下两层对齐（跳过中央门楼）
+    # ---- 高窗组：每开间一扇宽 ≥1.2m 的圆拱横楣高窗，上下两层对齐（跳过中央门楼）
     cs = bay_centers(W, bays)
     for cx in cs:
         if abs(cx) < fp_w / 2.0 + 34.0:
             continue
         for fz in (plinth_h, z2):
-            for off in (-16.0, 16.0):
-                tw = win_rect("tall_lead", floor_z=fz, mat=lead)
-                put_window(b, tw, cx + off, yf, frame_mat="stone_dark")
+            tw = win_rect("tall_lead", floor_z=fz, mat=lead)
+            put_window(b, tw, cx, yf, frame_mat="stone")
     roof_gable(b, W, D, rise, over, "slate", z=eave, thickness=15.0,
                mat_under="wood_dark", cap_size=(28.0, 14.0), cap_mat="stone_dark",
                board_mat="wood_dark", board_h=9.0)
@@ -5728,7 +6043,7 @@ def assemble_governor_palace(width_cells=16):
     yf = -D / 2.0
     yf_pav = yf - 26.0
     z_ridge = eave + rise
-    aw = win_rect("tall_lead")                    # 拱窗基底尺寸（h=124 铅条高窗档）
+    aw = win_rect("palace_arch")                  # 宫殿自定义拱窗的旧尺寸基准
 
     b = Builder("governor_palace_w%d" % width_cells)
     contact_shadow(b, W, D + court, spread=36.0)
@@ -5884,7 +6199,7 @@ def assemble_imperial_palace(width_cells=16):
     z_g = podium                                 # 石基座层地面（门/窗台基准）
     yf = -D / 2.0
     yf_pav = yf - 26.0
-    aw = win_rect("tall_lead")
+    aw = win_rect("palace_arch")
 
     b = Builder("imperial_palace_w%d" % width_cells)
     contact_shadow(b, W + 30.0, D + 96.0, spread=36.0)
@@ -6161,7 +6476,7 @@ def assemble_mint(width_cells=12):
     eave = plinth_h + sh * 2.0
     z2 = plinth_h + sh
     yf = -D / 2.0
-    high = win_rect("tall_lead", over=dict(bars=True))     # 铁栅高窗
+    high = win_rect("palace_arch", over=dict(bars=True))  # 铸币厂铁栅高窗（窄条位置布局）
     up = win_rect("hall", over=dict(bars=True))            # 上层铁栅窗
     if width_cells == 12:
         g_x, u_x = (-W * 0.30, W * 0.30), (0.0, -W * 0.32, W * 0.32)

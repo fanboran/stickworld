@@ -900,8 +900,7 @@ func spawn_character() -> Node:
 
 
 ## 前排/背景摆街与接地影随摆街/卡组件（placer._place_rows / cards._spawn_building_shadow）；
-## 布局驱动后景的最大根部半径留在本面（_build_world 远景地面带墙外段消费）。
-## 布局驱动后景（plan.row1/2）的最大根部半径（格）——远景地面带墙外段铺到
+## 布局驱动后景（plan.row1/2）的最大根部半径（格）留在本面——远景地面带墙外段铺到
 ## max(墙线+30, 它+2)，保证第三排楼脚脚下有地（地面远端与第三排根部对齐）
 var _bg_span_x: float = 0.0
 

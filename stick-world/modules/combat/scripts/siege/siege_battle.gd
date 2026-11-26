@@ -114,7 +114,7 @@ func clamp_x(from_x: float, to_x: float, half_w: float, y: float = NAN) -> float
 		# 攀登通道放行。纵深已知：按被挡的这道障碍判，双向放行；
 		# 纵深未知：保守，沿用原口径（只按试走终点的 x 判）
 		if depth_known:
-			if _obstacle_opened(sx, sw, y):
+			if not _is_marching_tower(s) and _obstacle_opened(sx, sw, y):
 				continue
 		elif _passage_open(to_x):
 			continue
@@ -123,6 +123,13 @@ func clamp_x(from_x: float, to_x: float, half_w: float, y: float = NAN) -> float
 		elif to_x < sx + sw and from_x >= sx + sw - EDGE_EPS:
 			x = maxf(x, sx + sw)
 	return x
+
+
+## 行进中的攻城塔（挡路的器械本体）**不被别人的通道打开**：塔推到最后几十像素会
+## 贴进云梯的通道 x 带，按「相接即开」判会让人从塔身里穿过去——塔是实物，不是墙上的口子。
+## 展开后的塔不再挡路（blocks_movement 为假），走不到这里。
+func _is_marching_tower(s: Node) -> bool:
+	return str(s.get("kind")) == "tower" and s.blocks_movement()
 
 
 ## 纵深筛：单位 y 是否落在障碍 s 的纵深带外扩 pad 内（内 = 该障碍在此纵深

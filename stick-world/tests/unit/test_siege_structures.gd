@@ -366,6 +366,22 @@ func _test_passage_bidirectional() -> void:
 	var to_house: float = _walk(siege_f, -200.0, 2.4, 170, DEPTH_LADDER)
 	_runner.assert_true(absf(to_house - 138.0) < 0.01, "攻方穿过墙带后停在民居左沿（实得 %.1f）" % to_house)
 
+	# ⑧ 行进中的攻城塔不被别人的通道打开：塔推到最后会贴进云梯的通道 x 带，按「相接
+	#    即开」判会让人从塔身里穿过去——塔是实物，不是墙上的口子。同一纵深、同一把
+	#    云梯：墙开着口，塔照挡
+	var siege_g := _new_siege()
+	_make_depth_fixture(siege_g, true)
+	var march: Node2D = _runner.track_node(
+			ScriptStructure.make("tower", 1, -120.0, 516.0, 2316.0, null))
+	march.position = Vector2(-120.0, DEPTH_LADDER)
+	siege_g.register_structure(march)
+	var tower_hold: float = siege_g.clamp_x(-200.0, -60.0, 24.0, DEPTH_LADDER)
+	_runner.assert_true(absf(tower_hold - (-178.0)) < 0.01,
+			"云梯开着口时行进中的攻城塔仍挡人：攻方停在塔身左沿（实得 %.0f）" % tower_hold)
+	var wall_open2: float = siege_g.clamp_x(70.0, 60.0, 24.0, DEPTH_LADDER)
+	_runner.assert_true(absf(wall_open2 - 60.0) < 0.01,
+			"对照组：同一纵深的墙经云梯开着口（实得 %.0f）" % wall_open2)
+
 
 func _test_gate_phase() -> void:
 	var battle := _make_battle()

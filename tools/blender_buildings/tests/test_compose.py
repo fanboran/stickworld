@@ -235,5 +235,250 @@ class TestPlace(unittest.TestCase):
                            _block(1, role="annex", rel="attach", bays=1)])
 
 
+# ---------------------------------------------------------------------------
+# PB-3c：六条合法性（validate）与顶层 compose 的用例。造块助手 blk 与配方
+# RECIPE 均照任务书原样；违例用例断言错误信息含条名与 index=N。
+# ---------------------------------------------------------------------------
+
+
+def blk(index, role="wing", rel="abut", material="wood", bays=3, bay_cells=6, storeys=1, ground=None, **extra):
+    """手写一个块 dict（字段同 instantiate 的输出）；ground 缺省 = 第一间门、其余窗。"""
+    b = dict(index=index, role=role, rel=rel, material=material, bays=bays, bay_cells=bay_cells,
+             storeys=storeys, upper="per_bay", width=bays * bay_cells)
+    b["ground"] = ["door"] + ["win"] * (bays - 1) if ground is None else list(ground)
+    b.update(extra)
+    return b
+
+
+RECIPE = {"name": "tavern", "size": "S3", "blocks": [
+    dict(material="brick", bays=4, bay_cells=6, storeys=3, ground=["door", "win", "win", "win"]),
+    dict(material="brick", role="wing", rel="abut", side="right", bays=2, bay_cells=6, storeys=2, ground=["win", "win"]),
+    dict(material="wood", role="annex", rel="attach", bays=1, bay_cells=6, storeys=1, ground=["win"]),
+]}
+
+
+class ValidateTests(unittest.TestCase):
+    """compose.validate 六条合法性（合法 4 例 + 违例 15 例）与顶层 compose。"""
+
+    # ── 合法用例（任务书：validate(place([...])) 不抛）────────────────────────
+
+    # 【与任务书矛盾，待主协调裁决】下面两个用例任务书断言不抛，但按任务书自己的
+    # 规制条「有窗＝首层 ground 有 win，或 2 层以上且 upper 非 none」，两例的附属
+    # 块都是 1 开间、ground=["door"]、1 层——没有窗，validate 必抛「违反规制
+    # index=1」。这与违例用例「单层没有窗 → 违反规制 index=0」互斥，两边不能同时
+    # 成立。按派单指示不改规则，先以 expectedFailure 原样记录现状；裁决改规则或
+    # 改用例后摘标（届时本用例若仍挂着会以 unexpected success 报红提醒）。
+    @unittest.expectedFailure
+    def test_legal_attach_wing(self):
+        # 合法用例 1：主导 2 层 + attach 附属 1 开间——承重（x ⊆ 宿主、宿主在临街
+        # 排地面）与主从（附属矮 1 层）应过
+        compose.validate(compose.place([
+            blk(0, role="main", storeys=2),
+            blk(1, rel="attach", bays=1),
+        ]))
+
+    @unittest.expectedFailure
+    def test_legal_single_storey_wing(self):
+        # 合法用例 3：主导 1 层 + 右侧 1 开间 1 层侧翼——单层建筑靠面宽分主从
+        compose.validate(compose.place([
+            blk(0, role="main"),
+            blk(1, side="right", bays=1),
+        ]))
+
+    # 合法用例 2：主导 2 层 + crown 塔 2 开间 3 层——塔不受主从层数限制
+    def test_legal_crown_tower(self):
+        compose.validate(compose.place([
+            blk(0, role="main", storeys=2),
+            blk(1, rel="crown", role="tower", bays=2, storeys=3),
+        ]))
+
+    # 合法用例 4：主导 2 层 + front 门廊 1 层无窗——门廊免查「有窗」
+    def test_legal_front_porch(self):
+        compose.validate(compose.place([
+            blk(0, role="main", storeys=2),
+            blk(1, role="porch", rel="front", ground=["blank"]),
+        ]))
+
+    # ── 违例用例（assertRaises(CompositionError)，信息含条名与 index=N）────────
+
+    # 承重 1：附属块 3 开间 18 格宽、宿主只有 2 开间 12 格——place 居中得
+    # x0=(12-18)//2=-3，左端落在宿主 x0=0 之外
+    def test_loadbearing_attach_wider_than_host(self):
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.validate(compose.place([
+                blk(0, role="main", bays=2, storeys=3),
+                blk(1, rel="attach", bays=3),
+            ]))
+        self.assertIn("违反承重", str(cm.exception))
+        self.assertIn("index=1", str(cm.exception))
+
+    # 承重 2：门廊两层——front 只能 1 层
+    def test_loadbearing_front_two_storeys(self):
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.validate(compose.place([
+                blk(0, role="main", storeys=2),
+                blk(1, role="porch", rel="front", storeys=2, ground=["blank"]),
+            ]))
+        self.assertIn("违反承重", str(cm.exception))
+        self.assertIn("index=1", str(cm.exception))
+
+    # 承重 3：门廊挂在后排附属块（row=1）上——宿主不在临街排地面上
+    def test_loadbearing_front_host_back_row(self):
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.validate(compose.place([
+                blk(0, role="main", storeys=2),
+                blk(1, rel="attach", bays=3),
+                blk(2, role="porch", rel="front", ground=["blank"], host=1),
+            ]))
+        self.assertIn("违反承重", str(cm.exception))
+        self.assertIn("index=2", str(cm.exception))
+
+    # 上轻下重：石塔（权重 3）叠在木主导块（权重 2）顶上
+    def test_lighter_above_crown_heavier_material(self):
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.validate(compose.place([
+                blk(0, role="main", storeys=3),
+                blk(1, rel="crown", role="tower", bays=1, storeys=2, material="stone"),
+            ]))
+        self.assertIn("违反上轻下重", str(cm.exception))
+        self.assertIn("index=1", str(cm.exception))
+
+    # 连通 1：附属块的宿主（主导块）首层全是窗、没有可通行开口；左侧翼有门，
+    # 所以临街排那条不违例——违例落在附属块上
+    def test_passage_host_without_opening(self):
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.validate(compose.place([
+                blk(0, role="main", storeys=2, ground=["win", "win", "win"]),
+                blk(1, rel="attach", bays=1, ground=["win"]),
+                blk(2, side="left", bays=1),
+            ]))
+        self.assertIn("违反连通", str(cm.exception))
+        self.assertIn("index=1", str(cm.exception))
+
+    # 连通 2：临街排连续两块（主导、右侧翼）都没有可通行开口——报段首块
+    def test_passage_two_consecutive_blocks(self):
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.validate(compose.place([
+                blk(0, role="main", ground=["win", "win", "win"]),
+                blk(1, bays=1, ground=["win"]),
+            ]))
+        self.assertIn("违反连通", str(cm.exception))
+        self.assertIn("index=0", str(cm.exception))
+
+    # 连通 3：临街排只有一块且它没有可通行开口
+    def test_passage_single_street_block(self):
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.validate(compose.place([
+                blk(0, role="main", ground=["win", "win", "win"]),
+            ]))
+        self.assertIn("违反连通", str(cm.exception))
+        self.assertIn("index=0", str(cm.exception))
+
+    # 主从 1：两个主导块——报第二个及之后的第一个
+    def test_hierarchy_two_mains(self):
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.validate(compose.place([
+                blk(0, role="main"),
+                blk(1, role="main", bays=1),
+            ]))
+        self.assertIn("违反主从", str(cm.exception))
+        self.assertIn("index=1", str(cm.exception))
+
+    # 主从 2：主导 2 层、侧翼同高——附属块须矮至少 1 层
+    def test_hierarchy_wing_same_height(self):
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.validate(compose.place([
+                blk(0, role="main", storeys=2),
+                blk(1, bays=1, storeys=2),
+            ]))
+        self.assertIn("违反主从", str(cm.exception))
+        self.assertIn("index=1", str(cm.exception))
+
+    # 主从 3：单层主导块的侧翼开间数不少于主导块（3 不少于 3）——单层靠面宽分主从
+    def test_hierarchy_wing_not_narrower(self):
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.validate(compose.place([
+                blk(0, role="main"),
+                blk(1, bays=3),
+            ]))
+        self.assertIn("违反主从", str(cm.exception))
+        self.assertIn("index=1", str(cm.exception))
+
+    # 主从 4：塔 3 开间——tower 只要求 ≤ 2 开间
+    def test_hierarchy_tower_three_bays(self):
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.validate(compose.place([
+                blk(0, role="main", storeys=2),
+                blk(1, rel="crown", role="tower", bays=3, storeys=1),
+            ]))
+        self.assertIn("违反主从", str(cm.exception))
+        self.assertIn("index=1", str(cm.exception))
+
+    # 规制 1：bay_cells=5 不在 (6, 7, 8) 里
+    def test_regulation_bay_cells(self):
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.validate(compose.place([
+                blk(0, role="main"),
+                blk(1, bays=1, bay_cells=5),
+            ]))
+        self.assertIn("违反规制", str(cm.exception))
+        self.assertIn("index=1", str(cm.exception))
+
+    # 规制 2：茅草只能 1 层（材质表 max_floors=1）
+    def test_regulation_thatch_two_storeys(self):
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.validate(compose.place([
+                blk(0, role="main", storeys=3),
+                blk(1, bays=1, material="thatch", storeys=2),
+            ]))
+        self.assertIn("违反规制", str(cm.exception))
+        self.assertIn("index=1", str(cm.exception))
+
+    # 规制 3：材质不在材质表里
+    def test_regulation_unknown_material(self):
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.validate(compose.place([blk(0, role="main", material="marble")]))
+        self.assertIn("违反规制", str(cm.exception))
+        self.assertIn("index=0", str(cm.exception))
+
+    # 规制 4：单层、没有窗（首层全是门/空墙）
+    def test_regulation_no_window(self):
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.validate(compose.place([
+                blk(0, role="main", ground=["door", "blank", "blank"]),
+            ]))
+        self.assertIn("违反规制", str(cm.exception))
+        self.assertIn("index=0", str(cm.exception))
+
+    # ── 顶层 compose ─────────────────────────────────────────────────────────
+
+    # 酒馆配方：主导 4×6=24 临街、右翼 2×6=12 贴右、后厢 1 开间居中挂后排；
+    # 总面宽 36 落在 S3 [31, 52]，parts 是部件挂点表占位（空表）
+    def test_compose_tavern(self):
+        out = compose.compose(RECIPE, 0)
+        self.assertEqual(out["frontage"], 36)
+        self.assertEqual(out["parts"], [])
+        self.assertEqual([(p["x0"], p["w"], p["row"]) for p in out["blocks"]],
+                         [(0, 24, 0), (24, 12, 0), (9, 6, 1)])
+        self.assertEqual([p["block"]["index"] for p in out["blocks"]], [0, 1, 2])
+
+    # 同配方同变体号整个 dict 相等（实例化、摆放、校验、面宽全链路确定）
+    def test_compose_deterministic(self):
+        self.assertEqual(compose.compose(RECIPE, 7), compose.compose(RECIPE, 7))
+
+    # 体量级断言：36 格落不进 S2 [19, 31]、也落不进 S4 [60, 143]；不在表里的
+    # S9 与去掉 size 键同样抛 CompositionError
+    def test_compose_size_class(self):
+        for size in ("S2", "S4", "S9"):
+            with self.assertRaises(compose.CompositionError) as cm:
+                compose.compose(dict(RECIPE, size=size), 0)
+            self.assertIn("违反体量级", str(cm.exception), size)
+        no_size = dict(RECIPE)
+        del no_size["size"]
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.compose(no_size, 0)
+        self.assertIn("违反体量级", str(cm.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

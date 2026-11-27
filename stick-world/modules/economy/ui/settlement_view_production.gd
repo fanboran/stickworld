@@ -4,6 +4,8 @@ extends RefCounted
 ## 一屏看清生产半边「谁在编 / 在干什么 / 卡在哪」：采集三线的场地堆、在编与收货政策
 ## 在顶上一条；下面每厂一张线卡，逐道工序一行（设备/配方/在编/厂内半成品/这道的态）。
 ## 卡头 ⏸ 是整坊的停摆原因；点「内部结构」跳到建造页那一座（剖视图 / 软装 / 加层）。
+## 线卡两列并排：工序行（settlement_slot_row.gd）按列宽自适应——卡宽约 700，设备 / 半成品
+## 芯片之后还放得下配方要点；行高与组织页同一套。
 
 const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
 const CityModel := preload("res://modules/economy/ui/settlement_city_model.gd")
@@ -12,6 +14,10 @@ const LineRows := preload("res://modules/economy/ui/settlement_line_rows.gd")
 const Chip := preload("res://modules/economy/ui/settlement_chip.gd")
 
 const TERRAIN_LINES: Array = [["树林", "log"], ["矿洞", "iron_ore"], ["耕地", "crops"]]
+## 采集行的线名芯片最小宽：三行对齐（「树林线 · 原木」约 111）
+const TAG_W := 124.0
+## 收货开关按钮宽：两种文案「收货：开 / 收货：不收」取宽的那句定宽，切换时按钮不跳宽
+const TOGGLE_W := 108.0
 
 
 ## 整页自管滚动（宿主对 fill 页关了滚轴）：线卡随厂数增长，超出页面区要能滚到底。
@@ -22,6 +28,7 @@ static func build(panel, parent: VBoxContainer) -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	parent.add_child(scroll)
 	var box := VBoxContainer.new()
+	box.name = "ProdBox"
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 12)
 	scroll.add_child(box)
@@ -33,13 +40,15 @@ static func build(panel, parent: VBoxContainer) -> void:
 static func _gather(panel, parent: VBoxContainer) -> void:
 	var api: Node = panel.api
 	var card := SketchPanel.new()
+	card.name = "GatherCard"
 	card.tone = SketchPanel.Tone.LIGHT
 	parent.add_child(card)
 	var box := VBoxContainer.new()
+	box.name = "GatherBox"
 	box.add_theme_constant_override("separation", 8)
 	card.add_child(box)
 	var head := StickKit.row(box, 12)
-	TypeFace.label(head, "采集三线", TypeFace.Kind.CARD)
+	TypeFace.label(head, "采集三线", TypeFace.Kind.CARD, Color.TRANSPARENT, "Title")
 	TypeFace.label(head, "产出进场地堆待运——仓库收货政策开着才回运（拉动制）", TypeFace.Kind.AUX)
 	for line in TERRAIN_LINES:
 		var terrain := String(line[0])
@@ -49,20 +58,23 @@ static func _gather(panel, parent: VBoxContainer) -> void:
 		row.name = "Gather_" + terrain
 		box.add_child(row)
 		var tag := Chip.new("%s线 · %s" % [terrain, CityModel.DB.goods_name(gid)], StickTokens.TEXT)
-		tag.custom_minimum_size.x = 120.0
+		tag.custom_minimum_size.x = TAG_W
 		row.add_child(tag)
 		var heap := Chip.new("", StickTokens.TEXT)
+		heap.name = "Heap"
 		heap.tooltip_text = "场地堆：三线产出先堆在产地，搬运工按收货政策拉回仓库" \
 				if terrain != "矿洞" else "矿洞是卫星城，堆容有限（40 + 80×卫星仓 + 20×支护 + 10×排水）；堆满停采"
 		row.add_child(heap)
 		var staff := Chip.new("", StickTokens.TEXT)
+		staff.name = "Staff"
 		row.add_child(staff)
 		var opened := bool(api.get_intake().get(gid, false))
 		var toggle := TypeFace.button(row, "收货：开" if opened else "收货：不收", func() -> void:
 			api.set_intake(gid, not bool(api.get_intake().get(gid, false)))
 			panel.request_refresh(), StickKit.ButtonKind.ACCENT if opened else StickKit.ButtonKind.NORMAL)
+		toggle.name = "Intake_" + terrain
+		toggle.custom_minimum_size.x = TOGGLE_W
 		toggle.tooltip_text = "开＝搬运工把这条线的场地堆拉回仓库；关＝继续堆产地（树林/耕地无上限）"
-		toggle.custom_minimum_size = Vector2(128.0, 0)
 		panel.bind(func() -> void:
 			var amount := float(api.get_buffers().get("%s|%s" % [terrain, gid], 0.0))
 			var rate := float(api.get_rates().get(gid, 0.0))
@@ -77,7 +89,7 @@ static func _gather(panel, parent: VBoxContainer) -> void:
 				heap.tone = StickTokens.DANGER if over_line else StickTokens.TEXT
 			staff.text = "在编 %d · %+.1f/时" % [_workers(api, terrain), rate]
 			staff.tone = StickTokens.SUCCESS if rate > 0.01 else StickTokens.TEXT_DIM)   # 在产＝绿
-	var sub := TypeFace.label(box, "", TypeFace.Kind.AUX)
+	var sub := TypeFace.label(box, "", TypeFace.Kind.AUX, Color.TRANSPARENT, "Note")
 	panel.bind(func() -> void:
 		sub.text = "耕地副产：茅草 场地堆 %d（收割副产，铺顶料；与农作物同堆同运）" % int(
 				float(api.get_buffers().get("耕地|thatch", 0.0))))
@@ -97,7 +109,8 @@ static func _workers(api, terrain: String) -> int:
 ## 厂房线卡阵：每厂一张（工序行组 + 驻址 + 跳到内部结构）。停摆的排前。
 static func _lines(panel, parent: VBoxContainer) -> void:
 	var api: Node = panel.api
-	TypeFace.label(parent, "厂房线卡——逐道工序：设备 / 配方 / 在编 / 厂内半成品 / 这道的态", TypeFace.Kind.CARD)
+	TypeFace.label(parent, "厂房线卡——逐道工序：设备 / 配方 / 在编 / 厂内半成品 / 这道的态",
+			TypeFace.Kind.CARD, Color.TRANSPARENT, "Title")
 	var stalled: Array = []
 	var running: Array = []
 	for oid_v in api.get_order():
@@ -109,6 +122,7 @@ static func _lines(panel, parent: VBoxContainer) -> void:
 		else:
 			stalled.append(o)
 	var grid := GridContainer.new()
+	grid.name = "LineGrid"
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
@@ -131,17 +145,20 @@ static func _line_card(panel, grid: GridContainer, org: Dictionary, stalled: boo
 		card.outline_override = Color(StickTokens.DANGER, 0.6)   # 停摆的卡红边
 	grid.add_child(card)
 	var box := VBoxContainer.new()
+	box.name = "LineBox"
 	box.add_theme_constant_override("separation", 4)
 	card.add_child(box)
 	LineRows.build(panel, box, org)
 	var foot := HBoxContainer.new()
+	foot.name = "Foot"
 	foot.add_theme_constant_override("separation", 8)
 	box.add_child(foot)
 	var bid := String(org.get("building_id", ""))
 	if bid.is_empty():
 		var need := String(Model.DB.get_org(String(org.get("template", ""))).get("bldg", ""))
-		TypeFace.label(foot, "未驻建筑：缺%s——工序停摆，建造页建一座落成后自动进驻" % String(
-				Model.DB.get_building(need).get("name_zh", need)), TypeFace.Kind.AUX, StickTokens.DANGER)
+		# 未驻建筑的整句说明：占掉按钮左侧的余位，放不下就换行；按钮靠右
+		TypeFace.note(foot, "未驻建筑：缺%s——工序停摆，建造页建一座落成后自动进驻" % String(
+				Model.DB.get_building(need).get("name_zh", need)), StickTokens.DANGER, "Note")
 		TypeFace.button(foot, "去建造", func() -> void: panel.set_tab("build"))
 	else:
 		var inst: Dictionary = api.state.building_by_id(bid)

@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://c7hd2ddofprobe"]
+
+[ext_resource type="Script" path="res://tests/dev/hd2d_dof_probe.gd" id="1_driver"]
+
+[node name="Hd2dDofProbe" type="Node"]
+script = ExtResource("1_driver")

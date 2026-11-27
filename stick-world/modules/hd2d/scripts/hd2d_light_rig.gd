@@ -158,24 +158,19 @@ func _apply_stage(stage: String) -> void:
 	# **业界口径**：八方旅人初代的强移轴被广泛批评（"让玩家想关掉"），三角战略已把它
 	# 改成可关设置。故本档口径 = 近焦**关**、主场景（临街一排 + 火柴人）**零模糊**，
 	# 只让远背景层吃远焦模糊。
-	# 深度坐标（相机视图空间，实测本机位）：角色 29~35 | 临街建筑卡 41~45.5 |
-	# 中景地面 44~62 | 远景剪影层(z=-24) ≈ 66。
-	# far 46.5 + 过渡 9：临街卡(41~45.5) 完全在 46.5 以内 → 100% 锐利；
-	# 第二排 bg1（≈51）→ (51-46.5)/9 = 50% 半档模糊（创始人：第二排景深要明显）；
-	# 末排 bg2（≈56）→ 满档。运行时经 set_cam_zoom 重算为同一世界线
-	# （天际线前移 DOF_FAR_START_AHEAD 格），两处口径一致。
+	# 深度坐标（相机本地距离，沿视轴量）：远焦起点 = 天际线基线点的真实视深 + DOF_FAR_SLACK
+	# （门面 dof_far_start，与 set_cam_zoom 同一个出口）——临街一排、火柴人与街面都在起点
+	# 之前，零模糊；第二排从起点之后吃过渡，越远越糊（创始人：第二排景深要明显；景深不应受镜头缩放影响）。
 	w._cam_attrs.dof_blur_near_enabled = false
 	w._cam_attrs.dof_blur_far_enabled = hd and not bool(w.shots._opts["flat"]) and not w.battlefield
 	# 战场广角视关远焦（深带中景全落模糊带，绿草地糊成白幕、单位熔进背景——
 	# DOF 电影感是主街近景语言，RTS 观战视不适用）
 	w._cam_attrs.dof_blur_near_distance = 24.0
 	w._cam_attrs.dof_blur_near_transition = 10.0
-	# far 走 set_cam_zoom 同一条"天际线世界线"公式，不写死：正式链路有逐帧
-	# set_cam_zoom 兜底重算，静默/shots 路径 stage 覆盖后没人再算——写死 48
-	# 会停在 0.75 档两排背景楼的深度（≈42/45）以内，后排零模糊（与正式观感
+	# far 不写死：正式链路有逐帧 set_cam_zoom 兜底重算，静默/shots 路径 stage 覆盖后
+	# 没人再算——写死会停在某个倍率下的背景楼深度以内，后排零模糊（与正式观感
 	# 脱节，创始人 2026-09-16 指出测试图没有正式场景一直有的模糊）
-	w._cam_attrs.dof_blur_far_distance = (
-			w._cam.position.z - w.SKYLINE_Z - w.DOF_FAR_START_AHEAD) / cos(deg_to_rad(w.TILT_DEG))
+	w._cam_attrs.dof_blur_far_distance = w.dof_far_start(w._cam)
 	w._cam_attrs.dof_blur_far_transition = 20.0
 	# amount 0.20：回到初始渐变（第二排半档、远景满档）——0.26+9 过渡把两层
 	# 糊成一档，渐变读不出来（创始人 2026-09-15）。

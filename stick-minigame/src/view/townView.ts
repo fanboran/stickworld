@@ -16,8 +16,6 @@ import type { TownLife } from './townLife';
 export function buildTownView(s: GameState, layout: Layout, life: TownLife): TownView {
   return {
     t: s.hours,
-    // 一天从清晨 7 点算起
-    dayPhase: ((7 + s.hours) % 24) / 24,
     buildings: layout.spots.map(sp => spotView(s, sp, life)),
     sites: TERRAIN_IDS.map(t => siteView(s, t, layout, life)),
     agents: [...life.life].flatMap(([id, a]) => {

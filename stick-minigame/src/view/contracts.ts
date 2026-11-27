@@ -1,10 +1,12 @@
 /* 视图模型契约——核心状态派生出来、给表现层用的纯数据。表现层只读这些，不直接碰 GameState。
    两份：TownView（城镇场景里有什么、在哪、谁在干什么）给渲染；界面模型见 hud.ts。
-   坐标：x 沿街向右，y 是"离街面的纵深"（越大越远，画得越靠上越小），单位都是火柴人身高 H。街面 y=0。 */
+   坐标：x 沿街向右，y 是离墙脚线往街面方向的前后位置（0＝墙脚；越大越靠前，画得越靠下、略大），单位都是火柴人身高 H。 */
 
 import type { BuildingId, Form } from '../core/catalog/buildings';
 import type { ItemId } from '../core/catalog/items';
 import type { TerrainId } from '../core/catalog/terrain';
+import type { Side } from '../core/api/types';
+import type { OrgTplId } from '../core/catalog/orgs';
 import type { AttrKey } from '../core/state/types';
 
 export type Pose = 'idle' | 'walk' | 'carry' | 'chop' | 'mine' | 'hoe' | 'hammer' | 'saw' | 'forge' | 'lie';
@@ -97,8 +99,6 @@ export interface TownFx {
 export interface TownView {
   /** 游戏内时数 */
   t: number;
-  /** 0~1：一个昼夜里走到哪了（0＝清晨） */
-  dayPhase: number;
   buildings: TownBuilding[];
   sites: TownSite[];
   agents: TownAgent[];
@@ -123,6 +123,9 @@ export interface OfflineReport {
 export interface ResChip {
   id: ItemId;
   name: string;
+  /** 图标母题名与一句来历（长按气泡用） */
+  icon: string;
+  src: string;
   amount: number;
   /** 每时的净增减（采样估计；看不出方向为 0） */
   rate: number;
@@ -142,12 +145,20 @@ export interface TabChip {
 }
 
 export interface QueueChip {
+  /** 在建的那一格（点开它的面板） */
+  key: string;
   name: string;
   phase: string;
   progress: number;
   waiting: boolean;
   /** 后面还排着几张 */
   queued: number;
+}
+
+/** 仓库页的一类：基础原料／材料／制品 */
+export interface WarehouseRow {
+  cat: string;
+  items: { id: ItemId; name: string; amount: number; room: number }[];
 }
 
 export interface PersonCard {
@@ -175,10 +186,14 @@ export interface SlotRow {
 export interface OrgCard {
   id: number;
   name: string;
+  /** 组织模板（取图标用） */
+  tpl: OrgTplId;
   tplName: string;
   desc: string;
   /** 没驻建筑（挂在上级的槽里） */
   homeless: boolean;
+  /** 驻在街上哪一格（`建筑#下标`）；没驻建筑为空串 */
+  home: string;
   slots: SlotRow[];
   /** 卡住的原因；空数组＝正常 */
   stalls: string[];
@@ -216,6 +231,8 @@ export interface BuildingSheet {
   /** 建筑空着时可以在这里成立的组织 */
   foundable: FoundOption[];
   interior: InteriorRow[];
+  /** 加层：现在能不能下单、不能的原因 */
+  floor: { can: boolean; why: string };
 }
 
 /** 建造菜单里的一张卡 */
@@ -229,6 +246,10 @@ export interface BuildCard {
   canBuild: boolean;
   why: string;
   owned: number;
+  /** 下单后落在哪一侧的扩建位；两边的位子都占着为 null */
+  side: Side | null;
+  /** 施工队列里已经排了几座 */
+  queued: number;
 }
 
 export interface HudModel {
@@ -249,4 +270,17 @@ export interface HudModel {
   toast: { text: string; cls: 'good' | 'bad' } | null;
   /** 加速：看完一段激励视频后一段时间里城镇运转加倍 */
   boost: { active: boolean; /** 还剩几秒 */ left: number };
+  /** 开局到现在过了多少时 */
+  hours: number;
+  /** 此刻"一键派工"派得动人（有闲人、也有缺人的座位） */
+  canStaff: boolean;
+  /** 里程碑图章：全部里程碑与各自达成的时刻（没达成为 null） */
+  stamps: Stamp[];
+}
+
+export interface Stamp {
+  id: string;
+  title: string;
+  blurb: string;
+  at: number | null;
 }

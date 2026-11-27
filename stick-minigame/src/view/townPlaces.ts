@@ -1,5 +1,5 @@
 /* 城镇里"站得下的范围"——每个小人被派到哪一类地方、那类地方在街上的坐标范围。
-   纵深（y）越大画得越靠上越小：产地是一片开阔地，建筑门口是一条活儿线，市政厅前是一小片空场。 */
+   y 是离墙脚线往街面方向的前后位置：建筑门口是一条活儿线（贴着墙脚），产地是一片开阔地（一直铺到街沿）。 */
 
 import type { ItemId } from '../core/catalog/items';
 import { parsePileKey, type TerrainId } from '../core/catalog/terrain';

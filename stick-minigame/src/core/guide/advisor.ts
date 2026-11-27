@@ -257,9 +257,27 @@ const STAGES: readonly Stage[] = [
 export function advise(s: GameState): Step | null {
   for (const st of STAGES) {
     if (st.done(s)) continue;
-    return { id: st.id, goal: st.goal, ...st.view(s) };
+    const step: Step = { id: st.id, goal: st.goal, ...st.view(s) };
+    // 能照做、或者被别的事卡住的，照原样给；只能等的（施工、筹建在读条）先看有没有闲人可派
+    return step.act || step.blocked ? step : staffFirst(s, step);
   }
   return null;
+}
+
+/** 只能等的这一步换成派工：有闲人不派，工程就没人手、读条永远读不完。
+    没有可派的座位就原样返回那一步 */
+function staffFirst(s: GameState, wait: Step): Step {
+  if (!new Staffer(RECOMMENDED_JOBS).step(s, 0)) return wait;
+  const idle = idlePeople(s).length;
+  return {
+    id: `staff:${wait.id}`,
+    goal: '把手头闲着的人派上工',
+    text: idle > 0 ? `${idle} 个人没活干，先派到缺人的岗位上` : '有空着的岗位，调整一下人手',
+    progress: null,
+    act: { kind: 'staff' },
+    blocked: '',
+    focus: null,
+  };
 }
 
 /** 此刻的"下一步"要不要留一个待业者当筹建的经办人——派工时别把人派光 */

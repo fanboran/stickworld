@@ -203,8 +203,9 @@ export function tabUnlocked(s: GameState, tab: TabId): boolean {
     case 'town':
     case 'org':
       return true;
+    // 库存是玩家随时该看得到的信息：仓库页开局即可见
     case 'warehouse':
-      return orgsOfTpl(s, 'transport').length > 0;
+      return true;
     case 'army':
     case 'map':
       return militaryStaffed(s);

@@ -201,10 +201,14 @@ describe('游戏外壳', () => {
 
   it('桥：锁定的页签给原因，照做有反馈，聚焦把人和面板带到该去的地方', () => {
     const { shell, scene, game } = setup();
+    // 仓库页开局即可见；拿还锁着的"总览"试
     shell.bridge.tab('warehouse');
+    expect(shell.tab).toBe('warehouse');
+    expect(shell.sheet?.kind).toBe('warehouse');
+    shell.bridge.tab('overview');
     expect(game.tr.toast?.cls).toBe('bad');
-    expect(game.tr.toast?.text).toContain('运输队');
-    expect(shell.tab).toBe('town');
+    expect(game.tr.toast?.text).toContain('情报局');
+    expect(shell.tab).toBe('warehouse');
     shell.bridge.tab('org');
     expect(shell.sheet?.kind).toBe('org');
     shell.bridge.closeSheet();

@@ -8,8 +8,12 @@ import type { GameState } from '../core/state/types';
 
 /** 一格的宽（H）。民居 4 格、设施 8 格、市政厅 16 格 */
 export const CELL = 0.8;
-const GAP = 1.0;
-const PLOT_W = 5;
+/** 相邻两座建筑之间、建筑与扩建位之间的缝（H） */
+const GAP = 0.8;
+/** 扩建位的宽（H）：够立牌子围木桩，盖起来的房子可以比它宽 */
+const PLOT_W = 4;
+/** 产地离街尾多远（H） */
+const SITE_GAP = 1.6;
 
 export type SpotSide = 'hall' | 'left' | 'right' | 'sat';
 
@@ -49,10 +53,10 @@ export function layoutTown(s: GameState): Layout {
     right += w + GAP;
   }
   add({ key: 'plot:right', b: 'plot', idx: -1, x: right, w: PLOT_W, side: 'right' });
-  right += PLOT_W + GAP * 2;
-  const field = { x: right, w: 8 };
-  right = field.x + field.w + GAP * 2;
-  const mine = { x: right, w: 7 };
+  right += PLOT_W + SITE_GAP;
+  const field = { x: right, w: 6 };
+  right = field.x + field.w + SITE_GAP;
+  const mine = { x: right, w: 6 };
   right = mine.x + mine.w + GAP;
   // 卫星建筑（矿洞口的卫星仓）接在矿洞右边，矿洞口自己不挪
   for (const c of s.citySat) {
@@ -71,8 +75,8 @@ export function layoutTown(s: GameState): Layout {
   }
   left -= PLOT_W;
   add({ key: 'plot:left', b: 'plot', idx: -1, x: left, w: PLOT_W, side: 'left' });
-  left -= GAP * 2;
-  const forest = { x: left - 24, w: 24 };
+  left -= SITE_GAP;
+  const forest = { x: left - 14, w: 14 };
 
   spots.sort((a, b) => a.x - b.x);
   return { spots, byKey, sites: { forest, field, mine }, bounds: { x0: forest.x - 2, x1 } };

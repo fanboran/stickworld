@@ -117,14 +117,15 @@ describe('战斗配平：战形的门槛', () => {
 });
 
 describe('战斗配平：无头快跑', () => {
-  it('三十场二十对二十在一秒半内跑完', () => {
+  // 上限按"没病态变慢"卡（空闲机器上实测一秒多）：开发机忙时墙钟会翻几倍，卡太紧只会假报警
+  it('三十场二十对二十几秒内跑完', () => {
     const specs: BattleSpec[] = [];
     for (let seed = 1; seed <= 30; seed++) specs.push(field({ attacker: big(20, swordsman, '攻'), defender: big(20, swordsman, '守') })(seed));
     const t0 = performance.now();
     for (const spec of specs) runBattle(spec);
     const ms = performance.now() - t0;
     console.log(`30 场 20v20 共 ${ms.toFixed(0)}ms，均 ${(ms / 30).toFixed(1)}ms/场`);
-    expect(ms).toBeLessThan(2500);
+    expect(ms).toBeLessThan(8000);
   });
 
   it('夹具自检：指挥官两边各一名，都在场', () => {

@@ -100,7 +100,8 @@ static func tex_from_file(p: String) -> Texture2D:
 
 # ─────────────────────────────── 模式注入（add_child 前设属性）────────────────────────────────
 ## 布局驱动模式（算法村）：layout_name = tex 布局 JSON 名（hd2d_layouts/<名>.json）；
-## 空 = 手摆主街。
+## 空 = 手摆主街。运行时生成的 plan 经宿主写 layout_data 优先于 JSON；主街按经济清单
+## 生长时宿主调 relayout(plan) 换布局（不重建世界节点）。
 ## 战场模式：battlefield = true（无墙无街无楼群的开阔野地 + 战痕散布）。
 
 # ─────────────────────────────── 宿主消费的 duck API ────────────────────────────────
@@ -131,6 +132,13 @@ static func tex_from_file(p: String) -> Texture2D:
 ##   （夯土矮墙/标准石墙/大型石墙）。返回段根 Node3D（调用方管理损毁 visible）。
 ## - get_open_work_sites() -> Array  露天工位（台面铁砧等，TownLife duck 消费）
 ## - get_layout_width() -> float     布局街宽（格；布局驱动模式）
+## - relayout(plan: Dictionary)      运行期重建：清掉上一次按布局搭出来的一切（楼卡 / 背景排 /
+##   街具 / 城墙 / 地面件 / 内景层），按新 plan 重搭；环境 / 灯光 / 相机 / 角色不动。
+##   清场范围只含本布局立的节点与材质，宿主落的自然物卡、spawn_card_at 落的卡不碰
+##   （划法见 placer/hd2d_layout_scene.gd 文件头）。重建后发 minimap_base_dirty。
+## - free_nature_cards_inside(wall_px: float) -> int
+##   清掉墙线以内（画布 px）宿主落的自然物卡，返回张数——主街生长、墙外移后原野
+##   并进城内时用（布局自带的卡归 relayout 管）
 ## 内景（interiors 域组件，前墙化开/剖视内景接线，规格《建筑室内结构》）
 ## - interiors.has_interior_for_card(card: String) -> bool   卡是否有可接内景（34 def 目录 + 资产在盘）
 ## - interiors.get_states() -> Array                         条目快照 [{card,def,x_px,inside,alpha}]（工装/调试消费）

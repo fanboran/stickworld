@@ -138,7 +138,19 @@ func register_front_card(card: String, x: float, z_off: float, ground: float,
 	})
 
 
+## 前排登记整体复位（门面 relayout 清场时调）：内景层根（Interiors）作为布局节点已被
+## 布局场景域释放，这里只清交互区容器与登记表；随后 finish_build 按新前排重建交互区
+func reset_front() -> void:
+	if _zones_root != null and is_instance_valid(_zones_root):
+		_zones_root.free()
+	_root = null
+	_zones_root = null
+	_entries = []
+	_built = false
+
+
 ## 登记收口：建交互区（Area2D per 条目）；world._ready 建世界后调一次
+## （门面 relayout 重搭后由 reset_front 清态、再调本函数重建）
 func finish_build() -> void:
 	if _built or w == null:
 		return

@@ -43,6 +43,28 @@ const UNRANGED: Array = ["gatehouse", "tower", "belfry", "mage_tower", "lighthou
 ## 一座塔的两栋同卡照样算雷同，所以排序时它们不当「邻楼」，只当占位的竖向体量
 const SEE_THROUGH: Array = ["gatehouse", "tower", "belfry", "mage_tower", "lighthouse", "dock"]
 
+## ── 经济清单 → 卡（主街＝聚落真实拥有的建筑的投影，19 §九「楼是建出来的」）──────────
+## 岗位投影表（settlement_work_planner.gd）：经济建筑类型 → 场景家族 → 管线族。主街给一座
+## 经济建筑选卡时反查它——选出的卡所归的家族，与岗位投影给这座建筑配对用的家族是同一个，
+## 工人走到岗位时面对的就是街上这栋楼（不另立一张「经济类型 → 卡」映射表）。
+const WorkPlanner := preload("res://modules/world/scripts/settlement/settlement_work_planner.gd")
+
+## 显式兜底表：正查落不到任何已烘卡的经济建筑类型 → 暂借的管线族名单（有序，同族序语义）。
+## **每行写明缺哪张卡**；对应卡入库后正查自然命中、本行即失效——test_city_live 核对
+## 「兜底表的键 ＝ 正查落不到卡的类型」，多了少了都判失败，不许静默不出楼。
+const RUNTIME_FALLBACK := {
+	# 岗位投影表给了场景家族，但卡库没出该族的卡（cards.json 无 smelter_* / woodshop_* /
+	# charcoal_kiln_*）——暂借形制最接近的已烘族
+	"smelter": ["smithy3"],          # 冶炼坊：缺 smelter 卡 → 石造锻炉（同属火工作坊）
+	"woodshop": ["barn"],             # 木工房：缺 woodshop 卡 → 木构棚屋
+	"charcoal_kiln": ["smithy1"],     # 炭窑：缺 charcoal_kiln 卡 → 茅草工棚
+	# 岗位投影表未收录场景家族（该经济建筑没有场景物化面），也没有专属卡
+	"lumber_camp": ["shelter"],       # 伐木小屋：缺 lumber_camp 卡 → 草棚
+	"training_ground": ["barracks"],  # 训练场：缺 training_ground 卡 → 兵营
+	"office": ["townhouse"],          # 办公楼：缺 office 卡 → 砖造街屋
+	"armorer": ["smithy4"],           # 军械坊：缺 armorer 卡 → 砖造锻炉
+}
+
 ## 旧功能卡的层数：DEFS.wall_h ÷ STOREY_PX 四舍五入（`tools/blender_buildings/city_layout.py`）；
 ## 不在该表的按装配器：rowhouse 三层（ROWHOUSE_TIERS.storeys）、cathedral_w8 小礼拜堂 /
 ## w16 教堂（nave + 塔）、abbey 两层。店种立面变体卡（shop_*）同载体 shop。
@@ -171,3 +193,106 @@ static func attrs(card: String, meta: Dictionary) -> Dictionary:
 static func twins(a: Dictionary, b: Dictionary) -> bool:
 	return a["material"] == b["material"] and a["floors"] == b["floors"] \
 		and a["bays"] == b["bays"]
+
+
+# ─────────────────────────────── 经济清单 → 卡 ────────────────────────────────
+## 词表有三层，别混：
+##   · 经济建筑类型（economy buildings.json：town_hall / house / smithy / sawmill…）——清单条目 type；
+##   · 管线功能族（卡名去 `_wN`：smithy1~4 / house / council_hall…）——plan 条目 def；
+##   · building_gen 场景 def（grand_hall / timber_cottage / placeholder…）——物化实体的 def_id。
+## 本段只管前两层；「管线族 → 场景 def」是 building_gen/api.gd 的 `_PIPELINE_DEF_MAP`
+## （物化链在用，本段不动它）。
+
+## 某管线族的已烘卡（卡宽表 = 已烘卡名集合），按卡名排序保证任何读取路径下同序
+static func family_cards(fam: String, widths: Dictionary) -> Array:
+	var out: Array = []
+	for card: String in widths.keys():
+		if family(card) == fam:
+			out.append(card)
+	out.sort()
+	return out
+
+
+## 经济建筑类型 → 候选管线族：正查岗位投影表（ECON_TYPE_FAMILY 场景家族 → PIPELINE_FAMILY
+## 反查，族序＝表里的书写序）；正查的族里一张已烘卡都没有时转显式兜底表 RUNTIME_FALLBACK
+static func runtime_families(runtime_type: String, widths: Dictionary = {}) -> Array:
+	var own: Array = []
+	var scene := str(WorkPlanner.ECON_TYPE_FAMILY.get(runtime_type, ""))
+	if not scene.is_empty():
+		for pd: String in WorkPlanner.PIPELINE_FAMILY:
+			if str(WorkPlanner.PIPELINE_FAMILY[pd]) == scene:
+				own.append(pd)
+	if not widths.is_empty():
+		for fam: String in own:
+			if not family_cards(fam, widths).is_empty():
+				return own
+	return (RUNTIME_FALLBACK.get(runtime_type, []) as Array).duplicate()
+
+
+## 这座经济建筑的卡是否出自它自己的族。false = 走了兜底表（或连兜底都没有）：外观借卡，
+## plan 条目的 def 仍记经济类型本名——不被岗位投影错配到被借的那个家族（借兵营卡的训练场
+## 不是兵营）
+static func runtime_uses_fallback(runtime_type: String, widths: Dictionary) -> bool:
+	var fams: Array = runtime_families(runtime_type, widths)
+	return fams.is_empty() or fams == (RUNTIME_FALLBACK.get(runtime_type, []) as Array)
+
+
+## 经济建筑类型 → 卡。同一栋楼（同 type / instance_id / 层数 / 内侧邻楼）每次都选到同一张：
+## 随机源只吃 hash(instance_id)。
+##   · 候选 = 各候选族里已烘、层数最接近 floors 的卡（壳体卡层数在 cards.json，旧功能卡走
+##     attrs 的推算表）——加层后层数变，候选随之换成更高的卡；行政阶梯正是这样按层数走
+##     （1 层议事小屋 → 2 层镇政厅 → 更高是公馆）；
+##   · 类型名本身就是其中一个族、且本族有层数**恰好相等**的卡时只在本族里挑——2 层市政厅
+##     不该抽成同层数的行会厅；本族没有恰好这层的卡则照常跨族找层数最接近的；
+##   · avoid = 内侧邻楼的卡：与它同卡的排最后、与它「三同」（twins）的次之（19 §九 相邻
+##     不得同材质同层数同开间——整卡口径下不同卡且不三同才稳妥）；都躲不开才撞卡。
+## 落不到任何卡时退民居通用件并告警（兜底表也缺卡的极端情形）——不许静默不出楼。
+static func card_for_runtime(runtime_type: String, instance_id: String, floors: int,
+		avoid: Array = [], widths: Dictionary = {}, meta: Dictionary = {}) -> String:
+	if widths.is_empty() or meta.is_empty():
+		# 延迟 load 取表（不用 const preload：city_gen 经排布域 preload 本文件，常量互引成环）
+		var gen: GDScript = load("res://modules/world/scripts/map/city_gen.gd")
+		if widths.is_empty():
+			widths = gen.card_widths()
+		if meta.is_empty():
+			meta = gen.card_meta()
+	var want := maxi(floors, 1)
+	var fams: Array = runtime_families(runtime_type, widths)
+	if runtime_type in fams:
+		var exact: Array = []
+		for card: String in family_cards(runtime_type, widths):
+			if int(attrs(card, meta.get(card, {}))["floors"]) == want:
+				exact.append(card)
+		if not exact.is_empty():
+			fams = [runtime_type]
+	var cands: Array = []
+	var best := INF
+	for fam: String in fams:
+		for card: String in family_cards(fam, widths):
+			var d: int = absi(int(attrs(card, meta.get(card, {}))["floors"]) - want)
+			if d < best:
+				best = d
+				cands = [card]
+			elif d == best:
+				cands.append(card)
+	if cands.is_empty():
+		var last := "house_w8" if widths.has("house_w8") \
+				else (str(widths.keys()[0]) if not widths.is_empty() else "")
+		push_warning("[CityGen] 经济建筑 %s 落不到任何卡（兜底表亦缺），退通用件 %s" % [runtime_type, last])
+		return last
+	var tiers: Array = [[], [], []]   # 0 无雷同 ｜ 1 与邻楼三同 ｜ 2 与邻楼同卡
+	for card: String in cands:
+		var rank := 0
+		for nb: String in avoid:
+			if card == nb:
+				rank = 2
+				break
+			if twins(attrs(card, meta.get(card, {})), attrs(nb, meta.get(nb, {}))):
+				rank = maxi(rank, 1)
+		tiers[rank].append(card)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(instance_id)
+	for tier: Array in tiers:
+		if not tier.is_empty():
+			return str(tier[rng.randi_range(0, tier.size() - 1)])
+	return ""

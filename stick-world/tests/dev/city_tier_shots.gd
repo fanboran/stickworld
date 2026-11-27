@@ -14,8 +14,10 @@ extends Node
 ## 聚焦某张卡（新装配器/立面变体卡入库后的游戏内特写；产物名带卡名）::
 ##   ... --focus=shop_books_w8 --tiers=town,burgh,city --cams=2
 ##
-## 游戏内真实街（档与种子取自 Hd2dStreetMap：主街/村B = 壳场景默认 townlet，
-## l1_settlement_* 查 SETTLEMENT_TIERS，种子 = hash("city:"+map_id)），与进图同源::
+## 游戏内真实街（档与种子取自 Hd2dStreetMap：村B = 壳场景默认 townlet，
+## l1_settlement_* 查 SETTLEMENT_TIERS，种子 = hash("city:"+map_id)），与进图同源；
+## 玩家主街在游戏里读聚落经济清单（真实街出图走 city_live_shot.tscn），这里的
+## hd2d_street 出的是它的档位布局::
 ##   ... --maps=all --cams=3       （产物 = <map_id>_x<机位>.png）
 ##
 ## 固定机位（格）：不按街宽等分取机位，逐个对准给定 x——改前/改后同机位对照

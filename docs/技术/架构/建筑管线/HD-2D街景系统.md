@@ -62,7 +62,9 @@ Blender 离线端（tools/blender_buildings/）        Godot 运行时端
 
 ### 2.2 摆街数据的三种来源（优先级从高到低）
 
-- **宿主运行时生成（游戏内一律此路）**：地图 tscn 挂 `layout_name`（主街 hd2d_street、村B village_b），宿主首次进入时 `CityGen.generate(tier, hash("city:"+名))` 现场生成 plan 注入 `layout_data`——确定性种子多局一致，无中间文件。档位取宿主脚本常量 `CITY_TIER`（当前统一 townlet）。行政槽/推挤/墙线推导等算法口径见 §三点五。
+- **宿主运行时生成（游戏内一律此路）**：布局图共用一张参数壳（`layout_name` = map_id），宿主进图时把 CityGen plan 注入 `layout_data`——确定性种子多局一致，无中间文件。布局来源两种：
+  - **玩家主街（hd2d_street）读聚落经济清单**：单一真相源＝`EconomyAPI.get_city_layout()`（只经 economy 的 api.gd 读）。`CityGen.generate_from_city(左翼, 右翼, 种子, 街具集, 厅, 档)`——街心＝行政厅，两翼按清单序由内向外贴着排（间隙恒为保底间隙，不留随机空档），**每栋真实建筑都上街**：不做同卡去重、不舍弃；相邻撞卡时后一栋换同族另一张卡（`city_gen_cards.card_for_runtime`，经济类型→场景家族→已烘卡，逐行带「缺哪张卡」注释的显式兜底表接住没有专属卡的类型）。街宽＝自然跨度＋墙留边，且不低于 townlet 名义街宽（**为什么街宽要有下限**：开局只有两三栋时街道仍是街道，不是两栋楼夹一段野地）。**楼是建出来的**——开局街上只有经济预置的楼，清单变了（楼落成 / 加层 / 读档）就重新生成并做**运行期重建**（§2.3）。生成器增量稳定：清单往外多一栋，已有各栋的卡与位置不变。
+  - **村B / L1 聚落按档位表铺**：`CityGen.generate(tier, hash("city:"+map_id))`，档位查宿主 `SETTLEMENT_TIERS`（村B 默认 townlet）。行政槽/推挤/墙线推导等算法口径见 §三点五。
 - **布局 JSON（proto 开发链路）**：`export_city_layout.py` 导出 `hd2d_layouts/<名>.json`（def→卡映射、x 中心化、同排推挤），proto 直跑 `--layout=` 读取；游戏内不走 JSON。
 - **手摆常量（原型兜底，游戏内不触发）**：FRONT_ROW/PROPS/NATURE_SPOTS（出生村语义翻译），仅无布局时生效。
 - 消费映射：前排=plan row0；**背景三层**：bg1=plan row1（布局后排第一排，整排上台面同高基线）、bg2=plan row2（**纵深错层到第二层基线**——两排压同一层会让卡面在同深度互相穿插，错层后读作远近两层天际线）+ 其余缝补件、bg3 吸缝补洞把地平线遮死；末层（第三层）楼根=地平线基线，地面远端 far_z 取同一常量（同源对齐）；手摆主街无 plan 背景时 bg1 走主题段自由铺兜底。
@@ -70,12 +72,13 @@ Blender 离线端（tools/blender_buildings/）        Godot 运行时端
 
 ### 2.3 宿主（MapBase → Hd2dMapBase → Hd2dStreetMap）
 
-继承链三层：`Hd2dMapBase` 承载全部 HD-2D 图共享的宿主机制（本节所列相机镜像/昼夜/角色进 3D/碰撞映射/出口等），`Hd2dStreetMap` 只做城邦布局图特化（map_id → layout_name/city_tier 解析、CityGen plan 注入、按布局收界），资源图/战场图（Hd2dResourceMap/Hd2dBattlefieldMap）直接以 Hd2dMapBase 公共机制运行。
+继承链三层：`Hd2dMapBase` 承载全部 HD-2D 图共享的宿主机制（本节所列相机镜像/昼夜/角色进 3D/碰撞映射/出口等），`Hd2dStreetMap` 只做城邦布局图特化（map_id → layout_name/city_tier 解析、CityGen plan 注入、按布局收界；玩家主街另订阅经济清单并做运行期重建），资源图/战场图（Hd2dResourceMap/Hd2dBattlefieldMap）直接以 Hd2dMapBase 公共机制运行。
 
 - **相机镜像**：3D 正交相机每帧镜像 2D CameraRig 的 x 与 zoom——1/4 区域跟随、顶栏居中、边缘滚动、中键拖拽、滚轮缩放全部在 CameraRig 上驱动。**为什么**：CameraRig 是全部相机操作的单一入口，3D 侧只做镜像；自己钉死玩家 x 会让手动操作全部失效（踩过）。
 - **昼夜**：读 `WorldState.game_time`（单位=小时 0~24，EnvironmentSystem 写入），6:00/19:00 切 `_apply_light("day"/"night")`。2D 的 CanvasModulate 够不到 3D 场景，必须自己挂。
 - **月夜档（创始人定稿：月光在 Blender 里烘亮）**：夜观感主体是**夜版卡**——烘卡端每卡多烘一张 `<卡>_night.png`（亮冷蓝月亮方向光 + 低夜环境，窗/火/水晶自发光直接烘进 albedo，建筑/道具/自然物三库全量；月亮必须从**正面高角度**斜打，背面打光会把正立面全留在阴影里）；运行时 `card.gdshader` 的 `night_mix` 整卡切换（夜版缺失回退日版），`night_comp` 用 EMISSION 把烘卡亮度补回 ≈1.0（夜间场景光按地面/角色需要给暗档冷光，不许再压卡）。三条配套口径：① **夜雾删掉**（后景/远处"纯黑"的元凶是近黑雾色+后景吃满雾程；层次交给后景分层染色 + 远焦 DOF）；② 场景月亮方向光只给 0.15 能量、盘面张角缩到 2°（`sun_angle_max`，默认 30° 的巨大盘会被远焦 DOF 糊成斜光带）；③ **窗光去黄 + 半透明发光**——glow 染色暖白 `CARD_GLOW_TINT`、能量降档；夜版发光**不是整块换发光片**，而是 copy 原材质后在 Material Output 前插一枚 **Mix Shader**（原表面占 1-FAC、Emission 占 FAC，字面半透明——Add 加法会把暗原材质淹没成平光块），玻璃的月光反光/框格透出来（窗 FAC 0.65/火 0.85/水晶 0.7）；**道具库裸 `glass` 是井口/水面占位材质**（well 井口、trough 水面），不进发光名单（否则井口烘成白圈），街具灯头走 `glazing_win`/`clear_glass`；后景窗光按 `BG_GLOW_RATIO` 低档点缀（后景卡登记进 `_bg_card_mats`），街灯降饱和降能。
-- **边界自适应**：布局驱动模式按布局街宽收 map_left/right（±半宽+8 格）。
+- **边界自适应**：布局驱动模式按布局街宽收 map_left/right（±(半宽+30) 格，墙外留半屏野地）。
+- **运行期重建（玩家主街；入口 `hd2d_world.relayout(plan)`）**：主街订阅 `EconomyAPI.building_completed` 与 `settlement_changed`，每次只比清单指纹（各翼 类型:座号:层数 + 厅层数），没变不动；变了 → `generate_from_city` 重算 → 3D 街景 `relayout` → 宿主侧收口（`map/hd2d_relayout.gd`）→ 发 `city_relayouted` 交 GameRoot。**为什么双路订阅**：`building_completed` 是差分信号，游戏时钟路径的 tick 不冲刷差分，只订它正式对局里不实时。**relayout 清场的范围怎么划**：只清上一次按布局搭出来的东西、逐项记账（布局场景域 `placer/hd2d_layout_scene.gd`）——楼卡/背景排/布局道具/地面件/城墙/内景层整组清掉重搭；卡材质账本与门前径/道具实心/杂物占地/地面条带四本账只摘掉上次追加的尾段；角色、相机、天幕、云、环境灯光不归布局管，原样不动。街心恒在原点、已有楼不挪位，站在街上的角色看不出脚下的街变过，只是外圈多出新楼。宿主侧收口：重收地图边界、换新碰撞墙/城门传送带/出口触发器、已在场实体的行走约束、占地网格按新布局封锁、并进城内的野地清场、站进新楼楼基带的人挪到带外。GameRoot 收到信号后收相机与小地图边界、小地图底图重烘、plan 物化补增量（`ConstructionManager.sync_plan_buildings`：新楼补物化、已在场的实体不重建，见 [建筑与聚落.md](../场景与战斗/建筑与聚落.md) §4.3.5）。存档不新增字段——清单本身在存档里，进图现算。
 - **出口**：东西村口 ChunkTrigger（纯代码创建），旅行链注册在 game_root。
 - **设施门控**：`supports_village_facilities()`=false 跳过 2D 建筑设施（仓库/程序化资源点）；`wants_villager_npcs()`=true 照常生成村民——两个门控分开，因为村民不需要 2D 建筑也能干活（见 2.6）。
 - **建筑宿主**：`_setup_building_hosting()`（_ready 尾部）装配 `PlacementGrid`（duck 属性 + WorldAPI 子节点名双契约，覆盖整图含负 cell）、把 3D 前排建筑/杂物/城墙带登记为 blocked（玩家建筑不叠街景）、推导 `building_baseline_offset`（楼排墙脚线中位）与逐格 `get_building_baseline_at`（建造范围压到哪栋楼卡就站那栋的 foot 线——预览/工地/成品与 3D 邻居同线；foot = 516 + z×24，实测 530~574）、补 `BuildMaskLayer`（工地占位/进度条挂载）——建造菜单→选址→占用→落位链在本图全通。建筑视觉为过渡态：2D 程序化外观叠画在画布层（画布在 3D 之上），3D 卡视觉随 plan 物化（10.2）替换。
@@ -537,8 +540,9 @@ offset/limits 变化时手搓漂、变换不会）。
 
 ### 6.4 摆街数据流
 
-- 三种来源与优先级见 §2.2。**plan 契约**：`{cell_w:32, width_cells, tier, seed, buildings[card/def/x/cells/row(0|1|2)/door/z], props[card/x/z/plat], trees}`。
-- **墙线=布局半宽**（width_cells/2）、地图边界=±(半宽+30) 格——width_cells=前排自然跨度+两端墙留边 3 格，所以建筑变多 → 城市扩展 → 墙自动前移，野地资源窗随之露出。
+- 三种来源与优先级见 §2.2。**plan 契约**：`{cell_w:32, width_cells, tier, seed, buildings[card/def/x/cells/row(0|1|2)/door/z], props[card/x/z/plat], trees}`；玩家主街的前排条目另带经济身份 `instance_id/econ_type/storeys`（物化与对账按座号认楼）。
+- **墙线=布局半宽**（width_cells/2）、地图边界=±(半宽+30) 格——width_cells=前排自然跨度+两端墙留边 3 格（玩家主街另有街宽下限＝townlet 名义街宽），所以建筑变多 → 城市扩展 → 墙自动前移，野地资源窗随之露出。
+- **玩家主街按清单生成（`city_gen_live.gd`，`CityGen.generate_from_city`）**：复用同一套管线段——背景排 `_step_background_rows`（跨度跟前排真实楼走：剪影不物化、不上小地图）、街具 `_step_street_props`、组装 `_step_assemble`；不走档位表的分区配额/浮动建筑/前排 2 层补额。卡按经济类型反查（`city_gen_cards.card_for_runtime`）：先取该类型场景家族里的卡，按「层数相当」挑（加层后换更高的卡），同翼邻楼不同卡；家族里没有已烘卡的类型走显式兜底表 `RUNTIME_FALLBACK`（兜底条目的 def 记经济类型本身，不冒借来的家族——防物化时被当成那个家族的楼配错对）。
 - 消费映射：row0=前排（z 契约 0.45~1.3 台面 / 2.4 落地面直接采用）；props 直用；trees 现恒空——野外资源由宿主 resource_gen 算法（群落散布+林区梯度）撒点后 `spawn_nature_card_at` 落卡；**row1=bg1 整排直接消费、row2=bg2 纵深错层**（两排不压同一层；三层背景口径见 §2.2/§6.7）。
 - **背景排适配装填（CityGen `_step_background_rows`）**：每排先做预算收敛——Σ宽+间隙超目标跨度时**预丢弃最宽的非浮动卡**（浮动卡=教堂/法师塔等天际线地标受保护）→ 按中点缩放到 [前线跨度+3, 前线跨度−3] → 保距链式装填并把剩余空间按期望分布摊开（整排铺满目标跨度、整排零重叠、**全程不出墙线**）。产物级修复 `_repair_rows` 只修真重叠（容差 0.02，恰等于 MIN_GAP 的标称间隙经取整不会被误判级联）。
 - **props z/plat 契约（创始人定案：小件全撤、常识重摆）**：**每件道具必须有功能理由**——铁砧/磨刀石=铁匠工位（贴楼）、井=市集聚点、摊/桌/果篮=市集面（两翼展开：摊+果篮右翼、桌左翼）、旗帜=行政楼前（贴楼）、长椅=井旁对置（village 起，聚点语义）、喷泉=镇起广场位（市场锚点侧翼 +9/−9 择空；小村落没喷泉）、路标/里程碑=街口侧翼、灯=沿街照明（周期 8~12 格两侧/两档纵深错位，石/铁柱逐盏轮换）、杂物堆=仓储/生产带占格件（§3.5；盆/筐/花箱等又矮又小的小件全撤不上街）。**随机街具组轮转（长椅/花坛/水龙头等乱点配方）整体删除**。路肩台面带=建筑脚下 z 0.42~1.95，`plat=true` 只在台面带内成立（渲染端 z≥2 强制回路面守卫）。**带语义**：台面带只留"按建筑算"的东西（建筑+杂物占格件+贴楼功能小件），街具铺路面带（远缘 5.8 / 近缘 7.0）。**建筑间杂物与建筑同 Z 带占水平格**（z 按卡自身 footprint 纵深推导、0.42~1.75 内收；CityGen §3.5 塞入分区侧序列随机位置段，随建筑整格排布推挤；占格宽按真实地面占地 footprint[0] 向上取整，卡库缺失兜底 2 格；序列里小概率（9% 一格 / 3% 两格）塞占格空位——占格不出卡的刻意留白）。**同带互斥登记表**：道具/杂物落位即登记 [x0,x1,z]，后放者避让 z 差<1.5 格（PROP_EXCL_BAND）的已放件——道具↔道具零穿模；z 差≥1.5=前后遮挡合法（保留街景层次）；高件另避让门脸建筑段（避让候选先对齐 0.1 格再测，与落盘 snap 同口径）。**杂物进 F3 建筑辅助线**：CityGen 杂物带 `occ_cells` 占格宽字段，proto_hd2d 收进 `get_building_rects()`——双黄线+紫占地带与建筑同口径，碰撞仍走 `_prop_solids` 点障碍。**前排 2 层卡配额**（CityGen §3.7）：townlet 2 / town 5 / burgh 8 / city 9 / capital 14 / metropolis 18，白名单九卡每 def ≤2 张复制补位，档位可得性由分区池守级别窗口。

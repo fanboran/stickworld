@@ -24,11 +24,16 @@ extends RefCounted
 ##   city_gen_dress.gd  第 6~7 段   街具与组装（道具互斥落位/组装修复）
 ## 成街规则（19 §八）横跨选池与排布两段，规则本身另立两份只读域：
 ##   city_gen_street.gd 同卡额度 / 前排排序 / 贴建率四档间距的规则属主
-##   city_gen_cards.gd  卡属性查询层（层数/材质/开间/体量级，卡库元数据优先）
+##   city_gen_cards.gd  卡属性查询层（层数/材质/开间/体量级，卡库元数据优先；经济清单 → 卡的反查）
+##   city_gen_live.gd   清单生成（generate_from_city：主街＝聚落经济清单的投影，不做凑街）
+##
+## 两条生成入口：generate 按档位表铺街（村B / NPC 聚落 / 出图工位）；generate_from_city 按
+## 聚落真实拥有的建筑铺街（玩家主街——街上有几栋楼、什么楼由经济清单决定，19 §九）。
 
 const SeqPlan := preload("res://modules/world/scripts/map/city_gen_seq.gd")
 const StreetLayout := preload("res://modules/world/scripts/map/city_gen_layout.gd")
 const StreetDress := preload("res://modules/world/scripts/map/city_gen_dress.gd")
+const LiveGen := preload("res://modules/world/scripts/map/city_gen_live.gd")
 ## 烘卡元数据检索链经 Hd2dAPI 契约（temp 优先 → 随包镜像兜底；audit_deps 口径
 ## ——跨模块只认 api.gd，不写 hd2d 内部资源路径字符串）
 const _Hd2dAPI := preload("res://modules/hd2d/api.gd")
@@ -120,3 +125,25 @@ static func generate(tier: String, seed_v: int, prop_set: Dictionary = {}) -> Di
 			prop_set, front["placements"], bg["zone_anchor"], int(front["width_cells"]), rng)
 	return StreetDress._step_assemble(tier, seed_v, prop_fp, front["placements"],
 			bg["rows"], props, int(front["width_cells"]))
+
+
+## 按聚落经济清单生成主街（19 §九 规模涌现：楼是建出来的，开局只有它真有的那几栋）。
+## 输出与 generate 同一 layout_data 契约；前排条目另带经济身份 instance_id / econ_type /
+## storeys（物化与对账用）。各段与口径（不做同卡去重 / 街宽下限 / 增量稳定）见 city_gen_live.gd。
+##   left / right：EconomyAPI.get_city_layout() 的两翼，条目 {type, instance_id[, storeys]}，
+##     下标 0 离街心最近（清单就是行政厅的两侧，厅本身不在里面——见 hall）；
+##   hall：街心的行政厅（同构条目），空字典＝无厅，两翼从原点向外排；
+##   tier：街具规则与 plan.tier 取的档（主街沿用宿主 city_tier，不决定楼数）。
+static func generate_from_city(left: Array, right: Array, seed_v: int,
+		prop_set: Dictionary = {}, hall: Dictionary = {}, tier: String = "townlet") -> Dictionary:
+	var widths := card_widths()
+	var meta := card_meta()
+	var prop_fp := prop_footprints()
+	var placed: Dictionary = LiveGen._step_place(left, right, hall, widths, meta)
+	var bg_rng := RandomNumberGenerator.new()
+	bg_rng.seed = seed_v
+	var bg: Dictionary = LiveGen._step_backdrop(tier, placed["placements"], widths, bg_rng)
+	var prop_rng := RandomNumberGenerator.new()
+	prop_rng.seed = seed_v ^ 0x5bd1e995
+	var props: Array = LiveGen._step_props(tier, placed, prop_fp, prop_set, prop_rng)
+	return LiveGen._step_assemble(tier, seed_v, prop_fp, placed, bg["rows"], props)

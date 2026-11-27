@@ -1,31 +1,38 @@
 <script setup>
-import { computed, ref, onMounted, onBeforeUnmount } from "vue";
-import { S, ORG_PANELS, ARTS, person, membersOf, idle,
-         createBlocked, startOrgTask, slotProduct,
-         toggleMobilized, select, stallInfo, wipOf } from "../sim.js";
+import { computed, onMounted, onBeforeUnmount } from "vue";
+import { S, ORG_PANELS, ARTS, person, membersOf, idle, slotProduct, housingCap,
+         toggleMobilized, select, stallInfo, wipOf,
+         conscriptFolk, disbandMilitia, inviteImmigrant, refreshIntel } from "../sim.js";
 
-/* 组织中控台＝业务面板：只放各部门的职能控件与业务数字。
-   不显示人事信息（几个人/长官是谁都不进面板）；人由组织卡上的槽位管。
-   槽位有机构的部门显示该机构的基础控件/数据，详细信息走「进入」到机构自己的面板。
-   卡片平铺、按列数对称排布，一屏放下 */
+/* 业务面板：只放各部门的职能控件与业务数字。不放人事（几个人/长官是谁）、不放组织结构控制
+   （建组织/派人回组织页做）。光杆司令期各职能尽量可操作；槽位有机构时给其基础控件＋进入。 */
 const org = computed(() => (S.sel && S.orgs[S.sel]) || null);
 function close() { select(null); }
 function onKey(e) { if (e.key === "Escape" && org.value) close(); }
 onMounted(() => window.addEventListener("keydown", onKey));
 onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
+const isHall = computed(() => org.value?.kind === "hall");
 const P = computed(() => S.personnel || { auto: "开", adjust: "开" });
 function toggleP(key) {
   if (!S.personnel) S.personnel = { auto: "开", adjust: "开" };
   S.personnel[key] = S.personnel[key] === "关" ? "开" : "关";
 }
-const militia = computed(() => S.people.filter(p => p.folk).length);
+const militia = computed(() => (S.conscript || []).length);
+const literate = computed(() => S.people.filter(p => p.folk && p.skills.includes("识字")).length);
 const milStaffed = computed(() => Object.values(S.orgs).some(o =>
   o.template === "常备军" ? o.slots["军事"].persons.length > 0 : false)
   || !!S.orgs.o01?.slots["军事"]?.persons.length);
-const isHall = computed(() => org.value?.kind === "hall");
+/* 部门在岗（人员顶岗或机构入驻有在编）：无人在岗则该职能控件停用 */
+const duty = fn => {
+  const sl = org.value?.slots?.[fn];
+  return !!sl && (sl.persons.length > 0 ||
+    (sl.institution && S.orgs[sl.institution] && membersOf(S.orgs[sl.institution]) > 0));
+};
+const canInvite = computed(() => (S.res["农作物"] || 0) >= 10 && housingCap() > S.people.length);
+const snapAge = computed(() => S.snap ? Math.max(0, Math.floor(S.hours - S.snap.at)) : null);
 
-/* 运行设置（ORG_PANELS） */
+/* 机构入驻卡的基础控件（机构首项运行设置） */
 const panelsOf = o => (o ? (ORG_PANELS[o.template] || []) : []);
 function choicesOf(o, opt) {
   if (opt.key !== "库存目标") return opt.choices;
@@ -36,7 +43,8 @@ function choicesOf(o, opt) {
 }
 function choose(o, opt, choice) { o.settings[opt.key] = choice; }
 const lacks = c => c[2]?.need && S.res[c[2].need] < 1;
-const panel = o => panelsOf(o)[0] || null;   // 卡片上只放首项基础控件，细节进机构面板
+const instOrgOf = sl => sl.institution ? S.orgs[sl.institution] || null : null;
+const instPanel = sub => (sub ? (panelsOf(sub)[0] || null) : null);
 
 /* 训练营 */
 const traineeId = computed({
@@ -73,14 +81,14 @@ const pileOf = sl => S.buf[(sl.def.terrain || "") + "|" + slotProduct(sl)] || 0;
 const infoOn = sl => sl.persons.length > 0 ||
   (sl.institution && S.orgs[sl.institution] && membersOf(S.orgs[sl.institution]) > 0);
 
-/* 市政厅六职能卡：业务控件＋业务数字 */
+/* 市政厅六职能卡 */
 const HALL_FNS = ["军事", "行政", "生产", "运输", "教育", "情报"];
 const hallCards = computed(() => {
   const o = org.value; if (!o) return [];
   return HALL_FNS.map(fn => ({ key: fn, fn, sl: o.slots[fn] || null })).filter(c => c.sl);
 });
 
-/* 非市政厅：工序卡/采集卡/信息卡/机构卡 + 运行设置卡 + 训练卡 */
+/* 非市政厅：工序/采集/信息/机构卡 + 运行设置卡 + 训练卡 */
 const orgCards = computed(() => {
   const o = org.value; if (!o) return [];
   const out = [];
@@ -95,7 +103,7 @@ const orgCards = computed(() => {
   return out;
 });
 const cards = computed(() => isHall.value ? hallCards.value : orgCards.value);
-/* 列数取对称优先：6 卡走 3×2，8 卡走 4×2，5 卡走 3+2（末行居中） */
+/* 列数取对称优先：6 卡 3×2、8 卡 4×2、奇数末行居中 */
 const cols = computed(() => {
   const n = cards.value.length;
   if (n <= 4) return Math.max(1, n);
@@ -103,10 +111,7 @@ const cols = computed(() => {
   return 4;
 });
 const consoleW = computed(() => cols.value * 188 + (cols.value - 1) * 8 + 30);
-
-/* 机构卡上的基础控件（机构首项运行设置） */
-function instPanel(sub) { return sub ? panel(sub) : null; }
-function instOrgOf(sl) { return sl.institution ? S.orgs[sl.institution] || null : null; }
+const INTAKE = ["原木", "铁矿", "农作物"];
 </script>
 
 <template>
@@ -119,67 +124,67 @@ function instOrgOf(sl) { return sl.institution ? S.orgs[sl.institution] || null 
         <button class="cx" title="关闭（Esc）" @click="close">×</button>
       </div>
       <div class="cards">
-        <!-- 市政厅六职能 -->
+        <!-- 市政厅六职能：光杆司令期可用功能 + 机构基础控件 -->
         <template v-if="isHall">
           <div v-for="c in hallCards" :key="c.key" class="card">
-            <div class="ct"><i class="dot" :class="'p-' + (c.sl.def.pos || 'run')"></i>{{ c.fn }}</div>
-            <!-- 军事 -->
+            <div class="ct"><i class="dot" :class="'p-' + (c.sl.def.pos || 'run')"></i>{{ c.fn }}
+              <span v-if="!duty(c.fn)" class="st right">无人</span></div>
+            <!-- 军事：征召/遣散/清点民兵/动员；常备军入驻给兵役制度 -->
             <template v-if="c.fn === '军事'">
               <div class="num">{{ militia }}<span class="lab">民兵</span></div>
               <div class="btns">
+                <button class="mini" :disabled="!duty('军事') || !idle().length" @click="conscriptFolk()">征召</button>
+                <button class="mini" :disabled="!duty('军事') || !militia" @click="disbandMilitia()">遣散</button>
                 <button class="mini" :class="{ on: S.mobilized }" :disabled="!milStaffed"
-                        @click="toggleMobilized()">{{ S.mobilized ? "解除动员" : "动员" }}</button>
-                <span class="st">{{ S.mobilized ? "战备" : "平时" }}</span>
+                        @click="toggleMobilized()">{{ S.mobilized ? "解除" : "动员" }}</button>
               </div>
-              <div class="btns" v-if="instOrgOf(c.sl) && instPanel(instOrgOf(c.sl))">
-                <button v-for="ch in choicesOf(instOrgOf(c.sl), instPanel(instOrgOf(c.sl)))" :key="ch[0]" class="mini tiny"
-                        :class="{ on: instOrgOf(c.sl).settings[instPanel(instOrgOf(c.sl)).key] === ch[0] }"
-                        @click="choose(instOrgOf(c.sl), instPanel(instOrgOf(c.sl)), ch[0])">{{ ch[0] }}</button>
-              </div>
-              <button v-if="instOrgOf(c.sl)" class="mini wide" @click="select(c.sl.institution)">进入常备军</button>
-              <button v-else class="mini wide" :disabled="!!createBlocked('常备军')"
-                      :title="createBlocked('常备军') || '槽内经办人读条 3 时建出常备军'"
-                      @click="startOrgTask(org.id, '军事', '常备军')">构筑常备军</button>
-            </template>
-            <!-- 行政 -->
-            <template v-else-if="c.fn === '行政'">
-              <div class="num">{{ idle().length }}<span class="lab">待业</span></div>
-              <div class="btns">
-                <button class="mini" :class="{ on: P.auto !== '关' }" @click="toggleP('auto')">补员 · {{ P.auto }}</button>
-                <button class="mini" :class="{ on: P.adjust !== '关' }" @click="toggleP('adjust')">调剂 · {{ P.adjust }}</button>
-              </div>
-              <button v-if="instOrgOf(c.sl)" class="mini wide" @click="select(c.sl.institution)">进入人事局</button>
-              <button v-else class="mini wide" :disabled="!!createBlocked('人事局') || !c.sl.persons.length"
-                      :title="createBlocked('人事局') || '槽内经办人读条 3 时建出人事局'"
-                      @click="startOrgTask(org.id, '行政', '人事局')">构筑人事局</button>
-            </template>
-            <!-- 生产 -->
-            <template v-else-if="c.fn === '生产'">
-              <div class="num">{{ S.buildOrders.length }}<span class="lab">在建建造单</span></div>
-              <button v-if="instOrgOf(c.sl)" class="mini wide" @click="select(c.sl.institution)">进入生产局</button>
-              <button v-else class="mini wide" :disabled="!!createBlocked('生产局') || !c.sl.persons.length"
-                      :title="createBlocked('生产局') || '槽内经办人读条 3 时建出生产局'"
-                      @click="startOrgTask(org.id, '生产', '生产局')">构筑生产局</button>
-            </template>
-            <!-- 运输 -->
-            <template v-else-if="c.fn === '运输'">
+              <div class="st">{{ S.mobilized ? "战备：产率减半" : "平时" }}</div>
               <template v-if="instOrgOf(c.sl)">
-                <div class="num">{{ instOrgOf(c.sl).settings["载具"] || "人力" }}<span class="lab">载具</span></div>
                 <div class="btns" v-if="instPanel(instOrgOf(c.sl))">
                   <button v-for="ch in choicesOf(instOrgOf(c.sl), instPanel(instOrgOf(c.sl)))" :key="ch[0]" class="mini tiny"
                           :class="{ on: instOrgOf(c.sl).settings[instPanel(instOrgOf(c.sl)).key] === ch[0] }"
-                          :disabled="lacks(ch)" @click="choose(instOrgOf(c.sl), instPanel(instOrgOf(c.sl)), ch[0])">{{ ch[0] }}</button>
+                          @click="choose(instOrgOf(c.sl), instPanel(instOrgOf(c.sl)), ch[0])">{{ ch[0] }}</button>
                 </div>
-                <button class="mini wide" @click="select(c.sl.institution)">进入运输队</button>
+                <button class="mini wide" @click="select(c.sl.institution)">进入常备军</button>
               </template>
-              <button v-else class="mini wide" :disabled="!!createBlocked('运输队') || !c.sl.persons.length"
-                      :title="createBlocked('运输队') || '槽内经办人读条 3 时建出运输队'"
-                      @click="startOrgTask(org.id, '运输', '运输队')">构筑运输队</button>
             </template>
-            <!-- 教育 -->
+            <!-- 行政：补员/调剂/招揽移民 -->
+            <template v-else-if="c.fn === '行政'">
+              <div class="num">{{ idle().length }}<span class="lab">待业</span></div>
+              <div class="btns">
+                <button class="mini" :class="{ on: P.auto !== '关' }" :disabled="!duty('行政')" @click="toggleP('auto')">补员 · {{ P.auto }}</button>
+                <button class="mini" :class="{ on: P.adjust !== '关' }" :disabled="!duty('行政')" @click="toggleP('adjust')">调剂 · {{ P.adjust }}</button>
+              </div>
+              <button class="mini wide" :disabled="!duty('行政') || !canInvite" title="空床＋安家口粮 10"
+                      @click="inviteImmigrant()">招揽移民（粮 10）</button>
+              <button v-if="instOrgOf(c.sl)" class="mini wide" @click="select(c.sl.institution)">进入人事局</button>
+            </template>
+            <!-- 生产：泛采集督办（散工去向）+ 在建单数 -->
+            <template v-else-if="c.fn === '生产'">
+              <div class="num">{{ S.buildOrders.length }}<span class="lab">在建建造单</span></div>
+              <div class="btns">
+                <button v-for="l in ['均匀', '原木', '铁矿', '农作物']" :key="l" class="mini tiny"
+                        :class="{ on: S.idleLine === l }" :disabled="!duty('生产')"
+                        @click="S.idleLine = l">{{ l }}</button>
+              </div>
+              <div class="st">散工去向（生产槽在编时泛采集 0.4/人时）</div>
+              <button v-if="instOrgOf(c.sl)" class="mini wide" @click="select(c.sl.institution)">进入生产局</button>
+            </template>
+            <!-- 运输：收货政策（机构入驻给载具） -->
+            <template v-else-if="c.fn === '运输'">
+              <div class="btns">
+                <button v-for="r in INTAKE" :key="r" class="mini tiny" :class="{ on: S.intake[r] }"
+                        :disabled="!duty('运输')" @click="S.intake[r] = !S.intake[r]">{{ r }}{{ S.intake[r] ? "·收" : "·停" }}</button>
+              </div>
+              <div class="st">{{ instOrgOf(c.sl) ? "载具 " + (instOrgOf(c.sl).settings["载具"] || "人力") : "收货开关：产出先堆产地，开的线才回运" }}</div>
+              <button v-if="instOrgOf(c.sl)" class="mini wide" @click="select(c.sl.institution)">进入运输队</button>
+            </template>
+            <!-- 教育：识字班 + 识字人数（机构入驻给选题） -->
             <template v-else-if="c.fn === '教育'">
+              <div class="num">{{ literate }}<span class="lab">识字村民</span></div>
+              <button class="mini" :class="{ on: S.school }" :disabled="!duty('教育')"
+                      @click="S.school = !S.school">识字班 · {{ S.school ? "开" : "关" }}</button>
               <template v-if="instOrgOf(c.sl)">
-                <div class="num sm">{{ instOrgOf(c.sl).settings["选题"] || "—" }}<span class="lab">选题</span></div>
                 <div class="btns" v-if="instPanel(instOrgOf(c.sl))">
                   <button v-for="ch in choicesOf(instOrgOf(c.sl), instPanel(instOrgOf(c.sl)))" :key="ch[0]" class="mini tiny"
                           :class="{ on: instOrgOf(c.sl).settings[instPanel(instOrgOf(c.sl)).key] === ch[0] }"
@@ -187,17 +192,12 @@ function instOrgOf(sl) { return sl.institution ? S.orgs[sl.institution] || null 
                 </div>
                 <button class="mini wide" @click="select(c.sl.institution)">进入科研院</button>
               </template>
-              <button v-else class="mini wide" :disabled="!!createBlocked('科研院') || !c.sl.persons.length"
-                      :title="createBlocked('科研院') || '槽内经办人读条 3 时建出科研院'"
-                      @click="startOrgTask(org.id, '教育', '科研院')">构筑科研院</button>
             </template>
-            <!-- 情报 -->
+            <!-- 情报：手动汇总 + 快照龄（机构入驻给自动更新） -->
             <template v-else-if="c.fn === '情报'">
-              <div class="num sm">{{ instOrgOf(c.sl) ? "更新中" : "停更" }}<span class="lab">一站式总览</span></div>
+              <div class="num sm">{{ snapAge === null ? "无快照" : snapAge + " 时前" }}<span class="lab">总览</span></div>
+              <button class="mini" :disabled="!duty('情报')" @click="refreshIntel()">汇总一次</button>
               <button v-if="instOrgOf(c.sl)" class="mini wide" @click="select(c.sl.institution)">进入情报局</button>
-              <button v-else class="mini wide" :disabled="!!createBlocked('情报局') || !c.sl.persons.length"
-                      :title="createBlocked('情报局') || '槽内经办人读条 3 时建出情报局'"
-                      @click="startOrgTask(org.id, '情报', '情报局')">构筑情报局</button>
             </template>
           </div>
         </template>
@@ -271,7 +271,6 @@ function instOrgOf(sl) { return sl.institution ? S.orgs[sl.institution] || null 
 <style scoped>
 .cmask { position: fixed; inset: 0; background: #0008; z-index: 50;
          display: flex; align-items: center; justify-content: center; }
-/* 业务面板：宽度按列数算，卡片等宽等高，末行居中——左右对称 */
 .console { display: flex; flex-direction: column; max-width: 94vw; max-height: 92vh;
            background: var(--panel2); border: 1px solid var(--line2); border-radius: 10px;
            box-shadow: 0 18px 60px #000b; overflow: hidden; }

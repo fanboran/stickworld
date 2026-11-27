@@ -358,6 +358,8 @@ export const S = reactive({
   people: [], orgs: {}, order: [],
   res: {}, buf: {}, wip: {}, buildings: {}, buildOrders: [],
   mobilized: false, borrows: {},
+  personnel: { auto: "开", adjust: "开" },   // 人事补员/调剂（行政职能）
+  conscript: [], idleLine: "均匀", school: false, schoolCd: 0,   // 民兵名册/散工去向/识字班
   sel: null, selSlot: null, feed: [], rates: {}, snap: null,
   orgTasks: [],
   cityL: [], cityR: [], citySat: [], autoCd: 0, popCd: 0, seed: 0, wear: { cart: 0, sword: 0 },
@@ -377,6 +379,7 @@ export function reset(seed) {
     buf: {}, wip: {}, buildings: {}, buildOrders: [],
     mobilized: false, borrows: {},
     personnel: { auto: "开", adjust: "开" },   // 人事补员/调剂开关（行政官的指挥项，见 tick ⑥′）
+    conscript: [], idleLine: "均匀", school: false, schoolCd: 0,   // 民兵名册/散工去向/识字班（光杆司令期的部门职能）
     sel: null, selSlot: null, feed: [], rates: {}, snap: null,
     orgTasks: [], cityL: [], cityR: [], citySat: [], autoCd: 0, popCd: 0, seed: 0, wear: { cart: 0, sword: 0 },
     intake: { "原木": false, "铁矿": false, "农作物": false },   // 收货政策默认全关（裁决34）：产出先堆产地空地
@@ -545,7 +548,7 @@ function mulberry32(a) {   // 轻量确定性 PRNG：同 seed 同布局（复现
 export const CIRC = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨"];   // 建筑实例枚举（区分座，非命名）
 export const circ = i => CIRC[i] ?? String(i + 1);   // 第 10 座起退化为数字（实测 30 座民居时 ①~⑨ 溢出显 undefined）
 export const person = pid => S.people.find(p => p.id === pid);
-export const idle = () => S.people.filter(p => !p.org);
+export const idle = () => S.people.filter(p => !p.org && !(S.conscript || []).includes(p.id));   // 民兵名册在编者不算待业
 /* 矿井卫星区：可在矿洞处建的分布式仓库——矿堆容 +80/座，且集中整批短驳（无仓则从矿口远背主城）；
    采矿队·支护架坑木拓宽堆场（+20/人） */
 export const satWarehouses = () => (S.citySat || []).filter(e => e.b === "仓库").length;
@@ -730,6 +733,32 @@ export function slotArt(o, fn) {
 export function toggleMobilized() {
   S.mobilized = !S.mobilized;
   feed(S.mobilized ? "动员令下：转入战备，产率减半" : "解除动员，回到生产", S.mobilized ? "warn" : "good");
+}
+/* 军事·征召/遣散（光杆司令期动员官职能）：把待业村民编入民兵名册，或解散回待业 */
+export function conscriptFolk() {
+  const ids = idle().filter(p => p.folk).map(p => p.id);
+  if (!ids.length) { feed("无待业村民可征召", "bad"); return; }
+  (S.conscript ||= []).push(...ids);
+  feed(`征召：${ids.length} 名村民编入民兵名册（不占待业，可遣散）`, "good");
+}
+export function disbandMilitia() {
+  const n = (S.conscript || []).length;
+  if (!n) return;
+  S.conscript = [];
+  feed(`遣散民兵 ${n} 人，回待业`, "good");
+}
+/* 行政·招揽移民（光杆司令期行政职能）：空床＋安家口粮 10 换一名外来匠人（裁决31） */
+export function inviteImmigrant() {
+  if (housingCap() <= S.people.length) { feed("无空床——先建民居", "bad"); return; }
+  if ((S.res["农作物"] || 0) < 10) { feed("安家口粮不足（需农作物 10）", "bad"); return; }
+  S.res["农作物"] -= 10;
+  addImmigrant();
+  feed("招揽移民：付安家口粮 10，一名外来匠人入城", "good");
+}
+/* 情报·手动汇总（光杆司令期情报职能）：把当下实况抄成一份总览快照 */
+export function refreshIntel() {
+  S.snap = collectSnap();
+  feed("情报汇总：一站式总览已手动刷新", "good");
 }
 /* 个体属性系数（17 号域，占位带宽 ±20%）：采集/搬运吃 str、工序吃 cft——力大气粗/手巧活细的物理差异 */
 const attrAvg = (pids, key) => {
@@ -981,7 +1010,8 @@ export function cityLayout() {
    不背跨版本迁移包袱；版本不符时静默清档，页面按新开局走 */
 const SAVE_VERSION = 3;
 const SAVE_FIELDS = ["hours", "seq", "people", "orgs", "res", "buf", "wip", "buildings",
-                     "buildOrders", "orgTasks", "cityL", "cityR", "citySat", "mobilized", "seed", "knobs", "popCd", "autoCd", "order", "wear", "intake", "personnel"];
+                     "buildOrders", "orgTasks", "cityL", "cityR", "citySat", "mobilized", "seed", "knobs", "popCd", "autoCd", "order", "wear", "intake", "personnel",
+                     "conscript", "idleLine", "school", "schoolCd"];
 export function saveState() {
   const data = { v: SAVE_VERSION }; for (const k of SAVE_FIELDS) data[k] = S[k];
   try { localStorage.setItem("orgsim.save", JSON.stringify(data)); } catch {}
@@ -1105,11 +1135,14 @@ export function advance(dt) {
     }
   }
   // ②′ 生产局·采集兜底：无专门队时的泛采集（0.4/人时，均摊到仍有余量的缓冲堆）
+  //     光杆司令期市长（生产槽）亲自督办：生产槽在编同样提供这一档泛采集，散工去向可指定线
   const dept = Object.values(S.orgs).find(x => x.template === "生产局");
-  const deptGatherers = dept ? (dept.slots["采集"]?.persons.length || 0) : 0;
+  const hallProd = S.orgs.o01?.slots["生产"]?.persons.length || 0;
+  const deptGatherers = (dept ? (dept.slots["采集"]?.persons.length || 0) : 0) + hallProd;
   if (deptGatherers) {
     const amt = K.deptGather * deptGatherers * mult * dt;
-    const keys0 = Object.keys(S.buf);
+    const line = S.idleLine && S.idleLine !== "均匀" ? S.idleLine : "";
+    const keys0 = Object.keys(S.buf).filter(k => !line || k.split("|")[1] === line);
     if (keys0.length) {   // 散工兜底：均摊进各线场地堆（矿堆满则该线自然截断）
       const per = amt / keys0.length;
       for (const k of keys0) {
@@ -1321,7 +1354,7 @@ export function advance(dt) {
       S.autoCd = (S.autoCd || 0) + dt;
       if (S.autoCd >= 8 / nHR) {   // 在编越多补得越勤（行政槽一岗 + 人事局每岗）
         S.autoCd = 0;
-        let pid = S.people.find(x => !x.org)?.id;
+        let pid = idle()[0]?.id;
         if (!pid && P.adjust !== "关") {   // 无闲人：从多人非必须岗匀一人（人事调剂的职责；保留至少一人不动 must 岗）
           let src = null;
           for (const o of Object.values(S.orgs))
@@ -1360,6 +1393,19 @@ export function advance(dt) {
         }
       }
     }
+    /* 教育·识字班（光杆司令期教育槽职能）：教育槽在岗时每 16 时教一名不会识字的村民——
+       关掉即停；无学员时不计时 */
+    const edu = S.orgs.o01?.slots["教育"];
+    const eduOn = !!edu && (edu.persons.length > 0 ||
+      (edu.institution && S.orgs[edu.institution] && membersOf(S.orgs[edu.institution]) > 0));
+    if (S.school && eduOn) {
+      S.schoolCd = (S.schoolCd || 0) + dt;
+      if (S.schoolCd >= 16) {
+        const pupil = S.people.find(p => p.folk && !p.skills.includes("识字"));
+        if (pupil) { S.schoolCd = 0; pupil.skills.push("识字"); feed(`识字班：${pupil.name} 学会识字`, "good"); }
+        else S.schoolCd = 16;
+      }
+    } else if (!S.school) S.schoolCd = 0;
     const eng = Object.values(S.orgs).find(x => x.template === "工程队");
     const whBill = shellBill("仓库");
     if (eng && eng.settings["自动扩建"] === "开" && S.buildings["仓库"]?.length
@@ -1385,7 +1431,7 @@ export function advance(dt) {
     for (const p of [...S.people]) {
       if (p.org) { p.idleT = 0; continue; }
       p.idleT = (p.idleT || 0) + dt;
-      if (p.folk && p.idleT >= 72) {
+      if (p.folk && p.idleT >= 72 && !(S.conscript || []).includes(p.id)) {
         S.people.splice(S.people.indexOf(p), 1);
         feed(`离乡谋生：闲置三天没活干，${p.name}出城去了（有活干有人留）`, "warn");
       }

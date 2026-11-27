@@ -2,7 +2,7 @@
 import { computed, ref } from "vue";
 import { S, BUILDINGS, circ, person, membersOf, wipOf, orgEquip, stepDesc, slotProduct,
          idle, select, delOrg, feed, slotCap, stallInfo, putBest,
-         commonArts, orgLeader, orgLeadSlot, postTitle } from "../sim.js";
+         commonArts, orgLeader, orgLeadSlot } from "../sim.js";
 
 const host = computed(() => {
   const h = {};
@@ -52,47 +52,35 @@ function chipName(pid) { return person(pid)?.name || "?"; }
 /* 人人都会的技能不显示（基线＝村民交集，sim.commonArts）——悬停个体档只列差异，不再人人拖长串 */
 const common = computed(() => commonArts());
 const extraArts = p => (p?.skills || []).filter(a => !common.value.includes(a));
-/* 同名在编聚合显示：同质化槽一颗「伐木×3」芯片；芯片label＝岗位称谓（顶岗即任该职，
-   点名角色保留本名）；悬停见个体档（真名/属性/差异技能） */
-function chipsOf(slot, o, fn) {
+/* 同名在编聚合显示：同质化槽一颗「阿石×3」芯片；悬停见个体档（属性/差异技能） */
+function chipsOf(slot) {
   const m = new Map();
   for (const pid of slot.persons) {
     const p = person(pid);
-    const label = postTitle(o, fn, p) || "?";
-    const prev = m.get(label) || { c: 0, det: [] };
+    const n = p?.name || "?";
+    const prev = m.get(n) || { c: 0, det: [] };
     prev.c += 1;
     const ex = extraArts(p);
     prev.det.push(`${p?.name} 力${p?.attr.str} 智${p?.attr.int} 敏${p?.attr.agi} 巧${p?.attr.cft} 组${p?.attr.cmd}${ex.length ? "｜会" + ex.join("/") : ""}`);
-    m.set(label, prev);
+    m.set(n, prev);
   }
-  return [...m].map(([n, v]) => ({ label: v.c > 1 ? `${n}×${v.c}` : n, title: v.det.join("\n") }))
-    /* 岗位名与芯片同名的（伐木/锯解一类）不重复出芯片——行上槽名与人数已表意；
-       市政厅官职（行政官…）与点名角色照常出芯片 */
-    .filter(c => c.label.split("×")[0] !== fn);
+  return [...m].map(([n, v]) => ({ label: v.c > 1 ? `${n}×${v.c}` : n, title: v.det.join("\n") }));
 }
-/* 机构槽：显示下级组织与其长官——长官＝该组织在上级槽位中的代表（桥梁）；
-   长官以岗位称谓示人（锯木坊长官＝★锯解，而不是一片「村民」） */
-function leadFnOf(org) {
-  const lead = orgLeadSlot(org);
-  return lead ? (Object.keys(org.slots).find(k => org.slots[k] === lead) || "") : "";
-}
+/* 机构槽：显示下级组织与其长官——长官＝该组织在上级槽位中的代表（桥梁） */
 function orgChipTitle(id) {
   const o = S.orgs[id]; if (!o) return "";
   const lead = orgLeadSlot(o), ld = orgLeader(id);
   const loc = o.bldg ? `驻${o.bldg.b}${circ(o.bldg.idx)}` : (o.bldgType ? `缺${o.bldgType}` : "");
-  const leadTxt = ld ? `长官 ${postTitle(o, leadFnOf(o), ld)}`
+  const leadTxt = ld ? `长官 ${ld.name}`
     : (lead?.institution ? `长官位由 ${S.orgs[lead.institution]?.name || "下级机构"} 顶替` : "长官岗空缺");
   return `${o.name}：在编 ${membersOf(o)}${loc ? " · " + loc : ""}｜${leadTxt}——下级组织在上级槽位中的代表`;
 }
-/* 长官芯片：有长官显示其岗位称谓；person 长官位空着显示缺员；长官位被机构顶替则不出芯片（不误报） */
+/* 长官芯片：有长官显示其人；person 长官位空着显示缺员；长官位被机构顶替则不出芯片（不误报） */
 function leadChip(id) {
   const o = S.orgs[id]; if (!o) return null;
   const ld = orgLeader(id), lead = orgLeadSlot(o);
-  if (ld) {
-    const title = postTitle(o, leadFnOf(o), ld);
-    return { label: "★" + title, empty: false,
-      title: `${title}：${o.name}长官——本组织在上级槽位中的代表（桥梁）` };
-  }
+  if (ld) return { label: "★" + ld.name, empty: false,
+    title: `${ld.name}：${o.name}长官——本组织在上级槽位中的代表（桥梁）` };
   if (lead && !lead.institution) return { label: "★缺长官", empty: true,
     title: `长官岗（${lead.def.fn}）空缺——构筑时的经办人会自动转任长官` };
   return null;
@@ -158,7 +146,7 @@ function askDel(id) {
             <span v-if="slot.def.homog" class="cnt">{{ slot.persons.length }}/{{ slotCap(o, slot) }}</span>
             <span v-else-if="slot.def.step !== undefined && slot.persons.length" class="cnt">{{ slot.persons.length }}人</span>   <!-- 工序槽一设备多班：n:1 非工位上限 -->
             <template v-if="slot.persons.length || slot.institution">
-              <span v-for="c in chipsOf(slot, o, fn)" :key="c.label" class="chip" :title="c.title">{{ c.label }}</span>
+              <span v-for="c in chipsOf(slot)" :key="c.label" class="chip" :title="c.title">{{ c.label }}</span>
               <!-- 机构入驻：显示组织本体＋其长官（长官＝本组织在上级槽位中的代表，桥接两级） -->
               <template v-if="slot.institution">
                 <span class="chip orgchip" :title="orgChipTitle(slot.institution)">{{ S.orgs[slot.institution]?.name || "?" }}</span>

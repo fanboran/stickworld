@@ -19,7 +19,7 @@ const staffed = computed(() => S.people.length - idle().length);
 const milStaffed = computed(() => Object.values(S.orgs).some(o =>
   o.template === "常备军" ? o.slots["军事"].persons.length > 0 : false) ||
   (S.orgs.o01 && S.orgs.o01.slots["军事"].persons.length > 0));
-const militia = computed(() => S.mobilized ? S.people.filter(p => p.name.startsWith("村民")).length : 0);
+const militia = computed(() => S.mobilized ? S.people.filter(p => p.folk).length : 0);
 /* 动员令＝sim 单一入口（页头快捷入口与槽详情里的动员官命令同源） */
 const toggleMob = toggleMobilized;
 /* 右侧栏（指令面板）VSCode 式拖拽调宽：左缘手柄，双击复位（解构成顶层 ref——模板自动解包只对顶层生效） */

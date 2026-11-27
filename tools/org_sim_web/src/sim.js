@@ -634,21 +634,28 @@ export const ARTS = ["木工", "锻造", "制药", "冶炼", "识字"];   // 技
 const ART_RATE = { "木工": .25, "锻造": .25, "制药": .2, "冶炼": .2, "识字": .15 };
 /* 移民（裁决31：人口增长＝移民吸引，新生儿不做）：外来成年匠人概率更高、属性 3~9 */
 const ART_RATE_MIG = { "木工": .35, "锻造": .35, "制药": .25, "冶炼": .25, "识字": .2 };
-/* 「人人都会」技能基线＝当前全体村民的交集：显示层只列差异技能（徽标/悬停档/名册同口径），
+/* 「人人都会」技能基线＝当前全体普通村民的交集：显示层只列差异技能（徽标/悬停档/名册同口径），
    开局创始班底技能全有 → 全员无徽标；移民带来残缺技能集后交集自然收窄，差异自动显形。
-   你/动员官等点名角色不算村民，个人档案照常显示各自实际技能。 */
+   你/动员官等点名角色不算普通村民，个人档案照常显示各自实际技能。 */
 export function commonArts() {
-  const folk = S.people.filter(p => p.name === "村民");
+  const folk = S.people.filter(p => p.folk);
   if (!folk.length) return [];
   return ARTS.filter(a => folk.every(p => p.skills.includes(a)));
 }
+/* 人名池（sim 占位）：通用两字小名、无编号——正式人名归 18 号提案；同名照常聚合（裁决7） */
+const NAME_POOL = ["阿石", "阿木", "阿水", "阿禾", "阿田", "阿山", "阿河", "阿林", "阿果", "阿满",
+                   "石头", "木生", "水生", "土根", "铁柱", "麦生", "冬生", "春生", "大壮", "小满",
+                   "豆子", "阿福", "阿平", "阿安", "阿乐", "阿桥", "阿仓", "阿灯", "阿磨", "阿夯",
+                   "阿窑", "阿苇", "阿杏", "阿枣", "阿米", "阿豆", "阿根", "阿栓", "阿锁", "阿旺"];
 export function addPersonRaw(name, fixed) {
+  const folk = name === "村民";   // 普通村民：起名入册（folk 标记供技能基线/离乡/民兵等口径用）
   S.seq.p += 1;
   const r = mulberry32(((S.seed || 1) * 7919 + S.seq.p * 104729) | 0);
+  const nm = folk ? NAME_POOL[Math.floor(r() * NAME_POOL.length)] : name;
   const roll = () => 2 + Math.floor(r() * 7);   // 2~8（出生分布占位：偏低起、可训练至上限）
   const attr = fixed?.attr || { str: roll(), int: roll(), agi: roll(), cft: roll(), cmd: roll() };
   const skills = fixed?.skills ?? ARTS.filter(a => r() < (ART_RATE[a] || .2));
-  S.people.push({ id: "p" + String(S.seq.p).padStart(2, "0"), name, org: "", attr, skills });
+  S.people.push({ id: "p" + String(S.seq.p).padStart(2, "0"), name: nm, folk, org: "", attr, skills });
 }
 /* 移民入住：成年档案（属性 3~9、匠艺概率高于本地出生）——城里活多、有床位有口粮才来投 */
 export function addImmigrant() {
@@ -656,7 +663,8 @@ export function addImmigrant() {
   const r = mulberry32(((S.seed || 1) * 7919 + S.seq.p * 104729) | 0);
   const roll = () => 3 + Math.floor(r() * 7);
   const skills = ARTS.filter(a => r() < (ART_RATE_MIG[a] || .2));
-  S.people.push({ id: "p" + String(S.seq.p).padStart(2, "0"), name: "村民", org: "",
+  S.people.push({ id: "p" + String(S.seq.p).padStart(2, "0"),
+                  name: NAME_POOL[Math.floor(r() * NAME_POOL.length)], folk: true, org: "",
                   attr: { str: roll(), int: roll(), agi: roll(), cft: roll(), cmd: roll() }, skills });
 }
 export const membersHave = (o, art) => Object.values(o.slots).some(sl =>
@@ -716,15 +724,6 @@ export function slotArt(o, fn) {
   const slot = o?.slots?.[fn];
   if (!slot || slot.def.step === undefined) return "";
   return o.steps?.[slot.def.step]?.art || "";
-}
-/* 岗位称谓：人员顶岗即任该职——市政厅七槽各有官职（动员官/行政官…），其余组织以岗位名为职；
-   点名角色（你/动员官等非「村民」）保留本名。显示层用它替代一片「村民」，个体档案看悬停 */
-export const HALL_TITLES = { "市长": "市长", "军事": "动员官", "行政": "行政官",
-                             "生产": "生产官", "运输": "运输官", "教育": "教育官", "情报": "情报官" };
-export function postTitle(o, fn, p) {
-  if (p?.name && p.name !== "村民") return p.name;
-  if (o?.kind === "hall" && HALL_TITLES[fn]) return HALL_TITLES[fn];
-  return fn;
 }
 /* 动员令：耕战一体——市政厅军事槽或常备军军事槽在编即可动员（按钮门禁在页面侧判断），
    战备＝全体产率减半（见 tick 的 mobilized 分支） */
@@ -980,7 +979,7 @@ export function cityLayout() {
 /* ── 存档（localStorage）：一局核心字段——刷新/关页不丢城；重开按钮清档 ── */
 /* 存档版本：开发期机制大改（开局七槽满员、人事指令开关等）后旧档直接作废重开——
    不背跨版本迁移包袱；版本不符时静默清档，页面按新开局走 */
-const SAVE_VERSION = 2;
+const SAVE_VERSION = 3;
 const SAVE_FIELDS = ["hours", "seq", "people", "orgs", "res", "buf", "wip", "buildings",
                      "buildOrders", "orgTasks", "cityL", "cityR", "citySat", "mobilized", "seed", "knobs", "popCd", "autoCd", "order", "wear", "intake", "personnel"];
 export function saveState() {
@@ -1356,7 +1355,7 @@ export function advance(dt) {
                 target = { o, sl, fn };
           if (target) {
             target.sl.persons.push(pid); person(pid).org = target.o.id;
-            feed(`人事补员：${target.o.name}「${target.fn}」补进 ${postTitle(target.o, target.fn, person(pid))}`, "good");
+            feed(`人事补员：${target.o.name}「${target.fn}」补进 ${person(pid).name}`, "good");
           }
         }
       }
@@ -1386,9 +1385,9 @@ export function advance(dt) {
     for (const p of [...S.people]) {
       if (p.org) { p.idleT = 0; continue; }
       p.idleT = (p.idleT || 0) + dt;
-      if (p.name === "村民" && p.idleT >= 72) {
+      if (p.folk && p.idleT >= 72) {
         S.people.splice(S.people.indexOf(p), 1);
-        feed(`离乡谋生：闲置三天没活干，一名村民出城去了（有活干有人留）`, "warn");
+        feed(`离乡谋生：闲置三天没活干，${p.name}出城去了（有活干有人留）`, "warn");
       }
     }
     /* 常备兵操练军械磨损（物理 sink）：每 150 时需换装 1 剑——军需岗在编才办领用（无人/无剑＝登记警告，不叠加惩罚） */
@@ -1547,8 +1546,7 @@ export function putPerson(orgId, fn, pid) {
   if (d.homog && slot.persons.length >= slotCap(o, slot)) { feed(`「${fn}」坑位已满（${slotCap(o, slot)}，随仓库规模变动）`, "bad"); return; }
   if (slot.institution) { feed(`${o.name}「${fn}」撤出机构，改为人员顶岗`); slot.institution = ""; }
   slot.persons.push(pid); person(pid).org = orgId;
-  const who = postTitle(o, fn, person(pid));
-  feed(`${who === fn ? person(pid).name : who} 入 ${o.name}「${fn}」槽（在编）`, "good");
+  feed(`${person(pid).name} 入 ${o.name}「${fn}」槽（在编）`, "good");
 }
 export function pullPersons(orgId, fn) {
   const slot = S.orgs[orgId]?.slots[fn]; if (!slot) return;

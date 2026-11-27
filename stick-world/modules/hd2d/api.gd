@@ -21,8 +21,13 @@ const WORLD_SCENE: PackedScene = preload("res://modules/hd2d/scenes/hd2d_world.t
 ## gitignored——各检出里那份常常是旧的）。**默认随包镜像优先**；设环境变量 STICK_BAKE_PREVIEW=1
 ## 才进入预览模式、烘焙工作区优先（烘完还没入库，先看效果）。
 ## 元数据（hd2d_world._load_meta_json、CityGen 布局生成的卡宽/道具表）与贴图（hd2d_world._tex_abs、
-## hd2d_cards._card_image）同受这一个开关控制、同序。新机器没有 temp/ 时自然只读镜像。
+## hd2d_cards._card_image）同受这一个开关控制、同序——「谁优先」只在本文件判，两条链都从这里走。
+## 新机器没有 temp/ 时自然只读镜像。
 const BAKE_PREVIEW_ENV: String = "STICK_BAKE_PREVIEW"
+
+## 已提示过「工作区与镜像不一致」的元数据路径（进程级去重：只存字符串键，进程存活期常驻，
+## 不持有节点 / 资源引用）
+static var _mismatch_warned: Dictionary = {}
 
 
 ## 是否预览模式（烘焙工作区优先）。读环境变量，每次调用现读，不做进程级缓存
@@ -39,6 +44,59 @@ static func meta_json_paths(rel: String) -> PackedStringArray:
 	if bake_preview():
 		return PackedStringArray([workspace, mirror])
 	return PackedStringArray([mirror, workspace])
+
+
+## 读元数据 JSON 数组：走 meta_json_paths，首个命中即用；有文件但解析不出数组 → push_error、返回空数组；
+## 一个文件都没有 → 返回空数组（缺不缺由调用侧判，CityGen 有自己的兜底表）。
+## 默认模式下两份都在而内容不同 → push_warning（每个路径每进程一次）：工作区那份不再遮住镜像，
+## 要看刚烘的卡得开预览模式。
+static func load_meta(rel: String) -> Array:
+	var paths := meta_json_paths(rel)
+	for p: String in paths:
+		if not FileAccess.file_exists(p):
+			continue
+		var f := FileAccess.open(p, FileAccess.READ)
+		if f == null:
+			continue
+		var arr: Variant = JSON.parse_string(f.get_as_text())
+		if not arr is Array:
+			push_error("[hd2d] JSON 解析失败: " + p)
+			return []
+		var other: String = paths[1] if paths.size() > 1 else ""
+		var differs: bool = other != "" and FileAccess.file_exists(other) \
+				and _parse_json(other) != arr
+		if differs and not bake_preview() and not _mismatch_warned.has(rel):
+			_mismatch_warned[rel] = true   # 一轮测试要生成几百回，不去重会刷屏
+			push_warning("[hd2d] 烘焙工作区的 %s 与随包镜像不同：以随包镜像为准；"
+					+ "要看刚烘出来还没入库的卡，设 %s=1" % [rel, BAKE_PREVIEW_ENV])
+		return arr
+	return []
+
+
+static func _parse_json(p: String) -> Variant:
+	var f := FileAccess.open(p, FileAccess.READ)
+	return null if f == null else JSON.parse_string(f.get_as_text())
+
+
+## 烘焙工作区的绝对路径 → 工程内副本的 res:// 路径（按 "temp/" 之后的部分映射）；不是 temp 路径返回空串。
+## 优先用工程内副本是为了场景存成 .tscn 时是外链引用而非内嵌。
+## 导出包内 res:// 不可 globalize 时工作区路径可能是相对 "temp/…"（无前导斜杠），故按 "temp/"
+## 子串切片而不是只认 "/temp/"；必须取**最后一段**——worktree 路径本身可能含 ".temp/"
+## （如 <repo>/.temp/<任务>/），find 会切到错误位置。
+static func mirror_res_path(workspace_abs: String) -> String:
+	var idx := workspace_abs.rfind("temp/")
+	if idx < 0:
+		return ""
+	return "res://modules/hd2d/assets/tex/" + workspace_abs.substr(idx + 5)
+
+
+## 从磁盘文件建贴图（带 mipmap）；读不出返回 null
+static func tex_from_file(p: String) -> Texture2D:
+	var img := Image.new()
+	if img.load(p) != OK:
+		return null
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 # ─────────────────────────────── 模式注入（add_child 前设属性）────────────────────────────────
 ## 布局驱动模式（算法村）：layout_name = tex 布局 JSON 名（hd2d_layouts/<名>.json）；

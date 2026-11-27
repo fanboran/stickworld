@@ -45,7 +45,6 @@ const POST_SHADER := preload("res://modules/hd2d/shaders/post_hd2d.gdshader")
 
 ## ── 职责组件（scripts/ 按域分子目录；模块内部自由域，回引 w 在 _ready 注入）──
 const Hd2dCards := preload("res://modules/hd2d/scripts/cards/hd2d_cards.gd")
-const Hd2dBakeSources := preload("res://modules/hd2d/scripts/hd2d_bake_sources.gd")
 const Hd2dWindowMask := preload("res://modules/hd2d/scripts/cards/hd2d_window_mask.gd")
 const Hd2dStreetPlacer := preload("res://modules/hd2d/scripts/placer/hd2d_street_placer.gd")
 const Hd2dGround := preload("res://modules/hd2d/scripts/ground/hd2d_ground.gd")
@@ -340,13 +339,14 @@ func _exit_tree() -> void:
 
 # ------------------------------------------------------------------ 资源
 
-## 读卡元数据 JSON：来源与检索序由 Hd2dBakeSources.load_meta 判（与 CityGen 布局生成同序——
-## 两处读同一份，防口径分叉）；它给的提示原样转出。
+## 读卡元数据 JSON：走 Hd2dAPI.load_meta（与 CityGen 同一入口、同一检索序，不一致的提示也在那里）；
+## 一个文件都没有才补一句缺元数据（有文件但读不出的，解析报错已由它打过）。
 func _load_meta_json(rel: String) -> Array:
-	var r: Dictionary = Hd2dBakeSources.load_meta(rel)
-	if not String(r["warn"]).is_empty():
-		push_warning(String(r["warn"]))
-	return r["arr"]
+	var arr: Array = Hd2dAPI.load_meta(rel)
+	var paths := Hd2dAPI.meta_json_paths(rel)
+	if arr.is_empty() and not FileAccess.file_exists(paths[0]) and not FileAccess.file_exists(paths[1]):
+		push_warning("[hd2d] 缺卡元数据（先跑对应烘焙脚本）: " + rel)
+	return arr
 
 
 func _load_cards() -> void:
@@ -406,7 +406,7 @@ func _tex_abs(p: String) -> Texture2D:
 	if _tex_cache.has(p):
 		return _tex_cache[p]
 	# 来源顺序：默认 工程内副本 → 烘焙工作区实文件；预览模式（Hd2dAPI.bake_preview）反过来
-	var mirror := Hd2dBakeSources.mirror_res_path(p)
+	var mirror := Hd2dAPI.mirror_res_path(p)
 	var order := PackedStringArray([mirror, p])
 	if Hd2dAPI.bake_preview():
 		order = PackedStringArray([p, mirror])
@@ -416,7 +416,7 @@ func _tex_abs(p: String) -> Texture2D:
 			continue
 		if q == p:
 			if FileAccess.file_exists(p):
-				t = Hd2dBakeSources.tex_from_file(p)
+				t = Hd2dAPI.tex_from_file(p)
 		elif ResourceLoader.exists(q):
 			var rt: Resource = ResourceLoader.load(q)
 			t = rt if rt is Texture2D else null
@@ -433,7 +433,7 @@ func _tex_abs(p: String) -> Texture2D:
 ## 每次启动都往报错日志里灌"纹理缺失"污染报错自检。
 ## 解析优先级与 _tex_abs 一致（默认 工程 tex/ 副本 → temp 实文件；预览模式反过来）。
 func _tex_abs_soft(p: String) -> Texture2D:
-	var mirror := Hd2dBakeSources.mirror_res_path(p)
+	var mirror := Hd2dAPI.mirror_res_path(p)
 	if Hd2dAPI.bake_preview() and FileAccess.file_exists(p):
 		return _tex_abs(p)
 	if mirror != "" and ResourceLoader.exists(mirror):

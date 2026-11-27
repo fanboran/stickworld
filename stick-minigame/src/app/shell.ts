@@ -3,13 +3,14 @@
    把指针事件分家（界面上有控件就归界面，否则当作场景手势）；实现界面回调用的桥（照做、聚焦、切页签、关抽屉、提示）。
    它不认识画布怎么建：场景与界面由各自的适配器创建后作为"端口"交进来；rAF 与 DOM 监听可以注入，测试里无头跑。 */
 
-import { personById, tabUnlocked, type Act, type Focus, type Result, type TabId } from '../core';
+import { dispatch, personById, tabUnlocked, type Act, type Command, type Focus, type Result, type TabId } from '../core';
 import type { Platform } from '../platform/types';
-import { buildHud, buildMenu, buildingSheet, orgCards } from '../view/hud';
+import { buildHud, buildMenu, buildingSheet, orgCards, warehouseRows } from '../view/hud';
 import { buildTownView } from '../view/townView';
 import { Game } from './game';
 import { Gestures, type GestureSink } from './gestures';
-import type { ScenePort, SheetModel, UiPort } from './ports';
+import type { Frames, ScenePort, SheetModel, UiPort } from './ports';
+import type { TownView } from '../view/contracts';
 
 /** 界面回调外壳的通道 */
 export interface Bridge {
@@ -21,6 +22,12 @@ export interface Bridge {
   toast(text: string, cls: 'good' | 'bad'): void;
   /** 看一段激励视频换一段加速；正在加速时返回 false */
   boost(): Promise<boolean>;
+  /** 直接下一条指令（补员、撤人、加层、装设备……）；成了轻震一下，没成把原因弹出来 */
+  command(cmd: Command): Result;
+  /** 打开建造菜单（不动镜头） */
+  buildMenu(): void;
+  /** 删档重开 */
+  reset(): void;
 }
 
 export interface ShellParts {
@@ -36,6 +43,17 @@ export interface EventSurface {
   removeEventListener(type: string, fn: (e: never) => void, opts?: EventListenerOptions | boolean): void;
 }
 
+/** 指令办成后的反馈文案（补员这类带人名的由调用方另弹） */
+const DONE_TEXT: Partial<Record<Command['type'], string>> = {
+  'build.queue': '已排进施工队列',
+  'build.cancel': '施工单已撤',
+  'build.dismantle': '已拆除，料回了一部分',
+  'slot.pull': '已撤下',
+  'person.pull': '已撤下',
+  'train.set': '训练目标已定',
+  'research.topic': '研究课题已定',
+};
+
 /** 页签中文名（锁定提示用） */
 const TAB_NAME: Record<TabId, string> = { town: '城镇', org: '组织', warehouse: '仓库', army: '军备', map: '地图', overview: '总览' };
 
@@ -49,13 +67,15 @@ export class Shell {
   private last = 0;
   private running = false;
   private bound: { type: string; fn: (e: never) => void; capture: boolean }[] = [];
+  /** 最近一帧的城镇视图（点产地时查它） */
+  private lastView: TownView | null = null;
 
   constructor(
     readonly parts: ShellParts,
     private surface: EventSurface | null,
     /** 启动就打开的面板（离线结算等） */
     open: SheetModel | null = null,
-    private frames: { request(cb: (t: number) => void): number; cancel(id: number): void } | null = null,
+    private frames: Frames | null = null,
   ) {
     this.sheet = open;
     this.gestures = new Gestures(this.sceneSink());
@@ -72,6 +92,24 @@ export class Shell {
       },
       toast: (text, cls) => this.parts.game.toast(text, cls),
       boost: () => this.parts.game.watchBoost(),
+      command: cmd => {
+        const r = dispatch(this.parts.game.s, cmd);
+        this.parts.game.toast(r.ok ? DONE_TEXT[cmd.type] ?? '办好了' : r.why, r.ok ? 'good' : 'bad');
+        if (r.ok) this.parts.platform.vibrate(10);
+        return r;
+      },
+      buildMenu: () => {
+        this.sheet = { kind: 'buildMenu', cards: buildMenu(this.parts.game.s) };
+      },
+      reset: () => {
+        // 清档后当场开一局新的：不用刷新页面，也不会留下"存档已清但还在跑旧局"的半截状态
+        const { platform } = this.parts;
+        this.parts.game.reset();
+        this.parts.game.dispose();
+        this.parts.game = Game.create(platform);
+        this.sheet = null;
+        this.tab = 'town';
+      },
     };
     this.attach();
   }
@@ -106,7 +144,10 @@ export class Shell {
   frame(dt: number): void {
     const { game, scene, ui, platform } = this.parts;
     game.update(dt);
-    scene.setView(buildTownView(game.s, game.layout, game.life));
+    this.lastView = buildTownView(game.s, game.layout, game.life);
+    scene.setView(this.lastView);
+    // 面板开着时镜头别自己漂走：人正在看面板
+    scene.setAutoFollow?.(!this.sheet);
     scene.render(dt);
     this.refreshSheet();
     ui.setTab(this.tab);
@@ -139,6 +180,8 @@ export class Shell {
       this.sheet = { kind: 'buildMenu', cards: buildMenu(s) };
     } else if (cur.kind === 'org') {
       this.sheet = { kind: 'org', orgs: orgCards(s) };
+    } else if (cur.kind === 'warehouse') {
+      this.sheet = { kind: 'warehouse', rows: warehouseRows(s) };
     }
   }
 
@@ -160,7 +203,7 @@ export class Shell {
     this.tab = id;
     if (id === 'town') this.sheet = null;
     else if (id === 'org') this.sheet = { kind: 'org', orgs: orgCards(s) };
-    else if (id === 'warehouse') this.sheet = { kind: 'warehouse' };
+    else if (id === 'warehouse') this.sheet = { kind: 'warehouse', rows: warehouseRows(s) };
     else this.sheet = { kind: 'placeholder', title: TAB_NAME[id], text: '这一页还在施工队手里，下一版见。' };
   }
 
@@ -190,6 +233,15 @@ export class Shell {
       zoom: (factor, cx, cy) => this.parts.scene.zoomAt(factor, cx, cy),
       tap: (x, y) => {
         const key = this.parts.scene.pick(x, y);
+        // 点产地：一句话说清这是什么地方、几个人在干活、场地堆了多少
+        if (key?.startsWith('site:')) {
+          const site = this.lastView?.sites.find(t => t.kind === key.slice(5));
+          if (site) {
+            const pile = site.pile > 0.5 ? `，场地堆着 ${Math.floor(site.pile)}` : '';
+            this.parts.game.toast(`${site.name}：${site.workers} 人在干活${pile}`, site.active ? 'good' : 'bad');
+          }
+          return;
+        }
         if (key?.startsWith('person:')) {
           const p = personById(this.parts.game.s, Number(key.slice(7)));
           const org = p?.org ? this.parts.game.s.orgs[p.org]?.name : '';

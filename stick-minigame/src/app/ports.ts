@@ -1,7 +1,7 @@
 /* 外壳的端口——外壳只认这两张结构类型，不认具体实现：场景（渲染层）与界面（UI 层）各一。
    子系统交付后各写一个薄适配器把自己接上来；测试用假端口把外壳整个无头跑一遍。 */
 
-import type { BuildCard, BuildingSheet, HudModel, OfflineReport, OrgCard, TownView } from '../view/contracts';
+import type { BuildCard, BuildingSheet, HudModel, OfflineReport, OrgCard, TownView, WarehouseRow } from '../view/contracts';
 
 /** 城镇场景：只收数据与镜头指令，自己不监听指针 */
 export interface ScenePort {
@@ -19,6 +19,8 @@ export interface ScenePort {
   focusOn(key: string): void;
   /** 在某一格上炸一下（庆祝）。实现方可以不支持 */
   burst?(key: string): void;
+  /** 镜头跟不跟着城里的活动自己走：面板开着时外壳会关掉它 */
+  setAutoFollow?(on: boolean): void;
   dispose(): void;
 }
 
@@ -27,9 +29,15 @@ export type SheetModel =
   | { kind: 'building'; sheet: BuildingSheet }
   | { kind: 'buildMenu'; cards: BuildCard[] }
   | { kind: 'org'; orgs: OrgCard[] }
-  | { kind: 'warehouse' }
+  | { kind: 'warehouse'; rows: WarehouseRow[] }
   | { kind: 'placeholder'; title: string; text: string }
   | { kind: 'offline'; report: OfflineReport };
+
+/** 帧循环：浏览器是 requestAnimationFrame，测试与验收演示页可以自己推 */
+export interface Frames {
+  request(cb: (t: number) => void): number;
+  cancel(id: number): void;
+}
 
 /** 界面：画在场景之上的一张透明画布 */
 export interface UiPort {

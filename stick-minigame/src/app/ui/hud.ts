@@ -1,0 +1,305 @@
+/* 常驻界面——顶部资源条、下一步、提示行、施工浮条、页签栏、建造钮。
+   只认界面模型（HudModel）与桥（Bridge），自己不碰游戏状态；跨帧的零碎记在 UiState 里。
+   自上而下只留一条主线：看下一步 → 点照做 → 看街上的变化。其余信息（人口流速、施工进度）都缩成一眼能扫的小件。 */
+
+import type { Act, BuildingId, Focus, Side, TabId } from '@/core';
+import { COLOR } from '@/render/tokens';
+import { rgba } from '@/render/sketch';
+import type { Ui } from '@/ui/core/ui';
+import { Rect, centerX, centerY, inset } from '@/ui/core/types';
+import { drawIcon } from '@/ui/draw/icons';
+import { drawText, measure } from '@/ui/draw/text';
+import { KIT, hitRect } from '@/ui/draw/theme';
+import { sketchBox } from '@/ui/draw/sketch';
+import { chipWidth } from '@/ui/widgets/misc';
+import type { QueueChip } from '@/view/contracts';
+import type { HudModel } from '@/view/contracts';
+import type { Bridge } from '../shell';
+import { TAB_ICON } from './icons';
+import type { UiState } from './state';
+
+export const GAP = 8;
+/** 镜头提示亮多久（游戏时）：够新玩家读完并试着拖一下 */
+const HINT_HOURS = 45;
+
+const mmss = (sec: number): string => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+
+/** 把"建筑#下标"或"plot:侧"还原成镜头焦点 */
+export const focusOf = (key: string): Focus | null => {
+  if (key.startsWith('plot:')) return { kind: 'plot', side: key.slice(5) as Side };
+  const at = key.indexOf('#');
+  return at > 0 ? { kind: 'building', b: key.slice(0, at) as BuildingId, idx: Number(key.slice(at + 1)) } : null;
+};
+
+interface Cell {
+  id: string;
+  icon: string;
+  main: string;
+  /** 图标右上角的角标（待业人数）；0＝不画 */
+  badge: number;
+  sub: string;
+  tone: string;
+  hint: string;
+}
+
+/** 顶部资源条：人口与原料（存量＋每时流速的小字），右端是设置。倍速不在这儿——它在右下角建造钮上方。
+    人口格最先占位、永不丢；放不下的资源格从最后一种起不画（仓库页里全有） */
+function topBar(ui: Ui, m: HudModel, st: UiState): void {
+  const r: Rect = { x: ui.safe.x, y: ui.safe.y, w: ui.safe.w, h: KIT.topBar };
+  ui.panel(r, { tone: 'light' });
+  const ctx = ui.ctx;
+  const cy = centerY(r);
+  if (ui.iconButton('hud.gear', { x: r.x + r.w - 46, y: cy - 22, w: 44, h: 44 }, '齿轮', { size: 0.56, hint: '设置、里程碑图章、重新开局' })) {
+    st.settings = true;
+  }
+  const flow = (v: number): string => (Math.abs(v) < 0.05 ? '收支持平' : `每时${v > 0 ? '进' : '出'} ${Math.abs(v).toFixed(1)}`);
+  const mk = (unit: boolean): Cell[] => [
+    {
+      id: 'pop',
+      icon: '人口',
+      main: `${m.pop.now}/${m.pop.cap}`,
+      badge: m.pop.idle,
+      sub: m.pop.idle ? `${m.pop.idle} 人待业` : '都有活干',
+      tone: m.pop.idle ? COLOR.warn : COLOR.textDim,
+      hint: `人口：城里的人／床位，现在 ${m.pop.now} 人、${m.pop.cap} 个床位。${
+        m.pop.idle ? `${m.pop.idle} 人待业——进了组织才干活。` : ''
+      }有空床位才有移民来投。`,
+    },
+    ...m.resources.map(c => ({
+      id: `res.${c.id}`,
+      icon: c.icon,
+      main: `${Math.floor(c.amount)}${c.full && c.cap !== null ? `/${c.cap}` : ''}`,
+      badge: 0,
+      sub: Math.abs(c.rate) < 0.05 ? '持平' : `${c.rate > 0 ? '+' : ''}${c.rate.toFixed(1)}${unit ? '/时' : ''}`,
+      tone: c.full ? COLOR.warn : c.rate > 0.05 ? COLOR.success : c.rate < -0.05 ? COLOR.danger : COLOR.textDim,
+      hint: `${c.name}：${c.src}。现存 ${Math.floor(c.amount)}${c.cap !== null ? `，堆放到 ${c.cap} 为止` : ''}，${flow(c.rate)}。${
+        c.full ? '已经堆满——产线会停下，再盖一座仓库。' : ''
+      }`,
+    })),
+  ];
+  const left = r.x + 8;
+  const room = r.x + r.w - 46 - 6 - left;
+  const gap = 6;
+  let icon = 20;
+  let size = 16;
+  let cells = mk(true);
+  const width = (c: Cell): number => icon + 5 + Math.max(measure(ctx, c.main, size, true), measure(ctx, c.sub, 11)) + 7;
+  const total = (): number => cells.reduce((a, c) => a + width(c), 0) + gap * (cells.length - 1);
+  if (total() > room) cells = mk(false);
+  if (total() > room) {
+    icon = 18;
+    size = 15;
+  }
+  // 还是放不下：从最后一种原料起不画（人口排第一，永远不会被挤掉）
+  while (cells.length > 2 && total() > room) cells.pop();
+  let x = left;
+  for (const c of cells) {
+    const w = width(c);
+    const box: Rect = { x, y: cy - icon / 2, w: icon, h: icon };
+    drawIcon(ctx, c.icon, box, ui.seedOf(c.id));
+    drawText(ctx, c.main, x + icon + 5, cy - 8, { size, color: COLOR.text, bold: true, maxWidth: w - icon - 7 }, ui.dpr);
+    drawText(ctx, c.sub, x + icon + 5, cy + 10, { size: 11, color: c.tone, maxWidth: w - icon - 7 }, ui.dpr);
+    if (c.badge > 0) ui.badge(box, c.badge);
+    const anchor: Rect = { x, y: r.y, w, h: r.h };
+    ui.hit(c.id, hitRect({ x, y: r.y + 2, w, h: r.h - 4 }), { hint: c.hint, onTap: () => ui.toggleBubble(c.id, c.hint, anchor) });
+    x += w + gap;
+  }
+}
+
+/** 倍速：钉在右下角、建造钮上方的深色胶囊。加速期间变琥珀、数字翻倍——一眼看得出"现在是加倍在跑" */
+function speedPill(ui: Ui, m: HudModel, br: Bridge, bottom: number): void {
+  const boost = m.boost.active;
+  const r: Rect = { x: ui.safe.x + ui.safe.w - 68, y: bottom - 40, w: 68, h: 40 };
+  if (ui.button('hud.speed', r, `×${m.speed * (boost ? 2 : 1)}`, { kind: boost ? 'accent' : 'normal', glyph: 'fast', size: 16, hint: '倍速是时间流速，不是产量乘数。点一下换挡：×1 → ×2 → ×3 → ×1。' })) {
+    br.setSpeed(m.speeds[(m.speeds.indexOf(m.speed) + 1) % m.speeds.length] ?? 1);
+  }
+}
+
+/** 下一步：整卡可点（把镜头带到该去的地方）；能照做时右上角是一颗带呼吸光的"照做"。
+    引导走完后改推"下一枚图章"，让玩家一直知道下一个目标是什么 */
+function nextStep(ui: Ui, m: HudModel, st: UiState, br: Bridge, top: number): number {
+  const step = m.step;
+  const stamp = m.stamps.find(s => s.at === null) ?? null;
+  const ctx = ui.ctx;
+  const seed = ui.seedOf('next');
+  const hasBar = step !== null && step.progress !== null;
+  const act: Act | null = step?.act ?? null;
+  const blocked = step?.blocked ?? '';
+  const live = act !== null;
+  const r: Rect = { x: ui.safe.x, y: top, w: ui.safe.w, h: hasBar ? 92 : 72 };
+  // 先铺深底压住街景——白字才立得住；能照做时再罩一层琥珀
+  sketchBox(ui, r, seed, { fill: COLOR.windowBg, radius: KIT.radiusPanel, grain: true });
+  if (live) sketchBox(ui, r, seed, { fill: COLOR.accentBg, radius: KIT.radiusPanel });
+  sketchBox(ui, r, seed, {
+    outline: live ? COLOR.accent : blocked ? COLOR.warn : COLOR.borderPanel,
+    lineWidth: live || blocked ? 1.8 : 1.2,
+    radius: KIT.radiusPanel,
+  });
+  const go = step?.focus ?? null;
+  const btn: Rect = { x: r.x + r.w - 12 - 92, y: centerY(r) - 22, w: 92, h: 44 };
+  const hasBtn = live || go !== null;
+  const textW = r.w - 24 - (hasBtn ? 100 : 0);
+  drawText(
+    ctx,
+    `${step ? '下一步' : stamp ? '下一枚图章' : '小城上了正轨'} · 第 ${m.clock.day} 天 ${String(m.clock.hour).padStart(2, '0')} 时`,
+    r.x + 12,
+    r.y + 16,
+    { size: 12, color: live ? COLOR.accent : COLOR.textDim, bold: true, maxWidth: r.w - 24 },
+    ui.dpr,
+  );
+  drawText(ctx, step?.goal ?? stamp?.title ?? '想干点什么都行', r.x + 12, r.y + 38, { size: 17, color: COLOR.text, bold: true, maxWidth: textW }, ui.dpr);
+  drawText(
+    ctx,
+    step?.text ?? stamp?.blurb ?? '各个组织都在转。点街上的建筑看看谁在干什么',
+    r.x + 12,
+    r.y + 58,
+    { size: 13, color: blocked ? COLOR.warn : COLOR.textDim, maxWidth: textW },
+    ui.dpr,
+  );
+  if (hasBar && step) {
+    const pct = Math.round(Math.max(0, Math.min(1, step.progress ?? 0)) * 100);
+    ui.progressBar({ x: r.x + 12, y: r.y + 71, w: r.w - 24 - 46, h: 10 }, step.progress ?? 0, { id: 'next', color: blocked ? COLOR.warn : undefined });
+    drawText(ctx, `${pct}%`, r.x + r.w - 12, r.y + 76, { size: 13, color: COLOR.text, bold: true, align: 'right' }, ui.dpr);
+  }
+  if (step) {
+    const hint = `目标：${step.goal}。${blocked ? `卡在：${blocked}。` : ''}${go ? '点卡片把镜头带过去。' : act ? '点"照做"一步办完。' : '等着就行。'}`;
+    ui.hit('next.card', r, {
+      hint,
+      onTap: () => {
+        if (go) br.focus(go);
+        else ui.toggleBubble('next.card', hint, r);
+      },
+    });
+    if (step.act) {
+      // 呼吸的一圈琥珀光：这是全屏唯一催你点的东西
+      const pulse = 0.5 + 0.5 * Math.sin(ui.time * 3.4);
+      sketchBox(ui, inset(btn, -4 - pulse * 2), seed + 3, { outline: rgba(COLOR.accent, 0.18 + 0.4 * pulse), lineWidth: 2, radius: KIT.radius + 5 });
+      if (ui.button('next.act', btn, '照做', { kind: 'accent', glyph: 'check', hint: '一键把这一步办了：该筹建的、该排队的、该派的人，一次点清' })) {
+        br.act(step.act);
+        st.flash = 1;
+      }
+    } else if (go && ui.button('next.go', btn, '去看', { kind: 'normal', glyph: 'chevron', hint: '把镜头和面板带到该去的地方' })) {
+      br.focus(go);
+    }
+  } else {
+    ui.hit('next.card', r, { hint: stamp?.blurb ?? '组织都在转，没有卡住的地方', onTap: () => ui.toggleBubble('next.card', stamp?.blurb ?? '组织都在转，没有卡住的地方', r) });
+  }
+  if (st.flash > 0.01) {
+    ctx.fillStyle = `rgba(255, 252, 240, ${0.4 * st.flash})`;
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+    st.flash = Math.max(0, st.flash - ui.dt * 4);
+  }
+  return r.y + r.h;
+}
+
+/** 提示行：待办芯片从左排开（信息类点了就照做，警告类点了带过去看），右端钉着加速胶囊 */
+function tipRow(ui: Ui, m: HudModel, br: Bridge, top: number): number {
+  const ctx = ui.ctx;
+  const h = 44;
+  const right = ui.safe.x + ui.safe.w;
+  // 文案短一些：这一行先紧着左边的待办芯片，加速胶囊只占右边一小块
+  const boostText = m.boost.active ? `加速 ${mmss(m.boost.left)}` : '广告加速';
+  const bw = Math.min(right - ui.safe.x, chipWidth(ui, boostText, true));
+  const boostRect: Rect = { x: right - bw, y: top, w: bw, h };
+  if (ui.chip('boost', boostRect, { text: boostText, glyph: 'fast', hint: '看完一段激励视频，接下来 5 分钟城镇运转加倍（叠在倍速上）。' })) {
+    if (!m.boost.active) void br.boost();
+  }
+  let x = ui.safe.x;
+  for (const t of m.tips) {
+    // 放不下整条就截短，别整条不画——"一键派工"这种芯片不见了，玩家就卡死在没人上工上
+    const w = Math.min(chipWidth(ui, t.text, t.cls === 'warn'), boostRect.x - GAP - x);
+    if (w < 72) break;
+    const r: Rect = { x, y: top, w, h };
+    if (ui.chip(`tip.${t.id}`, r, { text: t.text, glyph: t.cls === 'warn' ? 'warn' : undefined, hint: t.cls === 'warn' ? '点一下把镜头和面板带过去' : '点一下照做' })) {
+      if (t.act) br.act(t.act);
+      else if (t.focus) br.focus(t.focus);
+      else br.toast(t.text, 'bad');
+    }
+    x += w + GAP;
+  }
+  // 没有待办时这一行放最近一条城镇动态：街上发生了什么，一眼有个着落（长按看全文）
+  const latest = m.feed[0];
+  if (!m.tips.length && latest) {
+    const tw = Math.max(40, Math.min(boostRect.x - GAP - ui.safe.x - 24, measure(ctx, latest.text, 13)));
+    const pr: Rect = { x: ui.safe.x, y: top + 7, w: tw + 24, h: 30 };
+    ui.panel(pr, { tone: 'dark' });
+    const tone = latest.cls === 'warn' ? COLOR.warn : latest.cls === 'good' ? COLOR.success : COLOR.textDim;
+    drawText(ctx, latest.text, pr.x + 12, centerY(pr) + 0.5, { size: 13, color: tone, maxWidth: tw }, ui.dpr);
+    ui.hit('feed.latest', hitRect(pr), { hint: `第 ${Math.floor(latest.t / 24) + 1} 天 ${String(Math.floor((7 + latest.t) % 24)).padStart(2, '0')} 时：${latest.text}` });
+  }
+  return top + h;
+}
+
+/** 施工浮条：当前这张单在哪个环节、进度多少、是不是在等料。点一下开那座建筑的面板 */
+function queueChip(ui: Ui, q: QueueChip, br: Bridge, bottom: number): void {
+  const ctx = ui.ctx;
+  const r: Rect = { x: ui.safe.x, y: 0, w: Math.min(ui.safe.w - 76, 300), h: q.queued > 0 ? 74 : 56 };
+  r.y = bottom - r.h;
+  ui.panel(r, { tone: 'light' });
+  const body = inset(r, 10, 8);
+  drawText(ctx, `${q.name} · ${q.phase}`, body.x, body.y + 10, { size: 14, color: COLOR.text, bold: true, maxWidth: body.w - 48 }, ui.dpr);
+  const rx = body.x + body.w;
+  if (q.waiting) drawText(ctx, '等料', rx, body.y + 10, { size: 13, color: COLOR.warn, bold: true, align: 'right' }, ui.dpr);
+  else drawText(ctx, `${Math.round(q.progress * 100)}%`, rx, body.y + 10, { size: 13, color: COLOR.textDim, align: 'right' }, ui.dpr);
+  ui.progressBar({ x: body.x, y: body.y + 24, w: body.w, h: KIT.barH }, q.progress, { id: 'queue', color: q.waiting ? COLOR.warn : undefined });
+  if (q.queued > 0) drawText(ctx, `后面还排着 ${q.queued} 张单`, body.x, body.y + 50, { size: 12, color: COLOR.textDim }, ui.dpr);
+  ui.hit('queue', r, {
+    hint: '施工是结构工作量制：每个环节有自己的料单与工作量，时长＝工作量÷施工队出力。缺料就停工等料。',
+    onTap: () => {
+      const f = focusOf(q.key);
+      if (f) br.focus(f);
+    },
+  });
+}
+
+/** 开局头几十秒亮着的操作提示：浮在街景顶上，不挡东西 */
+function hintPill(ui: Ui, m: HudModel, st: UiState, y: number): void {
+  if (m.hours >= HINT_HOURS || ui.time >= st.hintUntil) return;
+  const text = '点建筑看详情 · 拖动看街 · 双指缩放';
+  const hw = measure(ui.ctx, text, 13) + 28;
+  const pill: Rect = { x: centerX(ui.safe) - hw / 2, y, w: hw, h: 32 };
+  ui.panel(pill, { tone: 'dark' });
+  drawText(ui.ctx, text, centerX(pill), centerY(pill) + 0.5, { size: 13, color: COLOR.textDim, align: 'center' }, ui.dpr);
+}
+
+/** 底部：页签栏，外加只在城镇页露面的建造钮 */
+function bottomBar(ui: Ui, m: HudModel, br: Bridge, tab: TabId): void {
+  const top = ui.safe.y + ui.safe.h - KIT.tabBar;
+  const r: Rect = { x: ui.safe.x, y: top, w: ui.safe.w, h: KIT.tabBar };
+  speedPill(ui, m, br, tab === 'town' ? top - 84 : top - 8);
+  if (tab === 'town') {
+    const b: Rect = { x: r.x + r.w - 64, y: top - 76, w: 64, h: 64 };
+    if (ui.button('hud.build', b, '建造', { kind: 'accent', glyph: 'plus', stack: true, size: 13, hint: '盖新房。每种建筑盖好后能成立不同的组织——建造菜单里一张卡说清一件事' })) {
+      br.buildMenu();
+    }
+    if (m.queue && m.queue.queued > 0) ui.badge(inset(b, 6), m.queue.queued + 1);
+  }
+  const cur = Math.max(0, m.tabs.findIndex(t => t.id === tab));
+  const next = ui.tabBar(
+    'tabs',
+    r,
+    m.tabs.map(t => ({ label: t.name, icon: TAB_ICON[t.id], locked: !t.unlocked, reason: t.why ? `还没解锁：${t.why}` : '', badge: t.badge || undefined })),
+    cur,
+  );
+  const chosen = m.tabs[next];
+  if (chosen && chosen.id !== tab && chosen.unlocked) br.tab(chosen.id);
+}
+
+export interface HudOut {
+  /** 常驻件之间留给场景或管理页的矩形 */
+  area: Rect;
+}
+
+/** 画全部常驻件。返回中间那块可用区（管理页画在这里） */
+export function drawHud(ui: Ui, m: HudModel, tab: TabId, st: UiState, br: Bridge): HudOut {
+  topBar(ui, m, st);
+  const y1 = ui.safe.y + KIT.topBar + GAP;
+  const y2 = nextStep(ui, m, st, br, y1);
+  const y3 = tipRow(ui, m, br, y2 + GAP);
+  const tabTop = ui.safe.y + ui.safe.h - KIT.tabBar;
+  if (tab === 'town' && m.queue) queueChip(ui, m.queue, br, tabTop - GAP);
+  if (tab === 'town') hintPill(ui, m, st, y3 + GAP + 4);
+  bottomBar(ui, m, br, tab);
+  const top = y3 + GAP;
+  return { area: { x: ui.safe.x, y: top, w: ui.safe.w, h: Math.max(0, tabTop - GAP - top) } };
+}

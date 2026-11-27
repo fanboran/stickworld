@@ -1,0 +1,141 @@
+/* 城镇场景——无头跑：画得出来（白天黑夜、有工地、有人走动），点选点得准，
+   镜头接上活动中心之后真的跟过去、拖了就归玩家，缩放时指针下的那一点不动。
+   （镜头自己的规则另见 townCamera.test.ts） */
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { TownScene, activityOf } from '@/app/scene/townScene';
+import { setCanvasFactory } from '@/render/canvas';
+import { demoTown, type DemoTown } from '@/view/demoTown';
+import type { TownAgent, TownView } from '@/view/contracts';
+import { fakeCanvas } from './helpers/fakeCanvas';
+
+const W = 390;
+const H = 844;
+const CENTER = W / 2;
+/** 刚建好的演示城镇里人人都在往岗位上走：先让街上转够这么多秒，才有人真在干活 */
+const WARM = 90;
+
+/** 把一局照着引导跑到第 hours 时，交出城镇、场景与热身后的那一帧视图 */
+function open(hours: number, warm = 0): { town: DemoTown; scene: TownScene; view: TownView } {
+  const town = demoTown(hours);
+  for (let i = 0; i < warm; i++) town.frame(0.1);
+  const view = town.frame(0.1);
+  const scene = new TownScene({} as HTMLElement, W, H);
+  scene.setView(view);
+  scene.render(1 / 60);
+  return { town, scene, view };
+}
+
+/** 只推镜头与画面（视图不动） */
+const run = (scene: TownScene, frames: number): void => {
+  for (let i = 0; i < frames; i++) scene.render(1 / 30);
+};
+
+beforeAll(() => setCanvasFactory({ main: () => fakeCanvas(), offscreen: () => fakeCanvas() }));
+afterAll(() => setCanvasFactory(null));
+
+describe('城镇场景', () => {
+  it('画得出来：从清晨走到深夜、街上有工地也有人走动，一帧都不抛错', () => {
+    const scene = new TownScene({} as HTMLElement, W, H);
+    for (const hours of [0, 5, 30, 90, 150, 200, 400]) {
+      const town = demoTown(hours);
+      scene.setView(town.frame(0.1));
+      scene.render(1 / 60);
+      town.dispose();
+    }
+    scene.dispose();
+  });
+
+  it('点选：市政厅身上是市政厅，小人身上是人（在人身上优先于建筑），产地是产地', () => {
+    const { town, scene, view } = open(40, WARM);
+    // 市政厅：沿墙找一段没被人挡着的位置
+    const hall = town.layout.byKey.get('hall#0')!;
+    let hit: string | null = null;
+    for (let wx = hall.x + 0.8; wx < hall.x + hall.w; wx += 0.4) {
+      const p = scene.screenOf(wx, 0);
+      const k = scene.pick(p.x, p.y - 30);
+      if (k?.startsWith('person:')) continue;
+      hit = k;
+      break;
+    }
+    expect(hit).toBe('hall#0');
+    const agent = view.agents.find(a => {
+      const x = scene.screenOf(a.x, a.y).x;
+      return x > 40 && x < W - 40;
+    });
+    expect(agent).toBeDefined();
+    const ap = scene.screenOf(agent!.x, agent!.y);
+    expect(scene.pick(ap.x, ap.y - 5)?.startsWith('person:')).toBe(true);
+    // 产地：把镜头带过去再点
+    const forest = town.layout.sites.forest;
+    scene.focusOn('site:forest');
+    run(scene, 120);
+    // 往上点在树干上：贴着街面那一段常有搬运的人走过，点到的是人
+    const fp = scene.screenOf(forest.x + forest.w / 2, 0);
+    expect(scene.pick(fp.x, fp.y - 58)).toBe('site:forest');
+    scene.dispose();
+    town.dispose();
+  });
+
+  it('镜头跟着干活的人走；玩家一拖就归玩家，不再自己漂', () => {
+    const { town, scene, view } = open(40, WARM);
+    const act = activityOf(view.agents, null);
+    expect(act).not.toBeNull();
+    run(scene, 600);
+    expect(Math.abs(scene.screenOf(act!, 0).x - CENTER)).toBeLessThan(12);
+    const before = scene.screenOf(act!, 0).x;
+    scene.panBy(150, 0);
+    run(scene, 600);
+    const panned = scene.screenOf(act!, 0).x;
+    // 往右拖：街上的东西跟着往右走
+    expect(panned).toBeGreaterThan(before + 60);
+    // 再放二十秒：镜头不往回漂
+    run(scene, 600);
+    expect(Math.abs(scene.screenOf(act!, 0).x - panned)).toBeLessThan(0.5);
+    scene.dispose();
+    town.dispose();
+  });
+
+  it('面板开着时镜头停住（外壳关掉跟随）；关上之后缓一会儿再跟', () => {
+    const { town, scene, view } = open(40, WARM);
+    const act = activityOf(view.agents, null)!;
+    // 活动中心离市政厅足够远，"停住"与"跟过去"才分得出来
+    expect(Math.abs(act)).toBeGreaterThan(4);
+    scene.setAutoFollow(false);
+    const still = scene.screenOf(0, 0).x;
+    run(scene, 900);
+    expect(Math.abs(scene.screenOf(0, 0).x - still)).toBeLessThan(1);
+    scene.setAutoFollow(true);
+    run(scene, 900);
+    expect(Math.abs(scene.screenOf(act, 0).x - CENTER)).toBeLessThan(12);
+    scene.dispose();
+    town.dispose();
+  });
+
+  it('缩放：以哪一点为中心放大，那一点底下的东西不动', () => {
+    const { town, scene } = open(5);
+    // 取街面往前两个多身位的点（再往前超出了点选认的街面纵深，会被夹回来）
+    const sx = 120;
+    const sy = scene.screenOf(0, 0).y + 20;
+    const before = scene.screenToWorld(sx, sy);
+    scene.zoomAt(1.8, sx, sy);
+    run(scene, 180);
+    const after = scene.screenOf(before.x, before.y);
+    expect(Math.abs(after.x - sx)).toBeLessThan(1);
+    expect(Math.abs(after.y - sy)).toBeLessThan(1);
+    scene.dispose();
+    town.dispose();
+  });
+
+  it('活动中心：取干活的人最扎堆的那一片；没人干活回市政厅', () => {
+    const idle: TownAgent = { id: 1, name: '', x: 3, y: 0.5, facing: 1, pose: 'idle', poseT: 0, stride: 0, carrying: null, idle: true, injured: false, orgName: '', hue: 0 };
+    expect(activityOf([idle, { ...idle, id: 2 }], null)).toBeNull();
+    const base = { ...idle, pose: 'chop' as const, idle: false };
+    const two = [{ ...base, id: 1, x: -20 }, { ...base, id: 2, x: -19 }, { ...base, id: 3, x: 14 }];
+    expect(activityOf(two, null)).toBeCloseTo(-19.5, 5);
+    // 并列时偏向上一回选中的那片，不来回跳
+    const tie = [...two, { ...base, id: 4, x: 15 }];
+    expect(activityOf(tie, -19.5)).toBeCloseTo(-19.5, 5);
+    expect(activityOf(tie, 14.5)).toBeCloseTo(14.5, 5);
+  });
+});

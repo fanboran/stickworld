@@ -11,20 +11,27 @@ const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
 const CityModel := preload("res://modules/economy/ui/settlement_city_model.gd")
 const Card := preload("res://modules/economy/ui/settlement_build_card.gd")
 
-const COLUMNS := 5
+## 候选卡列数：四列。卡内料单最长的一句（九样料，辅助字号 311）要单行放下，连内衬 331——五列
+## （1560 宽的面板里每列约 298）放不下；四列每列约 376，料单与工序链都单行。十四张候选卡
+## 排四行，正好填满模式区（437 − 题行 38），不出滚动条。
+const COLUMNS := 4
 
 
 static func build(panel, area: VBoxContainer, side: String, strip: Control) -> void:
 	var api: Node = panel.api
 	var head := StickKit.row(area, 8)
-	TypeFace.label(head, "扩建 · %s" % _label(side), TypeFace.Kind.CARD)
-	TypeFace.label(head, "悬停卡片＝街带出占地预览 · 点卡片＝落到这端 · 或直接在街带上点选落位（虚影按格吸附）· 右键/ESC 取消",
-			TypeFace.Kind.AUX)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(spacer)
-	TypeFace.button(head, "取消", func() -> void: close(panel), StickKit.ButtonKind.NORMAL)
+	head.name = "MenuHead"
+	TypeFace.label(head, "扩建 · %s" % _label(side), TypeFace.Kind.CARD, Color.TRANSPARENT, "Title")
+	# 题与提示之间空一格：伪粗的题紧挨着辅助字的提示会读成一句
+	var gap := Control.new()
+	gap.custom_minimum_size.x = 10.0
+	head.add_child(gap)
+	var hint := TypeFace.label(head, "悬停卡片＝街带出占地预览 · 点卡片＝落到这端 · 或直接在街带上点选落位（虚影按格吸附）· 右键/ESC 取消",
+			TypeFace.Kind.AUX, Color.TRANSPARENT, "Hint")
+	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	TypeFace.button(head, "取消", func() -> void: close(panel), StickKit.ButtonKind.NORMAL).name = "Cancel"
 	var grid := GridContainer.new()
+	grid.name = "CandidateGrid"
 	grid.columns = COLUMNS
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)

@@ -47,7 +47,6 @@ static func fits(s: String, max_w: float, size: int) -> bool:
 	return not s.is_empty() and text_w(s, size) <= max_w
 
 
-
 ## 卡片标题（伪粗手写体）：卡片名 / 页签名这类要压过正文的题
 static func text_b(c: CanvasItem, pos: Vector2, s: String, size: int, color: Color,
 		row_h: float = -1.0) -> void:
@@ -58,17 +57,6 @@ static func text_b(c: CanvasItem, pos: Vector2, s: String, size: int, color: Col
 	c.draw_string(f, Vector2(pos.x, baseline), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
 	if audit_on:
 		_audit(c, pos.x, baseline, s, size, f)
-
-
-## 【过渡】超宽裁字（尾缀省略号）：只剩建造页街带 / 剖视图 / 扩建卡的旧调用点还在用，
-## 建造页提档后删除——面板不再用省略号裁字（放不下就不画，全文在悬停）。
-static func fit(s: String, max_w: float, size: int) -> String:
-	if text_w(s, size) <= max_w:
-		return s
-	var out := s
-	while out.length() > 1 and text_w(out + ELLIPSIS, size) > max_w:
-		out = out.substr(0, out.length() - 1)
-	return out + ELLIPSIS
 
 
 ## 说明文字的一句话要点：取到第一个分句号（：；——（ 之前，没有分句号就是原文。
@@ -204,7 +192,7 @@ static func glyph_check(c: CanvasItem, center: Vector2, r: float, color: Color) 
 		c.draw_circle(p, w * 0.5, color)
 
 
-## 加号（扩建位 / 放人）
+## 加号（扩建位 / 任命）
 static func glyph_plus(c: CanvasItem, center: Vector2, r: float, color: Color) -> void:
 	if color.a <= 0.0:
 		return

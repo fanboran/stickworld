@@ -7,6 +7,8 @@ extends Control
 ## 吸附到街带格线、贴在扩建位上，门前画出门→街道的连接线；鼠标在街带上移动，
 ## 虚影在各可落位的扩建位之间按格吸附跳转，点街带即按当前吸附位开工。
 ## 块面只画外壳（层数/材质）——内部结构归剖视图，受设计岗门控，不在这里漏。
+## 块上的名行（建筑名 / 层数）取辅助档：块宽＝占格数，放得进块面才画，字不溢出块面
+## （相邻两块的字会叠）；放不进的整句在悬停里。
 
 signal block_clicked(btype: String, idx: int)
 signal anchor_clicked(side: String)
@@ -17,7 +19,9 @@ const CityModel := preload("res://modules/economy/ui/settlement_city_model.gd")
 const Draw := preload("res://modules/economy/ui/settlement_draw.gd")
 
 const STRIP_H := 180.0
-const LABEL_H := 20.0     # 建筑名行
+## 建筑名行高：辅助字号（行高 13）上下各留 4.5。街带块面是图形（块宽＝占格数），块上的字
+## 取辅助档——块名在悬停里有整句（名 / 材质 / 占格 / 层数 / 驻谁）。
+const LABEL_H := 22.0
 const FLOOR_H := 18.0     # 每层高（两排内构格的底纹）
 const ROOF_H := 12.0
 const STREET_H := 18.0
@@ -183,8 +187,8 @@ func _draw() -> void:
 		Draw.dashed_rect(self, Rect2(Vector2(sx - 10.0, gy - FLOOR_H * 3.0 - ROOF_H - LABEL_H),
 				Vector2(float(sat_cells) * cell + 30.0, FLOOR_H * 3.0 + ROOF_H + LABEL_H + 2.0)),
 				Color(StickTokens.TEXT, 0.22), 4.0, 4.0)
-		Draw.text(self, Vector2(sx - 6.0, gy - FLOOR_H * 3.0 - ROOF_H - LABEL_H - 14.0), "矿井卫星区",
-				StickTokens.FONT_TINY, StickTokens.TEXT_DIM, 12.0)
+		Draw.text(self, Vector2(sx - 6.0, gy - FLOOR_H * 3.0 - ROOF_H - LABEL_H - 18.0), "矿井卫星区",
+				Draw.FS_AUX, StickTokens.TEXT_DIM, 16.0)
 	for e in sat:
 		hits.append({"rect": _draw_block(sx, gy, cell, e, false), "entry": e})
 		sx += int(e["w"]) * cell
@@ -212,7 +216,7 @@ func _street(left: float, width: float, gy: float) -> void:
 	while t < r.end.x:
 		draw_line(Vector2(t, mid), Vector2(minf(t + 7.0, r.end.x), mid), Color(StickTokens.TEXT, 0.16), 1.0)
 		t += 15.0
-	Draw.text(self, Vector2(r.position.x + 4.0, gy), "街道", StickTokens.FONT_TINY, StickTokens.TEXT_FAINT, STREET_H)
+	Draw.text(self, Vector2(r.position.x + 4.0, gy), "街道", Draw.FS_AUX, StickTokens.TEXT_FAINT, STREET_H)
 
 
 ## 画一座建筑块，返回命中区（含名行与屋顶）。
@@ -232,9 +236,9 @@ func _draw_block(x: float, gy: float, cell: float, entry: Dictionary, hot: bool)
 		var ratio := float(order.get("done", 0.0)) / maxf(1.0, float(order.get("vol", 1.0)))
 		SketchDraw.draw_progress(self, Rect2(Vector2(x + 3.0, gy - 7.0), Vector2(w - 6.0, 5.0)), ratio,
 				_boil.phase, StickTokens.ACCENT, StickTokens.GROOVE_BG)
-		Draw.text_c(self, x + w * 0.5, gy - FLOOR_H - 15.0, "施工 %d%%" % int(ratio * 100.0),
-				StickTokens.FONT_TINY, StickTokens.ACCENT, 13.0)
-		return Rect2(Vector2(x, tip_top - 16.0), Vector2(w, gy - tip_top + 16.0))
+		Draw.text_c(self, x + w * 0.5, gy - FLOOR_H - LABEL_H, "施工 %d%%" % int(ratio * 100.0),
+				Draw.FS_AUX, StickTokens.ACCENT, LABEL_H)
+		return Rect2(Vector2(x, gy - FLOOR_H - LABEL_H), Vector2(w, FLOOR_H + LABEL_H + 4.0))
 	var inst: Dictionary = api.state.building(btype, int(entry.get("idx", 0)))
 	if inst.is_empty():
 		return Rect2()
@@ -280,16 +284,22 @@ func _draw_block(x: float, gy: float, cell: float, entry: Dictionary, hot: bool)
 		SketchDraw.draw_progress(self, Rect2(fr.position + Vector2(2.0, fr.size.y - 6.0), Vector2(fr.size.x - 4.0, 4.0)),
 				r2, _boil.phase, StickTokens.ACCENT, StickTokens.GROOVE_BG)
 		tip_top = fr.position.y
-	# 名行：建筑名 + 层数 + 材质首字
+	# 名行：建筑名 + 层数。块宽＝占格数，不因字撑宽——「名 + 层数」放得进块面才整体画，放不进
+	# 退成只画名，名也放不进就不画（悬停见全句）。不许字溢出块面：相邻两块的字会叠在一起。
 	var label := String(def.get("name_zh", btype))
 	var sub := "%d层" % storeys if storeys > 1 else ""
-	var lw := Draw.text_w(label, StickTokens.FONT_TINY)
-	var lx := x + (w - lw - (Draw.text_w(sub, StickTokens.FONT_TINY) + 3.0 if not sub.is_empty() else 0.0)) * 0.5
-	Draw.text(self, Vector2(maxf(x - 4.0, lx), tip_top - LABEL_H + 2.0), label, StickTokens.FONT_TINY,
-			StickTokens.TEXT if is_sel else Color(mc, 0.95), LABEL_H)
-	if not sub.is_empty():
-		Draw.text(self, Vector2(maxf(x - 4.0, lx) + lw + 3.0, tip_top - LABEL_H + 2.0), sub, StickTokens.FONT_TINY,
-				StickTokens.TEXT_DIM, LABEL_H)
+	var lw := Draw.text_w(label, Draw.FS_AUX)
+	var sw := Draw.text_w(sub, Draw.FS_AUX) if not sub.is_empty() else 0.0
+	var room := w - 2.0
+	# 「名 + 层数」整体放得进块面才带层数；名自己放不进就整个不画
+	var both := lw + 3.0 + sw <= room
+	var total := lw + (3.0 + sw if both else 0.0)
+	var lx := x + 1.0 + (room - total) * 0.5
+	if lw <= room:
+		Draw.text(self, Vector2(lx, tip_top - LABEL_H), label, Draw.FS_AUX,
+				StickTokens.TEXT if is_sel else Color(mc, 0.95), LABEL_H)
+		if both:
+			Draw.text(self, Vector2(lx + lw + 3.0, tip_top - LABEL_H), sub, Draw.FS_AUX, StickTokens.TEXT_DIM, LABEL_H)
 	# 门前接到街道
 	draw_line(Vector2(x + w * 0.5, gy), Vector2(x + w * 0.5, gy + 4.0), Color(mc, 0.9), 2.0)
 	return Rect2(Vector2(x, tip_top - LABEL_H), Vector2(w, gy - tip_top + LABEL_H))
@@ -358,6 +368,6 @@ func _draw_ghost() -> void:
 	draw_circle(join, 2.4, color)
 	var tip := "落位预览：%s 占 %d 格 · %s · %s" % [String(def.get("name_zh", placing_type)),
 			int(def.get("width", 8)), form, CityModel.material_name(def)]
-	Draw.text_c(self, clampf(x + w * 0.5, 150.0, size.x - 150.0), 4.0, tip, StickTokens.FONT_TINY, color, LABEL_H)
+	Draw.text_c(self, clampf(x + w * 0.5, 150.0, size.x - 150.0), 4.0, tip, Draw.FS_AUX, color, LABEL_H)
 	if not ok:
 		Draw.glyph_ban(self, Vector2(x + w * 0.5, gy - FLOOR_H * 0.5), 9.0, color)

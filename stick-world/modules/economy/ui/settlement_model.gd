@@ -171,7 +171,7 @@ static func idle_count(api) -> int:
 	return api.state.idle_people().size()
 
 
-## 两步确认布防时长（毫秒）：撤岗作废筹建 / 解散组织等毁损操作，首点布防、再点执行
+## 两步确认布防时长（毫秒）：撤下作废筹建 / 解散组织等毁损操作，首点布防、再点执行
 const ARM_MS := 2500
 
 

@@ -42,7 +42,7 @@ var api: Node = null
 var selection := {"org": "", "slot": "", "building_type": "", "building_idx": -1}
 ## 顶部操作位首见登记（id → true）：跨重建存活，新出现的操作位才播淡入
 var header_ops_seen := {}
-## 两步确认布防表（{key: 到期毫秒}）：撤岗作废筹建 / 解散组织，见 Model.two_step
+## 两步确认布防表（{key: 到期毫秒}）：撤下作废筹建 / 解散组织，见 Model.two_step
 var armed := {}
 ## 页面自有的轻状态（进结构指纹，跨重建存活）：扩建菜单开在哪个扩建位 /
 ## 悬停中的待建型 / 加层步进条是否展开

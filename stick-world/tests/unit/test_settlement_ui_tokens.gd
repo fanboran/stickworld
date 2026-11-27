@@ -371,7 +371,8 @@ func _label_overflow(l: Label) -> String:
 	return ""
 
 
-## 按钮文案的行盒（全局坐标）：居中文字按钮取内衬正中；下拉（OptionButton）左对齐并扣掉箭头位。
+## 按钮文案的行盒（全局坐标）：居中文字按钮取内衬正中；下拉（OptionButton）左对齐
+## （它的 stylebox 右内衬已含箭头位，内衬宽就是文字可用的宽）。
 func _button_text_rect(b: Button) -> Rect2:
 	var inner := _inner_rect(b, b.get_theme_stylebox("normal"))
 	if b.text.is_empty():
@@ -379,9 +380,7 @@ func _button_text_rect(b: Button) -> Rect2:
 	var font: Font = b.get_theme_font("font")
 	var fs: int = b.get_theme_font_size("font_size")
 	var need := font.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-	var left_aligned := b is OptionButton
-	if left_aligned:
-		inner.size.x = maxf(0.0, inner.size.x - 14.0)
+	if b is OptionButton:
 		return Rect2(b.get_global_position() + inner.position, Vector2(minf(need.x, inner.size.x), need.y))
 	return Rect2(b.get_global_position() + inner.get_center() - need * 0.5, need)
 
@@ -391,8 +390,6 @@ func _button_overflow(b: Button) -> String:
 	if b.text.is_empty():
 		return ""
 	var inner := _inner_rect(b, b.get_theme_stylebox("normal"))
-	if b is OptionButton:
-		inner.size.x = maxf(0.0, inner.size.x - 14.0)
 	var font: Font = b.get_theme_font("font")
 	var need := font.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size"))
 	if need.x > inner.size.x + EPS or need.y > inner.size.y + EPS:

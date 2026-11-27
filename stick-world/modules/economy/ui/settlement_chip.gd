@@ -32,6 +32,8 @@ var icon := &"":
 		_fit()
 		queue_redraw()
 var font_size := Draw.FS_BODY
+## 宽度下限：同一列里逐拍变字的芯片（状态列）按最长的那句定宽，短文案时也占位——列对齐不跳。
+var min_w := 0.0
 var _boil := SketchBoil.new()   # boiling 相位（种子+节拍公共件，_draw 读 _boil.phase）
 
 
@@ -57,7 +59,7 @@ func _fit() -> void:
 	var w := Draw.text_w(text, font_size) + PAD_X * 2.0
 	if not String(icon).is_empty():
 		w += ICON
-	custom_minimum_size = Vector2(maxf(w, H), H)
+	custom_minimum_size = Vector2(maxf(maxf(w, min_w), H), H)
 
 
 func _draw() -> void:

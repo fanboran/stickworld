@@ -54,6 +54,7 @@ func _ready() -> void:
 	_check("纸娃娃 9 槽齐", inv_screen._slots.size() == 9)
 	var main_cell: Control = inv_screen.doll_slot(Slot.MAIN_HAND).get_node("Cell")
 	_check("装备格 64×64", main_cell.size.x == 64.0 and main_cell.size.y == 64.0)
+	_check("装备格说明文字居中", _captions_centered(inv_screen))
 	_check("没悬停时右栏是总览态", inv_screen._overview.visible)
 
 	# ── ② 武器行的详情对比卡（鼠标停在长矛行上）──
@@ -262,6 +263,20 @@ func _primary_count(root: Node) -> int:
 	for child in root.get_children():
 		n += _primary_count(child)
 	return n
+
+
+## 九个装备格的说明行（Caption）都水平居中在格子（Cell）正下方：两中心 x 相差 ≤ 1px。
+## 有偏差时打出具体哪一格差多少，方便定位。
+func _captions_centered(inv_screen: Control) -> bool:
+	var Slot := PlayerInventoryScript.SlotType
+	for v: int in Slot.values():
+		var slot: Control = inv_screen.doll_slot(v)
+		var dx: float = absf(slot.get_node("Caption").get_global_rect().get_center().x
+				- slot.get_node("Cell").get_global_rect().get_center().x)
+		if dx > 1.0:
+			print("  装备格说明偏移 %s: %.1fpx" % [slot.name, dx])
+			return false
+	return true
 
 
 func _check(what: String, ok: bool) -> void:

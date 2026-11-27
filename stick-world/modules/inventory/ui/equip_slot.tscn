@@ -1,7 +1,7 @@
 [gd_scene load_steps=4 format=3 uid="uid://ukuvewd7f13x5"]
 
 ; 装备格（背包·角色屏左栏）：64×64 的手绘格（SketchPanel LIGHT 档）+ 48 图标，
-; 格下一行字 = 部位名 · 物品名（item_row 同款定宽列）。整块 96 宽 × 83 高，
+; 格下一行字 = 部位名 · 物品名（item_row 同款定宽列）。整块 96 宽 × 92 高，
 ; 在 inventory_screen.tscn 里按立绘部位逐个落位。Ring 是悬停 / 回执的描边层，
 ; 压在格之上（根节点的自绘会落到子节点下面，故单列一个末位子节点）。
 
@@ -10,7 +10,7 @@
 [ext_resource type="Script" path="res://modules/inventory/ui/item_icon.gd" id="3_icon"]
 
 [node name="EquipSlot" type="Control"]
-custom_minimum_size = Vector2(96, 83)
+custom_minimum_size = Vector2(96, 92)
 mouse_filter = 0
 script = ExtResource("1_slot")
 
@@ -46,9 +46,10 @@ layout_mode = 0
 offset_left = 0.0
 offset_top = 68.0
 offset_right = 96.0
-offset_bottom = 83.0
+offset_bottom = 92.0
 mouse_filter = 2
 theme_override_constants/separation = 4
+alignment = 1
 
 [node name="Part" type="Label" parent="Caption"]
 layout_mode = 2
@@ -57,7 +58,6 @@ mouse_filter = 2
 
 [node name="Item" type="Label" parent="Caption"]
 layout_mode = 2
-size_flags_horizontal = 3
 size_flags_vertical = 4
 mouse_filter = 2
 text_overrun_behavior = 3

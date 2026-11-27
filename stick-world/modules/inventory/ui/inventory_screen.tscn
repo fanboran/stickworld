@@ -9,9 +9,9 @@
 ; 栏间 16，栏与栏之间一道手绘竖分隔线。全屏根由装配器经 UIKit.full_rect() 创建，
 ; 本场景挂在它下面。字号与颜色不在场景里写，进树时由脚本从 StickTokens 贴。
 ;
-; 装备格落位（立绘髋在 (185, 272)、缩放 2.1；格块 96×83，格心 = 块顶 + 32）：
-;   右列（立绘右手一侧）  头 -232 → 胸 -140 → 手 -48 → 主手 +44   （自髋起算的 y，骨架像素 × 2.1）
-;   左列（立绘左手一侧）  肩 -200 → 背 -108 → 副手 +25 → 腿 +126 → 脚 +276
+; 装备格落位（立绘髋在 (185, 272)、缩放 2.1；格块 96×92，格心 = 块顶 + 32）：
+;   右列（立绘右手一侧）  头 -232 → 胸 -132 → 手 -32 → 主手 +68   （自髋起算的 y，骨架像素 × 2.1）
+;   左列（立绘左手一侧）  肩 -200 → 背 -100 → 副手 +22 → 腿 +134 → 脚 +276
 ;   部位高度取自立绘摆好正面站姿后的骨骼位置（头心约 -105 / 肩 -90 / 胸中段 -46 /
 ;   手 +19 / 膝 +65 / 脚尖 +134 骨架像素；摆法见 equip_portrait.gd）。
 ;   改立绘缩放或姿势时这些落位要一起改。
@@ -121,31 +121,31 @@ layout_mode = 0
 offset_left = 329.0
 offset_top = 8.0
 offset_right = 425.0
-offset_bottom = 91.0
+offset_bottom = 100.0
 slot_index = 0
 
 [node name="SlotChest" parent="Panel/Frame/Columns/Left/Doll" instance=ExtResource("5_slot")]
 layout_mode = 0
 offset_left = 329.0
-offset_top = 100.0
+offset_top = 108.0
 offset_right = 425.0
-offset_bottom = 183.0
+offset_bottom = 200.0
 slot_index = 1
 
 [node name="SlotHands" parent="Panel/Frame/Columns/Left/Doll" instance=ExtResource("5_slot")]
 layout_mode = 0
 offset_left = 329.0
-offset_top = 192.0
+offset_top = 208.0
 offset_right = 425.0
-offset_bottom = 275.0
+offset_bottom = 300.0
 slot_index = 6
 
 [node name="SlotMainHand" parent="Panel/Frame/Columns/Left/Doll" instance=ExtResource("5_slot")]
 layout_mode = 0
 offset_left = 329.0
-offset_top = 284.0
+offset_top = 308.0
 offset_right = 425.0
-offset_bottom = 367.0
+offset_bottom = 400.0
 slot_index = 3
 
 [node name="SlotShoulder" parent="Panel/Frame/Columns/Left/Doll" instance=ExtResource("5_slot")]
@@ -153,31 +153,31 @@ layout_mode = 0
 offset_left = 14.0
 offset_top = 40.0
 offset_right = 110.0
-offset_bottom = 123.0
+offset_bottom = 132.0
 slot_index = 5
 
 [node name="SlotBack" parent="Panel/Frame/Columns/Left/Doll" instance=ExtResource("5_slot")]
 layout_mode = 0
 offset_left = 14.0
-offset_top = 132.0
+offset_top = 140.0
 offset_right = 110.0
-offset_bottom = 215.0
+offset_bottom = 232.0
 slot_index = 8
 
 [node name="SlotOffHand" parent="Panel/Frame/Columns/Left/Doll" instance=ExtResource("5_slot")]
 layout_mode = 0
 offset_left = 14.0
-offset_top = 265.0
+offset_top = 262.0
 offset_right = 110.0
-offset_bottom = 348.0
+offset_bottom = 354.0
 slot_index = 4
 
 [node name="SlotLegs" parent="Panel/Frame/Columns/Left/Doll" instance=ExtResource("5_slot")]
 layout_mode = 0
 offset_left = 14.0
-offset_top = 366.0
+offset_top = 374.0
 offset_right = 110.0
-offset_bottom = 449.0
+offset_bottom = 466.0
 slot_index = 2
 
 [node name="SlotFeet" parent="Panel/Frame/Columns/Left/Doll" instance=ExtResource("5_slot")]
@@ -185,7 +185,7 @@ layout_mode = 0
 offset_left = 14.0
 offset_top = 516.0
 offset_right = 110.0
-offset_bottom = 599.0
+offset_bottom = 608.0
 slot_index = 7
 
 [node name="Sep" type="Control" parent="Panel/Frame/Columns/Left"]

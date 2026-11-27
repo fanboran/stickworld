@@ -100,6 +100,22 @@ class TestInstantiate(unittest.TestCase):
             cells_seen.add(block["bay_cells"])
         self.assertGreater(len(cells_seen), 1, "缺省 bay_cells 应随变体号有差异")
 
+    # 5c. 材质写 "main" 的块跟主导块同材质：主导块材质随变体号变、配楼跟着变；
+    #     写了具体材质的块不受影响；主导块自己写 "main" 不改（留给规制条报错）
+    def test_material_follows_main(self):
+        recipe = _recipe(dict(material=("stone", "brick"), bays=5, storeys=3),
+                         dict(material="main", role="wing", side="right", bays=2, storeys=2),
+                         dict(material="wood", role="wing", side="left", bays=2, storeys=2))
+        seen = set()
+        for v in range(12):
+            blocks = compose.instantiate(recipe, v)
+            self.assertEqual(blocks[1]["material"], blocks[0]["material"], "配楼应与主导块同材质")
+            self.assertEqual(blocks[2]["material"], "wood", "写了具体材质的块不受影响")
+            seen.add(blocks[0]["material"])
+        self.assertEqual(seen, {"stone", "brick"})
+        only = compose.instantiate(_recipe(dict(material="main", bays=2, storeys=1)), 0)
+        self.assertEqual(only[0]["material"], "main")
+
 
 class TestRecipes(unittest.TestCase):
     # 6. 体量级表：五个体量级齐全、每个区间 lo <= hi
@@ -375,6 +391,25 @@ class ValidateTests(unittest.TestCase):
             ]))
         self.assertIn("违反连通", str(cm.exception))
         self.assertIn("index=0", str(cm.exception))
+
+    # 连通 4：屋顶上的块不参与「沿街相邻」——主导块 3 层、两翼都只有窗、屋顶叠一座钟楼：
+    #          按旧口径钟楼（row 随宿主 = 0）排进临街排，把右翼和主导块隔开、判出一段连续
+    #          无开口；实际两翼都贴着有门的主导块，合法
+    def test_passage_ignores_roof_blocks(self):
+        compose.validate(compose.place([
+            blk(1, side="left", ground=["win", "win"]),
+            blk(0, role="main", storeys=3, material="brick"),
+            blk(2, side="right", ground=["win", "win"]),
+            blk(3, role="tower", rel="crown", bays=1, storeys=2, material="stone", ground=["win"]),
+        ]))
+        # 没有屋顶块时同一条真违例照报：两翼之间没有主导块（都是窗），连续两块无开口
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.validate(compose.place([
+                blk(1, side="left", ground=["win", "win"]),
+                blk(0, role="main", storeys=3, ground=["win", "win", "win"]),
+                blk(2, side="right", ground=["win", "win"]),
+            ]))
+        self.assertIn("违反连通", str(cm.exception))
 
     # 主从 1：两个主导块——报第二个及之后的第一个
     def test_hierarchy_two_mains(self):

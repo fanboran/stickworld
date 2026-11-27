@@ -93,6 +93,7 @@ def instantiate(recipe: dict, variant: int, name: str = "") -> list[dict]:
       - role   缺省 "main"（主导块）
       - rel    缺省 "abut"（沿街排布）
       - index  ＝该块在配方 blocks 里的书写序号
+    材质写 "main" 的块取主导块实例化后的材质（配楼 / 钟楼与主楼同料）。
     """
     blocks = []
     for block_index, spec in enumerate(recipe["blocks"]):
@@ -119,6 +120,12 @@ def instantiate(recipe: dict, variant: int, name: str = "") -> list[dict]:
         out.setdefault("rel", "abut")
         out["index"] = block_index
         blocks.append(out)
+    # 材质写 "main" 的块跟主导块同材质：公建的配楼 / 钟楼要与主楼同料，各块独立取值会把
+    # 一栋楼配成一边石一边砖。主导块自己写 "main" 不改（规制条会报材质不在材质表里）。
+    main_material = next((b.get("material") for b in blocks if b.get("role") == "main"), None)
+    for out in blocks:
+        if out.get("material") == "main" and main_material not in (None, "main"):
+            out["material"] = main_material
     return blocks
 
 
@@ -347,8 +354,8 @@ def validate(placement: list[dict]) -> None:
                    host["block"]["index"], host["block"].get("material"), w_host))
 
     # ── 连通：可通行开口＝首层 door / gate / stall 任一。先查每个依赖块
-    #    （attach/front/crown/recess）的宿主首层必须可通行；再查临街排
-    #    （row==0，按 x0 从小到大）：连续无可通行开口的段长 ≥ 2 违例、
+    #    （attach/front/crown/recess）的宿主首层必须可通行；再查地面上的临街排
+    #    （row==0 且 z_base==0，按 x0 从小到大）：连续无可通行开口的段长 ≥ 2 违例、
     #    整排只有一块且无可通行开口也违例，报段首块。
     for item in placement:
         if item["rel"] not in dependent:
@@ -359,7 +366,10 @@ def validate(placement: list[dict]) -> None:
                 "违反连通：块 index=%s 的宿主 index=%s 首层没有可通行开口"
                 "（door/gate/stall 任一）"
                 % (item["block"]["index"], host_block["index"]))
-    street = sorted((p for p in placement if p["row"] == 0), key=lambda p: p["x0"])
+    # 临街排只看**地面上的**块：crown / recess 的 row 随宿主（也是 0），但它们叠在屋顶上，
+    # 不参与「沿街相邻」——按 x 排序时会把贴着主导块的翼楼隔开，凭空判出一段连续无开口。
+    street = sorted((p for p in placement if p["row"] == 0 and p["z_base"] == 0),
+                    key=lambda p: p["x0"])
     segment = []   # 当前连续「无可通行开口」段
     for item in street:
         if _passable(item["block"]):

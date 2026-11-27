@@ -54,6 +54,7 @@ func _ready() -> void:
 	_check("纸娃娃 9 槽齐", inv_screen._slots.size() == 9)
 	var main_cell: Control = inv_screen.doll_slot(Slot.MAIN_HAND).get_node("Cell")
 	_check("装备格 64×64", main_cell.size.x == 64.0 and main_cell.size.y == 64.0)
+	_check("装备格说明文字居中", _captions_centered(inv_screen))
 	_check("没悬停时右栏是总览态", inv_screen._overview.visible)
 
 	# ── ② 武器行的详情对比卡（鼠标停在长矛行上）──
@@ -262,6 +263,41 @@ func _primary_count(root: Node) -> int:
 	for child in root.get_children():
 		n += _primary_count(child)
 	return n
+
+
+## 九个装备格的说明文字（部位名 + 物品名）都水平居中在格子（Cell）正下方、没有被截断的字。
+## 量的是 Caption 里**可见 Label 的并集**，不是 Caption 容器本身——容器横跨整块 96 宽，
+## 中心恒等于格子中心，比它等于没比（曾因此漏掉「物品名被挤成 1px、整个不显示」）。
+## 有毛病时打出具体哪一格、差多少，方便定位。
+func _captions_centered(inv_screen: Control) -> bool:
+	var Slot := PlayerInventoryScript.SlotType
+	for v: int in Slot.values():
+		var slot: Control = inv_screen.doll_slot(v)
+		var fault: String = _caption_fault(slot)
+		if not fault.is_empty():
+			print("  装备格说明 %s%s" % [slot.name, fault])
+			return false
+	return true
+
+
+## 说明行的毛病（空串 = 没毛病）：有字被截断，或文字整体没落在格子中心 ±1px 内
+func _caption_fault(slot: Control) -> String:
+	var rect := Rect2()
+	for lb: Label in slot.get_node("Caption").get_children():
+		if not lb.visible:
+			continue
+		var r: Rect2 = lb.get_global_rect()
+		rect = r if rect.size == Vector2.ZERO else rect.merge(r)
+		var need: float = lb.get_theme_font("font").get_string_size(lb.text, HORIZONTAL_ALIGNMENT_LEFT,
+				-1, lb.get_theme_font_size("font_size")).x
+		if r.size.x < need - 0.5:
+			return "：「%s」被截断（占 %.0fpx，文字要 %.0fpx）" % [lb.text, r.size.x, need]
+	if rect.size == Vector2.ZERO:
+		return ""
+	var dx: float = rect.get_center().x - slot.get_node("Cell").get_global_rect().get_center().x
+	if absf(dx) > 1.0:
+		return "：说明文字整体偏离格子中心 %.1fpx" % dx
+	return ""
 
 
 func _check(what: String, ok: bool) -> void:

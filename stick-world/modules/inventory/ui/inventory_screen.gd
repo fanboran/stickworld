@@ -163,7 +163,7 @@ func _type_labels() -> void:
 	InvUiType.label(_layout.get_node(_P_HINT) as Label, StickTokens.FONT_HINT, StickTokens.TEXT_DIM)
 	for path in [_P_COLUMNS + "/Left/ColTitle", _P_MID + "/Head/ColTitle", _P_RIGHT + "/ColTitle"]:
 		InvUiType.label(_layout.get_node(path) as Label, StickTokens.FONT_SECTION)
-	InvUiType.label(_count, StickTokens.FONT_SECTION, StickTokens.TEXT_DIM)
+	InvUiType.label(_count, StickTokens.FONT_BODY, StickTokens.TEXT_DIM)
 	InvUiType.label(_note, StickTokens.FONT_SECTION, StickTokens.TEXT_DIM)
 	InvUiType.label(_empty, StickTokens.FONT_HINT, StickTokens.TEXT_DIM)
 	for pair: Array in _summary:

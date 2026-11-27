@@ -50,7 +50,9 @@ const PIPELINE_FAMILY := {
 	"warehouse": "warehouse",
 	"house": "house", "townhouse": "house", "rowhouse": "house",
 	"cottage": "house", "plaster_house": "house",
-	"guildhall": "hall", "council_hall": "hall",
+	# 行政阶梯按级别升序书写：主街按经济清单选行政卡时反查本表取族序
+	# （city_gen_cards.runtime_families），层数据此从低到高挑「层数相当」的一级
+	"council_hall": "hall", "town_hall": "hall", "guildhall": "hall",
 	"governor_palace": "hall", "imperial_palace": "hall",
 	"barracks": "barracks",
 	"academy": "academy",

@@ -5,7 +5,8 @@ extends RefCounted
 ## _add_ground_plane_at）、台面前缘镶边（_add_platform/_kerb_run 倒角长条石）、
 ## 门前短径、decal、台面/台后地面抬升语义（get_ground_lift_world/px，角色与
 ## 2D 画布共用的同一口径）、小地图地表色账本（_ground_strips，按铺设顺序记账）。
-## 地面分段铺什么铺哪（_build_world 的地面编排段）归门面。
+## 地面分段铺什么铺哪（建世界 / 运行期重建的地面编排段）归布局场景域
+## （placer/hd2d_layout_scene.gd）；单块地皮的材质与 UV 归本组件。
 ##
 ## 约定：w = 宿主门面（hd2d_world）回引，_ready 时注入；组件间经 w 互访成员属
 ## 模块内部自由域，模块对外契约仍只有 modules/hd2d/api.gd 的 duck 面。

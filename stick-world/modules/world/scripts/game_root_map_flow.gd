@@ -206,6 +206,10 @@ func _on_map_loaded(map_id: String, map_type: int) -> void:
 	# 配置小地图地图信息（详见 §10.4.6）
 	if _host._minimap != null and _host._minimap.has_method("set_map_info"):
 		_host._minimap.set_map_info(map.map_left, map.map_right, map.ground_y, map.ground_ratio)
+	# 主街按经济清单生长（街景运行期重建）：重建后地图边界可能变了——相机边界、小地图
+	# 投影与底图取景、plan 前排的增量物化都握在 GameRoot 手里，地图发信号来收
+	if map.has_signal("city_relayouted") and not map.is_connected("city_relayouted", _on_map_relayouted.bind(map)):
+		map.connect("city_relayouted", _on_map_relayouted.bind(map))
 	# 读档恢复：跳过默认 spawn，由 SaveHandler 接管
 	if _host._pending_save_load:
 		_host._pending_save_load = false
@@ -329,6 +333,25 @@ func _on_map_loaded(map_id: String, map_type: int) -> void:
 
 
 # ─────────────────────────────── 步行旅行（F6/E5，总体设计 §5.10）───────────────────────────────
+
+
+## 主街按经济清单重建后（Hd2dStreetMap.city_relayouted）：把手里随地图边界走的三样跟着收——
+## 相机边界、小地图投影参数、小地图照片底图（按新边界重烘一版；防抖重烘复用的是首烘
+## 记下的旧取景帧，不重烘会一直烘着旧范围）——再让建造系统把 plan 前排新多出来的楼
+## 增量物化成实体（工位 / 交互区 / 仓库等玩法链的宿主）。
+func _on_map_relayouted(map: Node2D) -> void:
+	if _host.camera_rig != null and _host.camera_rig.has_method("set_map_bounds"):
+		_host.camera_rig.set_map_bounds(map.map_left, map.map_right)
+	if _host._minimap != null and _host._minimap.has_method("set_map_info"):
+		_host._minimap.set_map_info(map.map_left, map.map_right, map.ground_y, map.ground_ratio)
+	if _host._construction_api != null and _host._construction_api.has_method("sync_plan_buildings"):
+		_host._construction_api.sync_plan_buildings()
+	if _host._minimap != null and map.has_method("bake_minimap_base") and _host._minimap.has_method("get_map_width_px") and _host._minimap.has_method("get_map_height_px"):
+		var tw: int = int(round(float(_host._minimap.get_map_width_px()) * MINIMAP_BAKE_SCALE))
+		var th: int = int(round(float(_host._minimap.get_map_height_px()) * MINIMAP_BAKE_SCALE))
+		if tw > 0 and th > 0:
+			await map.bake_minimap_base(tw, th)
+
 
 ## 步行状态消费（每次 map_loaded 调用）：
 ## - 道路场景：校正 walk_index + 按队列位置刷新左右出口（register_map_exit，

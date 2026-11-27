@@ -11,10 +11,10 @@ extends RefCounted
 const StreetRules := preload("res://modules/world/scripts/map/city_gen_street.gd")
 
 ## 八档链（§一）。zones 的分区栋数是该档的**上限**（同名卡去重后只会更少）。
-## 游戏内只走得到三档：主街/村B = townlet，l1_settlement_00/06 = town，其余
-## L1 聚落 = city（hd2d_street_map.gd 的 SETTLEMENT_TIERS 是唯一入口）；
-## hamlet/village/burgh/capital/metropolis 只有出图工位（city_tier_shots）可达，
-## 不进游戏——街上有几栋楼最终应由聚落真实拥有的建筑决定，不是档位表。
+## 游戏内按档位表铺的是村B 与 L1 聚落：村B = townlet，l1_settlement_00/06 = town，
+## 其余 L1 聚落 = city（hd2d_street_map.gd 的 SETTLEMENT_TIERS 是唯一入口）；玩家主街
+## 不按档位铺——街上的楼是聚落经济清单的投影（city_gen_live.gd），只取 townlet 档的
+## 街具规则与背景剪影档；hamlet/village/burgh/capital/metropolis 只有出图工位可达。
 ## zones: 各分区建筑数；admin: 行政阶梯候选（§二，按档升级——取第一张已烘卡：
 ## hamlet~townlet 议事小屋 → town 镇政厅 → burgh/city 城市政厅（脊上钟楼）→
 ## capital 总督府 → metropolis 帝国宫殿）；furniture: 街具数（街具组已删、

@@ -101,6 +101,15 @@ func set_map(map: Node2D) -> void:
 		_manager.set_map(map)
 
 
+## 布局运行期重建后的增量物化：把当前地图 CityGen plan 前排里新多出来的条目补成 Building
+## 实体，已在场的对齐到新落位（主街按经济清单生长——楼建成一栋街上多一栋，实体随之）。
+## GameRoot 在地图的 city_relayouted 信号里调。返回新物化的栋数。
+func sync_plan_buildings() -> int:
+	if not _is_initialized:
+		return 0
+	return _manager.sync_plan_buildings()
+
+
 # ===== 工作委派 / 仓库查询（2026-08 收敛：AI 侧此前直调 manager 内部方法） =====
 
 ## 查询某工人当前派工的项目（无派工返回 null；build/haul 两族任务都绑定项目）

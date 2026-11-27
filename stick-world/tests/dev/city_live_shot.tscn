@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://c1cityliveshot"]
+
+[ext_resource type="Script" path="res://tests/dev/city_live_shot.gd" id="1_driver"]
+
+[node name="CityLiveShot" type="Node"]
+script = ExtResource("1_driver")

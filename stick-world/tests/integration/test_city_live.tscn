@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://c1cityliveit"]
+
+[ext_resource type="Script" path="res://tests/integration/test_city_live.gd" id="1_live"]
+
+[node name="Main" type="Node"]
+script = ExtResource("1_live")

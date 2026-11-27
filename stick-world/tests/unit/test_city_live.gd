@@ -1,0 +1,320 @@
+extends Node
+## 批量模式完成信号（TestRunner.finish_process 发射，batch_runner 消费）
+signal test_done(code: int)
+## 单元测试：玩家主街读经济清单（CityGen.generate_from_city / 卡族反查 / 街景运行时重建）。
+##
+## 主街＝聚落经济清单的投影（《建筑规制与模块化拼接》19 §九：楼是建出来的）。覆盖四件
+## 「改了会静默出错」的事：
+##   ① 确定性：同清单同种子两次生成逐字段相同；同一座楼每次反查同一张卡；
+##   ② 增量稳定：清单往外多一栋，原有各栋的卡与位置不变，新楼落在外侧、贴着排；
+##   ③ 契约：空清单 → 街宽落 下限、无楼无街具；行政厅钉街心；两翼按清单序由内向外；
+##   ④ 覆盖：全部经济建筑类型都落到已烘卡，走兜底表的恰是正查落不到卡的那几个；
+##   ⑤ 运行期重建：relayout 连续 10 次场景树节点数不增长，清场只清布局立的节点。
+## 街景世界（hd2d_world）在本套件里真建（headless：_ready 同步搭完，不等出图帧）。
+## 依赖用 const preload，不依赖 class_name 全局注册（headless 下不可靠）。
+
+@warning_ignore("shadowed_global_identifier")
+const TestRunner := preload("res://tests/core/test_runner.gd")
+const CityGen := preload("res://modules/world/scripts/map/city_gen.gd")
+const Cards := preload("res://modules/world/scripts/map/city_gen_cards.gd")
+const LiveGen := preload("res://modules/world/scripts/map/city_gen_live.gd")
+const StreetLayout := preload("res://modules/world/scripts/map/city_gen_layout.gd")
+const SeqPlan := preload("res://modules/world/scripts/map/city_gen_seq.gd")
+const EconomyDB := preload("res://modules/economy/scripts/economy_db.gd")
+const HD2D_WORLD := preload("res://modules/hd2d/api.gd").WORLD_SCENE
+
+## 街心的厅（经济预置：市政厅一座；厅不在清单两翼里，单列）
+const HALL := {"type": "town_hall", "instance_id": "b001", "storeys": 1}
+const SEED := 20261127
+
+var _runner: TestRunner
+var _props: Dictionary = {}
+
+
+func _ready() -> void:
+	_runner = TestRunner.new()
+	_props = CityGen.prop_names()
+	_runner.add_test("确定性: 同清单同种子两次生成逐字段相同", _test_determinism)
+	_runner.add_test("增量稳定: 清单多一栋，原有各栋的卡与位置不变", _test_incremental)
+	_runner.add_test("契约: 空清单 → 街宽落下限、无楼无街具", _test_empty)
+	_runner.add_test("契约: 行政厅钉街心，两翼按清单序由内向外贴着排", _test_hall_and_wings)
+	_runner.add_test("覆盖: 全部经济建筑类型落到已烘卡，兜底表不多不少", _test_card_coverage)
+	_runner.add_test("成街: 同型连排不撞卡（邻楼回避）", _test_adjacent_distinct)
+	_runner.add_test("重建: relayout 连续 10 次节点数不增长，清场不伤外部节点", _test_relayout_nodes)
+	_runner.run()
+	print(_runner.summary())
+	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
+
+
+# ─────────────────────────────── 夹具 ────────────────────────────────
+
+## 一翼的清单条目：{type, instance_id, storeys}，下标 0 离街心最近
+static func _wing(types: Array, first_id: int, storeys: int = 1) -> Array:
+	var out: Array = []
+	for i in types.size():
+		out.append({"type": str(types[i]), "instance_id": "b%03d" % (first_id + i), "storeys": storeys})
+	return out
+
+
+func _gen(left: Array, right: Array, hall: Dictionary = HALL, seed_v: int = SEED) -> Dictionary:
+	return CityGen.generate_from_city(left, right, seed_v, _props, hall, "townlet")
+
+
+## plan 前排：instance_id → 条目（含卡 / x / cells / def）
+static func _front(plan: Dictionary) -> Dictionary:
+	var out: Dictionary = {}
+	for b: Variant in plan["buildings"]:
+		if int(b.get("row", 0)) == 0:
+			out[str(b.get("instance_id", ""))] = b
+	return out
+
+
+## 递归节点数（不含 owned 过滤：运行时建的节点没有 owner）；skip 及其子树不计
+static func _count(n: Node, skip: Node = null) -> int:
+	if n == skip:
+		return 0
+	var c := 1
+	for ch: Node in n.get_children():
+		c += _count(ch, skip)
+	return c
+
+
+## 节点的「类名路径」清单：自动名（@Node3D@12）归一成类名，显式名照用——两个世界实例的
+## 自动名各带各的 instance_id，按名逐条对不上，按「谁挂在谁下面、是什么」才对得上
+static func _shapes(n: Node, base: String, out: Array, skip: Node = null) -> void:
+	for ch: Node in n.get_children():
+		if ch == skip:
+			continue
+		var nm := str(ch.name)
+		if nm.begins_with("@"):
+			nm = ch.get_class()
+		var p := "%s/%s:%s" % [base, nm, ch.get_class()]
+		out.append(p)
+		_shapes(ch, p, out, skip)
+
+
+## 两份类名路径清单的差集（多重集）：a 少的记 "-…"，a 多的记 "+…"
+static func _shape_diff(a: Array, b: Array) -> Array:
+	var ca: Dictionary = {}
+	for p: String in a:
+		ca[p] = int(ca.get(p, 0)) + 1
+	for p: String in b:
+		ca[p] = int(ca.get(p, 0)) - 1
+	var out: Array = []
+	for p: Variant in ca:
+		if int(ca[p]) != 0:
+			out.append("%s%s ×%d" % ["+" if int(ca[p]) > 0 else "-", p, absi(int(ca[p]))])
+	out.sort()
+	return out
+
+
+# ─────────────────────────────── 用例 ────────────────────────────────
+
+func _test_determinism() -> void:
+	var left := _wing(["house", "smithy"], 10)
+	var right := _wing(["warehouse", "house", "sawmill"], 20)
+	var left_snap := var_to_str(left)
+	var right_snap := var_to_str(right)
+	for seed_v: int in [7, SEED]:
+		var a := _gen(left, right, HALL, seed_v)
+		var b := _gen(_wing(["house", "smithy"], 10), _wing(["warehouse", "house", "sawmill"], 20), HALL, seed_v)
+		_runner.assert_equal(var_to_str(a), var_to_str(b), "seed=%d 两次生成逐字段相同" % seed_v)
+	_runner.assert_equal(var_to_str(left), left_snap, "生成不改写入参（左翼）")
+	_runner.assert_equal(var_to_str(right), right_snap, "生成不改写入参（右翼）")
+	# 同一座楼每次反查同一张卡：层数相同 → 卡相同；层数变了 → 候选换更高的卡
+	var widths: Dictionary = CityGen.card_widths()
+	var meta: Dictionary = CityGen.card_meta()
+	var c1 := Cards.card_for_runtime("house", "b042", 2, [], widths, meta)
+	for i in 12:
+		_runner.assert_equal(Cards.card_for_runtime("house", "b042", 2, [], widths, meta), c1,
+			"同一座楼第 %d 次反查同一张卡" % i)
+	_runner.assert_true(widths.has(c1), "反查到的卡已烘")
+	var c3 := Cards.card_for_runtime("house", "b042", 3, [], widths, meta)
+	_runner.assert_true(int(Cards.attrs(c3, meta.get(c3, {}))["floors"]) > int(Cards.attrs(c1, meta.get(c1, {}))["floors"]),
+		"加层后换成层数更高的卡（%s → %s）" % [c1, c3])
+
+
+func _test_incremental() -> void:
+	var left_a := _wing(["house", "sawmill"], 10)
+	var right_a := _wing(["warehouse", "house"], 20)
+	var left_b := left_a + _wing(["smithy"], 30)
+	var right_b := right_a + _wing(["barracks", "alchemy"], 40)
+	var a := _gen(left_a, right_a)
+	var b := _gen(left_b, right_b)
+	var fa := _front(a)
+	var fb := _front(b)
+	_runner.assert_equal(fa.size(), 5, "加楼前前排 5 栋（厅 + 左 2 + 右 2）")
+	_runner.assert_equal(fb.size(), 8, "加楼后前排 8 栋——每一栋真实建筑都上街，不舍弃")
+	for iid: String in fa:
+		_runner.assert_true(fb.has(iid), "原有楼 %s 仍在街上" % iid)
+		if fb.has(iid):
+			_runner.assert_equal(str(fb[iid]["card"]), str(fa[iid]["card"]), "原有楼 %s 的卡不变" % iid)
+			_runner.assert_approx(float(fb[iid]["x"]), float(fa[iid]["x"]), 0.0001,
+				"原有楼 %s 的位置不变" % iid)
+	_runner.assert_true(float(b["width_cells"]) >= float(a["width_cells"]), "加楼街宽不减")
+	# 新楼落在本翼原最外一楼的外侧
+	var right_edge := float(fa["b021"]["x"]) + float(fa["b021"]["cells"]) * 0.5
+	_runner.assert_gt(float(fb["b040"]["x"]) - float(fb["b040"]["cells"]) * 0.5, right_edge - 0.0001,
+		"新楼 b040 落在原最外一楼 b021 的外侧")
+	_runner.assert_true(float(fb["b040"]["x"]) - float(fb["b040"]["cells"]) * 0.5 - right_edge < 3.0,
+		"新楼贴着往外长（间隙 < 3 格，不留随机空档）")
+
+
+func _test_empty() -> void:
+	var plan := CityGen.generate_from_city([], [], SEED, _props)
+	_runner.assert_equal(int(plan["width_cells"]), LiveGen.MIN_WIDTH_CELLS, "空清单街宽落在下限")
+	_runner.assert_equal((plan["buildings"] as Array).size(), 0, "空清单无楼（无背景剪影）")
+	_runner.assert_equal((plan["props"] as Array).size(), 0, "空清单无街具")
+	_runner.assert_equal(int(LiveGen.MIN_WIDTH_CELLS), int(SeqPlan.TIERS["townlet"]["cells"]),
+		"街宽下限 = townlet 档的名义街宽（改档两处同步）")
+	# 只有厅、两翼皆空：同样落下限，街上只有厅这一栋
+	var hall_only := _gen([], [])
+	_runner.assert_equal(int(hall_only["width_cells"]), LiveGen.MIN_WIDTH_CELLS, "只有厅时街宽仍落下限")
+	_runner.assert_equal(_front(hall_only).size(), 1, "只有厅时前排就厅一栋")
+
+
+func _test_hall_and_wings() -> void:
+	var left := _wing(["house", "smithy", "sawmill"], 10)
+	var right := _wing(["warehouse", "house", "barracks"], 20)
+	var plan := _gen(left, right)
+	var front := _front(plan)
+	_runner.assert_true(front.has("b001"), "厅在街上")
+	_runner.assert_approx(float(front["b001"]["x"]), 0.0, 0.0001, "行政厅钉在街心 x=0")
+	_runner.assert_equal(str(front["b001"]["zone"]) if front["b001"].has("zone") else "core", "core",
+		"行政厅归核心分区")
+	# 左翼：全部 x<0，按清单序 |x| 递增（下标 0 离街心最近）；右翼镜像
+	for wing: Array in [[-1.0, left], [1.0, right]]:
+		# 上一栋（第一栋的内侧邻楼 = 厅）的外沿到街心的距离
+		var prev := float(front["b001"]["cells"]) * 0.5
+		for e: Dictionary in wing[1]:
+			var b: Dictionary = front[str(e["instance_id"])]
+			var x := float(b["x"])
+			_runner.assert_true(x * float(wing[0]) > 0.0, "%s 落在自己的翼侧" % str(e["instance_id"]))
+			_runner.assert_approx(x, roundf(x), 0.0001, "%s 中心整格吸附" % str(e["instance_id"]))
+			var inner := absf(x) - float(b["cells"]) * 0.5
+			_runner.assert_true(inner - prev >= StreetLayout.MIN_GAP - 0.02,
+				"%s 与内侧邻楼间隙 ≥ 保底间隙（实 %.2f）" % [str(e["instance_id"]), inner - prev])
+			_runner.assert_true(inner - prev < StreetLayout.MIN_GAP + 1.5,
+				"%s 贴着内侧邻楼（整格吸附只增不到一格半）" % str(e["instance_id"]))
+			prev = absf(x) + float(b["cells"]) * 0.5
+	# 街宽：墙线在两侧触达较大者之外再留墙留边，且不小于下限
+	var half := float(plan["width_cells"]) * 0.5
+	for b: Dictionary in front.values():
+		_runner.assert_true(absf(float(b["x"])) + float(b["cells"]) * 0.5 + StreetLayout.WALL_MARGIN <= half + 0.001,
+			"%s 没被截在墙外" % str(b.get("instance_id", "")))
+	# 经济身份回填到前排条目（物化 / 对账用）
+	_runner.assert_equal(str(front["b010"]["econ_type"]), "house", "前排条目带经济类型")
+	_runner.assert_equal(int(front["b010"]["storeys"]), 1, "前排条目带层数")
+
+
+func _test_card_coverage() -> void:
+	var widths: Dictionary = CityGen.card_widths()
+	var meta: Dictionary = CityGen.card_meta()
+	var all: Variant = EconomyDB.all_buildings()
+	var defs: Array = all.values() if all is Dictionary else all
+	_runner.assert_gt(defs.size(), 0, "经济建筑定义表非空")
+	var fallback_types: Array = []
+	for def: Variant in defs:
+		var t := str((def as Dictionary)["id"])
+		for fl: int in [1, 2, 3]:
+			var c := Cards.card_for_runtime(t, "b003", fl, [], widths, meta)
+			_runner.assert_true(widths.has(c), "%s %d 层落到的卡已烘（实「%s」）" % [t, fl, c])
+		if Cards.runtime_uses_fallback(t, widths):
+			fallback_types.append(t)
+	var table: Array = Cards.RUNTIME_FALLBACK.keys()
+	table.sort()
+	fallback_types.sort()
+	_runner.assert_equal(fallback_types, table, "兜底表的键 = 正查落不到卡的类型（不多不少）")
+	for t: String in table:
+		for fam: String in Cards.RUNTIME_FALLBACK[t]:
+			_runner.assert_false(Cards.family_cards(fam, widths).is_empty(),
+				"兜底族 %s（%s）有已烘卡" % [fam, t])
+	# 正查落不到卡、兜底表也没有的类型：push_warning（上面那条警告是本例故意触发的）
+	# 并退通用件照常出楼——楼不许静默从街上消失
+	var plan := _gen([], [{"type": "no_such_type", "instance_id": "x1", "storeys": 1}])
+	_runner.assert_equal(_front(plan).size(), 2, "未知类型的楼照样上街")
+	_runner.assert_true(widths.has(str(_front(plan)["x1"]["card"])), "未知类型的楼落到一张已烘卡")
+
+
+func _test_adjacent_distinct() -> void:
+	# 同一翼连排四座民居（都不加层）：相邻不得同卡——候选够多时靠邻楼回避，不靠舍弃
+	var plan := _gen([], _wing(["house", "house", "house", "house"], 50))
+	var row: Array = []
+	for b: Variant in plan["buildings"]:
+		if int(b.get("row", 0)) == 0 and float(b["x"]) > 0.0:
+			row.append(str(b["card"]))
+	_runner.assert_equal(row.size(), 4, "四座民居全部上街（不做同卡去重）")
+	for i in range(1, row.size()):
+		_runner.assert_not_equal(row[i], row[i - 1], "右翼第 %d 栋与内侧邻楼不同卡" % i)
+
+
+func _test_relayout_nodes() -> void:
+	var plan_a := _gen(_wing(["house"], 10), _wing(["warehouse", "house"], 20))
+	var plan_b := _gen(_wing(["house", "sawmill", "smithy"], 10),
+			_wing(["warehouse", "house", "barracks", "alchemy", "house"], 20))
+	var w: Node3D = HD2D_WORLD.instantiate()
+	w.set("layout_data", plan_a)
+	add_child(w)
+	# 外部节点 / 外部账目哨兵：模拟宿主落的自然物卡与它登记的实心区间——都不归布局管
+	var sentinel := Node3D.new()
+	sentinel.name = "Nature_probe"
+	(w.get_node("Props") as Node).add_child(sentinel)
+	var solids: Array = w.get("_prop_solids")
+	solids.append([-999.0, -998.0, 0.0, 1.0])
+	var cam: Node = w.get("_cam")
+	var cam_pos: Vector3 = (cam as Node3D).position
+	var chars_root: Node = w.get_node("CharEntities")
+	var n_a := _count(w, sentinel)
+	var shape_a: Array = []
+	_shapes(w, "", shape_a, sentinel)
+	for i in 10:
+		w.relayout(plan_b if i % 2 == 0 else plan_a)
+	_runner.assert_equal(_count(w, sentinel), n_a, "10 次交替重建回到原 plan：节点数与首建相同（零残留）")
+	var shape_a2: Array = []
+	_shapes(w, "", shape_a2, sentinel)
+	_runner.assert_equal(_shape_diff(shape_a, shape_a2).size(), 0,
+		"回到原 plan 的场景树与首建逐节点相同（差集 %s）" % str(_shape_diff(shape_a, shape_a2).slice(0, 6)))
+	w.relayout(plan_b)
+	var n_ab := _count(w, sentinel)
+	var shape_ab: Array = []
+	_shapes(w, "", shape_ab, sentinel)
+	# 对照组：全新世界直接吃同一 plan。建对照时把 w 摘出树——后处理层按组取首个（同树里
+	# 已有就不再建），两个世界同树会让对照少两个节点，那是环境层的既有行为，与重建无关
+	remove_child(w)
+	var w2: Node3D = HD2D_WORLD.instantiate()
+	w2.set("layout_data", plan_b)
+	add_child(w2)
+	var n_b := _count(w2)
+	var shape_b: Array = []
+	_shapes(w2, "", shape_b)
+	w2.free()
+	add_child(w)
+	_runner.assert_equal(n_ab, n_b, "重建到 plan_b 的节点数 = 全新建 plan_b 的世界")
+	var diff: Array = _shape_diff(shape_ab, shape_b)
+	_runner.assert_equal(diff.size(), 0, "重建到 plan_b 的场景树与全新世界逐节点相同（差集 %s）"
+		% str(diff.slice(0, 6)))
+	# 状态跟着新布局走
+	_runner.assert_equal(var_to_str(w.get("layout_data")), var_to_str(plan_b), "layout_data 换成新 plan")
+	_runner.assert_approx(float(w.call("get_layout_width")), float(plan_b["width_cells"]), 0.001, "街宽跟着新 plan")
+	var front_n := _front(plan_b).size()
+	_runner.assert_equal((w.call("get_minimap_layout", 24.0) as Dictionary)["buildings"].size(), front_n,
+		"小地图平面图随重建刷新到新前排")
+	_runner.assert_equal((w.get("_front_occ") as Array).size(), front_n, "前排占用账 = 新前排")
+	var cards_root: Node = w.get_node("Cards")
+	var seen: Array = []
+	for i in front_n:
+		var c: Node = cards_root.get_child(i)
+		var tag := "%s@%.2f" % [str(c.name), (c as Node3D).position.x]
+		_runner.assert_true(str(c.name).begins_with("Card_"), "Cards 根第 %d 个是前排卡" % i)
+		_runner.assert_false(seen.has(tag), "前排卡 %s 不重复（无残留重复节点）" % tag)
+		seen.append(tag)
+	# 清场范围：外部节点与外部账目原样保留；相机与角色容器没动
+	_runner.assert_true(is_instance_valid(sentinel) and sentinel.get_parent() == w.get_node("Props"),
+		"外部落的自然物卡不被清场")
+	_runner.assert_true((w.get("_prop_solids") as Array).has([-999.0, -998.0, 0.0, 1.0]),
+		"外部登记的实心区间不被清场")
+	_runner.assert_true(w.get("_cam") == cam and (cam as Node3D).position == cam_pos, "相机不动")
+	_runner.assert_true(w.get_node("CharEntities") == chars_root, "角色容器不动")
+	_runner.assert_equal(w.find_children("CityWalls*", "Node3D", false, false).size(), 1, "城墙只有一份")
+	remove_child(w)
+	w.free()

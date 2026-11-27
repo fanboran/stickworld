@@ -89,6 +89,11 @@
 
 室内产线：点开一栋生产类建筑，看到里面的工位、在岗的人、当前工序与卡在哪一步。操作反馈：面板里的每个操作（任命 / 放人 / 建造 / 撤下）点下去后，被改的那一行立刻高亮并在底部状态条写一句结果；失败时写清原因并给出直达入口。**派之前由主协调先读对应代码再细化到文件。**
 
+顺带一处皮肤合规：班组卡 `modules/formation/ui/squad_card.tscn` 的根节点是裸 `PanelContainer`（`squad_card.gd` 直接继承 `PanelContainer`），
+不是手绘面板——手绘控件族是全局唯一皮肤。做法：`squad_card.gd` 改为继承 `ui_global/scripts/sketch/sketch_panel.gd`，`_ready` 里先调
+`super()`，场景根节点按需写 `tone` / `compact`（卡内文字是浅色，面板保持深色）；验收台 `tests/dev/verify_squad_card.tscn` 现在报
+「SquadCard 未装配」，先修好它再出前后图确认观感（卡内的状态徽标 / 缺陷提示已经是手绘面板）。
+
 ### O7【弱】出图场景登记（**已完成**——主协调顺手登记，不烧代理）
 
 `tests/dev/settlement_view_shots.tscn` 已在 `stick-world/tests/dev/README.md` 的「其他手动检查场景」表里。

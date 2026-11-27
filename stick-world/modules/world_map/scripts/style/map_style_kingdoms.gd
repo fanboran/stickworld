@@ -106,15 +106,28 @@ func setup(l3) -> void:
 	queue_redraw()
 
 
+## 相机缩放（屏幕像素 / 世界像素）。与 world_map 其余代码同一条读法：经宿主的 camera.get_zoom()
+## （MapLabelLayer / WarMarkerLayer 同款）。MapCamera 把缩放写在宿主节点的 scale / position 上，
+## 视口画布变换恒为单位阵——读视口变换恒得 1，层会把自己永久藏起来。宿主没挂相机按 1.0（不显示）
+func _zoom() -> float:
+	var host := get_parent()
+	if host == null:
+		return 1.0
+	var cam: Variant = host.get("_camera")
+	if cam != null and cam.has_method("get_zoom"):
+		return float(cam.get_zoom())
+	return 1.0
+
+
 ## 相机一直在动、缩放决定显隐——每帧重绘（十个条目量级）
 func _process(_delta: float) -> void:
-	visible = get_viewport_transform().get_scale().x <= FLAG_MAX_SCALE
+	visible = _zoom() <= FLAG_MAX_SCALE
 	queue_redraw()
 
 
 func _draw() -> void:
 	var tex := atlas()
-	var z := get_viewport_transform().get_scale().x
+	var z := _zoom()
 	if tex == null or z <= 0.0 or z > FLAG_MAX_SCALE:
 		return
 	var inv := 1.0 / z

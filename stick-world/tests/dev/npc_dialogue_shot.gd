@@ -4,9 +4,8 @@ extends Node
 ##   2. 周铁匠·锻造坊立起来但没人看炉（状态切换后的台词）
 ##   3. 林药师·仓储缺料/缺药水
 ##
-## 运行（1920×1080，窗口放到屏幕外防抢焦点）：
-##   <godot> --path stick-world --audio-driver Dummy --position -3200,-2000 \
-##           res://tests/dev/npc_dialogue_shot.tscn --resolution 1920x1080
+## 运行（1920×1080，经 tools/dev/shot.sh 起在不可见桌面上，不占屏、不抢焦点）：
+##   bash tools/dev/shot.sh res://tests/dev/npc_dialogue_shot.tscn
 ## 产物：res://temp/npc_dialogue/*.png（绝对路径打印在 stdout）
 
 const GameRootScene := preload("res://modules/world/scenes/game_root.tscn")

@@ -10,7 +10,7 @@ extends Object
 ##   武器：有效伤害 = 基础伤害 × attack_mult × quality_mult
 ##         quality_mult = 1.0 / 1.1 / 1.2（每档 +10% 基础伤害，档内线性不连乘）
 ##   护甲：单件减伤 = materials.damage_reduction + 0.01 × (qual-1)
-##         （每档 +1 个百分点，与材料档基础值相加；三件总和封顶 ARMOR_REDUCTION_CAP）
+##         （每档 +1 个百分点，与材料档基础值相加；全身各件总和封顶 ARMOR_REDUCTION_CAP）
 ## 上限由材料档（ItemDef.stats 的 attack_mult/damage_reduction/armor_tier）
 ## 提供基础值、品质只在其上叠加线性档位，二者共同决定最终值。
 
@@ -32,7 +32,8 @@ const NAMES: Dictionary = {
 const WEAPON_DAMAGE_STEP: float = 0.10
 ## 护甲品质减伤步长（每档 +1 个百分点）
 const ARMOR_REDUCTION_STEP: float = 0.01
-## 护甲减伤硬上限（三件上乘锁子 0.52 仍留余量；防未来词条堆穿）
+## 护甲减伤硬上限（防未来词条堆穿）：头/胸/腿三大件上乘锁子 0.52 仍留余量，
+## 部位化小件叠加与板甲由它兜住。
 const ARMOR_REDUCTION_CAP: float = 0.60
 
 
@@ -56,6 +57,22 @@ static func name_of(qual: int) -> String:
 ## 武器品质系数：1.0 / 1.1 / 1.2（加法制——档位增量等距线性，不参与连乘滚雪球）
 static func weapon_damage_mult(qual: int) -> float:
 	return 1.0 + WEAPON_DAMAGE_STEP * float(normalize(qual) - 1)
+
+
+## 武器伤害倍率（武器档 attack_mult × 品质系数）：玩家侧装备落地
+## （weapon_mount.equip_attack_mult）与界面属性对比共用，公式只此一处。
+## 下限 0.05 防归零。非武器 def = 1.0。
+static func weapon_attack_mult(def: ItemDef, qual: int) -> float:
+	if def == null:
+		return 1.0
+	return maxf(0.05, def.stat("attack_mult", 1.0)) * weapon_damage_mult(qual)
+
+
+## 武器攻速倍率（武器档 speed_mult；有效冷却 ÷ 该值）。非武器 def = 1.0。
+static func weapon_speed_mult(def: ItemDef) -> float:
+	if def == null:
+		return 1.0
+	return maxf(0.05, def.stat("speed_mult", 1.0))
 
 
 ## 单件护甲减伤（材料基础值 + 品质加值）

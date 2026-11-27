@@ -1,0 +1,123 @@
+[gd_scene load_steps=3 format=3 uid="uid://i5ftxkmjygpwm"]
+
+; 角色状态块（背包·角色屏右栏总览态）：小标题「状态」（左栏已叫「角色」，这里不重名）·
+; 生命条 · 五属性 · 伤痕一行。
+; 没接管实体时只留最后那行去向说明。字号与颜色由 character_card.gd 从 StickTokens 贴。
+
+[ext_resource type="Script" path="res://modules/inventory/ui/character_card.gd" id="1_card"]
+[ext_resource type="Script" path="res://modules/ui_global/scripts/sketch/sketch_progress.gd" id="2_bar"]
+
+[node name="Character" type="VBoxContainer"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+script = ExtResource("1_card")
+
+[node name="Title" type="Label" parent="."]
+layout_mode = 2
+text = "状态"
+
+[node name="HpRow" type="HBoxContainer" parent="."]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Key" type="Label" parent="HpRow"]
+custom_minimum_size = Vector2(48, 0)
+layout_mode = 2
+size_flags_vertical = 4
+text = "生命"
+
+[node name="Bar" type="ProgressBar" parent="HpRow"]
+custom_minimum_size = Vector2(0, 16)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+show_percentage = false
+script = ExtResource("2_bar")
+
+[node name="Value" type="Label" parent="HpRow"]
+custom_minimum_size = Vector2(84, 0)
+layout_mode = 2
+size_flags_vertical = 4
+horizontal_alignment = 2
+
+[node name="Attrs" type="GridContainer" parent="."]
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+columns = 5
+
+[node name="Attr0" type="VBoxContainer" parent="Attrs"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
+
+[node name="Key" type="Label" parent="Attrs/Attr0"]
+layout_mode = 2
+text = "力量"
+
+[node name="Value" type="Label" parent="Attrs/Attr0"]
+layout_mode = 2
+text = "10"
+
+[node name="Attr1" type="VBoxContainer" parent="Attrs"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
+
+[node name="Key" type="Label" parent="Attrs/Attr1"]
+layout_mode = 2
+text = "智力"
+
+[node name="Value" type="Label" parent="Attrs/Attr1"]
+layout_mode = 2
+text = "10"
+
+[node name="Attr2" type="VBoxContainer" parent="Attrs"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
+
+[node name="Key" type="Label" parent="Attrs/Attr2"]
+layout_mode = 2
+text = "敏捷"
+
+[node name="Value" type="Label" parent="Attrs/Attr2"]
+layout_mode = 2
+text = "10"
+
+[node name="Attr3" type="VBoxContainer" parent="Attrs"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
+
+[node name="Key" type="Label" parent="Attrs/Attr3"]
+layout_mode = 2
+text = "工艺"
+
+[node name="Value" type="Label" parent="Attrs/Attr3"]
+layout_mode = 2
+text = "10"
+
+[node name="Attr4" type="VBoxContainer" parent="Attrs"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
+
+[node name="Key" type="Label" parent="Attrs/Attr4"]
+layout_mode = 2
+text = "指挥"
+
+[node name="Value" type="Label" parent="Attrs/Attr4"]
+layout_mode = 2
+text = "10"
+
+[node name="Effects" type="Label" parent="."]
+layout_mode = 2
+autowrap_mode = 3
+text = "无伤痕"
+
+[node name="NoEntity" type="Label" parent="."]
+layout_mode = 2
+autowrap_mode = 3
+text = "接管火柴人后，这里显示它的生命、属性与伤痕。"

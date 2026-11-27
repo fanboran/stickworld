@@ -1,0 +1,219 @@
+[gd_scene load_steps=4 format=3 uid="uid://173emftim42t5"]
+
+; 详情卡（背包·角色屏右栏）：动作回执 · 物品名 + 品质纸签 · 部位 · 一句话描述 · 数值 ·
+; 「换上后」前后对比 · 状态 · 底部两个钮。结构固定、条数有上限（数值至多 3 行、
+; 对比至多 2 行——见 ItemPresenter.stat_rows / compare），所以行都声明在场景里，
+; 脚本只填字与显隐。主行动钮是全屏唯一的琥珀实底钮（SketchButton PRIMARY 档）。
+; 手写场景注意：脚本自有的属性（SketchButton.kind 等）必须写在 script = 之后——
+; 写在 script 之前的会被引擎静默丢弃（钮全落回 DARK 档，不报错）。
+
+[ext_resource type="Script" path="res://modules/inventory/ui/item_detail_card.gd" id="1_card"]
+[ext_resource type="Script" path="res://modules/ui_global/scripts/sketch/sketch_button.gd" id="2_btn"]
+[ext_resource type="Script" path="res://modules/ui_global/scripts/sketch/sketch_separator.gd" id="3_sep"]
+
+[node name="Detail" type="VBoxContainer"]
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+script = ExtResource("1_card")
+
+[node name="Note" type="Label" parent="."]
+visible = false
+layout_mode = 2
+text_overrun_behavior = 3
+
+[node name="NameRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Name" type="Label" parent="NameRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+text_overrun_behavior = 3
+
+[node name="Tag" type="Button" parent="NameRow"]
+custom_minimum_size = Vector2(56, 22)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+mouse_filter = 2
+text = "精良"
+script = ExtResource("2_btn")
+kind = 4
+
+[node name="Meta" type="Label" parent="."]
+layout_mode = 2
+
+[node name="Desc" type="Label" parent="."]
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="Stats" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Row0" type="HBoxContainer" parent="Stats"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Key" type="Label" parent="Stats/Row0"]
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="Value" type="Label" parent="Stats/Row0"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+text_overrun_behavior = 3
+
+[node name="Row1" type="HBoxContainer" parent="Stats"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Key" type="Label" parent="Stats/Row1"]
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="Value" type="Label" parent="Stats/Row1"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+text_overrun_behavior = 3
+
+[node name="Row2" type="HBoxContainer" parent="Stats"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Key" type="Label" parent="Stats/Row2"]
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="Value" type="Label" parent="Stats/Row2"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+text_overrun_behavior = 3
+
+[node name="Sep" type="Control" parent="."]
+layout_mode = 2
+script = ExtResource("3_sep")
+
+[node name="CompareTitle" type="Label" parent="."]
+layout_mode = 2
+
+[node name="Compare" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Row0" type="HBoxContainer" parent="Compare"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Key" type="Label" parent="Compare/Row0"]
+custom_minimum_size = Vector2(40, 0)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="Before" type="Label" parent="Compare/Row0"]
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+size_flags_vertical = 4
+horizontal_alignment = 2
+
+[node name="Arrow" type="Label" parent="Compare/Row0"]
+layout_mode = 2
+size_flags_vertical = 4
+text = "→"
+
+[node name="After" type="Label" parent="Compare/Row0"]
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="Delta" type="Label" parent="Compare/Row0"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+horizontal_alignment = 2
+
+[node name="Row1" type="HBoxContainer" parent="Compare"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Key" type="Label" parent="Compare/Row1"]
+custom_minimum_size = Vector2(40, 0)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="Before" type="Label" parent="Compare/Row1"]
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+size_flags_vertical = 4
+horizontal_alignment = 2
+
+[node name="Arrow" type="Label" parent="Compare/Row1"]
+layout_mode = 2
+size_flags_vertical = 4
+text = "→"
+
+[node name="After" type="Label" parent="Compare/Row1"]
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="Delta" type="Label" parent="Compare/Row1"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+horizontal_alignment = 2
+
+[node name="StatusRow" type="HBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="StatusTag" type="Button" parent="StatusRow"]
+custom_minimum_size = Vector2(64, 22)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+mouse_filter = 2
+text = "已装备"
+script = ExtResource("2_btn")
+kind = 4
+
+[node name="Status" type="Label" parent="StatusRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+autowrap_mode = 3
+
+[node name="Spacer" type="Control" parent="."]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Actions" type="VBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Primary" type="Button" parent="Actions"]
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+focus_mode = 0
+text = "穿上"
+script = ExtResource("2_btn")
+kind = 2
+
+[node name="Assign" type="Button" parent="Actions"]
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+focus_mode = 0
+text = "指派快捷栏"
+script = ExtResource("2_btn")

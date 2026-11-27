@@ -352,19 +352,14 @@ func _notification(what: int) -> void:
 
 # ------------------------------------------------------------------ 资源
 
-## 读卡元数据 JSON：检索链走 Hd2dAPI.meta_json_paths（temp 优先 → 随包镜像，
-## 与 CityGen 布局生成同序——两处读同一份，防口径分叉）。
+## 读卡元数据 JSON：走 Hd2dAPI.load_meta（与 CityGen 同一入口、同一检索序，不一致的提示也在那里）；
+## 一个文件都没有才补一句缺元数据（有文件但读不出的，解析报错已由它打过）。
 func _load_meta_json(rel: String) -> Array:
-	for p: String in Hd2dAPI.meta_json_paths(rel):
-		if FileAccess.file_exists(p):
-			var f := FileAccess.open(p, FileAccess.READ)
-			var arr: Variant = JSON.parse_string(f.get_as_text())
-			if arr is Array:
-				return arr
-			push_error("[hd2d] JSON 解析失败: " + p)
-			return []
-	push_warning("[hd2d] 缺卡元数据（先跑对应烘焙脚本）: " + rel)
-	return []
+	var arr: Array = Hd2dAPI.load_meta(rel)
+	var paths := Hd2dAPI.meta_json_paths(rel)
+	if arr.is_empty() and not FileAccess.file_exists(paths[0]) and not FileAccess.file_exists(paths[1]):
+		push_warning("[hd2d] 缺卡元数据（先跑对应烘焙脚本）: " + rel)
+	return arr
 
 
 func _load_cards() -> void:
@@ -423,26 +418,25 @@ static func _black_mask() -> ImageTexture:
 func _tex_abs(p: String) -> Texture2D:
 	if _tex_cache.has(p):
 		return _tex_cache[p]
-	# 优先用**工程内副本**（res://…/tex/）——这样场景存成 .tscn 时是外链引用而非内嵌。
-	# 导出包内 res:// 不可 globalize 时 _temp 可能是相对 "temp/…"（无前导斜杠），
-	# 故按 "temp/" 子串切片而不是只认 "/temp/"；必须取**最后一段**——worktree
-	# 路径本身可能含 ".temp/"（如 <repo>/.temp/<任务>/），find 会切到错误位置。
-	var temp_idx := p.rfind("temp/")
-	if temp_idx >= 0:
-		var q := "res://modules/hd2d/assets/tex/" + p.substr(temp_idx + 5)
-		if ResourceLoader.exists(q):
-			var rt := ResourceLoader.load(q)
-			if rt is Texture2D:
-				_tex_cache[p] = rt
-				return rt
-	if not FileAccess.file_exists(p):
+	# 来源顺序：默认 工程内副本 → 烘焙工作区实文件；预览模式（Hd2dAPI.bake_preview）反过来
+	var mirror := Hd2dAPI.mirror_res_path(p)
+	var order := PackedStringArray([mirror, p])
+	if Hd2dAPI.bake_preview():
+		order = PackedStringArray([p, mirror])
+	var t: Texture2D = null
+	for q: String in order:
+		if q.is_empty():
+			continue
+		if q == p:
+			if FileAccess.file_exists(p):
+				t = Hd2dAPI.tex_from_file(p)
+		elif ResourceLoader.exists(q):
+			var rt: Resource = ResourceLoader.load(q)
+			t = rt if rt is Texture2D else null
+		if t != null:
+			break
+	if t == null and not FileAccess.file_exists(p):
 		push_error("[hd2d] 纹理缺失: " + p)
-		return null
-	var img := Image.new()
-	if img.load(p) != OK:
-		return null
-	img.generate_mipmaps()
-	var t := ImageTexture.create_from_image(img)
 	_tex_cache[p] = t
 	return t
 
@@ -450,13 +444,13 @@ func _tex_abs(p: String) -> Texture2D:
 ## 软探测贴图：缺失返回 null 不报错。高清 src/<key>_alb/_nrm 变体是
 ## "烘卡机上有则用之"的增强档，缺失属常态（回退游戏档贴图），不该
 ## 每次启动都往报错日志里灌"纹理缺失"污染报错自检。
-## 解析优先级与 _tex_abs 一致（temp 实文件 → 工程 tex/ 副本）。
+## 解析优先级与 _tex_abs 一致（默认 工程 tex/ 副本 → temp 实文件；预览模式反过来）。
 func _tex_abs_soft(p: String) -> Texture2D:
-	var temp_idx := p.rfind("temp/")
-	if temp_idx >= 0:
-		var q := "res://modules/hd2d/assets/tex/" + p.substr(temp_idx + 5)
-		if ResourceLoader.exists(q):
-			return _tex_abs(p)
+	var mirror := Hd2dAPI.mirror_res_path(p)
+	if Hd2dAPI.bake_preview() and FileAccess.file_exists(p):
+		return _tex_abs(p)
+	if mirror != "" and ResourceLoader.exists(mirror):
+		return _tex_abs(p)
 	if FileAccess.file_exists(p):
 		return _tex_abs(p)
 	return null

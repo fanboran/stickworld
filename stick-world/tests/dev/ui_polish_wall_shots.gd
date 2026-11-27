@@ -4,9 +4,8 @@ extends Node
 ## 用途：成就墙当前被图鉴接管（collection 预设冲突）导致游戏内不可达，
 ## 本工装直接按面板装配路径出图，供布局/质感判读与 before/after 对照。
 ## 运行（须带窗）：
-##   godot --path stick-world --audio-driver Dummy --position -3200,-2000 \
-##       --resolution 1920x1080 res://tests/dev/ui_polish_wall_shots.tscn \
-##       -- --out F:/VSCode/stickworld/temp/ui-polish/before
+##   bash tools/dev/shot.sh res://tests/dev/ui_polish_wall_shots.tscn \
+##     -- --out F:/VSCode/stickworld/temp/ui-polish/before
 ## 产物：<out>/20_achievement_wall.png
 
 const UiRootScene := preload("res://modules/ui_global/scenes/ui_root.tscn")

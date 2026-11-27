@@ -1,18 +1,35 @@
 # -*- coding: utf-8 -*-
-"""块组合器·实例化：按变体号把配方里的「范围/选项」取成定值。
+"""块组合器：实例化 + 摆放 + 合法性校验（纯 Python，不进 Blender）。
 
-设计依据：docs/技术/架构/建筑管线/块组合装配器.md §二（模型）、§三（算法第 1 步）。
-本文件只做「实例化」一步：配方块 → 确定的块 dict 列表；摆放 / 量总面宽 / 合法性校验
-是算法的后续步骤，不在这里。
+设计依据：docs/技术/架构/建筑管线/块组合装配器.md §二（模型）、§三（算法第 1~5 步）、§四（六条合法性）。
+- instantiate(recipe, variant, name)：算法第 1 步——配方块 → 确定的块 dict 列表；
+- place(blocks) / frontage(placement)：算法第 2~3 步——落成摆放表、量临街总面宽。
+- validate(placement)：算法第 4 步——六条合法性逐条判，第一处违例抛 CompositionError；
+- compose(recipe, variant, name)：算法第 5 步——顶层组装，返回 {blocks, frontage, parts}。
 
 确定性是硬要求：同一配方、同一名字、同一变体号，输出逐字段相同；不同变体号有差异。
 实现方式：每个块、每个字段各用一个独立随机源（种子 = 名字|块序号|字段名|变体号）。
 为什么每字段独立种子——字段之间互不串流：改配方里任何一个字段的取值范围，
 不会挪动其它字段的随机结果；新增字段也不扰动老字段。这样变体差异均匀铺开，
 且配方迭代后「同一个变体号只改了被改字段的取法」，方便逐变体排查。
+
+place 的落位要点（细则按任务书与装配器设计 §2.2 关系表）：主导块（第一个
+role=="main"）落 x0=0 / 临街排 / 地面；abut 块沿街贴排——带 side 的按 side 定侧，
+不带 side 的落到与第一个带 side 块相反的一侧、全无 side 则一律排右，同侧按 index
+从小到大、从贴近主导块往外依次排；attach 落宿主背后一排（row=1），按 align 在宿主
+x 范围内取位；front 凸在宿主临街面之前（row=-1），占宿主第 bay 个开间、宽取宿主
+开间宽；crown / recess 叠在宿主顶面（z_base = 宿主 z_base + 宿主层数）——crown 以
+宿主居中且最宽 2 个开间，recess 让出宿主临街两端各一个开间。宿主一律按 index 查
+「已落位」的行、取摆放后的值，落位次序＝主导块 → abut → attach/front →
+crown/recess。全部落完后所有排统一平移使临街排最左端 x0=0；输出序＝临街排从左到
+右，再按 row 从小到大（-1、1），同排按 x0。
 """
 
 import random
+
+# 同目录纯数据模块：材质表（规制条层数范围、上轻下重权重）与体量级表（compose 断言用）
+from recipes import SIZE_CLASS_CELLS
+from shell_materials import MATERIAL_WEIGHT, SHELL_MATERIALS
 
 #: bay_cells 字段缺省时的取值池（19 §三：每开间 6/7/8 格）
 _BAY_CELLS_CHOICES = (6, 7, 8)
@@ -99,3 +116,348 @@ def instantiate(recipe: dict, variant: int, name: str = "") -> list[dict]:
         out["index"] = block_index
         blocks.append(out)
     return blocks
+
+
+# ---------------------------------------------------------------------------
+# 摆放与总面宽（装配器设计 §三第 2~3 步）。落位细则见文件头 docstring 与 §2.2 关系表。
+# ---------------------------------------------------------------------------
+
+
+def place(blocks: list[dict]) -> list[dict]:
+    """把 instantiate 的块列表落成摆放表（只摆放，不校验合法性）。
+
+    输出每项 {block, x0, w, row, z_base, rel, host}：block = 输入的块 dict 本身；
+    x0 / w 单位＝格；row：0 = 临街排、1 = 后排、-1 = 临街面之前；z_base = 底面所在
+    层序号（地面为 0）；host = 宿主块的 index，主导块自己为 None。
+    """
+    # 中间结果按块 index 存「已落位行」：非主导块的宿主取数全走这里，拿到的必然是
+    # 摆放后的值（宿主自己可能先被 abut 排到负位、再随全表平移）。
+    placed = {}
+
+    def _put(block, x0, w, row, z_base, host, rel=None):
+        # rel 缺省沿用块自带的值；只有主导块被规则强制成 "abut" 时才显式传入
+        placed[block["index"]] = dict(block=block, x0=x0, w=w, row=row,
+                                      z_base=z_base, host=host,
+                                      rel=block["rel"] if rel is None else rel)
+
+    # 1) 主导块：只认第一个 role=="main"（多 main 归后续批次的「主从」校验管）。
+    main = next((b for b in blocks if b.get("role") == "main"), None)
+    if main is None:
+        raise ValueError("place：块列表里没有 role=='main' 的主导块")
+    _put(main, x0=0, w=main["width"], row=0, z_base=0, host=None, rel="abut")
+
+    # 2) abut：沿街贴排。带 side 的按 side；不带 side 的落到与第一个带 side 块相反的
+    #    一侧（配方显式写了某侧，隐含的往另一边配平），全无 side 则一律右侧。
+    abuts = [b for b in blocks if b is not main and b.get("rel") == "abut"]
+    for b in abuts:
+        side = b.get("side")
+        if side is not None and side not in ("left", "right"):
+            # side 拼错会被静默排错侧，宁可在此报清楚
+            raise ValueError("place：块 index=%s 的 side=%r 只认 'left'/'right'"
+                             % (b["index"], side))
+    sided = [b for b in abuts if b.get("side") in ("left", "right")]
+    default_side = "left" if sided and sided[0]["side"] == "right" else "right"
+    # 每块的有效落侧：自带 left/right 用自带值，否则吃缺省落侧
+    eff_side = {b["index"]: (b["side"] if b.get("side") in ("left", "right")
+                             else default_side) for b in abuts}
+    for side_name in ("left", "right"):
+        # prev＝前一块（同侧首块的前一块＝主导块）；左侧往负向长，最后统一平移回 0 起
+        prev = placed[main["index"]]
+        for b in sorted((x for x in abuts if eff_side[x["index"]] == side_name),
+                        key=lambda x: x["index"]):
+            if side_name == "right":
+                x0 = prev["x0"] + prev["w"]
+            else:
+                x0 = prev["x0"] - b["width"]
+            _put(b, x0=x0, w=b["width"], row=0, z_base=0, host=main["index"])
+            prev = placed[b["index"]]
+
+    def _host_row(block):
+        # 宿主＝块自带的 host（=宿主块的 index），没写默认主导块。指到不存在或尚未
+        # 落位的 index 只在此报清楚；系统性合法性归后续批次的校验。
+        host_index = block.get("host", main["index"])
+        if host_index not in placed:
+            raise ValueError("place：块 index=%s 的宿主 index=%s 不在已落位块里"
+                             % (block["index"], host_index))
+        return placed[host_index]
+
+    # 3) attach：落宿主背后一排，在宿主 x 范围内按 align 取位。
+    for b in (x for x in blocks if x.get("rel") == "attach"):
+        host = _host_row(b)
+        align = b.get("align", "center")
+        if align == "left":
+            x0 = host["x0"]
+        elif align == "right":
+            x0 = host["x0"] + host["w"] - b["width"]
+        elif align == "center":
+            x0 = host["x0"] + (host["w"] - b["width"]) // 2
+        else:
+            # align 拼错会落错位，同 side 一样在此报清楚
+            raise ValueError("place：块 index=%s 的 align=%r 只认"
+                             " 'left'/'center'/'right'" % (b["index"], align))
+        _put(b, x0=x0, w=b["width"], row=1, z_base=0, host=host["block"]["index"])
+
+    # 4) front：凸在宿主临街面之前，占宿主第 bay 个开间；宽取宿主开间宽（本块 width 不参与）。
+    for b in (x for x in blocks if x.get("rel") == "front"):
+        host = _host_row(b)
+        bay = b.get("bay", host["block"]["bays"] // 2)  # 没点名开间就落中间开间
+        _put(b, x0=host["x0"] + bay * host["block"]["bay_cells"],
+             w=host["block"]["bay_cells"], row=-1, z_base=0,
+             host=host["block"]["index"])
+
+    # 5) crown / recess：叠宿主顶面（z_base = 宿主 z_base + 宿主层数、row 随宿主）。
+    #    按 index 序处理，宿主可以是更早落位的 crown/recess（叠塔一类）。
+    for b in sorted((x for x in blocks if x.get("rel") in ("crown", "recess")),
+                    key=lambda x: x["index"]):
+        host = _host_row(b)
+        z_base = host["z_base"] + host["block"]["storeys"]
+        if b["rel"] == "crown":
+            # crown 是钟楼 / 穹顶一类的顶上件：最宽占 2 个开间、以宿主居中
+            w = min(b["width"], 2 * host["block"]["bay_cells"])
+            x0 = host["x0"] + (host["w"] - w) // 2
+        elif host["block"]["bays"] >= 3:
+            # recess 退台：让出宿主临街两端各一个开间，退出来的屋面做露台
+            x0 = host["x0"] + host["block"]["bay_cells"]
+            w = (host["block"]["bays"] - 2) * host["block"]["bay_cells"]
+        else:
+            # 宿主不足 3 开间，退台退化成与宿主等宽
+            x0, w = host["x0"], host["w"]
+        _put(b, x0=x0, w=w, row=host["row"], z_base=z_base,
+             host=host["block"]["index"])
+
+    # 6) 上面五类都没接着的块就是未知 rel，在这里兜底报错（信息带 rel 与块 index）。
+    for b in blocks:
+        if b["index"] not in placed:
+            raise ValueError("place：块 index=%s 的 rel=%r 不在五种关系"
+                             "（abut/attach/front/crown/recess）里"
+                             % (b["index"], b.get("rel")))
+
+    # 7) 整体平移：左侧 abut 先前落在负位；平移量＝负的临街排最左 x0，对所有排一致。
+    shift = -min(p["x0"] for p in placed.values() if p["row"] == 0)
+    for p in placed.values():
+        p["x0"] += shift
+
+    # 8) 输出序：临街排从左到右，再按 row 从小到大（-1、1），同排按 x0。
+    #    临街排＝row==0 的全部行（crown/recess 随宿主落到 row==0 时也并入此组）。
+    return sorted(placed.values(),
+                  key=lambda p: (0 if p["row"] == 0 else 1, p["row"], p["x0"]))
+
+
+def frontage(placement: list[dict]) -> int:
+    """总面宽：临街排（row==0）最右端 max(x0+w) 到最左端 min(x0) 的格数。"""
+    street = [p for p in placement if p["row"] == 0]
+    return max(p["x0"] + p["w"] for p in street) - min(p["x0"] for p in street)
+
+
+# ---------------------------------------------------------------------------
+# 合法性校验与顶层 compose（装配器设计 §四、§三第 4~5 步）。
+# 判定次序固定：承重 → 上轻下重 → 连通 → 主从 → 规制；每一条内部按 placement
+# 的输出顺序逐块判。错误信息统一以「违反<条名>：」开头、带违例块的 index 与实际值。
+# 第六条「跨空有撑」本批不实现——bridge / canopy 轮不到这里（place 遇到这两种
+# rel 已先抛 ValueError），等开敞结构/桥屋批次接入时再启用。
+# ---------------------------------------------------------------------------
+
+
+class CompositionError(ValueError):
+    """组合不合法：六条合法性或体量级断言未过（信息以「违反<条名>：」开头）。"""
+
+
+def _passable(block: dict) -> bool:
+    """首层是否有可通行开口（连通条口径：door / gate / stall 任一；没有 ground 键＝没有）。"""
+    return any(o in ("door", "gate", "stall") for o in block.get("ground", ()))
+
+
+def _host_of(item: dict, placement: list[dict]):
+    """摆放表项的宿主项：block["index"] == 本项 host 的那一项（找不到返回 None）。"""
+    for other in placement:
+        if other["block"]["index"] == item["host"]:
+            return other
+    return None
+
+
+def _x_within(item: dict, host: dict) -> bool:
+    """本项 x 范围 [x0, x0+w] ⊆ 宿主 x 范围（承重条共用判据）。"""
+    return item["x0"] >= host["x0"] and item["x0"] + item["w"] <= host["x0"] + host["w"]
+
+
+def _out_of_host(item: dict, host: dict) -> str:
+    """承重条「x 范围超出宿主」的错误信息（attach/front/crown/recess 四种关系共用）。"""
+    return ("违反承重：块 index=%s 的 x 范围 [%d, %d] 超出宿主 index=%s 的 [%d, %d]"
+            % (item["block"]["index"], item["x0"], item["x0"] + item["w"],
+               host["block"]["index"], host["x0"], host["x0"] + host["w"]))
+
+
+def validate(placement: list[dict]) -> None:
+    """按装配器设计 §四逐条校验摆放表；第一处违例抛 CompositionError，全过正常返回。
+
+    宿主一律按块 index 在摆放表里查（place 的输出保证依赖块的宿主必已落位）。
+    """
+    dependent = ("attach", "front", "crown", "recess")
+
+    # ── 承重：attach / front 的 x 范围 ⊆ 宿主、宿主落在临街排地面上（row=0、
+    #    z_base=0），front 另要求只有 1 层；crown / recess 的 x 范围 ⊆ 宿主、
+    #    底面＝宿主顶面（z_base = 宿主 z_base + 宿主层数）。
+    for item in placement:
+        if item["rel"] not in dependent:
+            continue
+        host = _host_of(item, placement)
+        if host is None:
+            raise CompositionError("违反承重：块 index=%s 的宿主 index=%s 不在摆放表里"
+                                   % (item["block"]["index"], item["host"]))
+        if not _x_within(item, host):
+            raise CompositionError(_out_of_host(item, host))
+        if item["rel"] in ("attach", "front"):
+            if host["row"] != 0 or host["z_base"] != 0:
+                raise CompositionError(
+                    "违反承重：块 index=%s 的宿主 index=%s 落在 row=%d、z_base=%d，"
+                    "不在临街排地面上"
+                    % (item["block"]["index"], host["block"]["index"],
+                       host["row"], host["z_base"]))
+            if item["rel"] == "front" and item["block"].get("storeys") != 1:
+                raise CompositionError(
+                    "违反承重：块 index=%s 是 front 关系、storeys=%r，只能 1 层"
+                    % (item["block"]["index"], item["block"].get("storeys")))
+        else:
+            top = host["z_base"] + host["block"]["storeys"]
+            if item["z_base"] != top:
+                raise CompositionError(
+                    "违反承重：块 index=%s 的 z_base=%d 不在宿主 index=%s 顶面上"
+                    "（应为宿主 z_base %d + 层数 %d = %d）"
+                    % (item["block"]["index"], item["z_base"], host["block"]["index"],
+                       host["z_base"], host["block"]["storeys"], top))
+
+    # ── 上轻下重：垂直堆叠（crown/recess）的材质权重不得重于宿主
+    #    （茅草 1 < 木 2 < 石 3 = 砖 3）。权重查不到（材质未知）按违例处理——
+    #    证明不了上轻下重，规制条还没轮到。
+    for item in placement:
+        if item["rel"] not in ("crown", "recess"):
+            continue
+        host = _host_of(item, placement)
+        w_self = MATERIAL_WEIGHT.get(item["block"].get("material"))
+        w_host = MATERIAL_WEIGHT.get(host["block"].get("material"))
+        if w_self is None or w_host is None or w_self > w_host:
+            raise CompositionError(
+                "违反上轻下重：块 index=%s 材质 %r（权重 %r）不得重于宿主 index=%s "
+                "材质 %r（权重 %r）"
+                % (item["block"]["index"], item["block"].get("material"), w_self,
+                   host["block"]["index"], host["block"].get("material"), w_host))
+
+    # ── 连通：可通行开口＝首层 door / gate / stall 任一。先查每个依赖块
+    #    （attach/front/crown/recess）的宿主首层必须可通行；再查临街排
+    #    （row==0，按 x0 从小到大）：连续无可通行开口的段长 ≥ 2 违例、
+    #    整排只有一块且无可通行开口也违例，报段首块。
+    for item in placement:
+        if item["rel"] not in dependent:
+            continue
+        host_block = _host_of(item, placement)["block"]
+        if not _passable(host_block):
+            raise CompositionError(
+                "违反连通：块 index=%s 的宿主 index=%s 首层没有可通行开口"
+                "（door/gate/stall 任一）"
+                % (item["block"]["index"], host_block["index"]))
+    street = sorted((p for p in placement if p["row"] == 0), key=lambda p: p["x0"])
+    segment = []   # 当前连续「无可通行开口」段
+    for item in street:
+        if _passable(item["block"]):
+            segment = []
+            continue
+        segment.append(item)
+        if len(segment) >= 2:
+            raise CompositionError(
+                "违反连通：临街排从块 index=%s 起连续 %d 块没有可通行开口"
+                "（door/gate/stall 任一）"
+                % (segment[0]["block"]["index"], len(segment)))
+    if len(street) == 1 and not _passable(street[0]["block"]):
+        raise CompositionError(
+            "违反连通：临街排只有块 index=%s，首层没有可通行开口（door/gate/stall 任一）"
+            % street[0]["block"]["index"])
+
+    # ── 主从：role=="main" 恰好一个（多于一个报第二个及之后的第一个，一个没有
+    #    则整栋违例）。其余每块：tower 只要求 ≤ 2 开间；否则主导 ≥ 2 层时附属
+    #    须矮至少 1 层，主导只有 1 层时附属同为 1 层且开间数更少——单层建筑靠
+    #    面宽分主从（19 §六）。
+    mains = [p for p in placement if p["block"].get("role") == "main"]
+    if len(mains) > 1:
+        raise CompositionError(
+            "违反主从：块 index=%s 是第二个及之后的 role=main，主导块只能有一个"
+            % mains[1]["block"]["index"])
+    if not mains:
+        raise CompositionError("违反主从：没有主导块")
+    main = mains[0]["block"]
+    for item in placement:
+        block = item["block"]
+        if block is main:
+            continue
+        if block.get("role") == "tower":
+            if block["bays"] > 2:
+                raise CompositionError(
+                    "违反主从：块 index=%s 是 tower、bays=%d，只能 ≤ 2 开间"
+                    % (block["index"], block["bays"]))
+            continue
+        if main["storeys"] >= 2:
+            if block["storeys"] > main["storeys"] - 1:
+                raise CompositionError(
+                    "违反主从：块 index=%s storeys=%d 不比主导块 index=%s 矮"
+                    "——主导块 %d 层时附属块须 ≤ %d 层"
+                    % (block["index"], block["storeys"], main["index"],
+                       main["storeys"], main["storeys"] - 1))
+        elif main["storeys"] == 1:
+            if block["storeys"] != 1 or block["bays"] >= main["bays"]:
+                raise CompositionError(
+                    "违反主从：主导块 index=%s 只有 1 层，块 index=%s 须同为 1 层"
+                    "且开间更少（本块 storeys=%d、bays=%d，主导块 bays=%d）"
+                    % (main["index"], block["index"], block["storeys"],
+                       block["bays"], main["bays"]))
+
+    # ── 规制：每一块（含主导块）——材质在材质表里、开间 6/7/8 格、层数落在该
+    #    材质的层数范围；有窗＝首层 ground 里有 win，或 2 层以上且 upper 不是
+    #    none（缺 upper 键按 per_bay 算）——role=="porch" 的块免查窗。
+    #    「部件等级 ≤ 配方等级」等部件挂载接入后再加。
+    for item in placement:
+        block = item["block"]
+        material = block.get("material")
+        if material not in SHELL_MATERIALS:
+            raise CompositionError(
+                "违反规制：块 index=%s 的材质 %r 不在材质表里" % (block["index"], material))
+        if block.get("bay_cells") not in (6, 7, 8):
+            raise CompositionError(
+                "违反规制：块 index=%s 的 bay_cells=%r 不在 (6, 7, 8) 里"
+                % (block["index"], block.get("bay_cells")))
+        row_m = SHELL_MATERIALS[material]
+        storeys = block.get("storeys")
+        if not isinstance(storeys, int) or isinstance(storeys, bool) \
+                or not (row_m["min_floors"] <= storeys <= row_m["max_floors"]):
+            raise CompositionError(
+                "违反规制：块 index=%s 的层数 %r 不在材质 %s 的 [%d, %d] 里"
+                % (block["index"], storeys, material,
+                   row_m["min_floors"], row_m["max_floors"]))
+        if block.get("role") != "porch":
+            has_win = "win" in block.get("ground", ())
+            upper_win = storeys >= 2 and block.get("upper", "per_bay") != "none"
+            if not (has_win or upper_win):
+                raise CompositionError(
+                    "违反规制：块 index=%s 没有窗——首层 ground 里没有 win，"
+                    "storeys=%d 也不到开上层窗的 2 层" % (block["index"], storeys))
+
+
+def compose(recipe: dict, variant: int, name: str = "") -> dict:
+    """顶层组装（装配器设计 §三全五步）：实例化 → 摆放 → 合法性校验 → 体量级断言。
+
+    name 为空串时取 recipe["name"]。返回 {"blocks": 摆放表, "frontage": 总面宽格数,
+    "parts": 部件挂点表}——parts 现为空表占位，等部件挂载批次（PB-5）填。
+    """
+    if not name:
+        name = recipe.get("name", "")
+    placement = place(instantiate(recipe, variant, name))
+    validate(placement)
+    # 体量级断言：配方必须点名在册体量级，总面宽必须落进它的格数闭区间——
+    # 两处不过都算「违反体量级」，该配方没有这个变体。
+    size = recipe.get("size")
+    if size not in SIZE_CLASS_CELLS:
+        raise CompositionError("违反体量级：配方 %r 的体量级 %r 不在体量级表里" % (name, size))
+    total = frontage(placement)
+    lo, hi = SIZE_CLASS_CELLS[size]
+    if not (lo <= total <= hi):
+        raise CompositionError(
+            "违反体量级：总面宽 %d 格不在 %s 的 [%d, %d] 里" % (total, size, lo, hi))
+    return {"blocks": placement, "frontage": total, "parts": []}

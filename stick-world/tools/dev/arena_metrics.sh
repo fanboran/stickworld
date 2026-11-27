@@ -7,7 +7,7 @@
 set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJ_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-GODOT="${GODOT:-F:/SteamLibrary/steamapps/common/Godot Engine/godot.windows.opt.tools.64.exe}"
+# Godot 可执行文件由 tools/dev/shot.sh 决定（--godot 或环境变量 GODOT）
 PRESET="${1:-1}"; SECS="${2:-30}"
 USER_METRICS="$APPDATA/Godot/app_userdata/火柴人帝国模拟/metrics"
 OUT_BASE="$(git -C "$PROJ_ROOT" rev-parse --show-toplevel)/temp/战场指标"
@@ -15,9 +15,9 @@ STAMP="$(date +%Y%m%d_%H%M%S)"
 OUT_DIR="$OUT_BASE/${STAMP}_p${PRESET}"
 mkdir -p "$OUT_DIR"
 rm -f "$USER_METRICS"/metrics_*.json 2>/dev/null
-# 带窗口跑（指标采样走渲染帧，与镜像 feed 同拍）；创始人口径：静音 + 屏幕外
-"$GODOT" --path "$PROJ_ROOT" res://tools/dev/arena_shot_boot.tscn --resolution 1920x1080 \
-	--audio-driver Dummy --position -3200,-2000 -- \
+# 带窗口跑（指标采样走渲染帧，与镜像 feed 同拍）；经 tools/dev/shot.sh 起在不可见桌面
+bash "$PROJ_ROOT/../tools/dev/shot.sh" --project "$PROJ_ROOT" --timeout $((SECS + 300)) \
+	res://tools/dev/arena_shot_boot.tscn -- \
 	--preset "$PRESET" --secs "$SECS" --every 10 --metrics || true
 cp "$USER_METRICS"/metrics_*.json "$OUT_DIR/" 2>/dev/null
 COUNT=$(ls "$OUT_DIR" 2>/dev/null | wc -l)

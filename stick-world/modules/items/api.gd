@@ -77,11 +77,36 @@ static func goods_id_for_item(def_id: Variant) -> StringName:
 
 
 ## 护甲外观材质档（ItemDef.stats["armor_tier"] 的键与语义）：
-## 0 = 无护甲 / 1 布 / 2 皮 / 3 锁子。视觉层（火柴人皮肤）只读此档，
+## 0 = 无护甲 / 1 布 / 2 皮 / 3 锁子 / 4 板。视觉层（火柴人皮肤）只读此档，
 ## 不按 def_id 猜材质——新增护甲条目只需在 ItemDB 填同一键即自动接皮肤。
+## 材质词与档位绑定见 docs/技术/架构/数据与契约/装备材质与生产链契约.md。
+## 外观与减伤分开配置：披风/背包/箭袋这类纯外观件也填材质档（决定取色），
+## damage_reduction 另填（它们为 0）。
 const ARMOR_TIER_KEY := "armor_tier"
 ## 无护甲档位
 const ARMOR_TIER_NONE := 0
+## 板甲档（材质档上限）
+const ARMOR_TIER_PLATE := 4
+## 材质档的中文词（下标 = 档位；0 = 无护甲，不取名）。词表 = 跨线契约
+## 《装备材质与生产链》§一 的四档 布/皮/锁子/板——界面列表、属性对比、提示
+## 一律从这里取词，不在各处手写材质名。
+const ARMOR_TIER_NAMES: Array[String] = ["", "布", "皮", "锁子", "板"]
+
+## 护甲外观形态键（ItemDef.stats["armor_kind"]）：同槽同材质的另一种件。
+##   0 = 该槽默认件（头盔线 / 护肩 / 胸甲 / 背包）
+##   1 = 备选件（兜帽 / 披风 / 罩袍 / 箭袋——同槽只能穿一件，形态互斥）
+## 皮肤层按槽读 <槽>_kind；非外观件槽（主手/副手）无此键。
+const ARMOR_KIND_KEY := "armor_kind"
+## 默认形态
+const ARMOR_KIND_DEFAULT := 0
+## 备选形态
+const ARMOR_KIND_ALT := 1
+
+## 有外观件的装备槽（个体装备记录 loadout 的 armor_<槽> 键；顺序 = 头到脚，
+## 与皮肤层槽序同词同序）。主手/副手是武器/盾贴图行，不在此列。
+## items 是 L1 零出向，不能 preload stick_rig 核对——两处相等由
+## tests/unit/test_equip_skin.gd 钉死。
+const ARMOR_SLOTS: Array[String] = ["head", "shoulder", "chest", "hands", "legs", "feet", "back"]
 
 
 ## 物品 def 的护甲外观档（非护甲/未填返回 0；def 不存在安全回退 0）
@@ -91,4 +116,62 @@ static func armor_visual_tier(def_id: StringName) -> int:
 	var d: ItemDef = ItemDB.get_def(def_id)
 	if d == null:
 		return ARMOR_TIER_NONE
-	return clampi(int(d.stat(ARMOR_TIER_KEY, 0.0)), 0, 4)
+	return clampi(int(d.stat(ARMOR_TIER_KEY, 0.0)), 0, ARMOR_TIER_PLATE)
+
+
+## 材质档中文名（越界夹到 0~4；无护甲档返回空串）
+static func armor_tier_name(tier: int) -> String:
+	return ARMOR_TIER_NAMES[clampi(tier, ARMOR_TIER_NONE, ARMOR_TIER_PLATE)]
+
+
+## 物品 def 的护甲外观形态（非护甲/未填返回 0 默认；def 不存在回退 0）
+static func armor_visual_kind(def_id: StringName) -> int:
+	if def_id == &"":
+		return ARMOR_KIND_DEFAULT
+	var d: ItemDef = ItemDB.get_def(def_id)
+	if d == null:
+		return ARMOR_KIND_DEFAULT
+	return clampi(int(d.stat(ARMOR_KIND_KEY, 0.0)), 0, ARMOR_KIND_ALT)
+
+
+## 单件装备 → 皮肤 spec 片段：{<槽>: 材质档, <槽>_kind: 形态, <槽>_qual: 品质}。
+## 槽 = ItemDef.equip_slot()（物品决定自己画在哪）；只写带 armor_tier 的件，
+## 武器/盾/材料/未知 def = 空字典。qual 只在 ≥ 精良时写（普通 = 皮肤层缺省）。
+## 返回的是原始字典，视觉层入口统一归一化（stick_rig normalize_spec）。
+static func armor_skin(def_id: StringName, qual: int = ItemQuality.NORMAL) -> Dictionary:
+	var out: Dictionary = {}
+	var tier := armor_visual_tier(def_id)
+	if tier <= ARMOR_TIER_NONE:
+		return out
+	var slot: StringName = ItemDB.get_def(def_id).equip_slot()
+	if slot == &"":
+		return out
+	out[String(slot)] = tier
+	var kind := armor_visual_kind(def_id)
+	if kind != ARMOR_KIND_DEFAULT:
+		out[String(slot) + "_kind"] = kind
+	var q := ItemQuality.normalize(qual)
+	if q > ItemQuality.NORMAL:
+		out[String(slot) + "_qual"] = q
+	return out
+
+
+## 多件装备 → 皮肤 spec（各件片段合并）。pieces 每项 = ItemStack / def_id /
+## {"id": def_id, "qual": 品质} 三种任一；空条目、未知 def 自动跳过。
+## 同槽出现多件时后者覆盖前者（调用侧保证一槽一件）。
+static func skin_spec(pieces: Array) -> Dictionary:
+	var out: Dictionary = {}
+	for piece: Variant in pieces:
+		var def_id: StringName = &""
+		var qual: int = ItemQuality.NORMAL
+		if piece is ItemStack:
+			if not (piece as ItemStack).is_empty():
+				def_id = (piece as ItemStack).def_id
+				qual = (piece as ItemStack).qual
+		elif piece is Dictionary:
+			def_id = StringName(str(piece.get("id", "")))
+			qual = int(piece.get("qual", ItemQuality.NORMAL))
+		elif piece is String or piece is StringName:
+			def_id = StringName(piece)
+		out.merge(armor_skin(def_id, qual), true)
+	return out

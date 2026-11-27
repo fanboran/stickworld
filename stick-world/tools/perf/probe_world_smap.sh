@@ -23,7 +23,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 STICK_WORLD="$(cd "$HERE/../.." && pwd)"
-GODOT="${GODOT_BIN:-F:/SteamLibrary/steamapps/common/Godot Engine/godot.windows.opt.tools.64.exe}"
+# Godot 可执行文件由 tools/dev/shot.sh 决定（--godot 或环境变量 GODOT）
 PHASE_SECS="${1:-8}"
 BATCH_STAMP="$(date +%Y%m%d_%H%M%S)"
 OUT_DIR="$STICK_WORLD/temp/perf"
@@ -78,11 +78,17 @@ EOF
 echo "[probe] 通道目录: $CHAN_DIR"
 echo "[probe] 环境负载: $(tasklist //FI "IMAGENAME eq godot.windows.opt.tools.64.exe" 2>/dev/null | grep -c "godot" || true) 个 godot 进程在跑（含本批启动前存量）"
 
-# ── 启动世界场景（真渲染 + Dummy 音频 + 固定分辨率 + 后置底不抢焦点）──
-STICK_DEV_QUIET=1 "$GODOT" --path "$STICK_WORLD" --resolution 1920x1080 \
-    --audio-driver Dummy --position -3200,-2000 res://tests/dev/world_perf.tscn -- "--hold=200" \
+# ── 启动（带窗真渲染；经仓库根的 tools/dev/shot.sh 起在不可见桌面：不占屏、不抢焦点）──
+PIDFILE="$OUT_DIR/shot_$BATCH_STAMP.pid"; rm -f "$PIDFILE"
+STICK_DEV_QUIET=1 bash "$STICK_WORLD/../tools/dev/shot.sh" --project "$STICK_WORLD" --pidfile "$PIDFILE" --timeout 3600 \
+    res://tests/dev/world_perf.tscn -- "--hold=200" \
     > "$OUT_DIR/probe_console_$BATCH_STAMP.log" 2>&1 &
-GAME_PID=$!
+# 启动器外层是 bash → 宿主 → Godot：$! 是外层 bash，要收尾的是 Godot 本体，真实 PID 由宿主写进 pidfile
+GAME_PID=""
+for _ in $(seq 1 600); do
+  [[ -s "$PIDFILE" ]] && { GAME_PID="$(tr -dc "0-9" < "$PIDFILE")"; break; }
+  sleep 0.1
+done
 
 send_cmd() {  # send_cmd <命令行> —— 先快照行数再写命令（回应不可能早于命令，
   #            快照晚了会把回应算进 before，等一个不会来的增长＝假超时）

@@ -44,6 +44,8 @@ select:focus, input:focus, button:focus-visible { outline: 1px solid var(--acc);
 .chip { background: #36405a; border-radius: 10px; padding: 1px 8px; font-size: 11px;
         display: inline-flex; align-items: center; gap: 4px; }
 .chip.orgchip { background: var(--nest); color: #fff; }
+/* 机构槽里的组织长官芯片：长官＝下级组织在上级槽位中的代表（桥梁） */
+.chip.leadchip { background: #5a4a2a; color: #f0dfb0; }
 .chip.empty { background: transparent; border: 1px dashed var(--line2); color: var(--faint); }
 
 .spin { width: 10px; height: 10px; border-radius: 50%;

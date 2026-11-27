@@ -4,7 +4,7 @@ extends Node
 ##
 ## 职责（设计文档 docs/设计/系统/14-背包与装备系统.md §2.3）：
 ##   1. 持有唯一的玩家 PlayerInventory（背包跟着玩家走，不跟火柴人）
-##   2. 监听装备变化 → 写入当前接管实体（weapon_type / 盾 / 护甲聚合 /
+##   2. 监听装备变化 → 写入当前接管实体（weapon_type / 盾 / 各槽护甲聚合 /
 ##      武器 stats 乘子——attack_mult/speed_mult 经 weapon_mount 乘子字段生效）
 ##   3. 接管边界：接管记录实体原武器状态，脱离恢复（NPC 不感知背包）
 ##   4. 消耗品使用效果（绷带治疗 → 接管实体）
@@ -16,20 +16,27 @@ extends Node
 ## class_name 依赖成环——units 侧经 RegionStorage 依赖本模块的物品域）
 const WEAPON_TYPE_NONE: int = 6
 
-## 开局装备（发放后自动穿上）
+## 开局装备（发放后自动穿上；9 槽里先穿布甲三大件 + 布靴）
 const STARTER_EQUIP: Array[StringName] = [
 	&"wpn_sword_001", &"shd_wood_001",
 	&"arm_head_cloth", &"arm_chest_cloth", &"arm_legs_cloth",
+	&"arm_feet_cloth",
 ]
 ## 开局背包（原型全武器开放原则：与玩家全能换装的自由度等价；
 ## 弓耗弹——配一叠箭让远程从开局即可用，战场掉落是后续补箭来源）。
-## 护甲皮/锁子两套随包（开局穿布甲）：原型期让三档外观都可试穿验证，
+## 护甲皮/锁子两套随包（开局穿布甲）：原型期让各档外观都可试穿验证，
 ## 数值增量与布甲同源（armor_tier + 减伤/移速字段），非并行状态。
+## 肩/手/脚/背四槽的件随包各一：这四槽还没有经济产线（军械坊只出胸甲，
+## 见 docs/技术/架构/数据与契约/装备材质与生产链契约.md），开局发放是
+## 玩家拿到它们的唯一渠道——否则 9 槽里有 4 槽在游戏里永远空着。
 const STARTER_PACK: Array = [
 	[&"wpn_spear_001", 1], [&"wpn_bow_001", 1], [&"wpn_pickaxe_001", 1],
 	[&"wpn_staff_001", 1], [&"ammo_arrow_001", 50], [&"con_bandage", 5],
 	[&"arm_head_leather", 1], [&"arm_chest_leather", 1], [&"arm_legs_leather", 1],
 	[&"arm_head_mail", 1], [&"arm_chest_mail", 1], [&"arm_legs_mail", 1],
+	[&"arm_shoulder_leather", 1], [&"arm_hands_leather", 1], [&"arm_feet_leather", 1],
+	[&"arm_back_leather", 1], [&"arm_head_cloth_hood", 1], [&"arm_shoulder_cloth_cape", 1],
+	[&"arm_back_leather_quiver", 1],
 ]
 ## 开局 Hotbar 预指派（1-6：五武器+绷带——滚轮/数字键即刻可切）
 const STARTER_HOTBAR: Array[StringName] = [
@@ -189,7 +196,8 @@ func _on_user_control_ended(entity: Node) -> void:
 
 
 ## 装备落地：主手武器 → weapon_type + stats 乘子；副手盾 → equipped_shield；
-## 护甲三件 → 减伤率 + 移速乘子（写实体字段，DamagePipeline/移速链消费）
+## 各护甲槽 → 减伤率 + 移速乘子（PlayerInventory 逐槽聚合，写实体字段，
+## DamagePipeline/移速链消费）；护甲外观 → 皮肤 spec
 func _apply_equipment_to_entity() -> void:
 	if _entity == null or not is_instance_valid(_entity):
 		return
@@ -199,14 +207,14 @@ func _apply_equipment_to_entity() -> void:
 		var wdef: ItemDef = weapon.def() if weapon != null and not weapon.is_empty() else null
 		if wdef != null:
 			wm.weapon_type = wdef.weapon_type
-			# 武器 stats 乘子 × 品质系数（加法制：品质每档 +10% 基础伤害，
-			# 与 attack_mult 各乘一次，不参与跨件连乘——不动基础值，
-			# battle_sim 校准锚点零影响，接管实体专属）
+			# 武器伤害倍率 = 武器档 attack_mult × 品质系数（加法制：品质每档 +10%
+			# 基础伤害，与 attack_mult 各乘一次，不参与跨件连乘——不动基础值，
+			# battle_sim 校准锚点零影响，接管实体专属）。公式单点在
+			# ItemQuality.weapon_attack_mult / weapon_speed_mult，界面属性对比同源。
 			if "equip_attack_mult" in wm:
-				wm.equip_attack_mult = maxf(0.05, wdef.stat("attack_mult", 1.0)) \
-						* ItemQuality.weapon_damage_mult(weapon.qual)
+				wm.equip_attack_mult = ItemQuality.weapon_attack_mult(wdef, weapon.qual)
 			if "equip_speed_mult" in wm:
-				wm.equip_speed_mult = maxf(0.05, wdef.stat("speed_mult", 1.0))
+				wm.equip_speed_mult = ItemQuality.weapon_speed_mult(wdef)
 		else:
 			wm.weapon_type = WEAPON_TYPE_NONE
 			if "equip_attack_mult" in wm:

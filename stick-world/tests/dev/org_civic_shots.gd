@@ -2,8 +2,7 @@ extends Node
 ## 组织控制中枢截图工装（必须带显示运行）——组织页 / 页签门控 / 生产页 / 建造页 /
 ## 剖视图 / 运输页 / 情报页的逐态截图，供对话贴图判读与回归对照。
 ##
-##   godot --audio-driver Dummy --position -3200,-2000 --resolution 1920x1080 \
-##         --path stick-world res://tests/dev/org_civic_shots.tscn
+##   bash tools/dev/shot.sh res://tests/dev/org_civic_shots.tscn
 ##
 ## 产物：res://temp/org-civic/<序号_名>.png（gitignored，每条打一行绝对路径）。
 ## 场景即真相：UIRoot 场景装配 + SettlementPanel 走 UIKit.full_rect 进 ModalOverlay 槽；

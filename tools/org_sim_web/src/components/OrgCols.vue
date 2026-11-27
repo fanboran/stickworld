@@ -1,8 +1,8 @@
 <script setup>
 import { computed, ref } from "vue";
-import { S, ORGS, BUILDINGS, circ, person, membersOf, wipOf, orgEquip, stepDesc, slotProduct,
-         idle, select, delOrg, feed, slotCandidates, createBlocked, slotCap, stallInfo,
-         putPerson, pullPersons, putBest } from "../sim.js";
+import { S, BUILDINGS, circ, person, membersOf, wipOf, orgEquip, stepDesc, slotProduct,
+         idle, select, delOrg, feed, slotCap, stallInfo, putBest,
+         commonArts, orgLeader, orgLeadSlot } from "../sim.js";
 
 const host = computed(() => {
   const h = {};
@@ -49,7 +49,10 @@ const columns = computed(() => {
 
 function borrowsOf(orgId) { return S.borrows[orgId] || []; }
 function chipName(pid) { return person(pid)?.name || "?"; }
-/* 同名在编聚合显示：同质化槽一颗「村民×3」芯片；悬停见个体档（属性/技能） */
+/* 人人都会的技能不显示（基线＝村民交集，sim.commonArts）——悬停个体档只列差异，不再人人拖长串 */
+const common = computed(() => commonArts());
+const extraArts = p => (p?.skills || []).filter(a => !common.value.includes(a));
+/* 同名在编聚合显示：同质化槽一颗「村民×3」芯片；悬停见个体档（属性/差异技能） */
 function chipsOf(slot) {
   const m = new Map();
   for (const pid of slot.persons) {
@@ -57,10 +60,30 @@ function chipsOf(slot) {
     const n = p?.name || "?";
     const prev = m.get(n) || { c: 0, det: [] };
     prev.c += 1;
-    prev.det.push(`${p?.name} 力${p?.attr.str} 智${p?.attr.int} 敏${p?.attr.agi} 巧${p?.attr.cft} 组${p?.attr.cmd}${p?.skills.length ? "｜会" + p.skills.join("/") : ""}`);
+    const ex = extraArts(p);
+    prev.det.push(`${p?.name} 力${p?.attr.str} 智${p?.attr.int} 敏${p?.attr.agi} 巧${p?.attr.cft} 组${p?.attr.cmd}${ex.length ? "｜会" + ex.join("/") : ""}`);
     m.set(n, prev);
   }
   return [...m].map(([n, v]) => ({ label: v.c > 1 ? `${n}×${v.c}` : n, title: v.det.join("\n") }));
+}
+/* 机构槽：显示下级组织与其长官——长官＝该组织在上级槽位中的代表（桥梁） */
+function orgChipTitle(id) {
+  const o = S.orgs[id]; if (!o) return "";
+  const lead = orgLeadSlot(o), ld = orgLeader(id);
+  const loc = o.bldg ? `驻${o.bldg.b}${circ(o.bldg.idx)}` : (o.bldgType ? `缺${o.bldgType}` : "");
+  const leadTxt = ld ? `长官 ${ld.name}`
+    : (lead?.institution ? `长官位由 ${S.orgs[lead.institution]?.name || "下级机构"} 顶替` : "长官岗空缺");
+  return `${o.name}：在编 ${membersOf(o)}${loc ? " · " + loc : ""}｜${leadTxt}——下级组织在上级槽位中的代表`;
+}
+/* 长官芯片：有长官显示其人；person 长官位空着显示缺员；长官位被机构顶替则不出芯片（不误报） */
+function leadChip(id) {
+  const o = S.orgs[id]; if (!o) return null;
+  const ld = orgLeader(id), lead = orgLeadSlot(o);
+  if (ld) return { label: "★" + ld.name, empty: false,
+    title: `${ld.name}：${o.name}长官——本组织在上级槽位中的代表（桥梁）` };
+  if (lead && !lead.institution) return { label: "★缺长官", empty: true,
+    title: `长官岗（${lead.def.fn}）空缺——构筑时的经办人会自动转任长官` };
+  return null;
 }
 /* 槽位解锁看本组织所驻建筑实例（03 §一），不看全城 */
 const isLocked = (o, slot) => !!(slot.def.req && !orgEquip(o, slot.def.req.item));
@@ -70,22 +93,12 @@ function clickSlot(o, fn, slot) {
     feed(`${fn} 槽被禁：需 ${d.req.b}${d.req.item ? " 并装 " + d.req.item : ""}（组织无建筑仍可基础运转）`, "bad");
     return;
   }
-  /* 空槽默认放人（裁决48）：自动选最合适的待业者直接入岗；有人的槽再点＝展开操作 */
-  if (!slot.persons.length && !slot.institution && idle().length) { putBest(o.id, fn); return; }
+  /* 点空槽＝自动放最合适（裁决48，保留）；放完同时选中该槽——右面板做详细指定/换人/撤出 */
+  if (!slot.persons.length && !slot.institution && idle().length) putBest(o.id, fn);
   if (S.sel === o.id && S.selSlot === fn) { select(o.id, null); return; }   // 再点收起
-  pickPerson.value = "";
   select(o.id, fn);
 }
 const taskOf = (oid, fn) => S.orgTasks.find(t => t.c === oid && t.fn === fn);
-const opsOpen = (o, fn, slot) => S.sel === o.id && S.selSlot === fn && !isLocked(o, slot);
-const pickPerson = ref("");
-function candTitle(name) {
-  const t = ORGS[name];
-  const desc = t.steps && t.steps.length ? t.steps.map(stepDesc).join("→")
-    : (t.slots || []).map(s => s.fn + (s.homog ? "×" + s.n : "")).join("/");
-  const blocked = createBlocked(name);
-  return desc + (blocked ? "｜" + blocked : "");
-}
 const POS_NAME = { must: "必须：至少一人该组织才能开工", semi: "半必须：需人运行，可移调顶岗", gain: "增益：无人也行，只是缺该功能" };
 /* 卡头悬停＝所驻建筑与设备明细（如「驻锻造坊①：熔炉/铁砧/水槽/磨石/风箱」）；缺址则示缺 */
 function bldgTitle(o) {
@@ -134,7 +147,13 @@ function askDel(id) {
             <span v-else-if="slot.def.step !== undefined && slot.persons.length" class="cnt">{{ slot.persons.length }}人</span>   <!-- 工序槽一设备多班：n:1 非工位上限 -->
             <template v-if="slot.persons.length || slot.institution">
               <span v-for="c in chipsOf(slot)" :key="c.label" class="chip" :title="c.title">{{ c.label }}</span>
-              <span v-if="slot.institution" class="chip orgchip">{{ S.orgs[slot.institution]?.name || "?" }}</span>
+              <!-- 机构入驻：显示组织本体＋其长官（长官＝本组织在上级槽位中的代表，桥接两级） -->
+              <template v-if="slot.institution">
+                <span class="chip orgchip" :title="orgChipTitle(slot.institution)">{{ S.orgs[slot.institution]?.name || "?" }}</span>
+                <span v-if="leadChip(slot.institution)" class="chip leadchip"
+                      :class="{ empty: leadChip(slot.institution).empty }"
+                      :title="leadChip(slot.institution).title">{{ leadChip(slot.institution).label }}</span>
+              </template>
             </template>
             <span v-else class="chip empty">空槽</span>
             <!-- 移调动效：目标槽半透明人名+慢速圈 -->
@@ -156,16 +175,6 @@ function askDel(id) {
               <template v-else-if="slot.def.step !== undefined && o.steps[slot.def.step]">{{ stepDesc(o.steps[slot.def.step]) }}</template>
               <template v-else-if="slot.def.role">{{ slot.def.role.slice(0, 14) }}</template>
             </span>
-          </div>
-          <!-- 槽位操作内联：手动派人/撤出（构筑走父组织面板的筹建任务，裁决48；点空槽已自动放人） -->
-          <div v-if="opsOpen(o, fn, slot)" class="sops" @click.stop>
-            <select v-model="pickPerson" :disabled="slot.def.homog && slot.persons.length >= slotCap(o, slot)">
-              <option value="">{{ slot.def.homog && slot.persons.length >= slotCap(o, slot) ? "坑位已满" : "待业人员…" }}</option>
-              <option v-for="p in idle()" :key="p.id" :value="p.id">{{ p.name }}{{ p.skills.length ? "·会" + p.skills.join("/") : "" }}</option>
-            </select>
-            <button :disabled="!pickPerson" @click="putPerson(o.id, fn, pickPerson); pickPerson = ''">派入</button>
-            <button v-if="slot.persons.length" @click="pullPersons(o.id, fn)">撤出全部</button>
-            <span class="ohint">{{ slot.def.role || "" }}</span>
           </div>
         </div>
       </div>
@@ -210,11 +219,4 @@ function askDel(id) {
              text-overflow: ellipsis; }
 .srow .need { color: var(--bad); font-size: 10.5px; }
 .srow .wip { color: var(--flow); font-size: 10.5px; }
-.sops { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; padding: 4px 9px 6px;
-        border-top: 1px dashed var(--line); background: #1a2030; font-size: 11px;
-        max-height: 132px; overflow-y: auto; }   /* 候选多时内滚，不撑高整列推走下方卡片 */
-.sops select { max-width: 108px; font-size: 11px; padding: 2px 4px; }
-.sops button { padding: 2px 8px; font-size: 11px; }
-.sops .ohint { color: var(--faint); font-size: 10px; }
-.sops .ohint.b { color: var(--acc); }
 </style>

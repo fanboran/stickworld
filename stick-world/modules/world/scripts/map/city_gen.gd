@@ -39,19 +39,10 @@ const LiveGen := preload("res://modules/world/scripts/map/city_gen_live.gd")
 const _Hd2dAPI := preload("res://modules/hd2d/api.gd")
 
 
-## 读卡元数据 JSON 数组（Hd2dAPI.meta_json_paths 检索链，首个命中即返回；
-## 全缺返回空数组——调用侧各自兜底）。
+## 读卡元数据 JSON 数组：入口是 Hd2dAPI.load_meta（与 3D 世界加载同一入口、同一检索序——默认随包镜像
+## → 烘焙工作区，预览模式反过来；两份不一致的提示也在那里打）。全缺返回空数组——调用侧各自兜底。
 static func _read_meta(rel: String) -> Array:
-	for p: String in _Hd2dAPI.meta_json_paths(rel):
-		if not FileAccess.file_exists(p):
-			continue
-		var f := FileAccess.open(p, FileAccess.READ)
-		if f == null:
-			continue
-		var v: Variant = JSON.parse_string(f.get_as_text())
-		if v is Array:
-			return v
-	return []
+	return _Hd2dAPI.load_meta(rel)
 
 
 ## 卡元数据表（卡 → cards.json 条目）：成街规则排前后比「像不像」查它（层数/
@@ -73,8 +64,8 @@ static func prop_names() -> Dictionary:
 	return out
 
 
-## 卡画面宽表（格）：temp/proto25d/cards.json，缺失回退随包镜像，再缺失才落
-## 硬编码近似表（=旧 26 def × w+2.0，只够老池兜底——正常在库镜像必有 49 卡）
+## 卡画面宽表（格）：读 cards.json（以随包镜像为准，预览模式才读烘焙工作区），全缺才落
+## 硬编码近似表（=旧 26 def × w+2.0，只够老池兜底——正常以随包镜像为准）
 static func card_widths() -> Dictionary:
 	var out: Dictionary = {}
 	for c: Variant in _read_meta("proto25d/cards.json"):

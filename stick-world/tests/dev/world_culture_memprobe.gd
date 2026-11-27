@@ -3,7 +3,7 @@ extends Node
 ## 进程常驻内存与渲染显存，跑满 PROBE_FRAMES 帧后输出首末 / 峰值——定位"哪条绘制路径在涨"。
 ##
 ## 用法（需真实渲染）：
-##   godot --path . --audio-driver Dummy --position -3200,-2000 res://tests/dev/world_culture_memprobe.tscn
+##   bash tools/dev/shot.sh res://tests/dev/world_culture_memprobe.tscn
 ## 环境变量门控：
 ##   PROBE_VIEW     = l3 | l2 | l1（默认 l3）
 ##   PROBE_REGION   = L2 地区 label（l2 用，默认 13）

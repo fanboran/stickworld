@@ -376,6 +376,7 @@ export function reset(seed) {
     // 板为一次性垫底，此后板/梁/椽/瓦/门窗全自产；低于此开局锁死（全城唯一木材产能是装了锯架的锯木坊）
     buf: {}, wip: {}, buildings: {}, buildOrders: [],
     mobilized: false, borrows: {},
+    personnel: { auto: "开", adjust: "开" },   // 人事补员/调剂开关（行政官的指挥项，见 tick ⑥′）
     sel: null, selSlot: null, feed: [], rates: {}, snap: null,
     orgTasks: [], cityL: [], cityR: [], citySat: [], autoCd: 0, popCd: 0, seed: 0, wear: { cart: 0, sword: 0 },
     intake: { "原木": false, "铁矿": false, "农作物": false },   // 收货政策默认全关（裁决34）：产出先堆产地空地
@@ -404,7 +405,13 @@ export function reset(seed) {
   hall.slots["军事"].persons = ["p02"]; S.people[1].org = hall.id;
   for (let i = 0; i < 8; i++) { addPersonRaw("村民");   // 创始班底基本技能全有（裁决48）；技能稀缺随移民进场
     S.people[S.people.length - 1].skills = [...ARTS]; }
-  feed("聚落开局：根组织「聚落」+市政厅/仓库各一座。选空槽派人或构筑组织，从零搭起一切");
+  /* 七槽满员（创始人裁决 2026-11-27）：其余五槽由村民顶岗——L1 开局即有一班可指挥的班子；
+     余 3 人待业，建筑与各线组织仍从零搭起 */
+  ["行政", "生产", "运输", "教育", "情报"].forEach((fn, i) => {
+    S.people[2 + i].org = hall.id;
+    hall.slots[fn].persons = [S.people[2 + i].id];
+  });
+  feed("聚落开局：七槽满员（市长/军事/行政/生产/运输/教育/情报），余 3 人待业。构筑组织，从零搭起一切");
   S.snap = collectSnap();
 }
 
@@ -508,7 +515,20 @@ export function loadDemo() {
       if (pid) person(pid).skills.push(art);
     }
   }
-  feed("已载入完全体样板（聚落→市政厅，全建筑满编运转）");
+  /* 全岗满员（创始人要求）：人位空槽全部补齐——下辖槽留给子组织（ORG 模板名做槽名的不算人位）；
+     顶岗者按槽挂手艺（末道工序槽须会艺才能开工）；床位不足先补民居（满编不等于挤爆住房） */
+  let topped = 0;
+  for (const o of Object.values(S.orgs))
+    for (const [fn, sl] of Object.entries(o.slots)) {
+      if (sl.persons.length || sl.institution || ORGS[sl.def.fn]) continue;
+      addPersonRaw("村民");
+      const p = S.people[S.people.length - 1];
+      const need = slotArt(o, fn);
+      if (need && !p.skills.includes(need)) p.skills.push(need);
+      p.org = o.id; sl.persons.push(p.id); topped++;
+    }
+  while (housingCap() < S.people.length) inst("民居", "床铺");
+  feed(`已载入完全体样板（聚落→市政厅，全建筑满编运转；补岗 ${topped} 人补齐人位空槽）`);
   S.snap = collectSnap();   // 开局总览快照（此后按情报链更新周期刷新）
 }
 
@@ -614,6 +634,14 @@ export const ARTS = ["木工", "锻造", "制药", "冶炼", "识字"];   // 技
 const ART_RATE = { "木工": .25, "锻造": .25, "制药": .2, "冶炼": .2, "识字": .15 };
 /* 移民（裁决31：人口增长＝移民吸引，新生儿不做）：外来成年匠人概率更高、属性 3~9 */
 const ART_RATE_MIG = { "木工": .35, "锻造": .35, "制药": .25, "冶炼": .25, "识字": .2 };
+/* 「人人都会」技能基线＝当前全体村民的交集：显示层只列差异技能（徽标/悬停档/名册同口径），
+   开局创始班底技能全有 → 全员无徽标；移民带来残缺技能集后交集自然收窄，差异自动显形。
+   你/动员官等点名角色不算村民，个人档案照常显示各自实际技能。 */
+export function commonArts() {
+  const folk = S.people.filter(p => p.name === "村民");
+  if (!folk.length) return [];
+  return ARTS.filter(a => folk.every(p => p.skills.includes(a)));
+}
 export function addPersonRaw(name, fixed) {
   S.seq.p += 1;
   const r = mulberry32(((S.seed || 1) * 7919 + S.seq.p * 104729) | 0);
@@ -670,6 +698,30 @@ export function feed(text, cls) {
 }
 export function membersOf(o) {
   let n = 0; for (const s of Object.values(o.slots)) n += s.persons.length; return n;
+}
+/* 组织长官位：lead 岗（裁决50 士官式主管）或总管岗（总坊/总队）；无显式 lead 的模板
+   在 addOrgRaw 已把首槽补成 lead。长官＝下级组织在上级槽位中的代表（桥梁） */
+export function orgLeadSlot(o) {
+  const slots = Object.values(o?.slots || {});
+  return slots.find(sl => sl.def.lead || sl.def.fn === "总管") || slots[0] || null;
+}
+export function orgLeader(orgId) {
+  const o = S.orgs[orgId];
+  if (!o) return null;
+  const pid = orgLeadSlot(o)?.persons?.[0];
+  return pid ? person(pid) || null : null;
+}
+/* 槽位所需手艺：工序槽挂所属环节的 art（末道手艺门槛）——派工候选据此过滤；其余槽无手艺门槛 */
+export function slotArt(o, fn) {
+  const slot = o?.slots?.[fn];
+  if (!slot || slot.def.step === undefined) return "";
+  return o.steps?.[slot.def.step]?.art || "";
+}
+/* 动员令：耕战一体——市政厅军事槽或常备军军事槽在编即可动员（按钮门禁在页面侧判断），
+   战备＝全体产率减半（见 tick 的 mobilized 分支） */
+export function toggleMobilized() {
+  S.mobilized = !S.mobilized;
+  feed(S.mobilized ? "动员令下：转入战备，产率减半" : "解除动员，回到生产", S.mobilized ? "warn" : "good");
 }
 /* 个体属性系数（17 号域，占位带宽 ±20%）：采集/搬运吃 str、工序吃 cft——力大气粗/手巧活细的物理差异 */
 const attrAvg = (pids, key) => {
@@ -917,10 +969,13 @@ export function cityLayout() {
     pendSat: S.buildOrders.filter(o => sh(o) && o.side === "矿卫") };
 }
 /* ── 存档（localStorage）：一局核心字段——刷新/关页不丢城；重开按钮清档 ── */
+/* 存档版本：开发期机制大改（开局七槽满员、人事指令开关等）后旧档直接作废重开——
+   不背跨版本迁移包袱；版本不符时静默清档，页面按新开局走 */
+const SAVE_VERSION = 2;
 const SAVE_FIELDS = ["hours", "seq", "people", "orgs", "res", "buf", "wip", "buildings",
-                     "buildOrders", "orgTasks", "cityL", "cityR", "citySat", "mobilized", "seed", "knobs", "popCd", "autoCd", "order", "wear", "intake"];
+                     "buildOrders", "orgTasks", "cityL", "cityR", "citySat", "mobilized", "seed", "knobs", "popCd", "autoCd", "order", "wear", "intake", "personnel"];
 export function saveState() {
-  const data = {}; for (const k of SAVE_FIELDS) data[k] = S[k];
+  const data = { v: SAVE_VERSION }; for (const k of SAVE_FIELDS) data[k] = S[k];
   try { localStorage.setItem("orgsim.save", JSON.stringify(data)); } catch {}
 }
 export function hasSave() { try { return !!localStorage.getItem("orgsim.save"); } catch { return false; } }
@@ -929,6 +984,7 @@ export function loadState() {
   try {
     const data = JSON.parse(localStorage.getItem("orgsim.save") || "null");
     if (!data || !data.orgs) return false;
+    if (data.v !== SAVE_VERSION) { clearSave(); return false; }   // 旧版存档作废：按新开局（七槽满员）重来
     Object.assign(S, data, { sel: null, selSlot: null, feed: [], snap: null, rates: {}, borrows: {}, speed: 0 });
     if (!data.intake) S.intake = { "原木": true, "铁矿": true, "农作物": true };   // 旧档（裁决34 前）无收货政策=按旧口径全收，别把老城饿死——判 data 而非 S（S 被 reset 预填恒真，迁移曾永不触发）
     for (const r of RES) if (S.res[r] === undefined) S.res[r] = 0;   // 目录扩容（门扇/窗扇等）：旧档补零键
@@ -1245,16 +1301,20 @@ export function advance(dt) {
     }
   }
   tickOrgTasks(dt);   // 筹建任务读条（裁决48）
-  // ⑥′ 自动化：人事局补员 + 工程队自动扩建 + 人口缓增（组织规模越大自动化越高）
+  // ⑥′ 自动化：人事补员 + 工程队自动扩建 + 人口缓增（组织规模越大自动化越高）
   {
     const hr = Object.values(S.orgs).find(x => x.template === "人事局");
-    const nHR = hr ? hr.slots["人事"].persons.length : 0;
-    if (nHR > 0) {
+    /* 人事补员（裁决57）：市政厅行政槽在编＝基础一岗；人事局在编按人头加岗——在编越多补得越勤。
+       两档都可从指令面板关（S.personnel）——行政官的指挥开关，不是藏起来的自动化 */
+    const P = S.personnel || {};
+    const nHR = (S.orgs.o01?.slots["行政"]?.persons.length ? 1 : 0)
+              + (hr ? hr.slots["人事"].persons.length : 0);
+    if (nHR > 0 && P.auto !== "关") {
       S.autoCd = (S.autoCd || 0) + dt;
-      if (S.autoCd >= 8 / nHR) {   // 人事在编越多补得越勤
+      if (S.autoCd >= 8 / nHR) {   // 在编越多补得越勤（行政槽一岗 + 人事局每岗）
         S.autoCd = 0;
         let pid = S.people.find(x => !x.org)?.id;
-        if (!pid) {   // 无闲人：从多人非必须岗匀一人（人事局的调剂职责；保留至少一人不动 must 岗）
+        if (!pid && P.adjust !== "关") {   // 无闲人：从多人非必须岗匀一人（人事调剂的职责；保留至少一人不动 must 岗）
           let src = null;
           for (const o of Object.values(S.orgs))
             for (const sl of Object.values(o.slots))
@@ -1264,7 +1324,7 @@ export function advance(dt) {
           if (src) {
             pid = src.sl.persons.pop();
             person(pid).org = "";   // 先置待业，补进目标岗时再挂
-            feed(`人事局调剂：${src.o.name}「${src.sl.def.fn}」匀一人补缺`, "good");
+            feed(`人事调剂：${src.o.name}「${src.sl.def.fn}」匀一人补缺`, "good");
           }
         }
         if (pid && !person(pid).org) {
@@ -1287,7 +1347,7 @@ export function advance(dt) {
                 target = { o, sl, fn };
           if (target) {
             target.sl.persons.push(pid); person(pid).org = target.o.id;
-            feed(`人事局补员：${target.o.name}「${target.fn}」补进 ${person(pid).name}`, "good");
+            feed(`人事补员：${target.o.name}「${target.fn}」补进 ${person(pid).name}`, "good");
           }
         }
       }
@@ -1484,6 +1544,14 @@ export function pullPersons(orgId, fn) {
   const slot = S.orgs[orgId]?.slots[fn]; if (!slot) return;
   for (const pid of slot.persons) person(pid).org = "";
   slot.persons = [];
+}
+/* 单人撤出（槽详情里逐人交互）：只挪这一位，其余在编者不动 */
+export function pullPerson(orgId, fn, pid) {
+  const slot = S.orgs[orgId]?.slots[fn]; if (!slot) return;
+  const i = slot.persons.indexOf(pid);
+  if (i < 0) return;
+  slot.persons.splice(i, 1);
+  person(pid).org = "";
 }
 export function select(orgId, fn) { S.sel = orgId; S.selSlot = fn || null; }
 export function createsCycle(hostId, instId) {

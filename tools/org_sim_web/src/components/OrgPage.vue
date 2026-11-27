@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue";
-import { S, TERRAIN, idle, feed, mineBufCap } from "../sim.js";
+import { S, TERRAIN, idle, mineBufCap, toggleMobilized } from "../sim.js";
 import { usePanelSize } from "../panel.js";
 import OrgCols from "./OrgCols.vue";
 import OrgPanel from "./OrgPanel.vue";
@@ -19,10 +19,8 @@ const milStaffed = computed(() => Object.values(S.orgs).some(o =>
   o.template === "常备军" ? o.slots["军事"].persons.length > 0 : false) ||
   (S.orgs.o01 && S.orgs.o01.slots["军事"].persons.length > 0));
 const militia = computed(() => S.mobilized ? S.people.filter(p => p.name.startsWith("村民")).length : 0);
-function toggleMob() {
-  if (S.mobilized) { S.mobilized = false; feed("解除动员，回到生产", "good"); }
-  else { S.mobilized = true; feed("动员令下：转入战备，产率减半", "warn"); }
-}
+/* 动员令＝sim 单一入口（页头快捷入口与槽详情里的动员官命令同源） */
+const toggleMob = toggleMobilized;
 /* 右侧栏（指令面板）VSCode 式拖拽调宽：左缘手柄，双击复位（解构成顶层 ref——模板自动解包只对顶层生效） */
 const { size: rightW, onDown: rpDown, onDbl: rpDbl } = usePanelSize("orgRight", "x", 248, 200, 560);
 </script>

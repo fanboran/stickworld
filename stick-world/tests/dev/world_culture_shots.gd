@@ -1,9 +1,8 @@
 extends Node
 ## 世界地图风格化与文化视觉截图工装（tests/dev 工装，三视图裸渲染器装配 + 旗帜/种族图组）。
 ##
-## 用法（需真实渲染，不能 headless；窗口摆到屏外）：
-##   godot --path . --audio-driver Dummy --position -3200,-2000 \
-##         res://tests/dev/world_culture_shots.tscn
+## 用法（需真实渲染，不能 headless；经 tools/dev/shot.sh 起在不可见桌面上）：
+##   bash tools/dev/shot.sh res://tests/dev/world_culture_shots.tscn
 ## 环境变量门控（全部可选）：
 ##   WC_GROUP = map | flags | races | all（默认 map）——拍哪一组
 ##   WC_OUT   = 输出目录（默认 res://temp/world-culture，gitignored）

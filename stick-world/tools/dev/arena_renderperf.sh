@@ -8,7 +8,7 @@
 set -u
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJ_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
-GODOT="${GODOT:-F:/SteamLibrary/steamapps/common/Godot Engine/godot.windows.opt.tools.64.exe}"
+# Godot 可执行文件由 tools/dev/shot.sh 决定（--godot 或环境变量 GODOT）
 PRESET="${1:-1}"; SECS="${2:-30}"; EVERY="${3:-10}"; TAG="${4:-perf}"
 USER_OUT="$APPDATA/Godot/app_userdata/火柴人帝国模拟/renderperf"
 OUT_BASE="$(git -C "$PROJ_ROOT" rev-parse --show-toplevel)/temp/渲染性能"
@@ -17,9 +17,10 @@ ROUTE="joint3d"   # 角色渲染唯一路线（整卡烘焙已退役）
 OUT_DIR="$OUT_BASE/${STAMP}_p${PRESET}_${ROUTE}"
 mkdir -p "$OUT_DIR"
 rm -f "$USER_OUT"/renderperf_*.json 2>/dev/null
-# 带窗口跑（性能口径走真实渲染帧）；创始人口径：静音 + 屏幕外
-"$GODOT" --path "$PROJ_ROOT" res://tools/dev/arena_shot_boot.tscn --resolution 1920x1080 \
-	--audio-driver Dummy --position -3200,-2000 -- \
+# 带窗口跑（性能口径走真实渲染帧）；经 tools/dev/shot.sh 起在不可见桌面。
+# 注意：不可见桌面上没有桌面合成与垂直同步介入，fps 与旧基线不可比；draw calls 等管线精确计数不受影响
+bash "$PROJ_ROOT/../tools/dev/shot.sh" --project "$PROJ_ROOT" --timeout $((SECS + 300)) \
+	res://tools/dev/arena_shot_boot.tscn -- \
 	--preset "$PRESET" --secs "$SECS" --every "$EVERY" --renderperf --tag "$TAG" 2>&1 | tee "$OUT_DIR/console.log" || true
 cp "$USER_OUT"/renderperf_*.json "$OUT_DIR/" 2>/dev/null
 WIN_DIR="$(cygpath -w "$OUT_DIR" 2>/dev/null || echo "$OUT_DIR")"

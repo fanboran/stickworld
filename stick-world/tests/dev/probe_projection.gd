@@ -5,8 +5,7 @@ extends Node
 ## 落场后 0.3s（初始布局）与 4.2s（= 列阵分镜同刻，对应 siege_1_lineup.png）
 ## 各出一张对账表，随后退出。
 ##   godot --headless --path . res://tests/dev/probe_projection.tscn
-##   godot --path . --audio-driver Dummy --position -3200,-2000 \
-##       res://tests/dev/probe_projection.tscn      # 带窗：演练场照常落分镜图
+##   bash tools/dev/shot.sh res://tests/dev/probe_projection.tscn   # 带窗：演练场照常落分镜图
 ##
 ## 三个空间（契约：docs/技术/架构/场景与战斗/HD-2D坐标与投影契约.md）：
 ##   画布域 G = 单位/结构的逻辑地面坐标（position，24px/格，y 大 = 近）

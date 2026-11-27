@@ -6,9 +6,8 @@ extends Node
 ## 场景即真相：UIRoot 场景装配 + SettlementPanel 走 UIKit.full_rect 进 ModalOverlay 槽
 ## （与 world 的 economy_bootstrap 同路）；本脚本只造状态、切页、拍照，不驱动鼠标。
 ##
-## 固定跑法（带窗——headless 是哑渲染截不出图；窗口移屏外 + 静音）::
-##   godot --audio-driver Dummy --position -3200,-2000 --path stick-world \
-##         res://tests/dev/settlement_view_shots.tscn -- [--out=<绝对目录>]
+## 固定跑法（带窗——headless 是哑渲染截不出图；经 tools/dev/shot.sh 起在不可见桌面上，静音、不占屏、不抢焦点）::
+##   bash tools/dev/shot.sh res://tests/dev/settlement_view_shots.tscn -- [--out=<绝对目录>]
 ##
 ## 产物：仓库根 temp/shots_org/<序号_视图>.png（gitignored；在 res:// 之外，不生 .import），
 ## 每张打一行绝对路径。

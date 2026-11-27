@@ -1,7 +1,6 @@
 extends Node
 ## 统合世界终局面板出图（验收证据：终局 UI 观感）。
-##   godot --path stick-world --audio-driver Dummy --position -3200,-2000 \
-##     res://tests/dev/victory_panel_shot.tscn --resolution 1920x1080
+##   bash tools/dev/shot.sh res://tests/dev/victory_panel_shot.tscn
 ## 产物：user://shots/world_victory.png
 
 const UiRootScene := preload("res://modules/ui_global/scenes/ui_root.tscn")

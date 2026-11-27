@@ -315,6 +315,51 @@ def crystal(r, h_body, h_tip, loc=(0, 0, 0), rot=None, pid=9):
     return ob
 
 
+def frustum(bw, bd, tw, td, h, loc=(0, 0, 0), rot=None, pid=3, bev=0.0):
+    """四棱台：下底面 bw×bd、上底面 tw×td（各自居中，可错宽错厚）、高 h 沿局部 Z。
+    铁锭的斜壁、木瓦的梯形片、手推车斗这类"上宽下窄"件用它——锥体纪律的许可用法
+    （4 棱平面刻意棱面，不平滑）。bev>0 时加一道倒角修改器（_finish 的 convert 会应用）。"""
+    import bpy
+    from mathutils import Euler
+    hz = h * 0.5
+    vs = [(-bw / 2, -bd / 2, -hz), (bw / 2, -bd / 2, -hz),
+          (bw / 2, bd / 2, -hz), (-bw / 2, bd / 2, -hz),
+          (-tw / 2, -td / 2, hz), (tw / 2, -td / 2, hz),
+          (tw / 2, td / 2, hz), (-tw / 2, td / 2, hz)]
+    fs = [(3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
+    me = bpy.data.meshes.new('frustum')
+    me.from_pydata(vs, [], fs)
+    me.validate()
+    ob = bpy.data.objects.new('frustum', me)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.location = loc
+    if rot:
+        ob.rotation_euler = Euler(rot, 'XYZ')
+    if bev:
+        bv = ob.modifiers.new('bev', 'BEVEL')
+        bv.width = bev
+        bv.segments = 2
+    ob = _finish(ob, pid)
+    for p in ob.data.polygons:
+        p.use_smooth = False
+    return ob
+
+
+def blade(a, h, loc=(0, 0, 0), rot=(0, 0, 0), flat=0.32, pid=2):
+    """四棱扁叶（矛头/箭头/枪尖）：底宽 2a、高 h 沿局部 Z、Y 向压薄到 flat 倍。
+    锥体纪律的 4 棱刻意棱面用法；不旋 45°——底面四顶点落在 ±X/±Y，正是菱形剑身截面"""
+    import bpy
+    bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=a, radius2=0.0, depth=h,
+                                    location=loc, rotation=rot)
+    ob = bpy.context.object
+    ob.scale = (1.0, flat, 1.0)
+    for p in ob.data.polygons:
+        p.use_smooth = False
+    _base_mat(ob)
+    ob["pid"] = pid
+    return ob
+
+
 def drop_mesh(scale=1.0, loc=(0, 0, 0), pid=4, extrude=0.22, bevel=0.065):
     """水滴/火舌形实心挤出（圆底 + 收尖，连续曲线同 heart_mesh 范式）。
     篝火专用：椭球火焰被创始人判"像鸡蛋"，水滴轮廓才是火的语言"""
@@ -445,15 +490,21 @@ def _m_axe():
 
 @motif("saw", "木锯")
 def _m_saw():
-    # 旧版无齿无握把读作木条：补锯齿排 + 环形木握把
-    c, s = math.cos(math.radians(-16)), math.sin(math.radians(-16))
-    for i in range(7):
-        t = -0.40 + i * 0.135
-        box((0.10, 0.05, 0.055), (0.02 + t * c, 0, 0.26 + t * s - 0.145),
-            rot=(0, 0, math.radians(-16)), pid=2)
-    box((1.00, 0.05, 0.22), (0.02, 0, 0.26), rot=(0, 0, math.radians(-16)), pid=2)
-    tor(0.14, 0.055, (0.68, 0, 0.36), pid=3)
-    box((0.16, 0.10, 0.28), (0.56, 0, 0.33), rot=(0, 0, math.radians(-16)), bev=0.03, pid=3)
+    # 木锯：粗亮锯身＋五枚大锯齿（四棱尖朝下）＋木 D 形握把——旧版锯身太窄、齿太小，
+    # 20px 读成一条木条
+    t = math.radians(-16)
+    A = (math.cos(t), 0.0, -math.sin(t))          # 锯身长轴（水平向右略上扬）
+    B = (math.sin(t), 0.0, math.cos(t))           # 屏面内垂直（向上）
+
+    def P(u, v=0.0):
+        return (A[0] * u + B[0] * v, 0.0, 0.54 + A[2] * u + B[2] * v)
+
+    box((1.06, 0.075, 0.34), P(0.0), rot=(0, t, 0), bev=0.012, pid=2)          # 锯身
+    for i in range(5):
+        blade(0.095, 0.24, P(-0.40 + i * 0.20, -0.20), rot=(math.pi, t, 0),
+              flat=0.55, pid=2)                                                # 锯齿（尖朝下）
+    tor(0.165, 0.075, P(-0.68), rot=(math.radians(90), 0, 0), pid=3)           # D 形握把
+    box((0.20, 0.11, 0.24), P(-0.56), rot=(0, t, 0), bev=0.02, pid=3)          # 握把颈
 
 
 @motif("shovel", "铁锹")
@@ -466,12 +517,15 @@ def _m_shovel():
 
 @motif("handcart", "手推车")
 def _m_handcart():
-    box((0.95, 0.55, 0.30), (0.15, 0, 0.38), bev=0.07, pid=3)
-    for x in (-0.10, 0.40):
-        for y in (-0.30, 0.30):
-            cyl(0.17, 0.06, (x, y, 0.17), rot=(math.radians(90), 0, 0), pid=7)  # 实心轮
-    sph(0.17, (0.15, 0, 0.56), scale=(1.1, 0.75, 0.7), pid=6)                   # 车上麻袋货
-    tube([(-0.28, 0, 0.50), (-0.72, 0, 0.68), (-1.02, 0, 0.66)], 0.05, pid=3)
+    # 手推车：上宽下窄的木斗＋两只大轮＋斜伸的推把＋斗里一袋货——"车"全靠两只大轮认，
+    # 旧四只小轮＋扁箱读成一团棕色
+    frustum(0.62, 0.50, 0.96, 0.68, 0.46, (0.10, 0, 0.62), pid=3, bev=0.03)    # 木斗
+    for y in (-0.36, 0.36):
+        cyl(0.31, 0.13, (-0.12, y, 0.34), rot=(math.radians(90), 0, 0), pid=7)  # 大轮
+        cyl(0.10, 0.16, (-0.12, y, 0.34), rot=(math.radians(90), 0, 0), pid=2)  # 轮毂
+    box((0.10, 0.86, 0.10), (-0.12, 0, 0.34), pid=7)                            # 轮轴
+    tube([(0.34, 0, 0.54), (0.66, 0, 0.66), (0.88, 0, 0.54)], 0.055, pid=3)      # 推把
+    sph(0.19, (0.06, 0, 0.92), scale=(1.3, 0.9, 0.72), pid=6)                   # 斗里的麻袋
 
 
 @motif("anvil", "铁砧")
@@ -642,17 +696,16 @@ def _m_apple():
 
 @motif("wheat", "麦穗")
 def _m_wheat():
-    # 收成/农业 UI：穗粒占满画幅（旧整穗细窄主体过小）——麦秆粗+双层交错
-    # 长麦粒（capsule 斜插=经典麦穗图式）+对生叶
-    tube([(0, 0, 0), (0.01, 0, 0.45), (0.0, 0, 0.62)], 0.055, pid=5, chaikin=2)
-    for i in range(5):
-        z = 0.66 + i * 0.155
+    # 麦穗：穗粒加粗放大占满画幅、麦秆加粗、双层交错（旧的穗粒太细小，20px 只剩一个黄点）
+    tube([(0, 0, 0), (0.01, 0, 0.50), (0.0, 0, 0.70)], 0.080, pid=5, chaikin=2)
+    for i in range(4):
+        z = 0.74 + i * 0.20
         s = 1 - i * 0.10
-        cap(0.085 * s, 0.30, (0.090 * s, 0, z), rot=(0, math.radians(-38), 0), pid=8)
-        cap(0.085 * s, 0.30, (-0.090 * s, 0, z + 0.070), rot=(0, math.radians(38), 0), pid=8)
-    cap(0.060, 0.22, (0, 0, 1.48), rot=(0, math.radians(90), 0), pid=8)         # 顶粒
-    sph(0.30, (0.34, 0, 0.24), scale=(0.75, 0.10, 0.32), rot=(0, 0, math.radians(52)), pid=5)
-    sph(0.30, (-0.34, 0, 0.30), scale=(0.75, 0.10, 0.32), rot=(0, 0, math.radians(-52)), pid=5)
+        cap(0.125 * s, 0.42, (0.140 * s, 0, z), rot=(0, math.radians(-40), 0), pid=8)
+        cap(0.125 * s, 0.42, (-0.140 * s, 0, z + 0.09), rot=(0, math.radians(40), 0), pid=8)
+    cap(0.090, 0.32, (0, 0, 1.62), rot=(0, math.radians(90), 0), pid=8)         # 顶粒
+    sph(0.30, (0.36, 0, 0.24), scale=(0.80, 0.10, 0.34), rot=(0, 0, math.radians(50)), pid=5)
+    sph(0.30, (-0.36, 0, 0.32), scale=(0.80, 0.10, 0.34), rot=(0, 0, math.radians(-50)), pid=5)
 
 
 # ── 组织权力 ────────────────────────────────────────────────────────────────
@@ -921,26 +974,44 @@ def _m_telescope():
 
 
 # ── 战斗 ────────────────────────────────────────────────────────────────────
-@motif("sword", "短剑", fake=(0.10, 0.02, 0.18), classic=True)
+@motif("sword", "短剑")
 def _m_sword():
-    # 双剑交叉（纹章图式）：两剑绕画面中心 ±34°，剑尖朝上、柄尾朝下
-    for s in (1, -1):
-        az = math.radians(42 * s)          # 剑轴从竖直向两侧倾（交叉角 84°）
-        c, sn = math.cos(az), math.sin(az)
+    # 单剑斜放占满对角线：粗亮剑身＋大护手（深色）＋暖木柄＋金柄尾——旧双剑交叉在
+    # 20px 上两条亮线拼成 V，读成倒过来的角尺；单剑＋深色护手才一眼是"剑"
+    a = math.radians(-40)
+    A = (math.sin(a), 0.0, math.cos(a))          # 剑轴（向右下→向左上）
+    B = (math.cos(a), 0.0, -math.sin(a))         # 屏面内垂直剑轴
 
-        def P(x, z):                       # 剑局部 (x,z) → 世界（绕原点转 az）
-            return (x * c - z * sn, 0.0, x * sn + z * c)
+    def P(u, v=0.0):
+        return (A[0] * u + B[0] * v, 0.0, A[2] * u + B[2] * v)
 
-        def seg(p0, p1, w, depth=0.09, pid=2):
-            d = (p1[0] - p0[0], p1[2] - p0[2])
-            L = max(1e-5, (d[0] ** 2 + d[1] ** 2) ** 0.5)
-            tilt = math.atan2(d[0], d[1])   # 竖直 box 的画面内倾斜=绕 Y 轴（Z 轴转不动竖长条）
-            box((w, depth, L), ((p0[0] + p1[0]) / 2, 0, (p0[2] + p1[2]) / 2),
-                rot=(0, -tilt, 0), bev=0.02, pid=pid)
-        seg(P(0, 1.34), P(0, -0.20), 0.17)                       # 剑身（细长，穿过中线）
-        seg(P(0.13, 0.30), P(-0.13, 0.30), 0.10)                 # 护手（短横杆）
-        seg(P(0, 0.28), P(0, 0.02), 0.09)                        # 柄（短）
-        sph(0.07, P(0, -0.05), pid=8)                            # 柄尾球
+    box((0.32, 0.11, 0.92), P(0.52), rot=(0, a, 0), bev=0.015, pid=2)          # 剑身
+    blade(0.16, 0.38, P(1.17), rot=(0, a, 0), flat=0.34, pid=2)                # 剑锋
+    box((0.78, 0.17, 0.16), P(0.0), rot=(0, a, 0), bev=0.02, pid=7)            # 护手
+    box((0.18, 0.15, 0.44), P(-0.32), rot=(0, a, 0), bev=0.03, pid=3)          # 剑柄（木）
+    sph(0.135, P(-0.60), pid=8)                                                # 柄尾（金）
+
+
+@motif("arrow", "箭矢")
+def _m_arrow():
+    # 三支箭捆在一起斜放：粗箭杆＋大箭头＋红尾羽（单支细箭在 20px 只是一根线）
+    a = math.radians(28)
+    A = (math.sin(a), 0.0, math.cos(a))
+    B = (math.cos(a), 0.0, -math.sin(a))
+    for off, dl, y in ((-0.21, -0.10, 0.06), (0.21, -0.06, 0.06), (0.0, 0.08, -0.07)):
+        L = 1.06 + dl
+        cx = A[0] * dl * 0.5 + B[0] * off
+        cz = 0.66 + A[2] * dl * 0.5 + B[2] * off
+        cap(0.052, L, (cx, y, cz), rot=(0, a, 0), pid=3)                       # 箭杆
+
+        def Q(u, v=0.0):
+            return (A[0] * u + B[0] * (off + v), y, 0.66 + A[2] * u + B[2] * (off + v))
+
+        blade(0.135, 0.36, Q(dl * 0.5 + L * 0.5 + 0.15), rot=(0, a, 0), flat=0.42, pid=2)
+        fu = dl * 0.5 - L * 0.5 + 0.16
+        sph(0.105, Q(fu), scale=(0.55, 0.45, 1.55), rot=(0, a, 0), pid=4)       # 尾羽 A
+        sph(0.105, Q(fu, 0.055), scale=(0.55, 0.45, 1.55), rot=(0, a, 0), pid=4)  # 尾羽 B
+
 
 @motif("spear", "长矛")
 def _m_spear():
@@ -952,69 +1023,46 @@ def _m_spear():
 
 @motif("shield", "圆盾", az=20, el=10)
 def _m_shield():
-    # 鸢盾（heater）轮廓挤出——正圆+同心圆读成箭靶
-    base = [(-0.50, 0.78), (0, 0.90), (0.50, 0.78), (0.56, 0.40), (0.40, -0.05),
-            (0.18, -0.36), (0, -0.55), (-0.18, -0.36), (-0.40, -0.05), (-0.56, 0.40)]
-    for _ in range(3):
-        out = []
-        n = len(base)
-        for i in range(n):
-            a, b = base[i], base[(i + 1) % n]
-            out.append((0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1]))
-            out.append((0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1]))
-        base = out
-    import bpy
-    cu = bpy.data.curves.new('shield', 'CURVE')
-    spl = cu.splines.new('POLY')
-    spl.points.add(len(base) - 1)
-    for i, (x, z) in enumerate(base):
-        spl.points[i].co = (x, z + 0.55, 0.0, 1.0)
-    spl.use_cyclic_u = True
-    cu.extrude = 0.15
-    cu.bevel_depth = 0.055
-    cu.fill_mode = 'BOTH'
-    ob = bpy.data.objects.new('Shield', cu)
-    bpy.context.scene.collection.objects.link(ob)
-    ob = _finish(ob, 4)
-    ob.rotation_euler = (math.radians(90), 0, 0)
+    # 正圆木盾：粗木纹竖条＋深色包边＋中央亮钢盔突＋铆钉（准圆＋盔突＋包边＝盾；
+    # 旧鸢盾轮廓+红色片读成一颗红水滴）
+    cyl(0.54, 0.18, (0, 0.02, 0), rot=(math.radians(90), 0, 0), pid=3)         # 盾面
+    for i in range(4):                                                        # 木纹竖条
+        box((0.22, 0.11, 0.96), (-0.33 + i * 0.22, -0.06, 0), bev=0.025, pid=3)
+    tor(0.545, 0.065, (0, 0.0, 0), rot=(math.radians(90), 0, 0), pid=7)        # 包边
+    sph(0.20, (0, -0.14, 0), scale=(1.0, 0.62, 1.0), pid=2)                    # 中央盔突
+    for k in range(4):                                                        # 包边铆钉
+        ang = math.radians(45 + k * 90)
+        sph(0.052, (math.cos(ang) * 0.485, -0.10, math.sin(ang) * 0.485), pid=2)
 
 
 @motif("bow", "弓箭")
 def _m_bow():
-    import bpy
-    # 交叉图式：弓竖立（开口朝右），箭从左下向右上斜穿弦前——全部世界坐标直摆
+    # 弓竖立（开口朝右）＋一支粗箭搭在弦上斜穿画面：弓臂加粗一倍、箭头尾羽放大
+    # （旧细弓臂/细箭杆在 20px 只剩一个红色小点，靠颜色认）
     pts = []
     for i in range(13):
         a = math.radians(-84 + i * (168 / 12))
-        pts.append((0.20 - math.cos(a) * 0.62, 0, 0.62 + math.sin(a) * 0.60))
-    tube(pts, 0.085, pid=3, chaikin=2)                                          # 弓臂（C 形开口朝右）
-    cyl(0.018, 1.16, (0.135, 0, 0.62), pid=6)                                   # 弦（竖直线）
-    # 箭：左下 (-0.55,0.16) → 右上 (0.50,1.02)，y=0.14 在弦前
-    x0, z0, x1, z1, yA = -0.55, 0.16, 0.50, 1.02, 0.14
+        pts.append((0.20 - math.cos(a) * 0.62, 0, 0.62 + math.sin(a) * 0.62))
+    tube(pts, 0.125, pid=3, chaikin=2)                                         # 弓臂
+    cyl(0.032, 1.18, (0.150, 0, 0.62), pid=6)                                  # 弦
+    x0, z0, x1, z1, yA = -0.56, 0.14, 0.54, 1.06, 0.15
     dx, dz = x1 - x0, z1 - z0
     L = (dx * dx + dz * dz) ** 0.5
     ux, uz = dx / L, dz / L
     ang = math.atan2(dz, dx)
+
     def at(t):
         return (x0 + ux * t, yA, z0 + uz * t)
-    p0, p1 = at(0.14), at(0.80)
-    box((0.075, 0.075, 0.80), ((p0[0] + p1[0]) / 2, yA, (p0[2] + p1[2]) / 2),
-        rot=(0, 0, ang), pid=2)                                                 # 箭杆
-    tp = at(0.98)
-    bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.085, depth=0.24,
-                                    location=tp,
-                                    rotation=(math.radians(90), 0, ang + math.radians(90)))
-    tip = bpy.context.object                                                    # 箭头（锥尖朝右上）
-    tip.scale = (1.0, 1.0, 0.6)
-    for p in tip.data.polygons:
-        p.use_smooth = False
-    _base_mat(tip)
-    tip["pid"] = 2
+
+    p0, p1 = at(0.10), at(0.82)
+    box((0.085, 0.085, 0.86), ((p0[0] + p1[0]) / 2, yA, (p0[2] + p1[2]) / 2),
+        rot=(0, 0, ang), pid=3)                                                # 箭杆（木）
+    blade(0.135, 0.34, at(1.00), rot=(0, math.pi / 2 - ang, 0),
+          flat=0.42, pid=2)                                                   # 箭头
     b0 = at(0.02)
-    sph(0.085, (b0[0] - uz * 0.07, yA, b0[2] + ux * 0.07),
-        scale=(1.0, 0.45, 1.9), rot=(0, 0, ang), pid=4)                         # 羽片 A
-    sph(0.085, (b0[0] + uz * 0.07, yA, b0[2] - ux * 0.07),
-        scale=(1.0, 0.45, 1.9), rot=(0, 0, ang), pid=4)                         # 羽片 B
+    for s in (1, -1):
+        sph(0.10, (b0[0] - uz * 0.11 * s, yA, b0[2] + ux * 0.11 * s),
+            scale=(0.55, 0.45, 1.6), rot=(0, 0, ang), pid=4)                   # 尾羽
 
 @motif("drum", "战鼓")
 def _m_drum():
@@ -1284,13 +1332,14 @@ def _m_backpack():
 
 @motif("stickman", "火柴人")
 def _m_stickman():
-    # 火柴人本尊（角色/属性面板）：墨炭头+躯干+四肢
-    sph(0.19, (0, 0, 1.04), pid=7)
-    cyl(0.055, 0.50, (0, 0, 0.62), pid=7)
-    cyl(0.045, 0.46, (-0.20, 0, 0.60), rot=(0, math.radians(30), 0), pid=7)     # 左臂
-    cyl(0.045, 0.46, (0.20, 0, 0.60), rot=(0, math.radians(-30), 0), pid=7)     # 右臂
-    cyl(0.05, 0.48, (-0.11, 0, 0.16), rot=(0, math.radians(14), 0), pid=7)      # 左腿
-    cyl(0.05, 0.48, (0.11, 0, 0.16), rot=(0, math.radians(-14), 0), pid=7)      # 右腿
+    # 火柴人本尊（角色/属性面板/人口）：米白躯干四肢（旧墨炭在近黑界面上沉底）＋
+    # 四肢加粗到 20px 仍见两道笔画
+    sph(0.225, (0, 0, 1.04), pid=6)
+    cyl(0.090, 0.54, (0, 0, 0.60), pid=6)                                       # 躯干
+    cyl(0.078, 0.52, (-0.27, 0, 0.58), rot=(0, math.radians(38), 0), pid=6)     # 左臂
+    cyl(0.078, 0.52, (0.27, 0, 0.58), rot=(0, math.radians(-38), 0), pid=6)     # 右臂
+    cyl(0.088, 0.54, (-0.16, 0, 0.15), rot=(0, math.radians(16), 0), pid=6)     # 左腿
+    cyl(0.088, 0.54, (0.16, 0, 0.15), rot=(0, math.radians(-16), 0), pid=6)     # 右腿
 
 
 @motif("portal", "传送门")
@@ -1363,18 +1412,30 @@ def _armor_head(tier):
 
 
 def _armor_chest(tier):
-    if tier == 0:      # 布衣：长袍+腰带
-        box((0.60, 0.30, 0.60), (0, 0, 0.50), bev=0.06, pid=6)
-        box((0.70, 0.36, 0.24), (0, 0, 0.14), bev=0.05, pid=6)
-        tor(0.31, 0.045, (0, 0, 0.42), pid=3)
+    if tier == 0:      # 布衣：有领有袖的长袍剪影＋腰带＋外扩下摆（叠起来的布是"布"，不是"布衣"）
+        box((0.56, 0.30, 0.62), (0, 0, 0.50), bev=0.06, pid=6)                  # 袍身
+        for s in (1, -1):                                                       # 双袖（垂向外下）
+            box((0.24, 0.28, 0.44), (0.36 * s, 0, 0.56), rot=(0, math.radians(130 * s), 0),
+                bev=0.05, pid=6)
+        box((0.66, 0.34, 0.26), (0, 0, 0.16), bev=0.05, pid=6)                  # 下摆
+        tor(0.145, 0.052, (0, 0, 0.82), rot=(math.radians(90), 0, 0), pid=3)    # 领口
+        box((0.60, 0.33, 0.10), (0, 0, 0.34), pid=3)                            # 腰带
     elif tier == 1:    # 皮甲：胸甲+双肩甲+斜挎带
         box((0.58, 0.32, 0.66), (0, 0, 0.44), bev=0.07, pid=3)
         sph(0.15, (-0.33, 0, 0.68), scale=(0.8, 0.9, 0.6), pid=3)
         sph(0.15, (0.33, 0, 0.68), scale=(0.8, 0.9, 0.6), pid=3)
         box((0.12, 0.34, 0.70), (0, 0, 0.44), rot=(0, math.radians(26), 0), pid=7)
-    else:              # 锁子甲：甲身+锁子裙摆
-        box((0.56, 0.30, 0.58), (0, 0, 0.54), bev=0.06, pid=1)
-        cyl(0.40, 0.26, (0, 0, 0.18), pid=1)
+    else:              # 锁子甲：有领有袖的甲衣＋环点阵＋深色领口与下摆
+        box((0.58, 0.32, 0.62), (0, 0, 0.52), bev=0.06, pid=1)                  # 甲身
+        for s in (1, -1):                                                       # 双袖
+            box((0.26, 0.30, 0.42), (0.36 * s, 0, 0.56), rot=(0, math.radians(130 * s), 0),
+                bev=0.05, pid=1)
+        box((0.66, 0.34, 0.28), (0, 0, 0.18), bev=0.05, pid=1)                  # 下摆
+        tor(0.145, 0.055, (0, 0, 0.84), rot=(math.radians(90), 0, 0), pid=7)    # 领口（深）
+        box((0.62, 0.35, 0.09), (0, 0, 0.30), pid=7)                            # 腰线（深）
+        for i in range(3):                                                      # 环点阵
+            for j in range(2):
+                sph(0.048, (-0.18 + i * 0.18, -0.17, 0.44 + j * 0.17), pid=2)
 
 
 def _armor_legs(tier):
@@ -1457,10 +1518,248 @@ def _m_door():
 
 @motif("tech_tree", "科技树")
 def _m_tech_tree():
-    # 分叉树苗：主干+双分枝+三团叶（科技/成长）
-    tube([(0, 0, 0), (0, 0, 0.40), (0.03, 0, 0.76)], 0.07, pid=3, chaikin=2)
-    tube([(0.01, 0, 0.48), (0.24, 0, 0.72), (0.40, 0, 0.90)], 0.045, pid=3, chaikin=2)
-    tube([(0.01, 0, 0.64), (-0.20, 0, 0.90), (-0.32, 0, 1.06)], 0.045, pid=3, chaikin=2)
-    sph(0.21, (0.03, 0, 0.94), scale=(1.15, 1.0, 0.85), pid=5)
-    sph(0.16, (0.44, 0, 1.00), scale=(1.0, 0.95, 0.8), pid=5)
-    sph(0.14, (-0.36, 0, 1.14), scale=(1.0, 0.95, 0.8), pid=5)
+    # 分叉树苗：粗主干＋双分枝＋三团叶（科技/成长）——主干、分枝、叶团一起加粗放大，
+    # 否则 20px 只剩一根细枝
+    tube([(0, 0, 0), (0, 0, 0.42), (0.04, 0, 0.80)], 0.115, pid=3, chaikin=2)
+    tube([(0.01, 0, 0.50), (0.30, 0, 0.78), (0.52, 0, 0.94)], 0.080, pid=3, chaikin=2)
+    tube([(0.01, 0, 0.66), (-0.26, 0, 0.92), (-0.44, 0, 1.08)], 0.080, pid=3, chaikin=2)
+    sph(0.29, (0.05, 0, 0.98), scale=(1.20, 1.0, 0.92), pid=5)
+    sph(0.23, (0.58, 0, 1.02), scale=(1.05, 0.95, 0.88), pid=5)
+    sph(0.21, (-0.49, 0, 1.18), scale=(1.05, 0.95, 0.88), pid=5)
+
+
+# ── 小游戏·原料（木料六枚）────────────────────────────────────────────────
+# 小游戏仓库页按 28 逻辑像素摆图标、用料行 18 像素，界面是近黑玻璃——这批母题
+# 一律按「20 像素剪影」设计：形体撑满方格、关键特征放大，同族靠轮廓分开（六枚
+# 木料会同时出现在同一张列表里，圆/方/扁/粗/碎/细各占一种外形）。
+@motif("log", "原木")
+def _m_log():
+    # 原木：三根带皮圆木齐端叠成段木垛，端面盖米白年轮盘——三枚齐平的圆端面
+    # 是它在剪影上唯一的记号（端面不齐会被看成三条卷起来的席子）
+    for y, z, r in ((-0.215, 0.215, 0.215), (0.215, 0.215, 0.215), (0.00, 0.625, 0.205)):
+        cyl(r, 1.00, (0.0, y, z), rot=(0, math.radians(90), 0), pid=3)
+        cyl(r * 0.86, 0.13, (0.47, y, z), rot=(0, math.radians(90), 0), pid=6)
+        tor(r * 0.50, 0.045, (0.545, y, z), rot=(0, math.radians(90), 0), pid=3)
+
+
+@motif("lumber", "木材")
+def _m_lumber():
+    # 木材：三根锯解方木叠成堆（方截面与直角棱 = 与圆木的圆身/年轮端面分开；
+    # 底两根之间留缝，墨线才分得出是两根）
+    box((0.94, 0.30, 0.30), (0.00, -0.20, 0.15), rot=(0, 0, math.radians(1.5)), bev=0.020, pid=3)
+    box((0.92, 0.30, 0.30), (0.03, 0.20, 0.15), rot=(0, 0, math.radians(-1.5)), bev=0.020, pid=3)
+    box((0.88, 0.32, 0.30), (0.01, 0.00, 0.46), rot=(0, 0, math.radians(-3.0)), bev=0.020, pid=3)
+
+
+@motif("plank", "木板")
+def _m_plank():
+    # 木板：四块宽薄板错开叠放（宽而扁的叠层 = 与方木的方堆、木梁的单根分开）
+    for dx, dz, ry in ((-0.03, 0.000, 3.0), (0.04, 0.100, -2.5),
+                       (-0.02, 0.200, 2.0), (0.05, 0.300, -1.5)):
+        box((1.00, 0.70, 0.080), (dx, 0, 0.07 + dz), rot=(0, math.radians(ry), 0),
+            bev=0.018, pid=3)
+
+
+@motif("beam", "木梁")
+def _m_beam():
+    # 木梁：一根又长又粗的方梁斜放，顶端端面盖米白切口、梁面一个墨色榫孔（大梁＝一道
+    # 干净的粗条＋切口；开半搭接缺口或加凸榫头会让 20px 的剪影变成歪弯的香肠）
+    a = math.radians(-24)
+    A = (math.sin(a), 0.0, math.cos(a))          # 梁轴
+    B = (math.cos(a), 0.0, -math.sin(a))         # 屏面内垂直梁轴
+
+    def P(u, v=0.0, y=0.0):
+        return (A[0] * u + B[0] * v, y, A[2] * u + B[2] * v)
+
+    box((0.46, 0.34, 1.36), P(0.0), rot=(0, a, 0), bev=0.020, pid=3)          # 梁身
+    box((0.36, 0.045, 0.26), P(0.70), rot=(0, a, 0), bev=0.010, pid=6)        # 顶端端面（切口）
+    box((0.17, 0.05, 0.17), P(-0.26, 0.0, -0.175), rot=(0, a, 0), pid=7)      # 榫孔（梁面墨点）
+
+
+@motif("shingle", "木瓦")
+def _m_shingle():
+    # 木瓦：五片梯形薄瓦以下缘为轴扇形错开（上宽下窄的瓦片＝与平铺成垛的木板、
+    # 方木分开；薄板平铺压叠会被墨线抹成一整块板）
+    for i in range(5):
+        t = math.radians(-30 + i * 15)
+        A = (math.sin(t), 0.0, math.cos(t))
+        loc = (-0.26 + A[0] * 0.34, (i - 2) * 0.048, 0.02 + A[2] * 0.34)
+        frustum(0.15, 0.055, 0.34, 0.055, 0.70, loc, rot=(0, t, 0), pid=3)
+
+
+@motif("pole", "木杆")
+def _m_pole():
+    # 木杆：三根细长圆杆并排斜放、端头参差（三道圆头平行杆 = 与单根木梁、带羽箭矢分开）
+    a = math.radians(-28)
+    A = (math.sin(a), 0.0, math.cos(a))
+    B = (math.cos(a), 0.0, -math.sin(a))
+    for off, dl in ((-0.24, -0.12), (0.0, 0.06), (0.24, -0.06)):
+        loc = (A[0] * dl * 0.5 + B[0] * off, 0.0, 0.58 + A[2] * dl * 0.5 + B[2] * off)
+        cap(0.090, 1.10 + dl, loc, rot=(0, a, 0), pid=3)
+
+
+@motif("thatch", "茅草")
+def _m_thatch():
+    # 茅草：一捆扎腰的干草——上下散开的草梢＋腰上一道深色扎绳（草梢参差是它唯一的记号）
+    frustum(0.34, 0.30, 0.52, 0.40, 0.96, (0, 0, 0.50), pid=6)                # 草捆主体
+    for i in range(7):                                                        # 上散草梢
+        x = -0.20 + i * 0.067
+        cap(0.038, 0.34, (x * 1.35, (i % 2 - 0.5) * 0.06, 1.05),
+            rot=(0, math.radians(-16 + i * 5), math.radians(-12 + i * 4)), pid=6)
+    for i in range(4):                                                        # 下散草根
+        cap(0.034, 0.22, (-0.13 + i * 0.09, (i % 2 - 0.5) * 0.05, 0.06),
+            rot=(0, math.radians(-14 + i * 9), 0), pid=6)
+    cyl(0.235, 0.20, (0, 0, 0.42), pid=3)                                     # 扎腰（草绳）
+    cyl(0.245, 0.06, (0, 0, 0.52), pid=3)
+
+
+@motif("charcoal", "木炭")
+def _m_charcoal():
+    # 木炭：三四块有棱角的炭块堆——炭身墨黑，块面另贴亮灰反光面，否则在黑玻璃上沉底
+    frustum(0.44, 0.40, 0.30, 0.28, 0.34, (-0.14, 0.02, 0.17),
+            rot=(math.radians(-8), math.radians(12), math.radians(6)), pid=7)
+    frustum(0.38, 0.36, 0.26, 0.24, 0.32, (0.22, -0.04, 0.16),
+            rot=(math.radians(6), math.radians(-14), math.radians(-10)), pid=7)
+    frustum(0.36, 0.32, 0.22, 0.20, 0.34, (0.02, 0.06, 0.46),
+            rot=(math.radians(-4), math.radians(18), math.radians(14)), pid=7)
+    # 反光块面（中灰薄片骑在炭块棱上＝炭的亮棱）
+    box((0.20, 0.10, 0.05), (-0.19, -0.12, 0.30), rot=(math.radians(-8), math.radians(12), math.radians(6)), pid=1)
+    box((0.16, 0.09, 0.045), (0.24, -0.15, 0.24), rot=(math.radians(6), math.radians(-14), math.radians(-10)), pid=1)
+    box((0.15, 0.09, 0.045), (0.06, -0.06, 0.60), rot=(math.radians(-4), math.radians(18), math.radians(14)), pid=1)
+
+
+@motif("ingot", "铁锭")
+def _m_ingot():
+    # 铁锭：两根扁长钢条一前一后叠放（低而宽的两道水平棱＝锭；四方短粗的斜壁会读成石头，
+    # 用最亮一档灰把它从石料的石灰色里拉开）
+    frustum(1.06, 0.46, 0.94, 0.32, 0.26, (0, -0.08, 0.14),
+            rot=(0, 0, math.radians(2)), pid=0, bev=0.012)
+    frustum(0.84, 0.40, 0.74, 0.28, 0.24, (0.05, 0.16, 0.39),
+            rot=(0, 0, math.radians(-6)), pid=0, bev=0.012)
+
+
+@motif("nail", "铁钉")
+def _m_nail():
+    # 铁钉：一枚大钉斜放占满画面——大平头在上、杆粗、下收尖。三枚并排会读成叉子、
+    # 一捆会糊成一团，一枚放大反而 20px 就认得出
+    t = 20
+    A = (math.sin(math.radians(t)), 0.0, math.cos(math.radians(t)))
+    ln = 1.08
+    cz = 0.62
+    cap(0.105, ln, (0.0, 0, cz), rot=(0, math.radians(t), 0), pid=1)            # 杆
+    cyl(0.285, 0.10, (-A[0] * ln * 0.5, 0, cz + A[2] * ln * 0.5),
+        rot=(0, math.radians(t), 0), pid=1)                                     # 大平头
+    tor(0.285, 0.05, (-A[0] * ln * 0.5, 0, cz + A[2] * ln * 0.5),
+        rot=(0, math.radians(t), 0), pid=1)                                     # 头沿一圈加厚
+    blade(0.13, 0.34, (A[0] * ln * 0.5, 0, cz - A[2] * ln * 0.5),
+          rot=(math.radians(180), math.radians(t), 0), flat=1.0, pid=1)         # 钉尖
+
+
+@motif("iron_plate", "铁板")
+def _m_iron_plate():
+    # 铁板：一块薄钢板几乎正对镜头（板得看得见面，侧着只剩一条缝）＋下缘一道卷边＋
+    # 一角向上折起——卷边和翘角是"板"与"锭"分开的记号
+    from mathutils import Euler, Matrix, Vector
+    rot = Euler((math.radians(58), 0, math.radians(32)), 'XYZ')
+    M = rot.to_matrix()
+
+    def W(u, v, w=0.0):
+        p = M @ Vector((u, v, w))
+        return (p.x, p.y, p.z)
+
+    box((1.04, 0.86, 0.055), W(0, 0), rot=tuple(rot), bev=0.010, pid=2)
+    tube([W(-0.50, -0.42, 0.0), W(0.50, -0.42, 0.0)], 0.058, pid=2, chaikin=0)   # 下缘卷边
+    fold = (M @ Matrix.Rotation(math.radians(-64), 3, 'X')).to_euler('XYZ')
+    box((0.46, 0.34, 0.050), W(0.36, -0.30, 0.10), rot=tuple(fold), bev=0.010, pid=2)
+
+
+@motif("spearhead", "铁矛头")
+def _m_spearhead():
+    # 铁矛头：一枚宽叶矛头＋短銎（叶要宽、銎要短——整枚拉太高就成了细针）
+    blade(0.50, 0.92, (0, 0, 0.94), flat=0.30, pid=2)                          # 上半（尖朝上）
+    blade(0.50, 0.50, (0, 0, 0.27), rot=(math.radians(180), 0, 0), flat=0.30, pid=2)  # 叶根
+    cyl(0.135, 0.30, (0, 0, 0.12), pid=1)                                      # 銎（套杆的筒）
+    tor(0.150, 0.05, (0, 0, 0.28), rot=(math.radians(90), 0, 0), pid=2)
+
+
+@motif("arrowhead", "铁箭头")
+def _m_arrowhead():
+    # 铁箭头：三枚箭头聚成一小堆、尖朝上、只剩极短的杆根（三片宽三角＝与铁钉的细杆圆头分开）
+    for x, z, t, s in ((-0.32, 0.14, math.radians(-14), 0.90),
+                       (0.32, 0.12, math.radians(13), 0.90),
+                       (0.0, 0.44, math.radians(0), 1.10)):
+        blade(0.24 * s, 0.62 * s, (x, 0, z), rot=(0, t, 0), flat=0.40, pid=1)
+
+
+@motif("rope", "绳索")
+def _m_rope():
+    # 绳索：盘两圈的一卷绳＋垂下的绳头（绳圈＝与线轴的实心筒分开）
+    tor(0.40, 0.115, (0, -0.06, 0.62), rot=(math.radians(90), 0, 0), pid=6)
+    tor(0.40, 0.115, (0.02, 0.08, 0.60), rot=(math.radians(90), 0, 0), pid=6)
+    tube([(0.40, -0.06, 0.36), (0.52, -0.04, 0.14), (0.42, -0.02, -0.02),
+          (0.24, 0.0, 0.02)], 0.105, pid=6, chaikin=2)                         # 垂下的绳头
+
+
+@motif("thread", "线")
+def _m_thread():
+    # 线：木芯线轴——绕满线的筒身＋上下木盘＋拖出的一截线头（轴＝与绳圈分开）
+    cyl(0.245, 0.62, (0, 0, 0.55), pid=6)                                     # 绕线的筒身
+    cyl(0.36, 0.10, (0, 0, 0.24), pid=3)                                      # 下木盘
+    cyl(0.36, 0.10, (0, 0, 0.86), pid=3)                                      # 上木盘
+    cyl(0.09, 0.90, (0, 0, 0.55), pid=3)                                      # 木芯
+    tube([(0.24, -0.16, 0.52), (0.44, -0.24, 0.40), (0.50, -0.26, 0.20),
+          (0.38, -0.24, 0.10)], 0.040, pid=6, chaikin=2)                      # 拖出的线头
+
+
+@motif("cloth", "布")
+def _m_cloth():
+    # 布：一匹折成三折的布，最上一折翻出一个布头（三层折痕＝与布衣的衣服剪影分开）
+    box((0.92, 0.56, 0.22), (0.00, 0.00, 0.12), bev=0.08, pid=6)
+    box((0.88, 0.54, 0.22), (0.03, 0.00, 0.33), bev=0.08, pid=6)
+    box((0.84, 0.52, 0.22), (-0.02, 0.00, 0.54), bev=0.08, pid=6)
+    box((0.40, 0.20, 0.30), (-0.34, -0.22, 0.70), rot=(math.radians(24), 0, math.radians(-16)),
+        bev=0.06, pid=6)                                                      # 翻出的布头
+
+
+@motif("window", "窗扇")
+def _m_window():
+    # 窗扇：木框方窗＋格棂＋背后一片亮窗纸（亮格窗＝与板条箱、木门分开）
+    yaw = math.radians(-18)
+    c, s = math.cos(yaw), math.sin(yaw)
+
+    def R(x, z, y=0.0):
+        return (x * c - y * s, x * s + y * c, z)
+
+    box((0.72, 0.05, 0.72), R(0, 0, 0.055), rot=(0, 0, yaw), pid=6)            # 窗纸（亮面）
+    for sx, sz, w, h in ((0, 0.45, 1.00, 0.14), (0, -0.45, 1.00, 0.14),
+                         (-0.43, 0, 0.14, 1.00), (0.43, 0, 0.14, 1.00)):
+        box((w, 0.16, h), R(sx, sz), rot=(0, 0, yaw), bev=0.012, pid=3)
+    box((0.10, 0.13, 0.76), R(0, 0, -0.02), rot=(0, 0, yaw), pid=3)            # 竖棂
+    box((0.76, 0.13, 0.10), R(0, 0, -0.02), rot=(0, 0, yaw), pid=3)            # 横棂
+
+
+@motif("scale_armor", "甲片")
+def _m_scale_armor():
+    # 甲片：四片大甲片上排压住下排、下缘露一道扇贝边＋两枚铆钉（片少了才在 20px 站得住，
+    # 六片一排会糊成一片方格）
+    for row in range(2):
+        for col in range(2):
+            x = -0.22 + col * 0.44 + (0.22 if row % 2 else 0.0)
+            z = 0.30 + row * 0.34
+            frustum(0.34, 0.07, 0.50, 0.07, 0.50, (x, row * 0.12 - 0.06, z), pid=1, bev=0.025)
+    for row in range(2):
+        for col in range(2):
+            x = -0.22 + col * 0.44 + (0.22 if row % 2 else 0.0)
+            sph(0.050, (x, -0.15 + row * 0.12, 0.38 + row * 0.34), pid=7)       # 铆钉
+
+
+@motif("people", "人口")
+def _m_people():
+    # 人口：三个并排的小人半身（圆头＋溜肩），中间略高——人口读的是"一群人"的剪影，
+    # 头要分开、肩要连成一片
+    for i, (x, z, s, y) in enumerate(((-0.40, 0.0, 0.92, 0.05),
+                                      (0.0, 0.13, 1.06, -0.08),
+                                      (0.40, 0.0, 0.92, 0.05))):
+        sph(0.245 * s, (x, y, 0.28 + z), scale=(1.0, 0.75, 0.95), pid=6)       # 肩
+        sph(0.150 * s, (x, y, 0.60 + z * 1.15), pid=6)                         # 头
+        sph(0.085 * s, (x, y - 0.03, 0.43 + z * 1.15), scale=(1.5, 0.6, 0.55), pid=4)  # 领口红点

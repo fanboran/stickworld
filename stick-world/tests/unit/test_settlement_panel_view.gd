@@ -116,7 +116,7 @@ func _test_candidate_blocked() -> void:
 	var api := _api_new()
 	var root: Dictionary = api.get_org("o001")
 	var tpl: Dictionary = Model.DB.get_org("production_bureau")
-	_runner.assert_true(String(Model.candidate_blocked(api, root, "生产", tpl)).contains("先放人"), "空槽挡下并示因")
+	_runner.assert_true(String(Model.candidate_blocked(api, root, "生产", tpl)).contains("先任命"), "空槽挡下并示因")
 	api.put_best("o001", "生产")
 	_runner.assert_equal(Model.candidate_blocked(api, root, "生产", tpl), "", "放人后可筹建")
 	_runner.assert_equal(Model.candidate_warning(api, tpl), "", "生产局不依附建筑")

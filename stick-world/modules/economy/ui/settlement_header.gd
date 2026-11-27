@@ -6,6 +6,7 @@ extends RefCounted
 ## 面板上下文（时 / 人口 / 床位 / 待业）用正文档；库存压成辅助字号小字一行
 ## （settlement_stock_line.gd）——HUD 资源条已常显存量，这里不重复摆芯片。
 ## 数值走活绑定（宿主 bind），节点不重建。
+## 行高：由最高的子件定——操作位按钮 TypeFace.BTN_H（30）；提示文字换行时行跟着长。
 
 const Model := preload("res://modules/economy/ui/settlement_model.gd")
 const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
@@ -23,19 +24,20 @@ const TIPS := {
 static func build(panel, parent: VBoxContainer) -> void:
 	var api: Node = panel.api
 	var row := StickKit.row(parent, 12)
+	row.name = "Facts"
 	var root: Dictionary = api.get_org("o001")
-	TypeFace.label(row, String(root.get("name", "聚落")), TypeFace.Kind.CARD)
-	var clock := TypeFace.label(row, "时 0.0")
-	var pop := TypeFace.label(row, "")
+	TypeFace.label(row, String(root.get("name", "聚落")), TypeFace.Kind.CARD, Color.TRANSPARENT, "RootName")
+	var clock := TypeFace.label(row, "时 0.0", TypeFace.Kind.BODY, Color.TRANSPARENT, "Value")
+	var pop := TypeFace.label(row, "", TypeFace.Kind.BODY, Color.TRANSPARENT, "Value")
 	var idle := Chip.new("", StickTokens.TEXT_DIM,
-			"待业者：没入编的人。点组织页的空槽＝自动挑最合适的一位入岗")
+			"待业者：没入编的人。点组织页的空槽＝自动挑最合适的一位任命")
+	idle.name = "IdleChip"
 	row.add_child(idle)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(spacer)
-	var hint := TypeFace.label(row, "", TypeFace.Kind.AUX)
+	# 下一步提示：占掉事实与操作位之间的余位，放不下就换行（行跟着长），不截字
+	var hint := TypeFace.note(row, "", Color.TRANSPARENT, "Hint")
 	hint.tooltip_text = "按当前组织树给出的最小下一步（不替代阶段目标）"
 	var ops := HBoxContainer.new()
+	ops.name = "Ops"
 	ops.add_theme_constant_override("separation", 6)
 	row.add_child(ops)
 	_build_ops(panel, ops)
@@ -108,14 +110,14 @@ static func next_hint(api) -> String:
 	if api.state.building("town_hall", 0).is_empty():
 		return "先点「建立聚落」——拿到市政厅/仓库与自举本金，再搭生产线"
 	if api.state.first_org_of_template("production_bureau").is_empty():
-		return "组织页点「生产」空槽放人，再筹建生产局（采集/建造/制造三线）"
+		return "组织页点「生产」空槽任命，再筹建生产局（采集/建造/制造三线）"
 	if api.state.first_org_of_template("lumber_team").is_empty():
-		return "生产局→采集→筹建采集中心→伐木槽放人→筹建伐木队（原木来源）"
+		return "生产局→采集→筹建采集中心→伐木槽任命→筹建伐木队（原木来源）"
 	if api.state.first_org_of_template("sawmill_shop").is_empty():
-		return "生产局→制造→筹建制造中心→锯木槽放人→筹建锯木坊（木材/木板）"
+		return "生产局→制造→筹建制造中心→锯木槽任命→筹建锯木坊（木材/木板）"
 	var saw: Dictionary = api.state.first_org_of_template("sawmill_shop")
 	if String(saw.get("building_id", "")).is_empty():
 		return "建造页建一座锯木坊，落成后自动接纳锯木坊组织"
 	if not api.state.org_equip(saw, "锯架"):
-		return "建造页点锯木坊装「锯架」，再给锯解槽派人"
+		return "建造页点锯木坊装「锯架」，再给锯解槽任命"
 	return ""

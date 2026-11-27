@@ -5,20 +5,25 @@ extends RefCounted
 ## 行用单控件 _draw 整行画出（少节点、零重建），线条与 SketchDraw 同源 boiling。
 ## StickHand 字体不含 ★ ⏸ ✓ 一类符号（has_char 实测全缺，系统字体兜底会破坏手绘
 ## 观感），状态图形一律矢量自绘（SketchGlyphButton 同款做法）。
+## 排字纪律：行里放不下的说明文字不画（全文在悬停），不用省略号裁——ELLIPSIS 只留给
+## 合规单测当「出现过的截断」的哨兵。
 
+## 省略号哨兵（合规单测据此认「被截断」；本库不再产出它）
 const ELLIPSIS := ".."
 ## 状态图形默认细线宽
 const STROKE := 1.5
+## 「一句话要点」的分句号：说明文字取到第一个分句号之前
+const CLAUSE_MARKS: Array[String] = ["：", ":", "；", ";", "——", "（", "("]
 
-# 字号阶梯（面板内唯一口径；引擎控件侧同值常量在 settlement_type.gd）
+# 字号阶梯（面板内唯一口径；引擎控件侧同值常量在 settlement_type.gd）——直接取全局 Token
 ## 面板标题
-const FS_TITLE := 18
+const FS_TITLE := StickTokens.FONT_TITLE
 ## 卡片标题（组织名 / 区块题 / 页签名）
-const FS_CARD := 15
-## 正文（岗位名 / 人名 / 按钮）
-const FS_BODY := 13
+const FS_CARD := StickTokens.FONT_HUD
+## 正文（岗位名 / 人名 / 芯片）
+const FS_BODY := StickTokens.FONT_BODY
 ## 辅助（计数 / 提示 / 角标）
-const FS_AUX := 11
+const FS_AUX := StickTokens.FONT_HINT
 
 
 ## 面板自绘用字体（手写体；缺字体回引擎默认）
@@ -30,6 +35,17 @@ static func font(bold: bool = false) -> Font:
 ## 文字像素宽
 static func text_w(s: String, size: int, bold: bool = false) -> float:
 	return font(bold).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+
+
+## 字号对应的行高（按钮 / 芯片 / 行高的取值依据）
+static func line_h(size: int) -> float:
+	return font().get_height(size)
+
+
+## 整句放得进 max_w 才算数（行内文字「放得下才画」的判据）
+static func fits(s: String, max_w: float, size: int) -> bool:
+	return not s.is_empty() and text_w(s, size) <= max_w
+
 
 
 ## 卡片标题（伪粗手写体）：卡片名 / 页签名这类要压过正文的题
@@ -44,7 +60,8 @@ static func text_b(c: CanvasItem, pos: Vector2, s: String, size: int, color: Col
 		_audit(c, pos.x, baseline, s, size, f)
 
 
-## 超宽裁字（尾缀省略号）
+## 【过渡】超宽裁字（尾缀省略号）：只剩建造页街带 / 剖视图 / 扩建卡的旧调用点还在用，
+## 建造页提档后删除——面板不再用省略号裁字（放不下就不画，全文在悬停）。
 static func fit(s: String, max_w: float, size: int) -> String:
 	if text_w(s, size) <= max_w:
 		return s
@@ -52,6 +69,17 @@ static func fit(s: String, max_w: float, size: int) -> String:
 	while out.length() > 1 and text_w(out + ELLIPSIS, size) > max_w:
 		out = out.substr(0, out.length() - 1)
 	return out + ELLIPSIS
+
+
+## 说明文字的一句话要点：取到第一个分句号（：；——（ 之前，没有分句号就是原文。
+## 行里只放要点，全文在悬停。
+static func gist(text: String) -> String:
+	var cut := -1
+	for mark in CLAUSE_MARKS:
+		var i := text.find(mark)
+		if i > 0 and (cut < 0 or i < cut):
+			cut = i
+	return (text.substr(0, cut) if cut > 0 else text).strip_edges()
 
 
 ## 画一行文字。pos = 行左上角；row_h > 0 时在行高内垂直居中，否则 pos.y 即基线。

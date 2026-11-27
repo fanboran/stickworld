@@ -9,9 +9,12 @@ extends Control
 const Draw := preload("res://modules/economy/ui/settlement_draw.gd")
 const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
 
-const H := 22.0
+## 芯片高：正文字号（FONT_BODY，行高 16）+ 上下各 4。放进 36 高的清单行（ROW_H）上下各留 6。
+const H := 24.0
+## 芯片左右内衬
 const PAD_X := 8.0
-const ICON := 14.0
+## 母题图标边长
+const ICON := 16.0
 
 var text := "":
 	set(v):

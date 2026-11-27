@@ -6,7 +6,7 @@ extends RefCounted
 ## billboard 站进场景），定位 L1 基础设施——只管"怎么把世界画出来"，不含任何
 ## 玩法逻辑（物理/输入/AI/地图规则都在消费方的 2D 宿主里）。
 ##
-## 架构与踩坑备查：docs/技术/架构/HD-2D街景系统.md
+## 架构与踩坑备查：docs/技术/架构/建筑管线/HD-2D街景系统.md
 ## 消费方：modules/world 的地图宿主（Hd2dMapBase 系，物理上在 world 侧）。
 ##
 ## 外部模块通过本文件记载的常量与 duck 方法交互；修改公共 API 需同步更新本文件。
@@ -16,16 +16,29 @@ extends RefCounted
 const WORLD_SCENE: PackedScene = preload("res://modules/hd2d/scenes/hd2d_world.tscn")
 
 
-## 烘卡元数据 JSON 检索链（相对 tex 根的路径，如 "proto25d/cards.json"）：
-## 烘焙工作区 temp/（烘卡机上的最新产物）优先 → 随包镜像 tex/ 兜底（新机器
-## clone 后不跑 Blender 也能玩）。hd2d_world._load_meta_json 与 CityGen 布局
-## 生成（卡宽/道具表）共用同一检索序——新机器没有 temp/ 时两者读同一份镜像。
+## 烘卡资源（元数据 JSON 与贴图）的两个来源与检索序。
+## 来源：随包镜像 modules/hd2d/assets/tex/（入库的，真相）与烘焙工作区 temp/（烘卡机上的最新产物，
+## gitignored——各检出里那份常常是旧的）。**默认随包镜像优先**；设环境变量 STICK_BAKE_PREVIEW=1
+## 才进入预览模式、烘焙工作区优先（烘完还没入库，先看效果）。
+## 元数据（hd2d_world._load_meta_json、CityGen 布局生成的卡宽/道具表）与贴图（hd2d_world._tex_abs、
+## hd2d_cards._card_image）同受这一个开关控制、同序。新机器没有 temp/ 时自然只读镜像。
+const BAKE_PREVIEW_ENV: String = "STICK_BAKE_PREVIEW"
+
+
+## 是否预览模式（烘焙工作区优先）。读环境变量，每次调用现读，不做进程级缓存
+static func bake_preview() -> bool:
+	return OS.get_environment(BAKE_PREVIEW_ENV) == "1"
+
+
+## 元数据 JSON 检索链（相对 tex 根的路径，如 "proto25d/cards.json"），首个命中即用：
+## 默认 随包镜像 → 烘焙工作区；预览模式反过来
 static func meta_json_paths(rel: String) -> PackedStringArray:
 	var root := ProjectSettings.globalize_path("res://")
-	return PackedStringArray([
-		root.path_join("temp/" + rel),
-		"res://modules/hd2d/assets/tex/" + rel,
-	])
+	var workspace := root.path_join("temp/" + rel)
+	var mirror := "res://modules/hd2d/assets/tex/" + rel
+	if bake_preview():
+		return PackedStringArray([workspace, mirror])
+	return PackedStringArray([mirror, workspace])
 
 # ─────────────────────────────── 模式注入（add_child 前设属性）────────────────────────────────
 ## 布局驱动模式（算法村）：layout_name = tex 布局 JSON 名（hd2d_layouts/<名>.json）；

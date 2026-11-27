@@ -34,8 +34,8 @@ const StreetDress := preload("res://modules/world/scripts/map/city_gen_dress.gd"
 const _Hd2dAPI := preload("res://modules/hd2d/api.gd")
 
 
-## 读卡元数据 JSON 数组（Hd2dAPI.meta_json_paths 检索链，首个命中即返回；
-## 全缺返回空数组——调用侧各自兜底）。
+## 读卡元数据 JSON 数组（Hd2dAPI.meta_json_paths 检索链：默认随包镜像 → 烘焙工作区，
+## 预览模式反过来；首个命中即返回，全缺返回空数组——调用侧各自兜底）。
 static func _read_meta(rel: String) -> Array:
 	for p: String in _Hd2dAPI.meta_json_paths(rel):
 		if not FileAccess.file_exists(p):
@@ -68,8 +68,8 @@ static func prop_names() -> Dictionary:
 	return out
 
 
-## 卡画面宽表（格）：temp/proto25d/cards.json，缺失回退随包镜像，再缺失才落
-## 硬编码近似表（=旧 26 def × w+2.0，只够老池兜底——正常在库镜像必有 49 卡）
+## 卡画面宽表（格）：读 cards.json（以随包镜像为准，预览模式才读烘焙工作区），全缺才落
+## 硬编码近似表（=旧 26 def × w+2.0，只够老池兜底——正常以随包镜像为准）
 static func card_widths() -> Dictionary:
 	var out: Dictionary = {}
 	for c: Variant in _read_meta("proto25d/cards.json"):

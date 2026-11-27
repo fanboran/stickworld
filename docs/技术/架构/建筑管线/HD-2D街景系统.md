@@ -20,8 +20,8 @@ Blender 离线端（tools/blender_buildings/）        Godot 运行时端
 └─ city_layout.py 规模档布局算法                  └─ 布局 JSON ←── export_city_layout.py
 
 > **正式化**：3D 世界场景与卡资产已从 `tests/dev/proto_hd2d/` 迁入正式模块
-> `modules/hd2d/`（api.gd 契约 + scenes/scripts/shaders/assets 四类目录）；烘卡机产物 temp/
-> 优先、随包镜像 `modules/hd2d/assets/tex/` 兜底，新机器 clone 后不跑 Blender 也能玩。
+> `modules/hd2d/`（api.gd 契约 + scenes/scripts/shaders/assets 四类目录）；以随包镜像 `modules/hd2d/assets/tex/`
+> 为准（预览模式 `STICK_BAKE_PREVIEW=1` 才让烘卡机产物 temp/ 优先），新机器 clone 后不跑 Blender 也能玩。
 > **职责拆分已落地**：`hd2d_world.gd` = 编排门面（`_build_world` 世界装配/solids 数据/相机
 > 数学/组件接线），职责组件在 `scripts/`——子目录 `cards/`（卡呈现）、`placer/`（摆街）、
 > `ground/`（地面）、`walls/`（城墙）、`char_stage/`（角色舞台）、`clouds/`（云牌）、
@@ -58,7 +58,7 @@ Blender 离线端（tools/blender_buildings/）        Godot 运行时端
 | `solid` | 是否挡人（仅 nature.json） |
 
 - 卡落位按 `cards.json` 的 anchor（画面中心对应世界点）；道具/自然物按**卡底贴地**公式（否则卡底入地）。
-- 元数据 JSON（cards/props/nature.json）**随包入库 tex/**，加载先找烘焙工作区 `temp/`、缺失回退 `res://…/tex/`——新机器 clone 后不跑 Blender 也能玩。
+- 元数据 JSON（cards/props/nature.json）**随包入库 tex/**，加载以 `res://…/tex/` 为准（预览模式才先找烘焙工作区 `temp/`）——新机器 clone 后不跑 Blender 也能玩。
 
 ### 2.2 摆街数据的三种来源（优先级从高到低）
 
@@ -66,7 +66,7 @@ Blender 离线端（tools/blender_buildings/）        Godot 运行时端
 - **布局 JSON（proto 开发链路）**：`export_city_layout.py` 导出 `hd2d_layouts/<名>.json`（def→卡映射、x 中心化、同排推挤），proto 直跑 `--layout=` 读取；游戏内不走 JSON。
 - **手摆常量（原型兜底，游戏内不触发）**：FRONT_ROW/PROPS/NATURE_SPOTS（出生村语义翻译），仅无布局时生效。
 - 消费映射：前排=plan row0；**背景三层**：bg1=plan row1（布局后排第一排，整排上台面同高基线）、bg2=plan row2（**纵深错层到第二层基线**——两排压同一层会让卡面在同深度互相穿插，错层后读作远近两层天际线）+ 其余缝补件、bg3 吸缝补洞把地平线遮死；末层（第三层）楼根=地平线基线，地面远端 far_z 取同一常量（同源对齐）；手摆主街无 plan 背景时 bg1 走主题段自由铺兜底。
-- **卡库元数据检索链**：`Hd2dAPI.meta_json_paths()`（烘焙工作区 `temp/` 优先 → 随包镜像 `modules/hd2d/assets/tex/` 兜底）——3D 世界加载卡/道具/自然物元数据与 CityGen 布局生成（卡宽/道具占地）**共用同一检索序**，新机器 clone 后不跑 Blender，两条链读同一份镜像；断链会让 CityGen 退回硬编码近似宽表并静默过滤掉未列名的高档卡（首府/首都行政与学院/铸币厂等整族消失），改动时两侧必须同时校验。
+- **卡库资源检索链**：`Hd2dAPI.meta_json_paths()`——**默认随包镜像 `modules/hd2d/assets/tex/` 优先 → 烘焙工作区 `temp/`**；设环境变量 `STICK_BAKE_PREVIEW=1` 进入预览模式，两条反过来（烘完还没入库，先看效果）。元数据（3D 世界加载卡/道具/自然物、CityGen 布局生成的卡宽/道具占地）与贴图（`hd2d_world._tex_abs`、`hd2d_cards._card_image`）共用这一个开关、同一检索序（判定的唯一实现是 `hd2d_bake_sources.gd`）。各检出里 gitignored 的 `temp/` 常是旧的，所以不让它默认遮住镜像；默认模式下两份清单都在而内容不同会 `push_warning` 一次。断链（两份都缺）会让 CityGen 退回硬编码近似宽表并静默过滤掉未列名的卡（整族消失），改动时两侧必须同时校验。
 
 ### 2.3 宿主（MapBase → Hd2dMapBase → Hd2dStreetMap）
 

@@ -234,10 +234,9 @@ func _card_base_cut(card: String) -> float:
 	return cut
 
 
-## 建筑卡 albedo 图（temp 优先，缺失回退 tex/ 入库副本；都不在返回 null）
+## 建筑卡 albedo 图：检索序同贴图（默认 工程 tex/ 副本 → 烘焙工作区；预览模式反过来）；都不在返回 null
 func _card_image(card: String) -> Image:
-	for p in [w._temp + w.CARD_DIR + card + ".png",
-			"res://tests/dev/proto_hd2d/tex/" + w.CARD_DIR + card + ".png"]:
+	for p: String in Hd2dAPI.meta_json_paths(w.CARD_DIR + card + ".png"):
 		if FileAccess.file_exists(p):
 			var img := Image.new()
 			if img.load(p) == OK:

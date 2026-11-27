@@ -829,7 +829,7 @@ export function slotProduct(slot) {
 }
 
 /* ── 库存目标（按需生产）：锯木坊按出材偏好盯主产物，其余坊盯末道产物 ── */
-function targetResOf(o) {
+export function targetResOf(o) {
   if (o.template === "锯木坊") return o.settings["出材偏好"] === "优先木材" ? "木材" : "木板";
   const st = [...(o.steps || [])].reverse().find(s => s.outCity);
   return st ? Object.keys(st.outCity)[0] : null;
@@ -842,6 +842,25 @@ export function targetHit(o) {
   const r = targetResOf(o);
   return !!r && S.res[r] >= targetOf(o);
 }
+/* 单道工序为什么开不了工（与 advance 同一判定；tick 与中控台共用，停因文案也出自这里）：
+   设备→手艺→厂内堆位→来料。厂内堆位 20：下道堵料/设备断链时本道满料停机（试玩实测断链 WIP 曾堆 231——
+   厂内堆场有限是物理事实）；末道手艺门槛：细活要会艺者把关（粗工序人人可上，不锁开局）。空串＝可开工 */
+export function stepBlock(o, st) {
+  if (!orgEquip(o, st.equip)) return "缺设备·" + st.equip;
+  if (st.art && !membersHave(o, st.art)) return "缺手艺·" + st.art;
+  if (st.wip && (wipOf(o)[st.wip] || 0) >= 20) return "堆满·" + st.wip;
+  if (st.inCity) {
+    const lack = Object.entries(st.inCity).filter(([r]) => !(S.res[r] >= 0.001));
+    return lack.length ? "缺料·" + lack.map(([r]) => r).join("/") : "";
+  }
+  if (st.wipIn && (wipOf(o)[st.wipIn] || 0) > 0.001) return "";
+  if (st.altCity) {
+    const lack = Object.entries(st.altCity).filter(([r]) => !(S.res[r] >= 0.001));
+    return lack.length ? "缺料·" + lack.map(([r]) => r).join("/") : "";
+  }
+  return st.wipIn ? "断料·" + st.wipIn : "无输入";
+}
+export const stepRunnable = (o, st) => !stepBlock(o, st);
 /* 停摆原因（自动化审计：停摆不可视）——工厂 缺设备/缺原料/达标歇线/未驻建筑；采集队 卫星堆满停采 */
 export function stallInfo(o) {
   if (o.steps && o.steps.length) {
@@ -850,12 +869,7 @@ export function stallInfo(o) {
     if (targetHit(o)) return "库存达标·歇线";
     if (o.steps.every(st => !orgEquip(o, st.equip))) return "缺设备——工序停摆";
     /* 与 advance 的 runnable 同构：手艺门槛 + 厂内堆位 + 原料，全停才亮灯（部分停=半速运转） */
-    const canRun = o.steps.some(st => orgEquip(o, st.equip)
-      && !(st.art && !membersHave(o, st.art))
-      && !(st.wip && (wipOf(o)[st.wip] || 0) >= 20)
-      && (st.inCity
-        ? Object.entries(st.inCity).every(([r, n]) => S.res[r] >= 0.001)
-        : ((wipOf(o)[st.wipIn] || 0) > 0.001 || !!st.altCity && Object.entries(st.altCity).every(([r, n]) => S.res[r] >= 0.001))));
+    const canRun = o.steps.some(st => stepRunnable(o, st));
     if (canRun) return "";
     const noArt = [...new Set(o.steps.filter(st => st.art && !membersHave(o, st.art)).map(st => st.art))];
     if (noArt.length) return `缺手艺：无人在编会${noArt.join("/")}——训练营练人或等对口新生儿`;
@@ -1202,15 +1216,7 @@ export function advance(dt) {
     const workers = membersOf(o);
     if (!workers) continue;
     if (targetHit(o)) continue;   // 库存目标：产物达标即整坊歇线（降库存后自动复工）
-    const runnable = steps.map(st => {
-      if (!orgEquip(o, st.equip)) return false;
-      if (st.art && !membersHave(o, st.art)) return false;   // 末道手艺门槛：细活要会艺者把关（粗工序人人可上，不锁开局）
-      if (st.wip && (wipOf(o)[st.wip] || 0) >= 20) return false;   // 厂内堆位 20：下道堵料/设备断链时本道满料停机（试玩实测断链 WIP 曾堆 231——厂内堆场有限是物理事实）
-      if (st.inCity) return Object.entries(st.inCity).every(([r, n]) => S.res[r] >= 0.001);
-      if (st.wipIn && (wipOf(o)[st.wipIn] || 0) > 0.001) return true;
-      if (st.altCity) return Object.entries(st.altCity).every(([r, n]) => S.res[r] >= 0.001);
-      return false;
-    });
+    const runnable = steps.map(st => stepRunnable(o, st));
     const runCount = runnable.filter(Boolean).length;
     if (!runCount) continue;
     // 工时分流：默认均摊；带出材偏好的厂按 2:1 加权（偏好工序多占人力）

@@ -32,7 +32,7 @@ const LINE_GROUPS = [
   { name: "采集", keys: ["伐木队", "采矿队", "农垦队"] },
   { name: "运输", keys: ["运输队", "库务所"] },
   { name: "制造", keys: ["锯木坊", "锻造坊", "药剂坊", "木器坊", "冶炼坊"] },
-  { name: "军政", keys: ["常备军", "科研院", "情报局"] },
+  { name: "军政", keys: ["常备军", "情报局"] },
 ];
 const menuSum = computed(() => ({
   "施工": d.value.queue.length ? `施工中 ${d.value.queue.length} 单` : "队列空",

@@ -275,15 +275,10 @@ export const ORGS = {
       { fn: "训练管理", n: 1, pos: "gain", role: "排训练计划", lead: true },
       { fn: "教官", n: 4, homog: true, pos: "must", req: { b: "训练场", item: "木人桩" }, role: "施训教官" },
       { fn: "器材管理", n: 1, pos: "gain", role: "维护训练器材" } ] },
-  "科研院": { host: "教育", bldg: "书院", slots: [
-      { fn: "课题管理", n: 1, pos: "gain", lead: true, req: { b: "书院", item: "书架" }, role: "选题与立项" },
-      { fn: "实验", n: 3, homog: true, pos: "must", req: { b: "书院", item: "实验台" }, role: "产出新技能，长在本人身上" },
-      { fn: "文献记录", n: 1, pos: "gain", role: "汇总技能台账并呈递给你" } ] },
 };
-export const HALL_SLOT_KEYS = ["市长", "军事", "行政", "生产", "运输", "教育", "情报"];
+export const HALL_SLOT_KEYS = ["市长", "军事", "行政", "生产", "运输", "情报"];   // 教育部门撤除（后期并入生产拓展）
 /* 成军＝军械储备（铁剑×2 入库）+ 集结口粮（农作物×50）——制品与原料的实物资费 */
-export const LATE_COST = { "常备军": { res: { "农作物": 50, "铁剑": 2 } }, "训练营": { res: { "木材": 15 } },
-                           "科研院": { res: { "木板": 10 }, prereqSkill: "识字" } };
+export const LATE_COST = { "常备军": { res: { "农作物": 50, "铁剑": 2 } }, "训练营": { res: { "木材": 15 } } };
 /* 空槽的可构筑候选（按槽名匹配 host——组织树即构筑树；别名＝放弃统筹层直挂单线的路径偏好） */
 export const SLOT_ALIAS = { "采集": ["伐木队", "采矿队", "农垦队"], "制造": ["锯木坊", "锻造坊", "药剂坊", "木器坊"] };
 export const slotCandidates = fn => {
@@ -328,8 +323,6 @@ export const ORG_PANELS = {
                                           ["优先木板", "刨光多出力：木板供下游制造"]] } ],
   "锻造坊": [ { key: "锻打原料", choices: [["铁水优先", "以厂内自炼铁水为主"],
                                             ["铁锭优先", "以库存铁锭为主，省下燃料"]] } ],
-  "科研院": [ { key: "选题", choices: [["实用优先", "先解当前生产急用（机制后续）"],
-                                        ["底层探究", "先钻基础原理（机制后续）"]] } ],
 };
 /* 按需生产（自动化审计：工厂此前有料就跑必堆满）——库存目标：产物达标记线即歇线，降库存自动复工 */
 for (const t of ["锯木坊", "锻造坊", "药剂坊", "木器坊", "冶炼坊"])
@@ -359,7 +352,7 @@ export const S = reactive({
   res: {}, buf: {}, wip: {}, buildings: {}, buildOrders: [],
   mobilized: false, borrows: {},
   personnel: { auto: "开", adjust: "开" },   // 人事补员/调剂（行政职能）
-  conscript: [], idleLine: "均匀", school: false, schoolCd: 0,   // 民兵名册/散工去向/识字班
+  conscript: [], idleLine: "均匀",   // 民兵名册/散工去向
   sel: null, selSlot: null, feed: [], rates: {}, snap: null,
   orgTasks: [],
   cityL: [], cityR: [], citySat: [], autoCd: 0, popCd: 0, seed: 0, wear: { cart: 0, sword: 0 },
@@ -379,7 +372,7 @@ export function reset(seed) {
     buf: {}, wip: {}, buildings: {}, buildOrders: [],
     mobilized: false, borrows: {},
     personnel: { auto: "开", adjust: "开" },   // 人事补员/调剂开关（行政官的指挥项，见 tick ⑥′）
-    conscript: [], idleLine: "均匀", school: false, schoolCd: 0,   // 民兵名册/散工去向/识字班（光杆司令期的部门职能）
+    conscript: [], idleLine: "均匀",   // 民兵名册/散工去向（光杆司令期的部门职能）
     sel: null, selSlot: null, feed: [], rates: {}, snap: null,
     orgTasks: [], cityL: [], cityR: [], citySat: [], autoCd: 0, popCd: 0, seed: 0, wear: { cart: 0, sword: 0 },
     intake: { "原木": false, "铁矿": false, "农作物": false },   // 收货政策默认全关（裁决34）：产出先堆产地空地
@@ -399,7 +392,7 @@ export function reset(seed) {
   for (const key of HALL_SLOT_KEYS)
     hall.slots[key] = { def: { fn: key, n: 1, pos: key === "市长" ? "must" : "gain",
       role: { "市长": "统辖聚落（你）", "军事": "掌军，在编即可动员", "行政": "管理人事与组织",
-              "生产": "辖采集/建造/制造三线", "运输": "启用物流系统", "教育": "主办教育与研究",
+              "生产": "辖采集/建造/制造三线", "运输": "启用物流系统",
               "情报": "生成一站式信息总览" }[key] },
       persons: [], institution: "", product: "" };
   addPersonRaw("你", { attr: { str: 5, int: 6, agi: 5, cft: 5, cmd: 7 }, skills: ["识字"] });
@@ -410,11 +403,11 @@ export function reset(seed) {
     S.people[S.people.length - 1].skills = [...ARTS]; }
   /* 七槽满员（创始人裁决 2026-11-27）：其余五槽由村民顶岗——L1 开局即有一班可指挥的班子；
      余 3 人待业，建筑与各线组织仍从零搭起 */
-  ["行政", "生产", "运输", "教育", "情报"].forEach((fn, i) => {
+  ["行政", "生产", "运输", "情报"].forEach((fn, i) => {
     S.people[2 + i].org = hall.id;
     hall.slots[fn].persons = [S.people[2 + i].id];
   });
-  feed("聚落开局：七槽满员（市长/军事/行政/生产/运输/教育/情报），余 3 人待业。构筑组织，从零搭起一切");
+  feed("聚落开局：六槽满员（市长/军事/行政/生产/运输/情报），余 4 人待业。构筑组织，从零搭起一切");
   S.snap = collectSnap();
 }
 
@@ -451,7 +444,7 @@ export function loadDemo() {
   const staff = (org, fn, n, ids) => {
     for (const pid of ids.slice(0, n)) { org.slots[fn].persons.push(pid); person(pid).org = org.id; }
   };
-  /* 组织树：市政厅 → 生产局（采集中心→伐木/采矿/农垦 · 工程队 · 制造中心→锯木/锻造/药剂/木器）· 运输队（库管=库务所入驻）· 常备军（训练=训练营）· 科研院 */
+  /* 组织树：市政厅 → 生产局（采集中心→伐木/采矿/农垦 · 工程队 · 制造中心→锯木/锻造/药剂/木器）· 运输队（库管=库务所入驻）· 常备军（训练=训练营） */
   hall.slots["市长"].persons = ["p01"]; S.people[0].org = hall.id;
   const dept = addOrgRaw("生产局", 2, ""); place(hall, "生产", dept);
   const gather = addOrgRaw("采集中心", 2, ""); place(dept, "采集", gather);
@@ -471,7 +464,6 @@ export function loadDemo() {
   const army = addOrgRaw("常备军", 2, ""); place(hall, "军事", army);
   army.slots["军事"].persons = ["p02"]; S.people[1].org = army.id;
   const camp = addOrgRaw("训练营", 2, ""); place(army, "训练", camp);
-  const sci = addOrgRaw("科研院", 2, ""); place(hall, "教育", sci);
   const intel = addOrgRaw("情报局", 2, ""); place(hall, "情报", intel);
   const hr = addOrgRaw("人事局", 2, ""); place(hall, "行政", hr);
   /* 满员运转（游标式分配：take(n) 依序领待业者，加减编制不再手工数格子） */
@@ -499,7 +491,6 @@ export function loadDemo() {
   staff(hr, "人事", 1, take(1));
   staff(camp, "训练管理", 1, take(1)); staff(camp, "教官", 1, take(1));
   staff(intel, "汇总", 1, take(1)); staff(intel, "采编", 2, take(2));
-  staff(sci, "课题管理", 1, take(1)); staff(sci, "实验", 2, take(2)); staff(sci, "文献记录", 1, take(1));
   hall.name = "市政厅";
   /* 样板运行配置：运输队开车（一队一车按队占编，库中备 2 辆周转）、矿井卫星区一座卫星仓
      （矿堆容 +80、集中短驳）——载具与分布式仓储两个机制在完全体里可见 */
@@ -511,7 +502,7 @@ export function loadDemo() {
   S.buildings["仓库"].push({ interior: {}, org: "" });
   S.citySat.push({ b: "仓库", inst: S.buildings["仓库"].length - 1 });
   /* 样板点名补艺：随机出生不保证末道手艺岗有人会，补齐让样板满转 */
-  for (const [tpl, art] of [["锯木坊", "木工"], ["锻造坊", "锻造"], ["药剂坊", "制药"], ["木器坊", "木工"], ["冶炼坊", "冶炼"], ["科研院", "识字"]]) {
+  for (const [tpl, art] of [["锯木坊", "木工"], ["锻造坊", "锻造"], ["药剂坊", "制药"], ["木器坊", "木工"], ["冶炼坊", "冶炼"]]) {
     const o = Object.values(S.orgs).find(x => x.template === tpl);
     if (o && !membersHave(o, art)) {
       const pid = Object.values(o.slots).flatMap(s => s.persons)[0];
@@ -618,7 +609,7 @@ function collectSnap() {
     lines: { 伐木队: g("伐木队"), 采矿队: g("采矿队"), 农垦队: g("农垦队"),
              运输队: g("运输队"), 库务所: g("库务所"), 锯木坊: g("锯木坊"), 锻造坊: g("锻造坊"),
              药剂坊: g("药剂坊"), 木器坊: g("木器坊"), 冶炼坊: g("冶炼坊"),
-             常备军: g("常备军"), 科研院: g("科研院"), 情报局: g("情报局") },
+             常备军: g("常备军"), 情报局: g("情报局") },
     feed: S.feed.slice(-40).map(f => ({ ...f })),
     popu: { total: S.people.length, idle: S.people.filter(x => !x.org).length },
   };
@@ -1008,10 +999,10 @@ export function cityLayout() {
 /* ── 存档（localStorage）：一局核心字段——刷新/关页不丢城；重开按钮清档 ── */
 /* 存档版本：开发期机制大改（开局七槽满员、人事指令开关等）后旧档直接作废重开——
    不背跨版本迁移包袱；版本不符时静默清档，页面按新开局走 */
-const SAVE_VERSION = 3;
+const SAVE_VERSION = 4;
 const SAVE_FIELDS = ["hours", "seq", "people", "orgs", "res", "buf", "wip", "buildings",
                      "buildOrders", "orgTasks", "cityL", "cityR", "citySat", "mobilized", "seed", "knobs", "popCd", "autoCd", "order", "wear", "intake", "personnel",
-                     "conscript", "idleLine", "school", "schoolCd"];
+                     "conscript", "idleLine"];
 export function saveState() {
   const data = { v: SAVE_VERSION }; for (const k of SAVE_FIELDS) data[k] = S[k];
   try { localStorage.setItem("orgsim.save", JSON.stringify(data)); } catch {}
@@ -1393,19 +1384,6 @@ export function advance(dt) {
         }
       }
     }
-    /* 教育·识字班（光杆司令期教育槽职能）：教育槽在岗时每 16 时教一名不会识字的村民——
-       关掉即停；无学员时不计时 */
-    const edu = S.orgs.o01?.slots["教育"];
-    const eduOn = !!edu && (edu.persons.length > 0 ||
-      (edu.institution && S.orgs[edu.institution] && membersOf(S.orgs[edu.institution]) > 0));
-    if (S.school && eduOn) {
-      S.schoolCd = (S.schoolCd || 0) + dt;
-      if (S.schoolCd >= 16) {
-        const pupil = S.people.find(p => p.folk && !p.skills.includes("识字"));
-        if (pupil) { S.schoolCd = 0; pupil.skills.push("识字"); feed(`识字班：${pupil.name} 学会识字`, "good"); }
-        else S.schoolCd = 16;
-      }
-    } else if (!S.school) S.schoolCd = 0;
     const eng = Object.values(S.orgs).find(x => x.template === "工程队");
     const whBill = shellBill("仓库");
     if (eng && eng.settings["自动扩建"] === "开" && S.buildings["仓库"]?.length
@@ -1507,7 +1485,7 @@ export function createOrgAt(containerId, fn, name) {   // 即时构筑（程序�
   if (!slot.persons.length) { feed(`「${fn}」槽需先放人——放完人才可以构筑组织（在编者将转任主管）`, "bad"); return; }
   const movers = slot.persons;
   const cost = LATE_COST[name] || {};
-  if (cost.prereqSkill) { const why = createBlocked(name); if (why) { feed(why, "bad"); return; } }   // 前提通过则放行（曾无条件 return——科研院永远建不成）
+  if (cost.prereqSkill) { const why = createBlocked(name); if (why) { feed(why, "bad"); return; } }   // 前提通过则放行（曾无条件 return）
   if (cost.res && !canPay(cost.res)) { feed(`构筑「${name}」资源不足（${costStr(cost.cost || cost.res)}）`, "bad"); return; }
   if (cost.res) pay(cost.res);
   const o = addOrgRaw(name, 2, "");

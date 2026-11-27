@@ -40,6 +40,8 @@ static func text_b(c: CanvasItem, pos: Vector2, s: String, size: int, color: Col
 	var f := font(true)
 	var baseline := pos.y + (row_h - f.get_height(size)) * 0.5 + f.get_ascent(size) if row_h > 0.0 else pos.y
 	c.draw_string(f, Vector2(pos.x, baseline), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
+	if audit_on:
+		_audit(c, pos.x, baseline, s, size, f)
 
 
 ## 超宽裁字（尾缀省略号）
@@ -62,6 +64,23 @@ static func text(c: CanvasItem, pos: Vector2, s: String, size: int, color: Color
 	if row_h > 0.0:
 		baseline = pos.y + (row_h - f.get_height(size)) * 0.5 + f.get_ascent(size)
 	c.draw_string(f, Vector2(pos.x, baseline), s, align, width, size, color)
+	if audit_on:
+		_audit(c, pos.x, baseline, s, size, f)
+
+
+# ───────────────────────── 自绘文字审计（仅单测打开） ─────────────────────────
+
+## 审计开关：true 时 text / text_b 每画一笔登记一条到 audit。
+## static var 生命周期：进程级，默认 false；只有 tests/unit/test_settlement_ui_tokens 打开——
+## 它自己开关并在收尾清空 audit。生产路径永不置 true（只多一次布尔判断，零分配）。
+static var audit_on := false
+## 登记条目 [{item, rect（控件局部坐标的文字行盒）, size, text}]；生命周期同 audit_on（单测自己清）。
+static var audit: Array = []
+
+
+static func _audit(c: CanvasItem, x: float, baseline: float, s: String, size: int, f: Font) -> void:
+	audit.append({"item": c, "rect": Rect2(x, baseline - f.get_ascent(size), f.get_string_size(
+			s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x, f.get_height(size)), "size": size, "text": s})
 
 
 ## 右对齐（right_x = 文字右缘）

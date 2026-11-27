@@ -44,7 +44,8 @@
 
 | 面板 | 模板 |
 |------|------|
-| InventoryScreen / ContainerScreen / BuildingMenuScreen / SavePanel / PauseMenu / SettingsMenu | `StickScreen`（MODAL） |
+| BuildingMenuScreen / SavePanel / PauseMenu / SettingsMenu | `StickScreen`（MODAL） |
+| InventoryScreen / ContainerScreen | 场景骨架（`Control` + 模块内 `.tscn`，手绘控件族；开关经 `UIModalStack`，见 [武器装备与个人库存](../架构/武器装备与个人库存.md) §七） |
 | FormationPanel / DebugToolsPanel | `StickWindow`（FLOATING） |
 | BuildMenu 列表窗（BuildListWindow，首个 DOCK 业务面板） | `StickWindow`（DOCK，右下停靠+安全矩形） |
 | world_map 三件（travel_dialog / settlement_tooltip / map_legend） | 挂 StickTheme |

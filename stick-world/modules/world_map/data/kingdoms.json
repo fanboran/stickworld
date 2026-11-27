@@ -19,8 +19,8 @@
       ],
       "primary": "#58A14E",
       "secondary": "#F4ECD8",
-      "shape": "swallowtail",
-      "band": "pale",
+      "shape": "rectangle",
+      "band": "cross",
       "emblem": "ring_cities",
       "emblem_text": "八座城垛围成一环（八城联盟）"
     },
@@ -33,7 +33,7 @@
       "primary": "#D1342B",
       "secondary": "#F2A23A",
       "shape": "pointed",
-      "band": "none",
+      "band": "chevron",
       "emblem": "flame",
       "emblem_text": "火山口上升起的三舌火焰（冶炼祭司）"
     },
@@ -45,7 +45,7 @@
       ],
       "primary": "#2B66C4",
       "secondary": "#EAF4FA",
-      "shape": "rectangle",
+      "shape": "swallowtail",
       "band": "waves",
       "emblem": "sail",
       "emblem_text": "三道浪上的小帆（海上商社）"
@@ -59,7 +59,7 @@
       "primary": "#EEF3F8",
       "secondary": "#5C7A99",
       "shape": "rectangle",
-      "band": "pale",
+      "band": "bordure+roundel",
       "emblem": "peak",
       "emblem_text": "戴雪的双尖峰（大陆最高峰）"
     },
@@ -74,8 +74,8 @@
       ],
       "primary": "#4B4A9E",
       "secondary": "#DCE6F5",
-      "shape": "swallowtail",
-      "band": "none",
+      "shape": "doubletail",
+      "band": "bend",
       "emblem": "snowstar",
       "emblem_text": "六芒雪晶（长夜冰原）"
     },
@@ -101,7 +101,7 @@
       "primary": "#1E7F5A",
       "secondary": "#9BD45A",
       "shape": "pointed",
-      "band": "none",
+      "band": "pale_fly",
       "emblem": "leaves",
       "emblem_text": "三片叶子（湿热林居）"
     },
@@ -128,7 +128,7 @@
       "primary": "#45B8D1",
       "secondary": "#F5F1E6",
       "shape": "swallowtail",
-      "band": "none",
+      "band": "chief",
       "emblem": "tent_wind",
       "emblem_text": "帐篷与两道风线（马背部落）"
     },
@@ -143,8 +143,8 @@
       ],
       "primary": "#9A7FD1",
       "secondary": "#FFFFFF",
-      "shape": "pointed",
-      "band": "none",
+      "shape": "rectangle",
+      "band": "canton",
       "emblem": "drop_star",
       "emblem_text": "水滴与四角星（河湖沿岸的法师行会）"
     }

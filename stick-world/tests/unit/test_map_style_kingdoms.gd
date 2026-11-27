@@ -6,13 +6,17 @@ extends Node
 ##     墨色在表里；表自身标注「提案/待定」（王国与国名是提案稿，配色与徽记同属提案）；
 ##   · 王国 ↔ 地块：13 个地块各有且仅有一个归属王国、互不重叠；无领地的行会有派生锚点；
 ##   · 政权归属：全部政权按都城所在地块都能归到王国，每家都有政权；
-##   · 旗帜图集：资源在位，尺寸 = 格 × 列数 × 行数；各格铺满图集且互不重叠。
+##   · 旗帜图集：资源在位，尺寸 = 格 × 列数 × 行数；各格铺满图集且互不重叠；
+##   · 标注层显隐：缩放读数经宿主的 camera.get_zoom()——落在显示区间内可见、超过 FLAG_MAX_SCALE 不可见
+##     （回归：读视口画布变换恒得 1，层把自己永久藏起来，旗一面都不出现）。
 
 signal test_done(code: int)
 
 const TestRunner := preload("res://tests/core/test_runner.gd")
 const L3WorldData := preload("res://modules/world_map/data/l3_world_data.gd")
 const Kingdoms := preload("res://modules/world_map/scripts/style/map_style_kingdoms.gd")
+const L3Renderer := preload("res://modules/world_map/scripts/l3_map_renderer.gd")
+const ScriptMapCamera := preload("res://modules/world_map/scripts/map_camera.gd")
 
 const SM_BASE := "res://config/strategic_map"
 const REGION_COUNT := 13
@@ -27,6 +31,7 @@ func _ready() -> void:
 	_runner.add_test("kingdoms: 王国 ↔ 地块一一归属，无领地行会有锚点", _test_regions)
 	_runner.add_test("kingdoms: 全部政权按都城地块归属王国", _test_states)
 	_runner.add_test("kingdoms: 旗帜图集尺寸与分格", _test_atlas)
+	_runner.add_test("kingdoms: 标注层按宿主相机的缩放显隐", _test_layer_zoom)
 	_runner.run()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
@@ -122,3 +127,31 @@ func _test_atlas() -> void:
 				and r.end.y <= float(tex.get_height()), "第 %d 格在图集内" % i)
 		covered += int(r.size.x * r.size.y)
 	_runner.assert_equal(covered, tex.get_width() * tex.get_height(), "各格铺满图集且互不重叠")
+
+
+## 标注层的缩放读法 = 经宿主的 camera.get_zoom()。MapCamera 把缩放写在宿主节点的 scale 上、视口画布
+## 变换恒为单位阵——读视口变换恒得 1，层会把自己永久藏起来（十面旗在战略图上一面都不出现）。
+## 裸装配：真宿主 + 真相机 + 标注层（不进场景树、不喂数据——显隐只看缩放），手动调 _process
+func _test_layer_zoom() -> void:
+	var host: Node2D = _runner.track_node(L3Renderer.new())
+	var cam: Node = _runner.track_node(ScriptMapCamera.new())
+	host.set_camera(cam)
+	var layer: Node2D = Kingdoms.new()
+	host.add_child(layer)
+	_runner.assert_true(layer.visible, "刚挂上的标注层默认可见")
+	cam.set_zoom(Kingdoms.FLAG_MAX_SCALE + 0.1)
+	layer._process(0.0)
+	_runner.assert_false(layer.visible, "缩放超过 FLAG_MAX_SCALE → 隐藏")
+	cam.set_zoom(Kingdoms.FLAG_MAX_SCALE)
+	layer._process(0.0)
+	_runner.assert_true(layer.visible, "缩放恰为 FLAG_MAX_SCALE → 显示（闭区间）")
+	cam.set_zoom(0.12)
+	layer._process(0.0)
+	_runner.assert_true(layer.visible, "整图适配档的缩放 → 显示")
+	_runner.assert_approx(layer._zoom(), 0.12, 0.0001, "缩放读数 = 宿主相机的缩放")
+	# 宿主没挂相机：按 1.0 算（超过 FLAG_MAX_SCALE，不显示）
+	var bare: Node2D = _runner.track_node(L3Renderer.new())
+	var stray: Node2D = Kingdoms.new()
+	bare.add_child(stray)
+	stray._process(0.0)
+	_runner.assert_false(stray.visible, "宿主没挂相机 → 按 1.0 算，隐藏")

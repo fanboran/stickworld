@@ -21,15 +21,17 @@ export interface DemoModule {
 
 const modules = import.meta.glob("../**/*.demo.ts") as Record<string, () => Promise<{ default: DemoModule }>>;
 
-/** 演示名 = 文件相对 src 的路径去掉 .demo（"../render/battle.demo.ts" → "render/battle"） */
+/** 演示名 = 文件相对 src 的路径去掉 .demo（"../render/battle.demo.ts" → "render/battle"）。
+    与本文件同目录的演示，匹配键是 "./x.demo.ts"——同样归到 app/ 下 */
 function demoName(file: string): string {
-  return file.replace(/^\.\.\//, "").replace(/\.demo\.ts$/, "");
+  return file.replace(/^\.\.\//, "").replace(/^\.\//, "app/").replace(/\.demo\.ts$/, "");
 }
 
-/** 按名字找演示文件：先精确匹配，再按末段匹配（?demo=smoke 能找到 app/smoke） */
+/** 按名字找演示文件：先按演示名精确匹配，再按末段匹配（?demo=smoke 能找到 app/smoke） */
 function findDemo(name: string): string | undefined {
   const keys = Object.keys(modules);
-  if (modules[`../${name}.demo.ts`]) return `../${name}.demo.ts`;
+  const exact = keys.find(k => demoName(k) === name);
+  if (exact) return exact;
   const hits = keys.filter(k => demoName(k).endsWith(`/${name}`));
   return hits.length === 1 ? hits[0] : undefined;
 }

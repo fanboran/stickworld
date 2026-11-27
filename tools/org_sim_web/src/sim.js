@@ -614,6 +614,14 @@ export const ARTS = ["木工", "锻造", "制药", "冶炼", "识字"];   // 技
 const ART_RATE = { "木工": .25, "锻造": .25, "制药": .2, "冶炼": .2, "识字": .15 };
 /* 移民（裁决31：人口增长＝移民吸引，新生儿不做）：外来成年匠人概率更高、属性 3~9 */
 const ART_RATE_MIG = { "木工": .35, "锻造": .35, "制药": .25, "冶炼": .25, "识字": .2 };
+/* 「人人都会」技能基线＝当前全体村民的交集：显示层只列差异技能（徽标/悬停档/名册同口径），
+   开局创始班底技能全有 → 全员无徽标；移民带来残缺技能集后交集自然收窄，差异自动显形。
+   你/动员官等点名角色不算村民，个人档案照常显示各自实际技能。 */
+export function commonArts() {
+  const folk = S.people.filter(p => p.name === "村民");
+  if (!folk.length) return [];
+  return ARTS.filter(a => folk.every(p => p.skills.includes(a)));
+}
 export function addPersonRaw(name, fixed) {
   S.seq.p += 1;
   const r = mulberry32(((S.seed || 1) * 7919 + S.seq.p * 104729) | 0);
@@ -670,6 +678,30 @@ export function feed(text, cls) {
 }
 export function membersOf(o) {
   let n = 0; for (const s of Object.values(o.slots)) n += s.persons.length; return n;
+}
+/* 组织长官位：lead 岗（裁决50 士官式主管）或总管岗（总坊/总队）；无显式 lead 的模板
+   在 addOrgRaw 已把首槽补成 lead。长官＝下级组织在上级槽位中的代表（桥梁） */
+export function orgLeadSlot(o) {
+  const slots = Object.values(o?.slots || {});
+  return slots.find(sl => sl.def.lead || sl.def.fn === "总管") || slots[0] || null;
+}
+export function orgLeader(orgId) {
+  const o = S.orgs[orgId];
+  if (!o) return null;
+  const pid = orgLeadSlot(o)?.persons?.[0];
+  return pid ? person(pid) || null : null;
+}
+/* 槽位所需手艺：工序槽挂所属环节的 art（末道手艺门槛）——派工候选据此过滤；其余槽无手艺门槛 */
+export function slotArt(o, fn) {
+  const slot = o?.slots?.[fn];
+  if (!slot || slot.def.step === undefined) return "";
+  return o.steps?.[slot.def.step]?.art || "";
+}
+/* 动员令：耕战一体——市政厅军事槽或常备军军事槽在编即可动员（按钮门禁在页面侧判断），
+   战备＝全体产率减半（见 tick 的 mobilized 分支） */
+export function toggleMobilized() {
+  S.mobilized = !S.mobilized;
+  feed(S.mobilized ? "动员令下：转入战备，产率减半" : "解除动员，回到生产", S.mobilized ? "warn" : "good");
 }
 /* 个体属性系数（17 号域，占位带宽 ±20%）：采集/搬运吃 str、工序吃 cft——力大气粗/手巧活细的物理差异 */
 const attrAvg = (pids, key) => {

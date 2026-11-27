@@ -16,7 +16,8 @@ export {
   orgEquip, slotOrder, attrAvg, attrMult,
 } from './org/base';
 export {
-  stallInfo, interiorCap, interiorUsed, interiorLayout, cityCells, stockTargetOf, stepAtTarget, hasInputs,
+  stallInfo, RESTING, HELD, QUIET, interiorCap, interiorUsed, interiorLayout, cityCells, stockTargetOf, stepAtTarget, hasInputs,
+  reservedOf, heldForConstruction, freeOf,
   stepReady, stepCanRun, artCovered, wipOf, WIP_CAP, tabUnlocked, hasDesigner, hasArmy, collectCrews,
   intelInterval, staffingByTpl, militaryStaffed, ALL_PILES,
 } from './org/queries';

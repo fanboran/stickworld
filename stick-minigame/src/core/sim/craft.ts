@@ -6,8 +6,8 @@
 import { HELPER_STEP, ORGS, type StepDef } from '../catalog/orgs';
 import type { ItemId } from '../catalog/items';
 import type { Org, Person } from '../state/types';
-import { attrMult, liveOrgs, onDuty, resOf } from '../org/base';
-import { WIP_CAP, catRoom, itemCat, stepCanRun, stepSlotId, wipOf } from '../org/queries';
+import { attrMult, liveOrgs, onDuty } from '../org/base';
+import { WIP_CAP, catRoom, freeOf, heldForConstruction, itemCat, stepCanRun, stepSlotId, wipOf } from '../org/queries';
 import { EPS } from '../util/math';
 import { TickCtx, addRes, addWip, borrow, present } from './ctx';
 
@@ -29,8 +29,10 @@ function craftStep(ctx: TickCtx, org: Org, st: StepDef, budget: number): void {
   if (budget <= EPS) return;
   let runs = budget;
   if (st.wip) runs = Math.min(runs, Math.max(0, WIP_CAP - wipOf(s, org, st.wip)));
+  // 仓库料先扣掉队头施工单留的那份：施工优先，产线只动余量
+  const held = heldForConstruction(s, org, st);
   if (st.inCity) {
-    for (const [id, n] of Object.entries(st.inCity)) runs = Math.min(runs, resOf(s, id as ItemId) / (n ?? 0));
+    for (const [id, n] of Object.entries(st.inCity)) runs = Math.min(runs, freeOf(s, held, id as ItemId) / (n ?? 0));
   }
   // 有替代料时（锻打可吃铁水也可吃铁锭），按面板设置决定先吃哪种
   let fromWip = 0;
@@ -39,7 +41,7 @@ function craftStep(ctx: TickCtx, org: Org, st: StepDef, budget: number): void {
     const wipAvail = wipOf(s, org, st.wipIn);
     if (st.altCity) {
       const cityAvail = Math.min(
-        ...Object.entries(st.altCity).map(([id, n]) => resOf(s, id as ItemId) / (n ?? 0)),
+        ...Object.entries(st.altCity).map(([id, n]) => freeOf(s, held, id as ItemId) / (n ?? 0)),
       );
       const cityFirst = org.settings.punchInput === '铁锭优先';
       const first = Math.min(runs, cityFirst ? cityAvail : wipAvail);

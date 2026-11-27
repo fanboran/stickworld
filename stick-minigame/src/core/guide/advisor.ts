@@ -5,6 +5,7 @@
    它自己也是无头验证的对象：照着"下一步"一步步做，必须走到第一把铁剑（tests/guide.test.ts）。 */
 
 import { BUILDINGS, type BuildingId } from '../catalog/buildings';
+import { ITEMS } from '../catalog/items';
 import { ORGS, type OrgTplId } from '../catalog/orgs';
 import { type BuildOrder, type GameState, type Org } from '../state/types';
 import { dispatch } from '../api/dispatch';
@@ -13,7 +14,7 @@ import { fail, ok, type Result } from '../util/result';
 import { catRoom, housingCap, liveOrgs, orgsOfTpl, resOf } from '../org/base';
 import { createBlocked } from '../org/ops';
 import { idlePeople } from '../org/people';
-import { stallInfo } from '../org/queries';
+import { QUIET, stallInfo } from '../org/queries';
 import { buildBlocked } from '../sim/plan';
 import { RECOMMENDED_JOBS } from './jobs';
 import { Staffer } from './staffing';
@@ -181,6 +182,14 @@ const installStage = (id: string, goal: string, b: BuildingId, item: string): St
 /** 盖第一座民居前先攒的原木数（与黄金路径同值） */
 const LOGS_FOR_HOUSE = 20;
 
+/** 头几步是一次性的：第一座民居一排上队就算走完。之后再出现同类情况（原木被下游吃空、收货被关掉、
+    调度位又坐了人）归"提示"管，不回头占"下一步"——"下一步"的完成条件必须是只进不退的，
+    不然原木一掉到二十以下，后面每一步都得给"攒木头"让路 */
+const firstHouseOrdered = (s: GameState): boolean =>
+  s.buildings.house.length > 0 || s.buildOrders.some(o => o.b === 'house' && o.kind === 'shell');
+/** 开局要打开收货的三种场地货 */
+const INTAKE_ITEMS = ['log', 'crop', 'iron_ore'] as const;
+
 const STAGES: readonly Stage[] = [
   orgStage('prod', '有人替你统筹采集、建造和制造', 'prod_bureau'),
   orgStage('engineers', '得有工程队，才有人盖房', 'engineers'),
@@ -190,7 +199,7 @@ const STAGES: readonly Stage[] = [
   {
     id: 'transportLead',
     goal: '运输队的人手各就各位',
-    done: s => orgsOfTpl(s, 'transport').every(o => o.slots.dispatcher.persons.length === 0),
+    done: s => firstHouseOrdered(s) || orgsOfTpl(s, 'transport').every(o => o.slots.dispatcher.persons.length === 0),
     view: s => {
       const org = orgsOfTpl(s, 'transport')[0];
       if (!org) return BLANK;
@@ -206,13 +215,13 @@ const STAGES: readonly Stage[] = [
   {
     id: 'intake',
     goal: '让各处场地的货搬回仓',
-    done: s => (['log', 'crop', 'iron_ore'] as const).every(item => s.intake[item] === true),
+    done: s => firstHouseOrdered(s) || INTAKE_ITEMS.every(item => s.intake[item] === true),
     view: () => ({ text: '打开原木、农作物、铁矿的收货', progress: null, act: { kind: 'intake' }, blocked: '', focus: null }),
   },
   {
     id: 'logs',
     goal: '攒木头',
-    done: s => resOf(s, 'log') >= LOGS_FOR_HOUSE,
+    done: s => firstHouseOrdered(s) || resOf(s, 'log') >= LOGS_FOR_HOUSE,
     view: s => ({
       text: `等仓库攒到 ${LOGS_FOR_HOUSE} 原木（现在 ${Math.floor(resOf(s, 'log'))}）`,
       progress: Math.min(1, resOf(s, 'log') / LOGS_FOR_HOUSE),
@@ -307,12 +316,19 @@ export function tips(s: GameState): Tip[] {
   for (const org of liveOrgs(s)) {
     if (org.hall) continue;
     const info = stallInfo(s, org);
-    if (!info.length) continue;
+    // 歇线不是毛病（产出够用了产线就停，等下游来取；料先让给施工也不是卡住）：全是这类的不提示，
+    // 免得黄色警告常亮，玩家学会无视警告
+    if (!info.length || info.every(i => QUIET.includes(i))) continue;
     // 刚成立还没派人的，交给"一键派工"；没驻建筑的，等它自己的成立步骤
     if (cmd && info.every(i => i === '没人上工')) continue;
     if (info[0] === '未驻建筑') continue;
     const focus: Focus = org.bldg ? { kind: 'building', ...org.bldg } : { kind: 'org', id: org.id };
     out.push({ id: `stall:${org.id}`, cls: 'warn', text: `${org.name}：${info.join('，')}`, act: null, focus });
+  }
+  // 引导走过了收货那一步之后，收货又被关掉：货堆在场地上进不了仓
+  const off = INTAKE_ITEMS.filter(item => !s.intake[item]);
+  if (off.length && firstHouseOrdered(s)) {
+    out.push({ id: 'intake', cls: 'warn', text: `收货关着：${off.map(item => ITEMS[item].name).join('、')}进不了仓`, act: { kind: 'intake' }, focus: null });
   }
   // 仓库哪一类快满了就提示再盖一座（料装不进仓，全线停产）
   if ((['basic', 'mat', 'prod'] as const).some(c => catRoom(s, c) < 60) && !buildBlocked(s, 'shell', 'warehouse')) {
@@ -343,7 +359,7 @@ export function applyAct(s: GameState, act: Act, spare = 0): Result {
     case 'install':
       return dispatch(s, { type: 'build.queue', kind: 'interior', b: act.b, item: act.item, idx: act.idx });
     case 'intake': {
-      for (const item of ['log', 'crop', 'iron_ore'] as const) {
+      for (const item of INTAKE_ITEMS) {
         if (s.intake[item]) continue;
         const r = dispatch(s, { type: 'policy.intake', item, on: true });
         if (!r.ok) return r;

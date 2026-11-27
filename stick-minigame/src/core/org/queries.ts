@@ -1,7 +1,7 @@
 /* 派生查询——带判断的只读视图：工序能不能转、组织为什么停摆、页面开没开。
    UI 的置灰与提示文案直接取这里的字符串，保证"为什么不行"全游戏一个口径。 */
 
-import type { ItemId, WipId } from '../catalog/items';
+import type { Bill, ItemId, WipId } from '../catalog/items';
 import { BUILDINGS, CITY_W, type BuildingId } from '../catalog/buildings';
 import { SKILLS } from '../catalog/skills';
 import { TERRAIN, TERRAIN_IDS, pileKey, type TerrainId } from '../catalog/terrain';
@@ -102,12 +102,45 @@ export function stepAtTarget(s: GameState, org: Org, st: StepDef): boolean {
   return true;
 }
 
-/** 这道工序眼下拿得到料：厂内半成品有货，或仓库付得起（锻打可吃铁水也可吃铁锭） */
+/* ── 施工预留 ── */
+
+/** 队头施工单还没付的料，按品种合计。产线吃料只能动这份预留之外的余量（施工优先）：
+    施工要是排在生产的队尾，一张只要两根原木的地基单，得等锯木坊把几种木料全攒到目标库存才轮得上 */
+export function reservedOf(s: GameState): Partial<Record<ItemId, number>> {
+  const out: Partial<Record<ItemId, number>> = {};
+  const ord = s.buildOrders[0];
+  if (!ord) return out;
+  for (const p of ord.phases) {
+    if (p.finished || p.paid) continue;
+    for (const [id, n] of Object.entries(p.cost)) out[id as ItemId] = (out[id as ItemId] ?? 0) + (n ?? 0);
+  }
+  return out;
+}
+
+/** 这道工序吃料时要给施工留着的量。留量只是排队，不是断料：这道工序产的东西（坊内半成品链通向的东西也算）
+    正是队头施工单还缺的料时，一份不留——不然施工等它的料、它等施工让料，互相等。
+    现存够付的料不留情面：锯木坊产木梁，但施工要的木梁仓里都有，锯木坊照样得给地基让出原木 */
+export function heldForConstruction(s: GameState, org: Org, st: StepDef): Partial<Record<ItemId, number>> {
+  const reserved = reservedOf(s);
+  if (Object.keys(reserved).length === 0) return {};
+  const lacking = (id: ItemId): boolean => (reserved[id] ?? 0) > resOf(s, id) + EPS;
+  if (st.outCity && Object.keys(st.outCity).some(id => lacking(id as ItemId))) return {};
+  if (st.wip && (ORGS[org.tpl].steps ?? []).some(x => !!x.outCity && Object.keys(x.outCity).some(id => lacking(id as ItemId)))) return {};
+  return reserved;
+}
+
+/** 仓库里某种料，这个组织此刻动得了多少 */
+export const freeOf = (s: GameState, held: Partial<Record<ItemId, number>>, id: ItemId): number =>
+  Math.max(0, resOf(s, id) - (held[id] ?? 0));
+
+/** 这道工序眼下拿得到料：厂内半成品有货，或仓库付得起（锻打可吃铁水也可吃铁锭）——仓库料先扣掉给施工留的那份 */
 export function hasInputs(s: GameState, org: Org, st: StepDef): boolean {
-  if (st.inCity && !canPay(s, st.inCity)) return false;
+  const held = heldForConstruction(s, org, st);
+  const afford = (bill: Bill): boolean => Object.entries(bill).every(([id, n]) => freeOf(s, held, id as ItemId) + EPS >= (n ?? 0));
+  if (st.inCity && !afford(st.inCity)) return false;
   if (st.wipIn) {
     const wip = wipOf(s, org, st.wipIn) >= 1 - EPS;
-    const alt = st.altCity ? canPay(s, st.altCity) : false;
+    const alt = st.altCity ? afford(st.altCity) : false;
     if (!wip && !alt) return false;
   }
   return true;
@@ -143,6 +176,13 @@ export function artCovered(s: GameState, org: Org, st: StepDef): boolean {
 
 export const stepCanRun = (s: GameState, org: Org, st: StepDef): boolean => stepReady(s, org, st) && artCovered(s, org, st);
 
+/** 产线歇着，但不是毛病：产出够用了就停，等下游来取 */
+export const RESTING = '库存达标·歇线';
+/** 产线歇着，但不是毛病：仓库里有料，不过是队头施工单留着的 */
+export const HELD = '料先让给施工';
+/** 歇着不算毛病的两种：提示里不报 */
+export const QUIET = [RESTING, HELD];
+
 /** 这个组织眼下为什么不产出——一句话一条，直接显示在组织卡上 */
 export function stallInfo(s: GameState, org: Org): string[] {
   const def = ORGS[org.tpl];
@@ -163,7 +203,9 @@ export function stallInfo(s: GameState, org: Org): string[] {
         const arts = noArt.map(st => SKILLS[st.art as keyof typeof SKILLS].name);
         out.push(`缺手艺：无人在编会${[...new Set(arts)].join('、')}`);
       } else if (on.every(st => st.outCity && stepAtTarget(s, org, st))) {
-        out.push('库存达标·歇线');
+        out.push(RESTING);
+      } else if (on.every(st => !!st.inCity && canPay(s, st.inCity))) {
+        out.push(HELD);
       } else {
         out.push('缺原料——工序停摆');
       }

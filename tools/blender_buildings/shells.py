@@ -23,15 +23,16 @@
 * open_stall 敞口店面 + 柜台（市集）
 * gate       宽大门（仓储/军事）
 
-跑法（只装配打印规格，不渲染）::
+跑法（只装配打印规格，不渲染；本文件 `import buildings`，要先把本目录加进 sys.path）::
 
-    blender -b --factory-startup -P tools/blender_buildings/shells.py
+    blender -b --factory-startup --python-expr "import sys; sys.path.insert(0, 'tools/blender_buildings'); import shells; shells._print_shells()"
 
 烘卡入口在 `stick-world/tests/dev/proto_25d/blender_proto.py`（BAKE_SHELLS=1）。
 """
 
 import buildings as B
 import block
+from tiers import SHELL_TIERS
 
 DOOR_H = B.DOOR_H
 
@@ -97,14 +98,7 @@ SHELL_MATERIALS = {
     ),
 }
 
-#: 壳体宽度档：D = 进深、door_w = 门宽、bays = 开间数（与 buildings.py 的尺度口径一致）。
-SHELL_TIERS = {
-    12: dict(D=192.0, door_w=52.0, bays=2),   # 5.0 米：2 开间 × 6 格
-    16: dict(D=208.0, door_w=52.0, bays=2),   # 6.7 米：2 开间 × 8 格
-    18: dict(D=224.0, door_w=56.0, bays=3),   # 7.6 米：3 开间 × 6 格
-    20: dict(D=224.0, door_w=56.0, bays=3),   # 8.4 米：3 开间
-    24: dict(D=240.0, door_w=56.0, bays=3),   # 10.1 米：3 开间 × 8 格
-}
+# 宽度档表 SHELL_TIERS 与任意块宽的档位行 tier_for 在 tiers.py（纯数据，可在 Blender 之外单测）
 
 OPENINGS = ("door_win", "door_forge", "open_stall", "gate")
 DEFAULT_OPENING = "door_win"

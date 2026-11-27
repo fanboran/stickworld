@@ -35,9 +35,51 @@
 
 验收：五视图重出，建造页与改前并排的对照图；给 `settlement_view_shots.gd` 加三条点击链自检（点楼开详情 / 点「建」进入筹建 / 点停摆楼看到原因，照 `tests/dev/equip_items_shot.gd` 的做法用 `Viewport.push_input`），全 `[OK]`；六个单测套件仍绿；棘轮 `[PASS]`。
 
-### O3【中】字号与密度整体提档（五个视图一起）
+### O3【强】字号与密度整体提档（五个视图一起；O2 之前先把字放大）
 
-正文、行内数值、按钮字号提到设计语言的正文档；组织页卡片去掉底部裁切（可滚动或自适应高度）；按钮文案统一（任命类一律「任命」、撤下类一律「撤下」，具体用词按 [命名与数值口径](../../../设计/命名与数值口径.md)）。验收：五张图重出 + 与改前并排的对照图；单测全绿。
+**已核实的事实**（主协调读码与看图，2026-11-28）：
+
+- 现状图：`F:\VSCode\stickworld\.temp\org-civic\temp\shots_org\01_org.png` ~ `05_overview.png`（1920×1080）。通病：正文 11~13 号、
+  按钮 13 号；组织页槽位说明被省略号截断、按钮「操作 / 放人 / 撤…」混用；生产页「缺原料」标签与「操作」按钮文字叠在一起、按钮文案被截。
+- 面板是 `stick-world/modules/economy/ui/settlement_panel.gd`（`extends StickWindow`，`window_size = Vector2(1500, 880)`，FLOATING）：
+  顶部操作区 → 门控页签条 → 滚动页面 → 页脚。五个视图各是一个 `build(panel, parent)` 静态装配函数（`settlement_view_org /
+  production / city / stock / overview.gd`）；卡片与行在 `settlement_org_head / org_side / slot_row / person_row / stock_line /
+  line_rows / city_strip / cutaway / queue_bar.gd`。
+- 字号阶梯集中定义：`settlement_type.gd` 的 `SIZES = [18, 15, 13, 11]`（面板标题 / 卡片标题 / 正文 / 辅助）、`BTN_FS = 13`、
+  `DANGER_FS = 14`、`BTN_H = 26`；自绘文字（`settlement_draw.gd` 的 `Draw.text*`）用同值的 `FS_TITLE / FS_CARD / FS_BODY / FS_AUX`，
+  另有不少处直接写 `StickTokens.FONT_TINY`（11）。行高、列宽等常量是按这套小字号定的（如组织页的 `COL_MIN = 196`）。
+- 全局字号 Token（`stick-world/modules/ui_global/scripts/theme/stick_tokens.gd`）：`FONT_TITLE 24 / FONT_HUD 17 / FONT_BODY 15 /
+  FONT_SECTION 14 / FONT_HINT 12 / FONT_TINY 11`，`ROW_H 36`、`PAD_X 12`、`PAD_Y 6`。
+  设计依据：[01-设计语言](../../../设计/UI/01-设计语言.md)（稀疏、字大、微观层级只显示个体相关信息）。
+- 验收台 `tests/dev/settlement_view_shots.tscn`：五个视图各出一张 1920×1080，不驱动鼠标。单测六个套件见「工位与通用事实」；
+  合规单测的范本：`tests/unit/test_inventory_ui_tokens.gd`（遍历可见控件查字号与皮肤）。
+
+**目标**：
+
+- 字号阶梯对齐全局 Token：面板标题 `FONT_TITLE`、卡片标题 `FONT_HUD`（粗）、正文 `FONT_BODY`、辅助与提示 `FONT_HINT`；
+  按钮 `FONT_BODY`、危险按钮 `FONT_HUD`。`settlement_type.SIZES` 与 `settlement_draw.FS_*` 改成直接引用 `StickTokens` 的常量
+  （两处同值，但不再各写一份数字）；`modules/economy/ui/` 里不再出现 `FONT_TINY`。
+- 行与按钮跟着字号长高（按钮高度 = 字的行高 + 上下 `PAD_Y`；行高按各视图自定，不低于 `ROW_H`，取值与理由写进注释）。
+- 放不下就减密度，不许靠缩小字或截字解决：说明性文字（槽位的技能要求、工序说明一类）在行里只留一句话的要点，完整的移到悬停详情；
+  卡片的列宽下限按新字号重定；页面区的滚动照旧。
+- 五个视图里不出现：文字被父节点裁掉、两个控件的文字相叠、按钮文案被省略号截断（单行列表的名称列允许截断，且悬停能看全文）。
+- 按钮文案统一：任命类一律「任命」、撤下类一律「撤下」（现在混用「操作 / 放人 / 撤…」）；「操作」这种看不出动作的词换成具体动词。
+  用词依据 [命名与数值口径](../../../设计/命名与数值口径.md)（通用描述性称谓）。
+
+**做法约束**：数据只经 `EconomyAPI`；不改面板的装配方式（不做场景化重做）；不动建造页的信息结构（那是 O2）；布局数值从 Token 取。
+**先写合规单测再改**（验收第 1 条），让它在现状上先红。每修完一个视图单独提交一次（提交信息带视图名），全做完再写回执。
+
+**验收**：
+
+1. 新单测 `stick-world/tests/unit/test_settlement_ui_tokens.gd`（登记进 `tests/batch_runner.gd`）：用 `EconomyAPI.load_demo()` 造完全体
+   样板经济，把面板五个页签各建一遍，逐页断言——可见 `Label` 的字号 ≥ `FONT_HINT`；末段是 `Title` / `Name` / `Value` 这类正文名的
+   ≥ `FONT_BODY`；可见按钮的字号 ≥ `FONT_BODY` 且文字不以省略号结尾；每个可见控件的矩形不超出它所在卡片 / 页面区的可视矩形
+   （页脚提示、滚动区里滚出去的不算）。每条断言把违例的节点路径列进失败信息。
+2. 五张图重出 + 与改前并排的对照图（动手前先把现有的五张图另存到 `temp/shots_org_before/`）。主协调与创始人看图。
+3. 六个单测套件与新套件全绿；`python tools/file_size_ratchet.py` `[PASS]`；`python tools/audit_deps.py` `[PASS]`。
+
+**收尾**：提交 `feat(economy): 聚落面板字号与密度提档——阶梯对齐全局 Token、行与按钮跟着长高、按钮文案统一`；回执追加到
+`docs/项目/交接/五线回执-组织与城建UI.md`（≤15 行：单测原始输出、图的完整绝对路径、每个视图做了什么取舍、没做的）。
 
 ### O4【中】主管制 + 筹建读条
 

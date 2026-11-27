@@ -1,24 +1,18 @@
 <script setup>
 import { computed, ref, watch, onMounted, onBeforeUnmount } from "vue";
-import { S, RES, ORG_PANELS, ARTS, circ, person, membersOf, idle, feed, slotCandidates,
+import { S, ORG_PANELS, ARTS, circ, person, membersOf, idle, slotCandidates,
          createBlocked, startOrgTask, slotCap, slotArt, commonArts, orgLeader, orgLeadSlot,
          postTitle, putPerson, pullPersons, pullPerson, putBest, toggleMobilized,
          select, stallInfo, wipOf } from "../sim.js";
 
-/* 组织中控台＝大弹窗：一屏收拢该组织全部控件（多页签）。点组织卡头开概览；
-   点槽位开「人员与职位」并选中该职；× / Esc / 点遮罩关闭 */
+/* 组织中控台：只装本组织特异性的控制与报表（城市级通用数据/控件不进来——资源流水看仓库页、
+   施工队列看建筑页、事件看底部流）。单页铺开，不设页签；弹窗尺寸随内容收放
+   （width: fit-content / height: auto，上限 92vw×90vh） */
 const org = computed(() => (S.sel && S.orgs[S.sel]) || null);
-const TABS = [["overview", "概览"], ["staff", "人员与职位"], ["orders", "运行指令"],
-              ["report", "报表"], ["tree", "下辖组织"]];
-const tab = ref("overview");
 const postFn = ref("");
 const firstFn = computed(() => org.value ? (Object.keys(org.value.slots)[0] || "") : "");
-watch(() => S.sel, () => {
-  tab.value = S.selSlot ? "staff" : "overview";
-  postFn.value = S.selSlot || "";
-}, { immediate: true });
-watch(() => S.selSlot, fn => { if (fn) { tab.value = "staff"; postFn.value = fn; } });
-watch(tab, t => { if (t === "staff" && !postFn.value) postFn.value = firstFn.value; });
+watch(() => S.sel, () => { postFn.value = S.selSlot || firstFn.value; }, { immediate: true });
+watch(() => S.selSlot, fn => { if (fn) postFn.value = fn; });
 watch(org, () => { if (postFn.value && !org.value?.slots[postFn.value]) postFn.value = firstFn.value; });
 function close() { select(null); }
 function onKey(e) { if (e.key === "Escape" && org.value) close(); }
@@ -57,7 +51,7 @@ const postFound = computed(() => {
 });
 function assign(pid) {
   if (!org.value || !cur.value) return;
-  if (slotFull.value) { feed(`「${cur.value.fn}」坑位已满`, "bad"); return; }
+  if (slotFull.value) return;
   putPerson(org.value.id, cur.value.fn, pid);
 }
 function swapIn(pid) {
@@ -65,14 +59,11 @@ function swapIn(pid) {
   pullPersons(org.value.id, cur.value.fn);
   putPerson(org.value.id, cur.value.fn, pid);
 }
-function autoPick() {
-  if (org.value && cur.value) putBest(org.value.id, cur.value.fn);
-}
+function autoPick() { if (org.value && cur.value) putBest(org.value.id, cur.value.fn); }
 const capText = row => row.sl.def.homog
   ? `${row.sl.persons.length}/${slotCap(org.value, row.sl)}`
   : (row.sl.persons.length ? `${row.sl.persons.length}人` : "");
 const postPersons = sl => sl.persons.map(pid => person(pid)).filter(Boolean);
-/* 编制摘要用：岗位称谓聚合（同一称谓合并 ×N） */
 function compactNames(sl, fn) {
   const m = new Map();
   for (const pid of sl.persons) {
@@ -82,20 +73,18 @@ function compactNames(sl, fn) {
   return [...m].map(([t, c]) => c > 1 ? `${t}×${c}` : t).join("、");
 }
 
-/* 概览 */
+/* 长官（机构槽的桥梁代表） */
 const leader = computed(() => org.value ? orgLeader(org.value.id) : null);
 const fnOfLead = o => {
   const lead = o ? orgLeadSlot(o) : null;
   return lead ? (Object.keys(o.slots).find(k => o.slots[k] === lead) || "") : "";
 };
-const leaderFn = computed(() => fnOfLead(org.value));
-const leaderLabel = computed(() => leader.value ? postTitle(org.value, leaderFn.value, leader.value) : "");
-const children = computed(() => org.value ? Object.entries(org.value.slots)
-  .filter(([, sl]) => sl.institution && S.orgs[sl.institution])
-  .map(([fn, sl]) => ({ fn, o: S.orgs[sl.institution] })) : []);
-const hallDuty = fn => {
+const leaderLabel = computed(() => leader.value ? postTitle(org.value, fnOfLead(org.value), leader.value) : "");
+
+/* 本组织适用范围的在岗判断（人员顶岗或机构入驻有在编，机构入驻即算在岗） */
+const slotDuty = fn => {
   const o = org.value;
-  if (!o || o.kind !== "hall") return false;
+  if (!o) return false;
   const sl = o.slots[fn];
   return !!sl && (sl.persons.length > 0 ||
     (sl.institution && S.orgs[sl.institution] && membersOf(S.orgs[sl.institution]) > 0));
@@ -104,7 +93,7 @@ const milStaffed = computed(() => Object.values(S.orgs).some(o =>
   o.template === "常备军" ? o.slots["军事"].persons.length > 0 : false)
   || !!S.orgs.o01?.slots["军事"]?.persons.length);
 
-/* 运行指令：通用面板 + 市政厅职能 + 训练营 */
+/* 本组织专属运行指令：市政厅＝军事动员/行政人事；其余模板走 ORG_PANELS；训练营走受训面板 */
 const panels = computed(() => org.value ? (ORG_PANELS[org.value.template] || []) : []);
 function choicesOf(o, opt) {
   if (opt.key !== "库存目标") return opt.choices;
@@ -120,20 +109,14 @@ const P = computed(() => S.personnel || { auto: "开", adjust: "开" });
 function toggleP(key) {
   if (!S.personnel) S.personnel = { auto: "开", adjust: "开" };
   S.personnel[key] = S.personnel[key] === "关" ? "开" : "关";
-  feed(key === "auto" ? `自动补员：${S.personnel[key]}` : `人事调剂：${S.personnel[key]}`,
-       S.personnel[key] === "开" ? "good" : "warn");
 }
-const INTAKE = ["原木", "铁矿", "农作物"];
-function toggleIntake(r) {
-  S.intake[r] = !S.intake[r];
-  feed(`${r} 收货${S.intake[r] ? "开" : "关"}（与仓库页同源）`, S.intake[r] ? "good" : "warn");
-}
-const engOrg = computed(() => Object.values(S.orgs).find(o => o.template === "工程队") || null);
-const sciOrg = computed(() => Object.values(S.orgs).find(o => o.template === "科研院") || null);
+const isHall = computed(() => org.value?.kind === "hall");
+const isHR = computed(() => org.value?.template === "人事局");
+const showMil = computed(() => isHall.value && slotDuty("军事"));
+const showHR = computed(() => (isHall.value && slotDuty("行政")) || isHR.value);
 const traineeId = computed({
   get: () => org.value?.settings["受训组织"] || "",
-  set: v => { if (org.value) { org.value.settings["受训组织"] = v;
-    if (v && S.orgs[v]) feed(`${org.value.name} 接收 ${S.orgs[v].name} 整编制受训`, "good"); } },
+  set: v => { if (org.value) org.value.settings["受训组织"] = v; },
 });
 const traineeOrg = computed(() => {
   const id = org.value?.settings["受训组织"];
@@ -141,8 +124,7 @@ const traineeOrg = computed(() => {
 });
 const goal = computed({
   get: () => org.value?.settings["训练目标"] || "属性·cft",
-  set: v => { if (org.value) { org.value.settings["训练目标"] = v; org.value.trainProg = 0;
-    feed(`${org.value.name} 改训练目标：${v.replace("属性·", "").replace("技能·", "")}（进度重置）`, "warn"); } },
+  set: v => { if (org.value) { org.value.settings["训练目标"] = v; org.value.trainProg = 0; } },
 });
 const goalOk = computed(() => {
   const g = goal.value;
@@ -150,24 +132,20 @@ const goalOk = computed(() => {
   const camp = org.value;
   return (camp?.slots["教官"].persons || []).some(pid => person(pid)?.skills.includes(g.slice(3)));
 });
+const hasOrders = computed(() => showMil.value || showHR.value || panels.value.length
+  || org.value?.template === "训练营");
 
-/* 报表 */
-const resRows = computed(() => RES.map(r => ({ r, v: S.res[r] || 0, rate: S.rates[r] || 0 })));
+/* 本组织报表（只吃本组织数据：编制/工序/在制；城市级资源与施工队列不进来） */
 const slotState = row => {
   const sl = row.sl;
   if (sl.institution) return "机构入驻";
   if (!sl.persons.length) return "空缺";
-  if (sl.def.step !== undefined && rowArt(sl) && !sl.persons.some(pid => person(pid)?.skills.includes(rowArt(sl))))
+  const art = org.value?.steps?.[sl.def.step]?.art;
+  if (sl.def.step !== undefined && art && !sl.persons.some(pid => person(pid)?.skills.includes(art)))
     return "缺手艺";
   if (sl.def.req && !org.value?.bldg) return "缺建筑";
   return "在岗";
 };
-function rowArt(sl) { return org.value?.steps?.[sl.def.step]?.art || ""; }
-const feedRows = computed(() => {
-  const o = org.value; if (!o) return [];
-  const hit = S.feed.filter(f => f.text.includes(o.name));
-  return (hit.length ? hit : S.feed).slice(-14).reverse();
-});
 
 /* 下辖组织树 */
 function descendants(id, depth = 0, out = []) {
@@ -180,6 +158,8 @@ function descendants(id, depth = 0, out = []) {
   return out;
 }
 const treeRows = computed(() => org.value ? descendants(org.value.id) : []);
+/* 职位板列数随槽数（1~3 列）——弹窗宽度跟着内容走，不硬撑 */
+const postCols = computed(() => Math.min(3, Math.max(1, postSlots.value.length)));
 </script>
 
 <template>
@@ -191,198 +171,115 @@ const treeRows = computed(() => org.value ? descendants(org.value.id) : []);
         <span class="csub">
           在编 {{ membersOf(org) }}{{ org.bldg ? " · 驻" + org.bldg.b + circ(org.bldg.idx)
             : (org.bldgType ? " · 缺" + org.bldgType : "") }}
-          {{ leader ? " · 长官 " + leaderLabel : "" }}
+          {{ leaderLabel ? " · 长官 " + leaderLabel : "" }}
         </span>
         <span v-if="stallInfo(org)" class="stall" :title="stallInfo(org)">⏸ 停摆</span>
         <button class="cx" title="关闭（Esc）" @click="close">×</button>
       </div>
-      <div class="cbody">
-        <nav class="ctabs">
-          <button v-for="[k, n] in TABS" :key="k" :class="{ on: tab === k }" @click="tab = k">{{ n }}</button>
-          <div class="tabsfoot">组织中控台——全部控件在此收拢；Esc 关闭</div>
-        </nav>
-        <section class="cpage">
-          <!-- ── 概览 ── -->
-          <template v-if="tab === 'overview'">
-            <div class="kpis">
-              <div class="kpi"><div class="kv">{{ membersOf(org) }}</div><div class="kl">在编</div></div>
-              <div class="kpi"><div class="kv">{{ postSlots.filter(r => r.sl.persons.length || r.sl.institution).length }}/{{ postSlots.length }}</div><div class="kl">岗位到位</div></div>
-              <div class="kpi"><div class="kv">{{ org.settings["兵役制度"] || (org.kind === "hall" ? (S.mobilized ? "战备" : "平时") : "—") }}</div><div class="kl">运行状态</div></div>
-              <div class="kpi"><div class="kv">{{ leaderLabel || "空缺" }}</div><div class="kl">长官</div></div>
+      <div class="cpage">
+        <!-- ① 职位板＋任免：本组织全部职位，点卡看任免 -->
+        <div class="toprow">
+          <div class="posts" :style="{ gridTemplateColumns: 'repeat(' + postCols + ', 176px)' }">
+            <div v-for="row in postSlots" :key="row.fn" class="post"
+                 :class="{ on: postFn === row.fn, empty: !row.sl.persons.length && !row.sl.institution }"
+                 @click="postFn = row.fn">
+              <div class="ph">
+                <i class="posdot" :class="'p-' + (row.sl.def.pos || 'run')"></i>
+                <b>{{ row.sl.def.lead ? "★" : "" }}{{ row.fn }}</b>
+                <span class="pcap">{{ capText(row) }}</span>
+              </div>
+              <div class="pbody">
+                <template v-if="row.sl.institution">
+                  <span class="instchip">{{ S.orgs[row.sl.institution]?.name || "?" }}</span>
+                  <span class="dim">{{ orgLeader(row.sl.institution)?.name || "缺长官" }}</span>
+                </template>
+                <template v-else-if="row.sl.persons.length">
+                  <span v-for="p in postPersons(row.sl)" :key="p.id" class="pname">{{ postTitle(org, row.fn, p) }}</span>
+                </template>
+                <span v-else class="dim">空缺</span>
+              </div>
             </div>
-            <div class="sec">
-              <div class="sk">编制摘要</div>
-              <div class="chipsrow">
-                <div v-for="row in postSlots" :key="row.fn" class="minibar">
-                  <span class="mbn">{{ row.sl.def.lead ? "★" : "" }}{{ row.fn }}</span>
-                  <span class="mbv">{{ row.sl.institution ? (S.orgs[row.sl.institution]?.name || "?")
-                    : row.sl.persons.length ? compactNames(row.sl, row.fn)
-                    : "空缺" }}</span>
+          </div>
+          <div class="postdetail" v-if="cur">
+            <div class="pdhead">{{ cur.sl.def.lead ? "★" : "" }}{{ cur.fn }}
+              <span class="dim">{{ { must: "必须岗", semi: "半必须", gain: "增益岗" }[cur.sl.def.pos] || "常规岗" }}</span>
+            </div>
+            <div class="pdrole">{{ cur.sl.def.role || "" }}</div>
+            <div class="pdsec" v-if="occ.length">
+              <div class="pdkey">任职者（{{ occ.length }}{{ cur.sl.def.homog ? " / " + slotCap(org, cur.sl) : "" }}）</div>
+              <div v-for="p in occ" :key="p.id" class="occ">
+                <b>{{ postTitle(org, cur.fn, p) }}</b>
+                <span class="badges"><span v-for="a in extra(p)" :key="a" class="badge">{{ a }}</span></span>
+                <span class="cattr">{{ attrStr(p) }}</span>
+                <button class="sw" title="撤出此人（单独撤，不动同槽其他人）"
+                        @click="pullPerson(org.id, cur.fn, p.id)">撤</button>
+              </div>
+              <button @click="pullPersons(org.id, cur.fn)">全员撤出</button>
+            </div>
+            <div class="pdsec" v-if="instOrg">
+              <div class="pdkey">机构入驻：{{ instOrg.name }}（在编 {{ membersOf(instOrg) }}）</div>
+              <div class="pdrole">组织长官：{{ instLeader ? instLeaderLabel
+                : (instLeadSlot?.institution ? "由 " + (S.orgs[instLeadSlot.institution]?.name || "下级机构") + " 顶替" : "岗空缺")
+              }}——本组织在上级槽位中的代表（桥梁）</div>
+              <button @click="select(instOrg.id)">进入该组织</button>
+            </div>
+            <div class="pdsec" v-if="!instOrg">
+              <div class="pdkey">委任候选{{ reqArt ? "（需「" + reqArt + "」，不会者不列）" : "" }}</div>
+              <div class="pdbtns">
+                <button :disabled="slotFull || !idle().length" @click="autoPick">自动委任最合适</button>
+              </div>
+              <div class="cands" v-if="cands.length">
+                <div v-for="p in cands" :key="p.id" class="cand" :title="attrStr(p)" @click="assign(p.id)">
+                  <span class="cname">{{ p.name }}</span>
+                  <span class="badges"><span v-for="a in extra(p)" :key="a" class="badge">{{ a }}</span></span>
+                  <span class="go">委任</span>
+                  <button v-if="occ.length && !slotFull" class="sw" title="清空本槽并委任此人"
+                          @click.stop="swapIn(p.id)">换</button>
                 </div>
               </div>
+              <div v-else class="pdrole">{{ reqArt ? `无待业者会「${reqArt}」——练人或等对口移民` : "无待业者" }}</div>
             </div>
-            <div class="sec" v-if="org.kind === 'hall'">
-              <div class="sk">七职能在岗</div>
-              <div class="dutygrid">
-                <div v-for="[fn, title] in Object.entries({ '军事': '动员官', '行政': '行政官', '生产': '生产官', '运输': '运输官', '教育': '教育官', '情报': '情报官' })"
-                     :key="fn" class="duty" :class="{ off: !hallDuty(fn) }">
-                  <b>{{ fn }}</b><span>{{ hallDuty(fn) ? title + "在岗" : "空缺" }}</span>
+            <div class="pdsec" v-if="postFound">
+              <div class="pdkey">由此岗筹建</div>
+              <template v-if="postFound.task">
+                <div class="tprog">筹建{{ postFound.task.name }} {{ Math.floor(100 * postFound.task.prog / postFound.task.need) }}%</div>
+              </template>
+              <template v-else>
+                <div class="pdbtns">
+                  <button v-for="nm in postFound.names" :key="nm"
+                          :disabled="!postFound.staffed || !!createBlocked(nm)"
+                          :title="createBlocked(nm) || (postFound.staffed ? nm + '——读条 3 时建成，经办人转任主管' : '槽内先放人')"
+                          @click="startOrgTask(org.id, cur.fn, nm)">＋{{ nm }}</button>
                 </div>
-              </div>
+                <div v-if="!postFound.staffed" class="pdrole">槽内先放人，才能由其筹建子组织</div>
+              </template>
             </div>
-            <div class="sec" v-if="children.length">
-              <div class="sk">下辖机构</div>
-              <div v-for="c in children" :key="c.fn" class="childrow">
-                <span class="cfn">{{ c.fn }}</span>
-                <b>{{ c.o.name }}</b>
-                <span class="dim">在编 {{ membersOf(c.o) }}</span>
-                <button class="mini" @click="select(c.o.id)">进入</button>
-              </div>
-            </div>
-            <div class="sec" v-if="stallInfo(org)">
-              <div class="sk">告警</div>
-              <div class="warnbox">{{ stallInfo(org) }}</div>
-            </div>
-          </template>
+          </div>
+        </div>
 
-          <!-- ── 人员与职位（TW3K 式职位板） ── -->
-          <template v-else-if="tab === 'staff'">
-            <div class="staffwrap">
-              <div class="posts">
-                <div v-for="row in postSlots" :key="row.fn" class="post"
-                     :class="{ on: postFn === row.fn, empty: !row.sl.persons.length && !row.sl.institution }"
-                     @click="postFn = row.fn">
-                  <div class="ph">
-                    <i class="posdot" :class="'p-' + (row.sl.def.pos || 'run')"></i>
-                    <b>{{ row.sl.def.lead ? "★" : "" }}{{ row.fn }}</b>
-                    <span class="pcap">{{ capText(row) }}</span>
-                  </div>
-                  <div class="pbody">
-                    <template v-if="row.sl.institution">
-                      <span class="instchip">{{ S.orgs[row.sl.institution]?.name || "?" }}</span>
-                      <span class="dim">{{ orgLeader(row.sl.institution)?.name || "缺长官" }}</span>
-                    </template>
-                    <template v-else-if="row.sl.persons.length">
-                      <span v-for="p in postPersons(row.sl)" :key="p.id" class="pname">{{ postTitle(org, row.fn, p) }}</span>
-                    </template>
-                    <span v-else class="dim">空缺</span>
-                  </div>
-                </div>
+        <!-- ② 本组织专属运行指令（城市级通用控制不进来） -->
+        <div class="sec">
+          <div class="sk">运行指令</div>
+          <div class="orders">
+            <div v-if="showMil" class="ord">
+              <div class="ok">军事 · 动员官</div>
+              <div class="pdbtns">
+                <button :class="{ on: S.mobilized }" :disabled="!milStaffed"
+                        :title="milStaffed ? '战备＝全体产率减半' : '动员官在编才能动员'"
+                        @click="toggleMobilized()">{{ S.mobilized ? "解除动员" : "动员" }}</button>
               </div>
-              <!-- 职位详情：任免 -->
-              <div class="postdetail" v-if="cur">
-                <div class="pdhead">{{ cur.sl.def.lead ? "★" : "" }}{{ cur.fn }}
-                  <span class="dim">{{ { must: "必须岗", semi: "半必须", gain: "增益岗" }[cur.sl.def.pos] || "常规岗" }}</span>
-                </div>
-                <div class="pdrole">{{ cur.sl.def.role || "" }}</div>
-                <div class="pdsec" v-if="occ.length">
-                  <div class="pdkey">任职者（{{ occ.length }}{{ cur.sl.def.homog ? " / " + slotCap(org, cur.sl) : "" }}）</div>
-                  <div v-for="p in occ" :key="p.id" class="occ">
-                    <b>{{ postTitle(org, cur.fn, p) }}</b>
-                    <span class="badges"><span v-for="a in extra(p)" :key="a" class="badge">{{ a }}</span></span>
-                    <span class="cattr">{{ attrStr(p) }}</span>
-                    <button class="sw" title="撤出此人（单独撤，不动同槽其他人）"
-                            @click="pullPerson(org.id, cur.fn, p.id)">撤</button>
-                  </div>
-                  <button @click="pullPersons(org.id, cur.fn)">全员撤出</button>
-                </div>
-                <div class="pdsec" v-if="instOrg">
-                  <div class="pdkey">机构入驻：{{ instOrg.name }}（在编 {{ membersOf(instOrg) }}）</div>
-                  <div class="pdrole">组织长官：{{ instLeader ? instLeaderLabel
-                    : (instLeadSlot?.institution ? "由 " + (S.orgs[instLeadSlot.institution]?.name || "下级机构") + " 顶替" : "岗空缺")
-                  }}——本组织在上级槽位中的代表（桥梁）</div>
-                  <button @click="select(instOrg.id)">进入该组织</button>
-                </div>
-                <div class="pdsec" v-if="!instOrg">
-                  <div class="pdkey">委任候选{{ reqArt ? "（本槽需「" + reqArt + "」——不会者不列）" : "" }}</div>
-                  <div class="pdbtns">
-                    <button :disabled="slotFull || !idle().length" @click="autoPick">自动委任最合适</button>
-                  </div>
-                  <div class="cands" v-if="cands.length">
-                    <div v-for="p in cands" :key="p.id" class="cand" :title="attrStr(p)" @click="assign(p.id)">
-                      <span class="cname">{{ p.name }}</span>
-                      <span class="badges"><span v-for="a in extra(p)" :key="a" class="badge">{{ a }}</span></span>
-                      <span class="go">委任</span>
-                      <button v-if="occ.length && !slotFull" class="sw" title="清空本槽并委任此人"
-                              @click.stop="swapIn(p.id)">换</button>
-                    </div>
-                  </div>
-                  <div v-else class="pdrole">{{ reqArt ? `无待业者会「${reqArt}」——练人或等对口移民` : "无待业者" }}</div>
-                </div>
-                <div class="pdsec" v-if="postFound">
-                  <div class="pdkey">由此岗筹建</div>
-                  <template v-if="postFound.task">
-                    <div class="tprog">筹建{{ postFound.task.name }} {{ Math.floor(100 * postFound.task.prog / postFound.task.need) }}%</div>
-                  </template>
-                  <template v-else>
-                    <div class="pdbtns">
-                      <button v-for="nm in postFound.names" :key="nm"
-                              :disabled="!postFound.staffed || !!createBlocked(nm)"
-                              :title="createBlocked(nm) || (postFound.staffed ? nm + '——读条 3 时建成，经办人转任主管' : '槽内先放人')"
-                              @click="startOrgTask(org.id, cur.fn, nm)">＋{{ nm }}</button>
-                    </div>
-                    <div v-if="!postFound.staffed" class="pdrole">槽内先放人，才能由其筹建子组织</div>
-                  </template>
-                </div>
-              </div>
+              <div class="pdrole">耕战一体：平时生产、战时皆兵——战备期全体产率减半</div>
             </div>
-          </template>
-
-          <!-- ── 运行指令 ── -->
-          <template v-else-if="tab === 'orders'">
-            <template v-if="org.kind === 'hall'">
-              <div class="sec" v-if="hallDuty('军事')">
-                <div class="sk">军事 · 动员官</div>
-                <div class="pdbtns">
-                  <button :class="{ on: S.mobilized }" :disabled="!milStaffed"
-                          :title="milStaffed ? '战备＝全体产率减半' : '动员官在编才能动员'"
-                          @click="toggleMobilized()">{{ S.mobilized ? "解除动员" : "动员" }}</button>
-                </div>
-                <div class="pdrole">耕战一体：平时生产、战时皆兵——战备期全体产率减半；常备军成立前也照样能动员</div>
+            <div v-if="showHR" class="ord">
+              <div class="ok">人事 · 行政官</div>
+              <div class="pdbtns">
+                <button :class="{ on: P.auto !== '关' }" @click="toggleP('auto')">自动补员 · {{ P.auto }}</button>
+                <button :class="{ on: P.adjust !== '关' }" @click="toggleP('adjust')">人事调剂 · {{ P.adjust }}</button>
               </div>
-              <div class="sec" v-if="hallDuty('行政')">
-                <div class="sk">行政 · 人事</div>
-                <div class="pdbtns">
-                  <button :class="{ on: P.auto !== '关' }" @click="toggleP('auto')">自动补员 · {{ P.auto }}</button>
-                  <button :class="{ on: P.adjust !== '关' }" @click="toggleP('adjust')">人事调剂 · {{ P.adjust }}</button>
-                </div>
-                <div class="pdrole">行政槽在编＝基础补员一岗；人事局在编补得更勤（在编越多越勤）。关掉＝完全手动派工</div>
-              </div>
-              <div class="sec" v-if="hallDuty('生产')">
-                <div class="sk">生产 · 建造</div>
-                <div class="pdbtns" v-if="engOrg">
-                  <button v-for="c in ((ORG_PANELS['工程队'] || [])[0]?.choices || [])" :key="c[0]"
-                          :class="{ on: engOrg.settings['自动扩建'] === c[0] }"
-                          @click="choose(engOrg, ORG_PANELS['工程队'][0], c[0])">自动扩建 · {{ c[0] }}</button>
-                </div>
-                <div class="pdrole">{{ engOrg ? "工程队自动扩建（与工程队面板同源）：仓库近满自动排队新仓"
-                  : "构筑工程队后可设自动扩建；三线产能靠采集/制造中心下辖的队坊" }}</div>
-              </div>
-              <div class="sec" v-if="hallDuty('运输')">
-                <div class="sk">运输 · 收货政策</div>
-                <div class="pdbtns">
-                  <button v-for="r in INTAKE" :key="r" :class="{ on: S.intake[r] }"
-                          @click="toggleIntake(r)">{{ r }}{{ S.intake[r] ? "·收货" : "·停收" }}</button>
-                </div>
-                <div class="pdrole">仓库收货开关（与仓库页同一状态）：产出先堆产地，开的线才回运——某类满仓不堵别的</div>
-              </div>
-              <div class="sec" v-if="hallDuty('教育')">
-                <div class="sk">教育 · 研究</div>
-                <div class="pdbtns" v-if="sciOrg">
-                  <button v-for="c in ((ORG_PANELS['科研院'] || [])[0]?.choices || [])" :key="c[0]"
-                          :class="{ on: sciOrg.settings['选题'] === c[0] }"
-                          @click="choose(sciOrg, ORG_PANELS['科研院'][0], c[0])">选题 · {{ c[0] }}</button>
-                </div>
-                <div class="pdrole">{{ sciOrg ? "科研院选题（与科研院面板同源）" : "构筑科研院后可设选题方向" }}</div>
-              </div>
-              <div class="sec" v-if="hallDuty('情报')">
-                <div class="sk">情报 · 总览</div>
-                <div class="pdrole">情报链在岗——一站式总览按情报速度更新（文书要真的运回市政厅）；停更即陈旧</div>
-              </div>
-            </template>
-            <!-- 组织专属运行指令（ORG_PANELS） -->
-            <div class="sec" v-for="opt in panels" :key="opt.key">
-              <div class="sk">{{ opt.key }}</div>
+              <div class="pdrole">行政槽在编＝基础补员一岗；人事局在编补得更勤（在编越多越勤）</div>
+            </div>
+            <div v-for="opt in panels" :key="opt.key" class="ord">
+              <div class="ok">{{ opt.key }}</div>
               <div class="pdbtns">
                 <button v-for="c in choicesOf(org, opt)" :key="c[0]"
                         :class="{ on: org.settings[opt.key] === c[0] }"
@@ -392,123 +289,78 @@ const treeRows = computed(() => org.value ? descendants(org.value.id) : []);
               </div>
               <div class="pdrole">{{ curDesc(org, opt) }}</div>
             </div>
-            <!-- 训练营（组织对组织受训） -->
-            <template v-if="org.template === '训练营'">
-              <div class="sec">
-                <div class="sk">受训组织（整只编制开过来受训）</div>
+            <div v-if="org.template === '训练营'" class="ord">
+              <div class="ok">受训组织与目标</div>
+              <div class="pdbtns">
                 <select v-model="traineeId" class="tsel">
-                  <option value="">选择编制组织…</option>
+                  <option value="">受训组织…</option>
                   <option v-for="x in S.order.filter(y => y !== org.id && S.orgs[y] && S.orgs[y].kind !== 'hall' && S.orgs[y].template !== '训练营')"
                           :key="x" :value="x">{{ S.orgs[x].name }}（在编 {{ membersOf(S.orgs[x]) }}）</option>
                 </select>
-                <div class="pdrole">教官 {{ org.slots["教官"].persons.length }} 人在编 · 速率 {{ 4 * org.slots["教官"].persons.length }} 点/时（100 点一结业；无教官停摆不丢进度）</div>
-                <div class="sk" style="margin-top:8px">训练目标（结业落到每名在编身上）</div>
                 <select v-model="goal" class="tsel">
                   <optgroup label="属性 +1（钳 0~10）">
                     <option v-for="[k, n] of ATTRS" :key="k" :value="'属性·' + k">{{ n }} +1</option>
                   </optgroup>
-                  <optgroup label="技能（全员习得；教官须会）">
+                  <optgroup label="技能（教官须会）">
                     <option v-for="a of ARTS" :key="a" :value="'技能·' + a">{{ a }}</option>
                   </optgroup>
                 </select>
-                <div class="pdrole" :class="{ bad: !goalOk }">{{ goalOk ? "目标可行" : "教官无人会该技能——先换教官或改目标" }}</div>
-                <div v-if="traineeOrg" class="trainrow">
-                  <span>{{ traineeOrg.name }} · 训练{{ ["Ⅰ","Ⅱ","Ⅲ","Ⅳ","Ⅴ","Ⅵ","Ⅶ","Ⅷ"][traineeOrg.trainLv - 1] || "—" }}</span>
-                  <div class="bar"><i :style="{ width: traineeOrg.trainProg + '%' }"></i></div>
-                  <span class="dim">{{ Math.floor(traineeOrg.trainProg) }}%</span>
-                </div>
               </div>
-            </template>
-            <div class="sec" v-if="org.template === '人事局'">
-              <div class="sk">人事 · 补员</div>
-              <div class="pdbtns">
-                <button :class="{ on: P.auto !== '关' }" @click="toggleP('auto')">自动补员 · {{ P.auto }}</button>
-                <button :class="{ on: P.adjust !== '关' }" @click="toggleP('adjust')">人事调剂 · {{ P.adjust }}</button>
+              <div class="pdrole" :class="{ bad: !goalOk }">{{ goalOk ? "目标可行" : "教官无人会该技能——先换教官或改目标" }}
+                · 教官 {{ org.slots["教官"].persons.length }} 人（{{ 4 * org.slots["教官"].persons.length }} 点/时，100 点结业）</div>
+              <div v-if="traineeOrg" class="trainrow">
+                <span>{{ traineeOrg.name }} · 训练{{ ["Ⅰ","Ⅱ","Ⅲ","Ⅳ","Ⅴ","Ⅵ","Ⅶ","Ⅷ"][traineeOrg.trainLv - 1] || "—" }}</span>
+                <div class="bar"><i :style="{ width: traineeOrg.trainProg + '%' }"></i></div>
+                <span class="dim">{{ Math.floor(traineeOrg.trainProg) }}%</span>
               </div>
-              <div class="pdrole">行政槽在编＝基础补员一岗；人事局在编补得更勤（在编越多越勤）</div>
             </div>
-            <div class="sec" v-if="!panels.length && org.kind !== 'hall' && org.template !== '训练营' && org.template !== '人事局'">
-              <div class="pdrole">本组织暂无专属运行指令（随机制补）——人员与职位、报表照常</div>
-            </div>
-          </template>
+            <div v-if="!hasOrders" class="pdrole">本组织暂无专属运行指令（随机制补）</div>
+          </div>
+        </div>
 
-          <!-- ── 报表 ── -->
-          <template v-else-if="tab === 'report'">
-            <div class="sec">
-              <div class="sk">编制表</div>
-              <table class="rep">
-                <thead><tr><th>岗位</th><th>类型</th><th>在编</th><th>编制</th><th>状态</th></tr></thead>
-                <tbody>
-                  <tr v-for="row in postSlots" :key="row.fn">
-                    <td>{{ row.sl.def.lead ? "★" : "" }}{{ row.fn }}</td>
-                    <td>{{ { must: "必须", semi: "半必须", gain: "增益" }[row.sl.def.pos] || "常规" }}</td>
-                    <td>{{ row.sl.institution ? "机构" : row.sl.persons.length }}</td>
-                    <td>{{ row.sl.def.homog ? slotCap(org, row.sl) : "—" }}</td>
-                    <td :class="{ bad: slotState(row) === '空缺' || slotState(row) === '缺手艺' }">{{ slotState(row) }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <div class="sec" v-if="org.steps.length">
-              <div class="sk">工序表</div>
-              <table class="rep">
-                <thead><tr><th>环节</th><th>设备</th><th>在编</th><th>在制</th><th>产出</th></tr></thead>
-                <tbody>
-                  <tr v-for="(st, i) in org.steps" :key="i">
-                    <td>{{ st.name }}</td>
-                    <td>{{ st.equip || "—" }}</td>
-                    <td>{{ (Object.values(org.slots).find(s => s.def.step === i)?.persons.length) ?? 0 }}</td>
-                    <td>{{ st.wip ? (wipOf(org)[st.wip] || 0).toFixed(1) : "—" }}</td>
-                    <td>{{ [st.inCity || st.altCity ? "入：" + Object.keys(st.inCity || st.altCity).join("/") : "",
-                             st.outCity ? "出：" + Object.keys(st.outCity).join("/") : "",
-                             st.wipIn ? "半成品：" + st.wipIn : ""].filter(Boolean).join(" ") }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <div class="sec">
-              <div class="sk">资源与净流</div>
-              <table class="rep">
-                <thead><tr><th>资源</th><th>库存</th><th>每时净流</th></tr></thead>
-                <tbody>
-                  <tr v-for="r in resRows" :key="r.r">
-                    <td>{{ r.r }}</td><td>{{ r.v.toFixed(1) }}</td>
-                    <td :class="{ bad: r.rate < -0.01, good: r.rate > 0.01 }">{{ r.rate.toFixed(2) }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <div class="sec">
-              <div class="sk">施工队列</div>
-              <div v-if="!S.buildOrders.length" class="pdrole">无在办建造单</div>
-              <div v-for="(bo, i) in S.buildOrders" :key="i" class="childrow">
-                <span class="cfn">{{ bo.kind === 'shell' ? '新座' : bo.kind === 'floor' ? '加层' : bo.item }}</span>
-                <b>{{ bo.b }}</b>
-                <span class="dim">{{ Math.floor(bo.done) }}/{{ bo.vol }}</span>
-                <span class="dim">环节 {{ bo.phases.filter(p => p.done >= p.vol).length }}/{{ bo.phases.length }}</span>
-              </div>
-            </div>
-            <div class="sec">
-              <div class="sk">事件</div>
-              <div v-for="(f, i) in feedRows" :key="i" class="evt" :class="f.cls">{{ f.text }}</div>
-            </div>
-          </template>
+        <!-- ③ 本组织报表：编制＋工序在制（不含全城资源/施工队列/事件流） -->
+        <div class="sec">
+          <div class="sk">本组织报表</div>
+          <table class="rep">
+            <thead><tr><th>岗位</th><th>类型</th><th>在编</th><th>编制</th><th>状态</th></tr></thead>
+            <tbody>
+              <tr v-for="row in postSlots" :key="row.fn">
+                <td>{{ row.sl.def.lead ? "★" : "" }}{{ row.fn }}</td>
+                <td>{{ { must: "必须", semi: "半必须", gain: "增益" }[row.sl.def.pos] || "常规" }}</td>
+                <td>{{ row.sl.institution ? "机构" : row.sl.persons.length }}</td>
+                <td>{{ row.sl.def.homog ? slotCap(org, row.sl) : "—" }}</td>
+                <td :class="{ bad: slotState(row) === '空缺' || slotState(row) === '缺手艺' }">{{ slotState(row) }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <table class="rep" v-if="org.steps.length" style="margin-top:8px">
+            <thead><tr><th>环节</th><th>设备</th><th>在编</th><th>在制</th><th>产出</th></tr></thead>
+            <tbody>
+              <tr v-for="(st, i) in org.steps" :key="i">
+                <td>{{ st.name }}</td>
+                <td>{{ st.equip || "—" }}</td>
+                <td>{{ (Object.values(org.slots).find(s => s.def.step === i)?.persons.length) ?? 0 }}</td>
+                <td>{{ st.wip ? (wipOf(org)[st.wip] || 0).toFixed(1) : "—" }}</td>
+                <td>{{ [st.inCity || st.altCity ? "入：" + Object.keys(st.inCity || st.altCity).join("/") : "",
+                         st.outCity ? "出：" + Object.keys(st.outCity).join("/") : "",
+                         st.wipIn ? "半成品：" + st.wipIn : ""].filter(Boolean).join(" ") }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
 
-          <!-- ── 下辖组织 ── -->
-          <template v-else-if="tab === 'tree'">
-            <div class="sec">
-              <div class="sk">组织树</div>
-              <div class="treerow root"><b>{{ org.name }}</b><span class="dim">L{{ org.tier }} · 在编 {{ membersOf(org) }}</span></div>
-              <div v-for="r in treeRows" :key="r.id" class="treerow" :style="{ paddingLeft: 16 + r.depth * 20 + 'px' }">
-                <span class="cfn">{{ r.fn }}</span>
-                <b>{{ r.o.name }}</b>
-                <span class="dim">L{{ r.o.tier }} · 在编 {{ membersOf(r.o) }}</span>
-                <button class="mini" @click="select(r.o.id)">进入</button>
-              </div>
-              <div v-if="!treeRows.length" class="pdrole">无下辖组织</div>
+        <!-- ④ 下辖组织（本组织子树） -->
+        <div class="sec" v-if="treeRows.length">
+          <div class="sk">下辖组织</div>
+          <div class="tree">
+            <div v-for="r in treeRows" :key="r.id" class="treerow" :style="{ paddingLeft: r.depth * 18 + 'px' }">
+              <span class="cfn">{{ r.fn }}</span>
+              <b>{{ r.o.name }}</b>
+              <span class="dim">L{{ r.o.tier }} · 在编 {{ membersOf(r.o) }}</span>
+              <button class="mini" @click="select(r.o.id)">进入</button>
             </div>
-          </template>
-        </section>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -517,51 +369,22 @@ const treeRows = computed(() => org.value ? descendants(org.value.id) : []);
 <style scoped>
 .cmask { position: fixed; inset: 0; background: #0008; z-index: 50;
          display: flex; align-items: center; justify-content: center; }
-.console { width: min(1180px, 94vw); height: min(820px, 90vh); display: flex; flex-direction: column;
+/* 尺寸随内容：宽度 fit-content（职位板＋详情决定），高度 auto（上限 90vh 滚动） */
+.console { display: flex; flex-direction: column; width: fit-content; max-width: 92vw; max-height: 90vh;
            background: var(--panel2); border: 1px solid var(--line2); border-radius: 10px;
            box-shadow: 0 18px 60px #000b; overflow: hidden; }
-.chead { display: flex; align-items: center; gap: 8px; padding: 8px 12px;
-         border-bottom: 1px solid var(--line); background: #1b2130; }
+.chead { display: flex; align-items: center; gap: 8px; padding: 8px 14px;
+         border-bottom: 1px solid var(--line); background: #1b2130; white-space: nowrap; }
 .chead .cname { font-weight: 700; font-size: 15px; }
 .chead .ctier { color: var(--dim); font-size: 11px; }
 .chead .csub { color: var(--dim); font-size: 11px; margin-left: 8px; }
 .chead .stall { color: var(--warn); font-size: 11px; }
-.chead .cx { margin-left: auto; font-size: 16px; padding: 0 10px; }
-.cbody { flex: 1; display: flex; min-height: 0; }
-.ctabs { flex: none; width: 148px; display: flex; flex-direction: column; gap: 2px;
-         padding: 8px 6px; border-right: 1px solid var(--line); background: #161b27; }
-.ctabs button { text-align: left; padding: 6px 10px; font-size: 12px; border-radius: 6px; }
-.ctabs button.on { background: #2c4d8f; border-color: #4368b8; color: #fff; }
-.tabsfoot { margin-top: auto; color: var(--faint); font-size: 9.5px; padding: 6px 4px; line-height: 1.5; }
-.cpage { flex: 1; overflow-y: auto; padding: 12px 16px 18px; }
-.kpis { display: flex; gap: 10px; margin-bottom: 10px; }
-.kpi { flex: 1; background: #1d2331; border: 1px solid var(--line); border-radius: 8px;
-       padding: 8px 12px; }
-.kpi .kv { font-size: 16px; font-weight: 700; }
-.kpi .kl { color: var(--dim); font-size: 10.5px; }
-.sec { margin: 10px 0 14px; }
-.sec .sk { font-size: 12px; font-weight: 600; margin-bottom: 5px; color: var(--fg); }
-.pdrole { color: var(--dim); font-size: 10.5px; margin: 3px 0; }
-.dim { color: var(--dim); font-size: 10.5px; }
-.chipsrow { display: flex; flex-wrap: wrap; gap: 4px 10px; }
-.minibar { display: inline-flex; align-items: baseline; gap: 5px; font-size: 11px;
-           background: #1d2331; border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; }
-.minibar .mbn { color: var(--dim); }
-.minibar .mbv { color: var(--fg); }
-.dutygrid { display: flex; flex-wrap: wrap; gap: 6px; }
-.duty { display: inline-flex; gap: 6px; align-items: baseline; font-size: 11px;
-        background: #1d2331; border: 1px solid var(--line); border-radius: 6px; padding: 3px 10px; }
-.duty.off { opacity: .5; border-style: dashed; }
-.childrow { display: flex; align-items: center; gap: 8px; font-size: 11.5px; padding: 3px 0;
-            border-bottom: 1px dashed var(--line); }
-.childrow .cfn { color: var(--dim); min-width: 56px; }
-.childrow button { margin-left: auto; }
-.warnbox { color: var(--warn); font-size: 11px; }
-/* 职位板 */
-.staffwrap { display: flex; gap: 12px; align-items: flex-start; }
-.posts { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.chead .cx { margin-left: 12px; font-size: 16px; padding: 0 10px; }
+.cpage { overflow-y: auto; padding: 12px 16px 16px; }
+.toprow { display: flex; gap: 14px; align-items: flex-start; }
+.posts { display: grid; gap: 8px; flex: none; }
 .post { background: #1d2331; border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px;
-        cursor: pointer; min-height: 54px; }
+        cursor: pointer; min-height: 52px; }
 .post:hover { border-color: var(--line2); }
 .post.on { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc) inset; }
 .post.empty { border-style: dashed; }
@@ -575,18 +398,19 @@ const treeRows = computed(() => org.value ? descendants(org.value.id) : []);
 .post .pbody { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px 6px; font-size: 11px; }
 .post .pname { color: var(--fg); }
 .instchip { background: var(--nest); color: #fff; border-radius: 8px; padding: 0 6px; font-size: 10px; }
-.postdetail { flex: none; width: 380px; background: #1a2030; border: 1px solid var(--line);
+.postdetail { flex: none; width: 330px; background: #1a2030; border: 1px solid var(--line);
               border-radius: 8px; padding: 10px 12px; }
 .pdhead { font-weight: 700; font-size: 13px; display: flex; gap: 8px; align-items: baseline; }
 .pdkey { font-size: 11px; font-weight: 600; margin: 7px 0 3px; }
-.pdbtns { display: flex; gap: 5px; flex-wrap: wrap; }
+.pdbtns { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+.pdsec { margin-top: 2px; }
 .occ { display: flex; align-items: center; gap: 6px; font-size: 11.5px; padding: 3px 0; }
 .occ .cattr { color: var(--faint); font-size: 10px; margin-left: auto; font-variant-numeric: tabular-nums; }
 .occ .sw { padding: 0 6px; font-size: 10px; }
 .badges { display: inline-flex; gap: 3px; flex-wrap: wrap; align-items: center; }
 .badge { font-size: 9.5px; line-height: 15px; padding: 0 5px; border-radius: 8px;
          border: 1px solid var(--line2); color: var(--flow); white-space: nowrap; }
-.cands { max-height: 190px; overflow-y: auto; margin-top: 4px; border: 1px solid var(--line);
+.cands { max-height: 168px; overflow-y: auto; margin-top: 4px; border: 1px solid var(--line);
          border-radius: 6px; padding: 2px; }
 .cand { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 5px;
         cursor: pointer; font-size: 11.5px; }
@@ -595,23 +419,23 @@ const treeRows = computed(() => org.value ? descendants(org.value.id) : []);
 .cand .go { color: var(--acc); font-size: 10.5px; opacity: .75; margin-left: auto; }
 .cand .sw { padding: 0 6px; font-size: 10px; }
 .tprog { color: var(--acc); font-size: 11px; }
-.tsel { max-width: 240px; font-size: 11px; }
+.tsel { max-width: 220px; font-size: 11px; }
 .trainrow { display: flex; align-items: center; gap: 8px; margin-top: 5px; font-size: 11.5px; }
 .trainrow .bar { flex: 1; }
-/* 报表 */
-.rep { width: 100%; border-collapse: collapse; font-size: 11px; }
+.sec { margin-top: 14px; }
+.sk { font-size: 12px; font-weight: 600; margin-bottom: 6px; color: var(--fg); }
+.orders { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px 16px; }
+.ord { background: #1d2331; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+.ord .ok { font-size: 11.5px; font-weight: 600; margin-bottom: 4px; }
+.pdrole { color: var(--dim); font-size: 10.5px; margin: 3px 0; line-height: 1.5; }
+.dim { color: var(--dim); font-size: 10.5px; }
+.rep { border-collapse: collapse; font-size: 11px; min-width: 560px; }
 .rep th { text-align: left; color: var(--dim); font-weight: 500; border-bottom: 1px solid var(--line);
-          padding: 3px 6px; }
-.rep td { padding: 2px 6px; border-bottom: 1px dashed #ffffff0a; font-variant-numeric: tabular-nums; }
+          padding: 3px 8px; }
+.rep td { padding: 2px 8px; border-bottom: 1px dashed #ffffff0a; font-variant-numeric: tabular-nums; }
 .rep td.bad { color: var(--warn); }
-.rep td.good { color: var(--good, #7fd8a8); }
-.evt { font-size: 10.5px; color: var(--dim); padding: 2px 0; }
-.evt.good { color: #9fd8b4; }
-.evt.bad { color: var(--bad); }
-.evt.warn { color: var(--warn); }
-/* 组织树 */
+.tree { display: flex; flex-direction: column; }
 .treerow { display: flex; align-items: center; gap: 8px; font-size: 11.5px; padding: 3px 0; }
-.treerow.root { border-bottom: 1px solid var(--line); padding-bottom: 5px; }
 .treerow .cfn { color: var(--dim); }
 .treerow button { margin-left: auto; }
 .bad { color: var(--bad); }

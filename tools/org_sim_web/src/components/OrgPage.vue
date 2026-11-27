@@ -4,6 +4,7 @@ import { S, TERRAIN, idle, mineBufCap, toggleMobilized } from "../sim.js";
 import { usePanelSize } from "../panel.js";
 import OrgCols from "./OrgCols.vue";
 import OrgPanel from "./OrgPanel.vue";
+import OrgConsole from "./OrgConsole.vue";
 
 /* 地形条：各采集场的场地堆存（缓冲堆，待运输队搬运） */
 const terrainRows = computed(() => Object.entries(TERRAIN).map(([site, t]) => {
@@ -58,11 +59,12 @@ const { size: rightW, onDown: rpDown, onDbl: rpDbl } = usePanelSize("orgRight", 
     <div id="obody">
       <OrgCols />
       <div class="pz v" title="拖动调宽 · 双击复位" @mousedown="rpDown" @dblclick="rpDbl"></div>
-      <!-- 右侧栏：组织控制面板（建造管理已并入建筑页）；宽度可拖拽（panel.js） -->
+      <!-- 右侧栏：全城待业名册；组织详情在组织中控台（弹窗） -->
       <div id="rightcol" :style="{ width: rightW + 'px' }">
         <OrgPanel />
       </div>
     </div>
+    <OrgConsole />
   </div>
 </template>
 

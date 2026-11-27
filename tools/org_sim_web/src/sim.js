@@ -717,6 +717,15 @@ export function slotArt(o, fn) {
   if (!slot || slot.def.step === undefined) return "";
   return o.steps?.[slot.def.step]?.art || "";
 }
+/* 岗位称谓：人员顶岗即任该职——市政厅七槽各有官职（动员官/行政官…），其余组织以岗位名为职；
+   点名角色（你/动员官等非「村民」）保留本名。显示层用它替代一片「村民」，个体档案看悬停 */
+export const HALL_TITLES = { "市长": "市长", "军事": "动员官", "行政": "行政官",
+                             "生产": "生产官", "运输": "运输官", "教育": "教育官", "情报": "情报官" };
+export function postTitle(o, fn, p) {
+  if (p?.name && p.name !== "村民") return p.name;
+  if (o?.kind === "hall" && HALL_TITLES[fn]) return HALL_TITLES[fn];
+  return fn;
+}
 /* 动员令：耕战一体——市政厅军事槽或常备军军事槽在编即可动员（按钮门禁在页面侧判断），
    战备＝全体产率减半（见 tick 的 mobilized 分支） */
 export function toggleMobilized() {
@@ -1347,7 +1356,7 @@ export function advance(dt) {
                 target = { o, sl, fn };
           if (target) {
             target.sl.persons.push(pid); person(pid).org = target.o.id;
-            feed(`人事补员：${target.o.name}「${target.fn}」补进 ${person(pid).name}`, "good");
+            feed(`人事补员：${target.o.name}「${target.fn}」补进 ${postTitle(target.o, target.fn, person(pid))}`, "good");
           }
         }
       }
@@ -1538,7 +1547,8 @@ export function putPerson(orgId, fn, pid) {
   if (d.homog && slot.persons.length >= slotCap(o, slot)) { feed(`「${fn}」坑位已满（${slotCap(o, slot)}，随仓库规模变动）`, "bad"); return; }
   if (slot.institution) { feed(`${o.name}「${fn}」撤出机构，改为人员顶岗`); slot.institution = ""; }
   slot.persons.push(pid); person(pid).org = orgId;
-  feed(`${person(pid).name} 入 ${o.name}「${fn}」槽（在编）`, "good");
+  const who = postTitle(o, fn, person(pid));
+  feed(`${who === fn ? person(pid).name : who} 入 ${o.name}「${fn}」槽（在编）`, "good");
 }
 export function pullPersons(orgId, fn) {
   const slot = S.orgs[orgId]?.slots[fn]; if (!slot) return;

@@ -262,27 +262,29 @@ class ValidateTests(unittest.TestCase):
 
     # ── 合法用例（任务书：validate(place([...])) 不抛）────────────────────────
 
-    # 【与任务书矛盾，待主协调裁决】下面两个用例任务书断言不抛，但按任务书自己的
-    # 规制条「有窗＝首层 ground 有 win，或 2 层以上且 upper 非 none」，两例的附属
-    # 块都是 1 开间、ground=["door"]、1 层——没有窗，validate 必抛「违反规制
-    # index=1」。这与违例用例「单层没有窗 → 违反规制 index=0」互斥，两边不能同时
-    # 成立。按派单指示不改规则，先以 expectedFailure 原样记录现状；裁决改规则或
-    # 改用例后摘标（届时本用例若仍挂着会以 unexpected success 报红提醒）。
-    @unittest.expectedFailure
+    # 附属块的开间数：1 开间的块一格开口只能是门或窗之一——写 door 就没有窗（规制条要每块
+    # 除门廊外至少一个窗），写 win 才合法（附属块自己不需要门，连通条只要求它的宿主有可通行
+    # 开口）。下面带门的附属块都取 2 开间「门 + 窗」。
     def test_legal_attach_wing(self):
-        # 合法用例 1：主导 2 层 + attach 附属 1 开间——承重（x ⊆ 宿主、宿主在临街
+        # 合法用例 1：主导 2 层 + attach 附属 2 开间 1 层——承重（x ⊆ 宿主、宿主在临街
         # 排地面）与主从（附属矮 1 层）应过
         compose.validate(compose.place([
             blk(0, role="main", storeys=2),
-            blk(1, rel="attach", bays=1),
+            blk(1, rel="attach", bays=2),
         ]))
 
-    @unittest.expectedFailure
+    def test_legal_attach_wing_single_bay_window_only(self):
+        # 合法用例 1b：1 开间的附属块只有窗、没有门——合法（宿主有门即可）
+        compose.validate(compose.place([
+            blk(0, role="main", storeys=2),
+            blk(1, rel="attach", bays=1, ground=["win"]),
+        ]))
+
     def test_legal_single_storey_wing(self):
-        # 合法用例 3：主导 1 层 + 右侧 1 开间 1 层侧翼——单层建筑靠面宽分主从
+        # 合法用例 3：主导 1 层 3 开间 + 右侧 2 开间 1 层侧翼——单层建筑靠面宽分主从
         compose.validate(compose.place([
             blk(0, role="main"),
-            blk(1, side="right", bays=1),
+            blk(1, side="right", bays=2),
         ]))
 
     # 合法用例 2：主导 2 层 + crown 塔 2 开间 3 层——塔不受主从层数限制

@@ -35,7 +35,9 @@ modules/inventory/
 │       ├── inv_ui_type.gd           # 字号 / 颜色 / 纸签 / 按钮手感：一律从 StickTokens 贴到场景里的控件
 │       ├── item_icon.gd             # 物品图标（委托 item_slot_widget 绘制）
 │       ├── hotbar.gd            # 底部三段式物品栏（主副手镜像 | 指派格×10 可视 8 格滑动窗口 | 动作格 F/E）
-│       ├── container_screen.gd  # 双栏容器转移窗口（翻包「翻检遗物」/ 村仓共用；ItemTransfer 原子转移）
+│       ├── container_screen.tscn/.gd # 容器窗口（翻包「翻检遗物」/ 村仓共用）：两栏骨架在场景里（遮罩 + 占屏 80%×85% 的
+│       │                            #   居中大面板；左 容器 / 右 背包，栏头 = 栏名 + 件数，行与分类块复用背包屏的）；
+│       │                            #   行左键转 1 件、右键整类转完（ItemTransfer 原子转移），没有主行动钮
 │       ├── building_menu_screen.gd # 建筑交互菜单预制（actions 数据驱动；仓库实装/占位灰显）
 │       └── item_slot_widget.gd  # 通用格子控件（背包/装备/Hotbar/动作四模式共用，缺图程序绘简笔）
 └── （物品定义 item_def/item_stack/item_db 与村仓桥 region_storage 已升格
@@ -50,6 +52,9 @@ modules/inventory/
 - Hotbar 使用：`use_hotbar_slot(index)`（数字键 1-9/0 与点击同路；武器=换装、
   消耗品=使用）；滚轮切武器 `cycle_weapon(dir)`（接管态滚轮语义，Shift+滚轮=缩放）。
 - UI 只订阅 PlayerInventory 三信号 `inventory_changed / equipment_changed / item_used`，数据驱动不轮询。
+- 容器窗口：`InventoryAPI.open_container_screen(container, title)`（经 `InventoryService` 调 `ContainerScreen.open_with`，
+  外部容器是 items 域 `ItemContainer`——尸体遗物是内存容器，村仓是 `RegionStorage` 视图）。窗口入 `UIModalStack.Layer.CONTAINER`
+  （同类单例，开新容器替换旧绑定）；ESC 与关窗钮都经栈退层，`close()` 解绑容器。
 - 接管边界：InventoryService 订阅 EventBus.user_control_started/ended，装备槽聚合写入接管实体（含
   `equip_attack_mult/equip_speed_mult` 乘子——经 `weapon_mount.effective_damage()` 出口生效），
   记录 User Control 前武器状态、脱离恢复。

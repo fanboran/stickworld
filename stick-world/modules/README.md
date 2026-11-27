@@ -449,7 +449,7 @@ units 消费方的 `ResourcesStorageBackend` 适配器提供）。
 `InventoryService`（运行时中枢：桥接/消耗品治疗/开局发放/world_state 表存档）·
 UI：`inventory_screen`（E 键背包·角色屏：三栏骨架声明在 `inventory_screen.tscn`，左立绘 +
 九装备格 + 属性摘要 / 中分类列表 / 右详情卡；场景化的行 / 格 / 分类块 / 详情卡各是一个小场景）/
-`hotbar`（三段式，可视 8 格滑动窗口）/ `container_screen`（双栏转移：翻包/村仓共用）/
+`hotbar`（三段式，可视 8 格滑动窗口）/ `container_screen`（容器窗口，翻包/村仓共用：两栏骨架声明在 `container_screen.tscn`，左容器 / 右背包，行与分类块复用背包屏的；行左键转 1 件、右键整类转完）/
 `building_menu_screen`（建筑交互菜单，actions 数据驱动预制）。
 
 **交互**：E 背包 / 滚轮切武器（接管态，Shift+滚轮缩放）/ 数字键 1-9/0 /

@@ -6,10 +6,9 @@ extends Node
 ## 公共层（城镇公共层）与战争情报（战略图）分别由 public_layer_shot / capture_war_intel
 ## 两个既有工装出图（需不同出身/独立战略图装配）。
 ##
-## 运行（须带窗；静音 + 屏幕外）：
-##   godot --path stick-world --audio-driver Dummy --position -3200,-2000 \
-##       --resolution 1920x1080 res://tests/dev/ui_polish_game_shots.tscn \
-##       -- --out F:/VSCode/stickworld/temp/ui-polish/before
+## 运行（须带窗；经 tools/dev/shot.sh 起在不可见桌面上）：
+##   bash tools/dev/shot.sh res://tests/dev/ui_polish_game_shots.tscn \
+##     -- --out F:/VSCode/stickworld/temp/ui-polish/before
 ## 产物：<out>/10_in_game_hud.png … 26_battle_hud.png
 
 const GameRootScene: PackedScene = preload("res://modules/world/scenes/game_root.tscn")

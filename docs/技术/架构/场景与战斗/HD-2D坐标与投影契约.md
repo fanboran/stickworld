@@ -104,9 +104,8 @@ HD-2D 场景里有**三个**坐标空间，不是一个。把它们混成一个�
 ```bash
 # 无头：只打对账表 + 判据，退出码 = A~D 的与
 godot --headless --path . res://tests/dev/probe_projection.tscn
-# 带窗（静音、屏外）：另出与对账表同帧的截图 temp/probe/projection_lineup.png
-godot --path . --resolution 1920x1080 --audio-driver Dummy --position -3200,-2000 \
-    res://tests/dev/probe_projection.tscn
+# 带窗（经 tools/dev/shot.sh 起在不可见桌面）：另出与对账表同帧的截图 temp/probe/projection_lineup.png
+bash tools/dev/shot.sh res://tests/dev/probe_projection.tscn
 ```
 
 探针固定随机种子（验收需可复现：同一代码连跑，判定行一致），包着攻城演练场

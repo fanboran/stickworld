@@ -2,10 +2,9 @@ extends Node
 ## 全界面质感审计出图（菜单域）—— 真实主菜单 + 常驻加载层，1920×1080。
 ##
 ## 用途：发行级观感审计的 before/after 基线；后续打磨同脚本复跑即可对照。
-## 运行（须带窗；静音 + 屏幕外，防抢焦点）：
-##   godot --path stick-world --audio-driver Dummy --position -3200,-2000 \
-##       --resolution 1920x1080 res://tests/dev/ui_polish_menu_shots.tscn \
-##       -- --out F:/VSCode/stickworld/temp/ui-polish/before
+## 运行（须带窗；经 tools/dev/shot.sh 起在不可见桌面上，不占屏、不抢焦点）：
+##   bash tools/dev/shot.sh res://tests/dev/ui_polish_menu_shots.tscn \
+##     -- --out F:/VSCode/stickworld/temp/ui-polish/before
 ## 产物：<out>/01_main_menu.png · 02_loading.png
 
 const _MenuScene: PackedScene = preload("res://modules/ui_global/scenes/menus/main_menu.tscn")

@@ -4,7 +4,7 @@
 - 创始人指出执行错误纠正后先停下对齐再执行：复述理解 + 拟执行动作给创始人过目，确认后才动手；过目内容对应他所纠正/询问的事，不夹带无关项。
 - 纠正即模型对齐：创始人纠正认知/建模类错误时，默认连带审计文档与代码注释里的误导源头（带偏措辞、缺失断言）并同批修正——防同一误解在后续会话复发，不止当场改答案。
 - Godot路径：`F:\SteamLibrary\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe`
-- **启动游戏一律静音且移出屏幕外**（创始人 2026-11-23 要求）：带窗跑一律加 `--audio-driver Dummy --position -3200,-2000`（最好用 `--headless`；必须出图时也先移屏外再截图）——禁止开发机外放声音、禁止游戏窗口抢焦点。
+- **启动游戏一律静音，且不得出现在屏幕上、不得抢焦点**（创始人 2026-11-23 要求）：能 `--headless` 就 `--headless`；必须出图 / 带窗自检时一律经 `bash tools/dev/shot.sh <res:// 场景>` 启动（Godot 整个进程跑在不可见桌面上：不占屏、不抢焦点、静音）——**禁止直接起带窗的 Godot**（`--position` 在单屏机器上会被引擎钳回屏内，且窗口一建出来就抢前台）。用法与机制见 `docs/技术/教程/带窗出图.md`。
 - **打正式包前先核导入缓存**：`.import` 参数（如压缩模式）变更后，`--headless --import` 不一定触发重导入，会把 `.godot/imported/` 里的陈旧 ctex 原样打进 pck（实测虚胖到 511M）——改动过压缩参数后须删 `.godot/imported/`（可连带 `.godot/exported/`）再 `--import` 重建，打出的包才真实。
 - 主动沟通：当任务描述不清晰或与架构原则冲突时，积极主动提问，不做危险假设。但可从系统一致性推导的实现细节（如某系统接入另一系统的方式、宏观涌现类机制的节奏）**不问创始人**——自行推导并落档；只把真正需要创始人定方向、定了会改做法的分歧拿出来问。
 - 设计先行：实现任何模块前，须先用 Read 工具读取对应的设计文档（`docs/设计/系统/<模块名>.md` ）。如果 GDD 标记了 `[待补充]`，须向用户确认。
@@ -87,6 +87,7 @@
 | 查程序化世界生成       | `docs/设计/系统/08-程序化世界生成.md` |
 | 游戏数据表           | `stick-world/config/**/*.tres` 直接编辑（Excel 管线已冻结归档至 `stick-world/tools/pipeline/archive/excel_pipeline/`，口径见 `docs/技术/教程/Excel数据管线.md`） |
 | 查编辑器工具/插件    | `docs/技术/编辑器工具索引.md`（addons/ + tools/ 全部脚本） |
+| **带窗出图 / 带窗自检** | 一律 `bash tools/dev/shot.sh <res:// 场景>`（不可见桌面，不占屏、不抢焦点、静音）；机制与坑见 `docs/技术/教程/带窗出图.md` |
 | 查 Godot 引擎 API（类参考，项目外） | `F:\VSCode\godot-docs\doc\classes\<类名>.xml`（`--doctool` 生成，版本精准；查属性/方法/信号用） |
 | 查编辑器/运行时报错    | `stick-world/tools/check_godot_errors.sh`（扫描 `user://logs/`，日志机制见 `docs/技术/教程/Godot日志与报错检测.md`） |
 | 开发规范            | `docs/CONTRIBUTING.md`                                  |

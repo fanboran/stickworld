@@ -22,7 +22,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 STICK_WORLD="$(cd "$HERE/../.." && pwd)"
-GODOT="${GODOT_BIN:-F:/SteamLibrary/steamapps/common/Godot Engine/godot.windows.opt.tools.64.exe}"
+# Godot 可执行文件由 tools/dev/shot.sh 决定（--godot 或环境变量 GODOT）
 PRESET="${1:-2}"
 PHASE_SECS="${2:-8}"
 BATCH_STAMP="$(date +%Y%m%d_%H%M%S)"
@@ -64,11 +64,17 @@ EOF
 
 echo "[arena-probe] 通道目录: $CHAN_DIR"
 
-# ── 启动观察场（带窗真渲染；secs 给足由探针 quit 收尾）──
-"$GODOT" --path "$STICK_WORLD" --resolution 1920x1080 --audio-driver Dummy --position -3200,-2000 \
+# ── 启动（带窗真渲染；经仓库根的 tools/dev/shot.sh 起在不可见桌面：不占屏、不抢焦点）──
+PIDFILE="$OUT_DIR/shot_$BATCH_STAMP.pid"; rm -f "$PIDFILE"
+bash "$STICK_WORLD/../tools/dev/shot.sh" --project "$STICK_WORLD" --pidfile "$PIDFILE" --timeout 3600 \
     res://tools/dev/arena_shot_boot.tscn -- --preset "$PRESET" --secs 600 --every 9999 --tag arenaprobe \
     > "$OUT_DIR/arena_probe_console_$BATCH_STAMP.log" 2>&1 &
-GAME_PID=$!
+# 启动器外层是 bash → 宿主 → Godot：$! 是外层 bash，要收尾的是 Godot 本体，真实 PID 由宿主写进 pidfile
+GAME_PID=""
+for _ in $(seq 1 600); do
+  [[ -s "$PIDFILE" ]] && { GAME_PID="$(tr -dc "0-9" < "$PIDFILE")"; break; }
+  sleep 0.1
+done
 
 send_cmd() {
   local cmd="$1"; local deadline=$((SECONDS + 15))

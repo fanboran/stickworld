@@ -16,7 +16,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 STICK_WORLD="$(cd "$HERE/../.." && pwd)"
-GODOT="${GODOT_BIN:-F:/SteamLibrary/steamapps/common/Godot Engine/godot.windows.opt.tools.64.exe}"
+# Godot 可执行文件由 tools/dev/shot.sh 决定（--godot 或环境变量 GODOT）
 MODE="${1:-full}"
 OUT_DIR="$STICK_WORLD/temp/perf"
 CSV="$OUT_DIR/battle_draws.csv"
@@ -41,11 +41,11 @@ echo "[battle-draws] 批 $BATCH_STAMP 矩阵 ${#MATRIX[@]} 组；环境负载:$(
 for combo in "${MATRIX[@]}"; do
   IFS=: read -r preset mode runs <<<"$combo"
   for i in $(seq 1 "$runs"); do
-    ARGS=(--path "$STICK_WORLD" --resolution 1920x1080 --audio-driver Dummy --position -3200,-2000
-          res://tests/dev/battle_perf.tscn -- "--preset=$preset")
+    ARGS=(--project "$STICK_WORLD" res://tests/dev/battle_perf.tscn -- "--preset=$preset")
     [[ "$mode" != "base" ]] && ARGS+=("--$mode")
     echo "--- preset=$preset mode=$mode run=$i ---"
-    LINE="$(STICK_DEV_QUIET=1 "$GODOT" "${ARGS[@]}" 2>&1 | grep '^\[PERF\]' | tail -1)" || true
+    # 带窗经仓库根的 tools/dev/shot.sh 起（不可见桌面：不占屏、不抢焦点、静音）
+    LINE="$(STICK_DEV_QUIET=1 bash "$STICK_WORLD/../tools/dev/shot.sh" "${ARGS[@]}" 2>&1 | grep '^\[PERF\]' | tail -1)" || true
     if [[ -z "$LINE" ]]; then echo "  !! 无 [PERF] 输出"; continue; fi
     get() { sed -n "s/.*\"$1\": \([^,}]*\).*/\1/p" <<<"$LINE" | tail -1; }
     CENSUS_CH="$(grep -o '"char_rig_3d_hosts": [0-9]*' <<<"$LINE" | grep -o '[0-9]*$')"

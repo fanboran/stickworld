@@ -6,6 +6,10 @@
 
 ## 快速开始
 
+本页这个场景是**给人亲手玩的**：窗口可见、带声音，由人自己起。
+代理出图 / 带窗自检则一律经仓库根的 `tools/dev/shot.sh` 启动（不可见桌面：不占屏、不抢焦点、静音，
+见 `docs/技术/教程/带窗出图.md`）——下文场景表里的命令都属于这一类。
+
 ```bash
 # 一键直达遭遇战：3 人战斗班（跟随玩家）vs 4 敌人
 godot --path stick-world res://tests/dev/dev_playtest.tscn -- --map battlefield --party 3 --follow
@@ -55,29 +59,32 @@ godot --path stick-world res://tests/dev/dev_playtest.tscn
 
 ## 其他手动检查场景
 
+分两类：**人要亲手点的**（下表标「人操作」的行）由人直接起可见窗口；其余出图 / 断言类场景自己会退出，
+一律经仓库根的 `tools/dev/shot.sh` 起在不可见桌面上（不占屏、不抢焦点、静音）。
+
 | 场景 | 用途 | 运行 |
 |---|---|---|
-| `skeleton_systems.tscn` | 程序先行骨架灰盒验收台（logistics/skill/achievement/blueprint＋组织槽位板——占位表装载、CRUD/习得、机制守卫拒绝口径，一屏五列按钮触发、日志面板打印 Result；内容全占位） | `godot --path stick-world res://tests/dev/skeleton_systems.tscn` |
-| `test_ui_overlap.tscn` | HUD 部件两两不重叠检查（自 tests/integration/ 下沉：非 TestRunner 规范套件、不进任何 CI 清单；断言口径停留在 zone 制之前的老布局，结果仅供参考） | `godot --path stick-world res://tests/dev/test_ui_overlap.tscn --resolution 1920x1080` |
-| `verify_hud_zones.tscn` | HUD zone 落位与顶部跨度合同验收（多分辨率截图 + 断言：小地图/缩放条居中、不压顶栏按钮群与右上时钟、放大版展开）；出图 `temp/shots_b/` | `godot --path stick-world res://tests/dev/verify_hud_zones.tscn` |
-| `verify_minimap_battle.tscn` | 战场图小地图验收（宽度随地图自适应、双方阵营点红蓝可分、点位反映实际纵深）；出图 `temp/shots_b/minimap_battle.png` | `godot --path stick-world res://tests/dev/verify_minimap_battle.tscn` |
-| `verify_minimap_rebake.tscn` | 照片底图运行期重烘验收（低占用实时管线：昼夜拨档真链路 → 脏信号 → 防抖重烘换图；烘焙确定性/火柴人排除/排除根 visible 全程不被触碰）；出图 `temp/shots_b/minimap_rebake_*` | `godot --path stick-world res://tests/dev/verify_minimap_rebake.tscn` |
-| `probe_minimap_cull.tscn` | 烘焙剔除层诊断（实体 billboard 父节点链 / 排除根 layers 真值 / cull_mask=0 全空对照）——**烘焙再漏东西先用它定位**；出图 `temp/shots_c/` | `godot --path stick-world res://tests/dev/probe_minimap_cull.tscn` |
-| `probe_hud_bands.tscn` | 顶栏按钮群 / 右上时钟区实测矩形打印——`hud_zone_layout.gd` 顶部跨度常数的来源，**顶栏增删按钮后用它复测回填** | `godot --path stick-world res://tests/dev/probe_hud_bands.tscn` |
-| `probe_minimap_geom.tscn` | 小地图几何真值打印（横纵比例尺、各世界线落点、建筑真占地、实体落点）——**核对"位置/比例对不对"用** | `godot --path stick-world res://tests/dev/probe_minimap_geom.tscn` |
-| `probe_minimap_bake.tscn` | 小地图烘焙可行性（全宽取景整条街、隐藏天幕/背景排、关后处理 → 出"照片式"候选图）；结论与四条前提见脚本头注 | `godot --path stick-world res://tests/dev/probe_minimap_bake.tscn` |
-| `probe_armor_skin.tscn` | 装备皮肤 2D 画布四档对照（裸/布/皮/锁子并排；批渲染与矢量路径各出一张）；出图 `temp/armor_probe_{batch,vector}.png`；`STICK_BATCH_RIG=0` 切矢量路径 | `godot --path stick-world res://tests/dev/probe_armor_skin.tscn` |
-| `portfolio_shots.tscn` | 验收图集（主菜单/载入/街景/设置/建造/编制 + 顶部小地图区裁剪与放大版）；出图 `user://shots/` | `godot --path stick-world --resolution 1920x1080 res://tests/dev/portfolio_shots.tscn` |
+| `skeleton_systems.tscn` | 【人操作】程序先行骨架灰盒验收台（logistics/skill/achievement/blueprint＋组织槽位板——占位表装载、CRUD/习得、机制守卫拒绝口径，一屏五列按钮触发、日志面板打印 Result；内容全占位） | `godot --path stick-world res://tests/dev/skeleton_systems.tscn`（人操作，不自动退出） |
+| `test_ui_overlap.tscn` | 【人操作】HUD 部件两两不重叠检查（自 tests/integration/ 下沉：非 TestRunner 规范套件、不进任何 CI 清单；断言口径停留在 zone 制之前的老布局，结果仅供参考） | `godot --path stick-world res://tests/dev/test_ui_overlap.tscn --resolution 1920x1080`（人操作，不自动退出） |
+| `verify_hud_zones.tscn` | HUD zone 落位与顶部跨度合同验收（多分辨率截图 + 断言：小地图/缩放条居中、不压顶栏按钮群与右上时钟、放大版展开）；出图 `temp/shots_b/` | `bash tools/dev/shot.sh res://tests/dev/verify_hud_zones.tscn` |
+| `verify_minimap_battle.tscn` | 战场图小地图验收（宽度随地图自适应、双方阵营点红蓝可分、点位反映实际纵深）；出图 `temp/shots_b/minimap_battle.png` | `bash tools/dev/shot.sh res://tests/dev/verify_minimap_battle.tscn` |
+| `verify_minimap_rebake.tscn` | 照片底图运行期重烘验收（低占用实时管线：昼夜拨档真链路 → 脏信号 → 防抖重烘换图；烘焙确定性/火柴人排除/排除根 visible 全程不被触碰）；出图 `temp/shots_b/minimap_rebake_*` | `bash tools/dev/shot.sh res://tests/dev/verify_minimap_rebake.tscn` |
+| `probe_minimap_cull.tscn` | 烘焙剔除层诊断（实体 billboard 父节点链 / 排除根 layers 真值 / cull_mask=0 全空对照）——**烘焙再漏东西先用它定位**；出图 `temp/shots_c/` | `bash tools/dev/shot.sh res://tests/dev/probe_minimap_cull.tscn` |
+| `probe_hud_bands.tscn` | 顶栏按钮群 / 右上时钟区实测矩形打印——`hud_zone_layout.gd` 顶部跨度常数的来源，**顶栏增删按钮后用它复测回填** | `bash tools/dev/shot.sh res://tests/dev/probe_hud_bands.tscn` |
+| `probe_minimap_geom.tscn` | 小地图几何真值打印（横纵比例尺、各世界线落点、建筑真占地、实体落点）——**核对"位置/比例对不对"用** | `bash tools/dev/shot.sh res://tests/dev/probe_minimap_geom.tscn` |
+| `probe_minimap_bake.tscn` | 小地图烘焙可行性（全宽取景整条街、隐藏天幕/背景排、关后处理 → 出"照片式"候选图）；结论与四条前提见脚本头注 | `bash tools/dev/shot.sh res://tests/dev/probe_minimap_bake.tscn` |
+| `probe_armor_skin.tscn` | 装备皮肤 2D 画布四档对照（裸/布/皮/锁子并排；批渲染与矢量路径各出一张）；出图 `temp/armor_probe_{batch,vector}.png`；`STICK_BATCH_RIG=0` 切矢量路径 | `bash tools/dev/shot.sh res://tests/dev/probe_armor_skin.tscn` |
+| `portfolio_shots.tscn` | 验收图集（主菜单/载入/街景/设置/建造/编制 + 顶部小地图区裁剪与放大版）；出图 `user://shots/` | `bash tools/dev/shot.sh res://tests/dev/portfolio_shots.tscn` |
 | `audit_city_variety.tscn` | 城市多样性审计（与宿主同一生成链逐档逐 seed 实测《19-建筑规制与模块化拼接》§十一 指标：平均面宽/面宽分布/体量级合规/贴建率与间距/相邻雷同/一屏重复）；参数 `--tiers=hamlet,town --seeds=11,22`；退出码 = 四条硬指标的与——**改布局/选池/卡库后跑它，改造前后各出一份** | `godot --headless --path stick-world res://tests/dev/audit_city_variety.tscn` |
 | `probe_projection.tscn` | 投影对账探针（包着攻城演练场，打 结构/单位 的 画布域→场景域→屏幕 三列对账表，判 A 双相机对齐 / B 落地 / C 左攻右守 / D 墙贯穿；带窗跑另出与对账表同帧的截图 `temp/probe/projection_lineup.png`）——**改相机、放置逻辑、攻城布局后的验收门**，契约见 `docs/技术/架构/场景与战斗/HD-2D坐标与投影契约.md` | `godot --headless --path stick-world res://tests/dev/probe_projection.tscn` |
 | `probe_hud_gates.tscn` | HUD 顶栏组织门控探针（开局读锁定态 → 建军事组织 → 验证对应按钮点亮且示因恢复原文） | `godot --headless --path stick-world res://tests/dev/probe_hud_gates.tscn` |
-| `city_tier_shots.tscn` | 八档城市街景批量出图（CityGen 现场生成 plan → 独立 HD-2D 世界摆街，与游戏宿主同一生成链；逐档逐 seed 沿街多机位截 1920×1080）；参数 `--out=<目录> --tiers=all\|hamlet,town --seeds=11,22,33 --cams=3`；`--focus=<卡名>` 改为逐个对准前排里该卡的建筑（新卡入库后的游戏内特写，产物名带卡名）；`--maps=all\|<map_id,…>` 出**游戏内真实街**（档与种子取自 Hd2dStreetMap，与进图同源）；`--camx=0,120` 固定机位（改前/改后同机位对照）；**改选池/摆街/卡库后的验收出图入口** | `godot --path stick-world --audio-driver Dummy res://tests/dev/city_tier_shots.tscn -- --out=<绝对目录>` |
+| `city_tier_shots.tscn` | 八档城市街景批量出图（CityGen 现场生成 plan → 独立 HD-2D 世界摆街，与游戏宿主同一生成链；逐档逐 seed 沿街多机位截 1920×1080）；参数 `--out=<目录> --tiers=all\|hamlet,town --seeds=11,22,33 --cams=3`；`--focus=<卡名>` 改为逐个对准前排里该卡的建筑（新卡入库后的游戏内特写，产物名带卡名）；`--maps=all\|<map_id,…>` 出**游戏内真实街**（档与种子取自 Hd2dStreetMap，与进图同源）；`--camx=0,120` 固定机位（改前/改后同机位对照）；**改选池/摆街/卡库后的验收出图入口** | `bash tools/dev/shot.sh res://tests/dev/city_tier_shots.tscn -- --out=<绝对目录>` |
 | `city_variety_audit.tscn` | 城市街景体量与多样性审计（只读 plan 不渲染：每条街的栋数 / 平均宽度（米，1 格 0.42 米）/ 宽度与层数分布 / 功能种类 / 沿街覆盖率 / 相邻间距分布 / 单卡最大重复 / 最长同宽同层连续段 / 一屏内单卡最多出现次数）；`--ingame` 量游戏内 10 条真实街，`--tiers=all --seeds=11,22,33` 量八档，`--gen=<生成器脚本>` 换一版 CityGen 对照，`--out=<json>` 落数据，`--detail` 打印分布明细；**选池/摆街改动的前后对数尺** | `godot --headless --path stick-world res://tests/dev/city_variety_audit.tscn -- --ingame` |
 | `unit_one.tscn` | 单套件快速跑（批跑一轮约两分钟，迭代单个 unit 套件用它几秒出结果）；`--suite=<tests/unit 下的套件名>` | `godot --headless --path stick-world res://tests/dev/unit_one.tscn -- --suite=test_city_gen` |
-| `narrative_achievement_shot.tscn` | 叙事档案面板 + 图章墙验收出图（文本全来自真实事件管线：发射 EventBus 易手/战斗结算/接管 + economy 鸭型佳报 → 服务同码落档；图三走 collection 接管工厂真路径）；出图 `temp/验收截图/narrative_achievement/` | `godot --path stick-world --resolution 1920x1080 res://tests/dev/narrative_achievement_shot.tscn` |
+| `narrative_achievement_shot.tscn` | 叙事档案面板 + 图章墙验收出图（文本全来自真实事件管线：发射 EventBus 易手/战斗结算/接管 + economy 鸭型佳报 → 服务同码落档；图三走 collection 接管工厂真路径）；出图 `temp/验收截图/narrative_achievement/` | `bash tools/dev/shot.sh res://tests/dev/narrative_achievement_shot.tscn` |
 | `world_culture_shots.tscn` | 战略图风格化三视图截图（L3 全图 + 地区特写 / L2 各地区 / L1 出生包与样本包，各有地形·政治两态，1920×1080）；分组 `WC_GROUP`=map/flags/races、文件名前缀 `WC_TAG`、输出目录 `WC_OUT`、特写倍率 `WC_ZOOM`；经启动器跑（带语法门禁 + 看门狗），出图 `stick-world/temp/world-culture/<tag>_*.png` | `bash stick-world/tests/dev/run_world_culture_shots.sh map <tag>` |
-| `world_culture_memprobe.tscn` | 战略图渲染器内存 / 显存探针（裸装配一个视图、定住相机逐帧采样进程常驻内存与渲染显存，末行 `PROBE_SUMMARY`）；`PROBE_VIEW`=l3/l2/l1、`PROBE_POLITICAL`、`PROBE_REGION`、`PROBE_ZOOM`、`PROBE_FRAMES` | `PROBE_VIEW=l3 PROBE_POLITICAL=1 godot --path stick-world --audio-driver Dummy --position -3200,-2000 res://tests/dev/world_culture_memprobe.tscn` |
-| `world_culture_rebake_probe.tscn` | 政权 fill 重烘幂等探针（LUT 不变重烘，逐顶点变色数应为 0） | `godot --path stick-world --audio-driver Dummy --position -3200,-2000 res://tests/dev/world_culture_rebake_probe.tscn` |
+| `world_culture_memprobe.tscn` | 战略图渲染器内存 / 显存探针（裸装配一个视图、定住相机逐帧采样进程常驻内存与渲染显存，末行 `PROBE_SUMMARY`）；`PROBE_VIEW`=l3/l2/l1、`PROBE_POLITICAL`、`PROBE_REGION`、`PROBE_ZOOM`、`PROBE_FRAMES` | `PROBE_VIEW=l3 PROBE_POLITICAL=1 bash tools/dev/shot.sh res://tests/dev/world_culture_memprobe.tscn` |
+| `world_culture_rebake_probe.tscn` | 政权 fill 重烘幂等探针（LUT 不变重烘，逐顶点变色数应为 0） | `bash tools/dev/shot.sh res://tests/dev/world_culture_rebake_probe.tscn` |
 | `world_culture_unit_check.sh` | 单元层整批跑 + 完整性对账：结果行数须等于登记套件数、无套件装载失败、无失败用例——批量运行器对解析失败的套件不出结果行、不计失败、汇总仍报全通过，这里补一道对账 | `bash stick-world/tests/dev/world_culture_unit_check.sh` |
-| `equip_items_shot.tscn` | 背包·角色屏 / 容器窗口验收台：出三张 1920×1080 到 `temp/shots_equip/`（总览 / 悬停一件武器的详情 / 容器窗口），并用真实输入事件跑点击链自检（行左键穿上、装备格点卸下、右键指派与取消、关闭钮、容器两侧转移；每项一行 `[OK]`/`[FAIL]`，有 FAIL 退出码 1）——**改背包界面后跑它** | `godot --path stick-world --resolution 1920x1080 --audio-driver Dummy --position -3200,-2000 res://tests/dev/equip_items_shot.tscn` |
-| `item_quality_shot.tscn` | 物品品质三档出图（背包列表的品质纸签 + 立绘上的护甲外观 + 容器窗口品质行）；出图 `temp/item_quality_inventory.png` / `temp/item_quality_container.png` | `godot --path stick-world --resolution 1920x1080 --audio-driver Dummy --position -3200,-2000 res://tests/dev/item_quality_shot.tscn` |
+| `equip_items_shot.tscn` | 背包·角色屏 / 容器窗口验收台：出三张 1920×1080 到 `temp/shots_equip/`（总览 / 悬停一件武器的详情 / 容器窗口），并用真实输入事件跑点击链自检（行左键穿上、装备格点卸下、右键指派与取消、关闭钮、容器两侧转移；每项一行 `[OK]`/`[FAIL]`，有 FAIL 退出码 1）——**改背包界面后跑它** | `bash tools/dev/shot.sh res://tests/dev/equip_items_shot.tscn` |
+| `item_quality_shot.tscn` | 物品品质三档出图（背包列表的品质纸签 + 立绘上的护甲外观 + 容器窗口品质行）；出图 `temp/item_quality_inventory.png` / `temp/item_quality_container.png` | `bash tools/dev/shot.sh res://tests/dev/item_quality_shot.tscn` |

@@ -33,6 +33,7 @@ if grep -qE 'Parse Error' "$CHECK_LOG" || [ -n "$REAL_ERRORS" ]; then
 fi
 rm -f "$CHECK_LOG"
 
-# 真实渲染（窗口摆屏外）；看门狗节点兜底防挂死（主脚本解析失败时它仍会到点退出）
-"$GODOT" --path "$PROJECT" --audio-driver Dummy --position -3200,-2000 \
-  res://tests/dev/world_culture_shots.tscn 2>&1 | grep -vE "rl_core|FileAccess::exists|Unreferenced static string"
+# 真实渲染（经仓库根的 tools/dev/shot.sh 起在不可见桌面：不占屏、不抢焦点）；看门狗节点兜底防挂死
+# （主脚本解析失败时它仍会到点退出）。退出码经启动器原样透传
+bash "$PROJECT/../tools/dev/shot.sh" --project "$PROJECT" res://tests/dev/world_culture_shots.tscn 2>&1 \
+  | grep -vE "rl_core|FileAccess::exists|Unreferenced static string"

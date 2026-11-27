@@ -3,9 +3,8 @@ extends Node
 ## 生产入口驱动的战争/易手（同 capture_war_intel，额外诊断情报面板可见性）。
 ##
 ## 运行（须带窗）：
-##   godot --path stick-world --audio-driver Dummy --position -3200,-2000 \
-##       --resolution 1920x1080 res://tests/dev/ui_polish_war_intel_shots.tscn \
-##       -- --out F:/VSCode/stickworld/temp/ui-polish/before
+##   bash tools/dev/shot.sh res://tests/dev/ui_polish_war_intel_shots.tscn \
+##     -- --out F:/VSCode/stickworld/temp/ui-polish/before
 ## 产物：<out>/25_war_intel.png（L1 + 战争情报面板）
 
 const SM_BASE := "res://config/strategic_map"

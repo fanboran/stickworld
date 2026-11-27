@@ -15,9 +15,8 @@ extends Node
 ##   multi   多角色同场交替换装：逐个角色核对槽块容量 ≥ 部件数、槽块互不重叠
 ##           （不串到别人身上的簿记证据）+ 换装后合影。
 ##
-## 运行（带显示；headless 渲染不出画面；离屏 + 静音）：
-##   <godot> --path stick-world res://tests/dev/equip_matrix_shots.tscn \
-##     --audio-driver Dummy --position -3200,-2000 -- --mode=all
+## 运行（带显示；headless 渲染不出画面；经 tools/dev/shot.sh 起在不可见桌面上）：
+##   bash tools/dev/shot.sh res://tests/dev/equip_matrix_shots.tscn -- --mode=all
 ## 其他参数（-- 之后）：--rounds=N（probe 轮数）--settle=S（挂载后首次换装前静置秒）
 ## 产物：res://temp/equip-items/shots/<mode>/（gitignored；每张打印绝对路径）。
 ##

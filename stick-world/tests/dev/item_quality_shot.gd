@@ -1,8 +1,7 @@
 extends Node
 ## dev 工装：物品品质三档出图（背包品质分条 + 装备槽品质名 + 容器/仓库品质行）。
 ## 运行（带窗，1920×1080）：
-##   godot --path stick-world --resolution 1920x1080 --audio-driver Dummy \
-##         --position -3200,-2000 res://tests/dev/item_quality_shot.tscn
+##   bash tools/dev/shot.sh res://tests/dev/item_quality_shot.tscn
 ## 产物：temp/item_quality_inventory.png / temp/item_quality_container.png
 
 const InvScreenScript := preload("res://modules/inventory/ui/inventory_screen.gd")

@@ -12,9 +12,8 @@ extends Node
 ## 取节点一律走 InventoryScreen 的工装入口（find_row / doll_slot / close_button），
 ## 不认场景树内部路径。找不到行时报 FAIL 并跳过后续点击，不让自检崩在中途。
 ##
-## 运行（带窗；静音 + 移屏外，见 AGENTS.md 启动纪律）：
-##   godot --path stick-world --resolution 1920x1080 --audio-driver Dummy \
-##         --position -3200,-2000 res://tests/dev/equip_items_shot.tscn
+## 运行（带窗；经 tools/dev/shot.sh 起在不可见桌面上）：
+##   bash tools/dev/shot.sh res://tests/dev/equip_items_shot.tscn
 
 const InvScreenScript := preload("res://modules/inventory/ui/inventory_screen.gd")
 const ContainerScreenScript := preload("res://modules/inventory/ui/container_screen.gd")

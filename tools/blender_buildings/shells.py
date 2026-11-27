@@ -6,6 +6,11 @@
 "某材质 × 某宽度 × 某层数 × 某开口"的壳体卡（见
 `docs/技术/架构/建筑管线/建筑外观与建材正交设计.md` §一/§五）。
 
+本文件是单块壳体的入口与数据表：材质表 `SHELL_MATERIALS`（唯一真相源）、宽度档
+`SHELL_TIERS`、烘焙矩阵、卡名规则。几何不在这里——`assemble_shell` 把入参拼成「块 spec」
+交给 `block.build_block`（块生成器，首层逐开间开口；单块壳体卡 = 只有一个块的组合，
+组合器后续在 `build_block` 之上接多块摆放），自己只做校验与卡规格。
+
 四族材质的外观识别（同宽并排必须一眼可辨）：
 * thatch 茅草：无石勒脚、做旧抹灰编壁 + 木柱木骨、低平茅草顶；只允许 1 层。
 * wood 木板：深色石勒脚 + 底层横向木板；上层抹灰填充的露明木骨、前挑（jetty）、木瓦顶。
@@ -26,10 +31,9 @@
 """
 
 import buildings as B
+import block
 
-CELL = B.CELL
 DOOR_H = B.DOOR_H
-DOOR_SILL = B.DOOR_SILL
 
 #: 墙体/屋顶/木骨按材质族取值。`storeys` 是逐层净高（从地面层起），层数变体取前 n 段。
 #: `build_materials` 是建造消耗（设计 §二 的提案基准，静态按材质；L2/经济侧按层数校准）。
@@ -112,138 +116,24 @@ def shell_name(material, floors, width_cells, opening=DEFAULT_OPENING):
     return base if opening == DEFAULT_OPENING else base + "_" + opening
 
 
-def _footing(b, W, D, h, mat, gap=None):
-    """石勒脚：贴地深色石带（不是灰白台基平台）。
+def _ground_for_opening(opening, bays):
+    """整面开口 → 首层逐开间开口列表（与旧几何逐一对应；对照表见 `block.py` 头注）。
 
-    HD-2D 烘卡端关了 `buildings.plinth()`（创始人：地面灰白台基别烘进卡），
-    但木/石/砖族的外观识别需要"石勒脚"——这里用**深色石带 + 小外扩**直接砌，
-    不依赖 PLINTH_ENABLED，也不会读成悬浮台基。
+    * door_win   门固定 0 号开间，其余开间各一窗；
+    * door_forge 门 + 窗，炉口占最后一开间（该间不布窗）；
+    * gate       大门落在正中那一间，其余实墙。偶数开间（w12 / w16 是 2 开间）没有正中
+                 那间——大门是居中的整面宽门，拼出来会被 `block.build_block` 拒；
+    * open_stall 整面敞口。
     """
-    if h <= 0.0:
-        return
-    lip = 5.0
-    if gap is None:
-        b.box_bottom((W + 2.0 * lip, D + 2.0 * lip, h), (0.0, 0.0), 0.0, mat,
-                     bevel=B.BEV_BIG)
-        return
-    for (x0, x1) in B._solid_segments((-W / 2.0 - lip, W / 2.0 + lip), [gap]):
-        b.box_bottom((x1 - x0, D + 2.0 * lip, h), ((x0 + x1) / 2.0, 0.0), 0.0,
-                     mat, bevel=B.BEV_BIG)
-
-
-def _belt(b, W, D, z, mat):
-    """层间腰线：一整套外扩压条（正面/背面/两侧都能读到）。"""
-    b.box_bottom((W + 10.0, D + 10.0, 14.0), (0.0, 0.0), z - 14.0, mat,
-                 bevel=B.BEV_BIG)
-
-
-def _window_row(m, W, bays, floor_z, ground=False, door_w=None, door_bay=0):
-    """按材质构造语言布窗（19 §5.4「材质不共享窗位」）。
-
-    * thatch：乡舍小方窗（2×2），一开间一扇；
-    * wood：城镇住宅十字窗（2×3，瘦高），一开间一扇、逐层齐；
-    * stone：石砌圆拱窗，上层隔一间开窗（窗位疏、与木/砖不同）；
-    * brick：砖砌弧拱 + 横楣，一开间一扇。
-    """
-    cs = B.bay_centers(W, bays)
-    bw = W / float(bays)
-    wins = []
-    for i, cx in enumerate(cs):
-        if ground and door_w is not None and i == door_bay:
-            continue
-        if m["win_layout"] == "stone" and not ground and i % 2 == 1:
-            continue
-        kind = m["win_ground"] if ground else m["win_upper"]
-        scale = m["win_scale"] if ground else m["upper_win_scale"]
-        w = B.win_rect(kind, bay_w=bw, floor_z=floor_z, w_scale=scale)
-        w["cx"] = cx
-        wins.append(w)
-    return wins
-
-
-def _ground_front(b, m, W, D, plinth_h, door_w, bays, opening, yf):
-    """地面前墙开口与门/窗/炉口/大门几何；返回 (front_openings, extra, wins)。"""
-    extra = {}
-    if opening == "open_stall":
-        return [], extra, []
-    if opening == "gate":
-        gw = max(110.0, min(W * 0.58, 168.0))
-        z1 = DOOR_SILL + DOOR_H + 20.0
-        front = [(0.0, gw, DOOR_SILL, z1)]
-        # 每扇门 ≥45、≤60（§8.3）：宽门拆 2~3 扇，中缝加立柱
-        n_leaf = 2 if gw <= 128.0 else 3
-        leaf = (gw - 4.0 * (n_leaf - 1)) / float(n_leaf)
-        for k in range(n_leaf):
-            lx = -gw / 2.0 + leaf / 2.0 + (leaf + 4.0) * k
-            B.door(b, h=DOOR_H + 20.0, w=leaf, mat="wood_door",
-                   x=lx, y=yf - 6.0, z=DOOR_SILL, frame_mat="iron",
-                   frame=9.0, planks=4, iron=True)
-            if k < n_leaf - 1:
-                b.box_bottom((4.0, 10.0, DOOR_H + 20.0),
-                             (lx + leaf / 2.0 + 2.0, yf - 6.0), DOOR_SILL,
-                             "timber")
-        b.box_bottom((gw + 26.0, 14.0, 18.0), (0.0, yf - 4.0), z1,
-                     "stone_dark", bevel=B.BEV_BIG)
-        B.step_stone(b, w=gw + 40.0, depth=30.0, h=10.0, x=0.0, y=yf - 22.0)
-        extra["gate_w"] = gw
-        return front, extra, []
-    # door_win / door_forge：门固定落 0 号开间；炉口占最后一开间（该开间不布窗）
-    cs = B.bay_centers(W, bays)
-    dx = cs[0]
-    wins = _window_row(m, W, bays, plinth_h, ground=True, door_w=door_w,
-                       door_bay=0)
-    front = [(dx, door_w, DOOR_SILL, DOOR_SILL + DOOR_H)] + B.win_holes(wins)
-    B.step_stone(b, w=door_w + 32.0, depth=26.0, h=10.0, x=dx, y=yf - 18.0)
+    if opening == "door_win":
+        return ["door"] + ["win"] * (bays - 1)
     if opening == "door_forge":
-        wins = wins[:-1] if len(wins) > 1 else []
-        front = [(dx, door_w, DOOR_SILL, DOOR_SILL + DOOR_H)]
-        fx = cs[-1]
-        fw = min(86.0, W * 0.36)
-        fz0 = plinth_h + 26.0
-        fz1 = fz0 + 104.0
-        front.append((fx, fw, fz0, fz1))
-        front += B.win_holes(wins)
-        extra.update(forge_x=fx, forge_w=fw, forge_z0=fz0, forge_z1=fz1)
-        # 炉体（火光从炉口可见；不再叠实心暗腔块，避免挡火）
-        B.forge(b, x=fx, y=yf + 58.0, z=plinth_h, w=min(64.0, fw * 0.82),
-                d=44.0, body_h=62.0, flue_h=40.0)
-        # 炉口石槛/过梁
-        b.box_bottom((fw + 18.0, 12.0, 10.0), (fx, yf - 3.0), fz0 - 10.0,
-                     "stone_dark", bevel=B.BEV_MID)
-        b.box_bottom((fw + 22.0, 14.0, 14.0), (fx, yf - 3.0), fz1,
-                     "stone_dark", bevel=B.BEV_MID)
-    return front, extra, wins
-
-
-def _bay_rails(b, W, bays, wins, y_face, post=16.0):
-    """窗顶横楣贯通到所在开间两侧柱子的内皮（只画有窗的开间）。
-
-    单扇窗自带的木楣只比洞口宽一点，两头悬在灰泥上像一片帽檐；接到柱子上才读得出
-    木骨架的「梁」。柱位公式与 `timber_frame` 的竖柱同一条，别各算各的。"""
-    n = bays + 1
-    xs = [-W / 2.0 + post / 2.0 + (W - post) * i / float(n - 1) for i in range(n)]
-    for w in wins:
-        for i in range(n - 1):
-            if xs[i] - 1.0 <= w["cx"] <= xs[i + 1] + 1.0:
-                B._seg(b, "X", (0.0, y_face), -1.0, xs[i] + post / 2.0,
-                       xs[i + 1] - post / 2.0, -3.0, 5.0, w["z1"] - 2.0, w["z1"] + 8.0,
-                       "timber", bevel=B.BEV_MID)
-                break
-
-
-def _upper_storey(b, m, W, D, z, h, wins, y_face, y_center, depth, bays):
-    """上层：整层墙体（真洞）+ 木骨（木/茅草族）；石/砖不做木骨。
-
-    墙面材质取 `walls_upper`（没给就沿用 `walls`）：木族底层横木板、上层抹灰木骨。"""
-    B.wall_panel(b, W, h, depth, m.get("walls_upper") or m["walls"], 0.0, y_center, z,
-                 openings=B.win_holes(wins))
-    if m["frame"]:
-        B.timber_frame(b, W, h, m["frame"], (0.0, y_face), z, depth=7.0,
-                       post=16.0, top_band=16.0, bays=bays, braces=True, side_braces=True,
-                       openings=[(w["cx"], w["ow"]) for w in wins])
-        _bay_rails(b, W, bays, wins, y_face, post=16.0)
-    for w in wins:
-        B.put_window(b, w, w["cx"], y_face, frame_mat=m["win_frame"])
+        return ["door"] + ["win"] * (bays - 2) + ["forge"]
+    if opening == "gate":
+        ground = ["blank"] * bays
+        ground[bays // 2] = "gate"
+        return ground
+    return ["stall"] * bays
 
 
 def assemble_shell(material="thatch", width_cells=8, floors=1,
@@ -253,6 +143,9 @@ def assemble_shell(material="thatch", width_cells=8, floors=1,
     `floors` 取 `SHELL_MATERIALS[material]["storeys"]` 前 n 段；层数上限由材质决定
     （thatch 1 / wood 3 / stone 4 / brick 5，stone/brick 至少 2 层）。开口只改地面层
     前墙，上层统一按材质窗型逐层布窗。
+
+    几何全在 `block.build_block`：这里校验入参 → 拼块 spec（整面开口改写成首层逐开间
+    列表；石砌上层隔间开窗走 `alternate`）→ 调块生成器 → 按块的实做事实出卡规格。
     """
     if material not in SHELL_MATERIALS:
         raise ValueError("未知壳体材质: %s" % material)
@@ -267,168 +160,25 @@ def assemble_shell(material="thatch", width_cells=8, floors=1,
         raise ValueError("材质 %s 层数范围 %d~%d，收到 %d"
                          % (material, m["min_floors"], m["max_floors"], floors))
 
-    W = int(width_cells) * CELL
-    D = t["D"]
-    wt = m["wt"]
-    plinth_h = m["footing_h"]
-    storeys = list(m["storeys"][:floors])
-    eave = plinth_h + sum(storeys)
-    over = B.eave_over(W)
-    bays = t["bays"]
-    door_w = t["door_w"]
-    jt = m["jetty"]
+    bspec = {
+        "name": shell_name(material, floors, width_cells, opening),
+        "material": material,
+        "width_cells": int(width_cells),
+        "bays": t["bays"],
+        "storeys": floors,
+        "ground": _ground_for_opening(opening, t["bays"]),
+        # 石砌上层隔一间开窗（窗位疏、与木/砖不同），其余材质每开间一窗
+        "upper": "alternate" if m["win_layout"] == "stone" else "per_bay",
+        "roof": "gable",
+        "role": "main",
+    }
+    ob, blk = block.build_block(bspec, m, t)
 
-    # 逐层高度（zs[i] = 第 i 层地面；y_face/y_center/depth 为外挑后的外皮/体块中心/进深）
-    # **外挑是常数**：地面层 flush，所有上层统一前挑 jetty（不是逐层递进）——
-    # §八"标准层段重复"要求每个上层段的面完全相同；逐层递进会让每层投影高差
-    # ~3px，标准层段就拼不齐。
-    zs = [plinth_h]
-    for h in storeys:
-        zs.append(zs[-1] + h)
-    yf0 = -D / 2.0
-    y_face = [yf0] + [yf0 - jt] * (floors - 1)
-    depth = [D] + [D + jt] * (floors - 1)
-    y_center = [(y_face[i] + D / 2.0) / 2.0 for i in range(floors)]
-
-    b = B.Builder(shell_name(material, floors, width_cells, opening))
-    B.contact_shadow(b, W, D + jt, spread=30.0)
-    front, extra, ground_wins = _ground_front(b, m, W, D, plinth_h, door_w, bays,
-                                              opening, yf0)
-
-    # ---- 地面层
-    if opening == "open_stall":
-        # 敞口：无前墙；后墙 + 侧墙 + 前柱 + 柜台/檐枋
-        B.wall_panel(b, W - 2.0 * wt, storeys[0], wt, m["walls"], 0.0,
-                     D / 2.0 - wt / 2.0, plinth_h)
-        for sx in (-1.0, 1.0):
-            B.wall_panel(b, D, storeys[0], wt, m["walls"],
-                         sx * (W / 2.0 - wt / 2.0), 0.0, plinth_h, axis="Y")
-        posts = [-W / 2.0 + 10.0, W / 2.0 - 10.0]
-        if bays >= 3:
-            posts.append(0.0)
-        for px in posts:
-            B.post(b, 18.0, storeys[0], "timber", px, yf0 + 8.0, plinth_h)
-        B.beam(b, W + 8.0, 18.0, 18.0, "timber", 0.0, yf0 + 8.0,
-               plinth_h + storeys[0] - 18.0)
-        cw = W - 2.0 * 26.0
-        b.box_bottom((cw, 30.0, 82.0), (0.0, yf0 + 24.0), plinth_h,
-                     "timber", bevel=B.BEV_MID)
-        b.box_bottom((cw + 10.0, 34.0, 9.0), (0.0, yf0 + 24.0),
-                     plinth_h + 82.0, "wood_light", bevel=B.BEV_BIG)
-        B.awning_rail(b, cw * 0.9, yf0 + 2.0, plinth_h + storeys[0] - 34.0,
-                      hooks=4)
-    else:
-        B.room_shell(b, W, D, plinth_h, storeys[0], wt, m["walls"],
-                     front_openings=front)
-        if opening != "gate":
-            dx = B.bay_centers(W, bays)[0]
-            B.door(b, h=DOOR_H, w=door_w, mat="wood_door", x=dx, y=yf0,
-                   z=DOOR_SILL, frame_mat=m["win_frame"] if material in
-                   ("stone", "brick") else m["frame"],
-                   frame=8.0, planks=4, iron=(material in ("stone", "brick")))
-            for w in ground_wins:
-                B.put_window(b, w, w["cx"], yf0, frame_mat=m["win_frame"])
-
-    # ---- 地面层木骨（木/茅草）；石/砖只做石活
-    if m["frame"] and opening != "open_stall":
-        dx = B.bay_centers(W, bays)[0]
-        if opening == "gate":
-            openings = [(0.0, extra["gate_w"])]
-        elif opening == "door_forge":
-            openings = [(dx, door_w), (extra["forge_x"], extra["forge_w"])]
-        else:
-            openings = [(dx, door_w)] + [(w["cx"], w["ow"])
-                                         for w in ground_wins]
-        B.timber_frame(b, W, storeys[0], m["frame"], (0.0, yf0), plinth_h,
-                       depth=7.0, post=15.0, top_band=18.0, bays=bays,
-                       braces=True, side_braces=True, openings=openings)
-        _bay_rails(b, W, bays, ground_wins, yf0, post=15.0)
-    if m["quoins"]:
-        B.quoins(b, W - 2.0 * wt, D, max(0.0, eave - plinth_h - 6.0),
-                 m["quoins"], 0.0, yf0 + wt / 2.0, plinth_h + 4.0,
-                 size=22.0, step=46.0, front=True, sides=True)
-    if m["footing"]:
-        gap = None
-        if opening in ("door_win", "door_forge"):
-            dx = B.bay_centers(W, bays)[0]
-            gap = (dx - door_w / 2.0 - 6.0, dx + door_w / 2.0 + 6.0)
-        elif opening == "gate":
-            gap = (-extra["gate_w"] / 2.0 - 8.0, extra["gate_w"] / 2.0 + 8.0)
-        _footing(b, W, D, plinth_h, m["footing"], gap=gap)
-
-    # ---- 上层（逐层外挑只给 wood；石/砖 flush）
-    for i in range(1, floors):
-        z = zs[i]
-        h = storeys[i]
-        wins = _window_row(m, W, bays, z, ground=False)
-        _upper_storey(b, m, W, D, z, h, wins, y_face[i], y_center[i],
-                      depth[i], bays)
-        if m["belt"] == "timber":
-            b.box_bottom((W + 8.0, depth[i] + 8.0, 14.0), (0.0, y_center[i]),
-                         z - 14.0, "timber", bevel=B.BEV_BIG)
-        elif m["belt"]:
-            _belt(b, W, depth[i], z, m["belt"])
-        if jt > 0.0:
-            nbr = 5
-            for k in range(nbr):
-                px = -W / 2.0 + 14.0 + (W - 28.0) * k / float(nbr - 1)
-                b.box_bottom((14.0, 18.0, 14.0), (px, y_face[i] + 9.0),
-                             z - 14.0, "timber")
-
-    # ---- 屋顶
-    top_i = floors - 1
-    roof_depth = depth[top_i]
-    yc = y_center[top_i]
-    yf_top = y_face[top_i]
-    B.roof_gable(b, W, roof_depth, m["rise"], over, m["roof"], z=eave,
-                 thickness=m["roof_thickness"], mat_under="wood_dark",
-                 cap_size=m["roof_cap"], board_h=m["roof_board"],
-                 eave_ao=(opening != "open_stall" or floors > 1),
-                 ao_faces=(yf_top, D / 2.0), y=yc)
-    gable_w = B.win_rect(B.WIN_GABLE, bay_w=roof_depth * 0.5, floor_z=eave)
-    gable_w["u"] = -roof_depth * 0.14
-    # 山墙与顶层同一面墙（木族的山墙是抹灰木骨，不是底层的木板）
-    B.gable_infill(b, W, roof_depth, m["rise"], m.get("walls_upper") or m["walls"], z=eave,
-                   thickness=14.0, y=yc,
-                   hole=(gable_w["u"], gable_w["ow"], gable_w["z0"],
-                         gable_w["z1"]))
-    if m["frame"]:
-        for sx in (-1.0, 1.0):
-            B.gable_timber(b, roof_depth, m["rise"], m["frame"],
-                           (sx * (W / 2.0), yc), eave, axis="Y", face_dir=sx,
-                           thick=11.0)
-    for sx in (-1.0, 1.0):
-        B.put_window(b, gable_w, gable_w["u"], sx * (W / 2.0), axis="Y",
-                     face_dir=sx, frame_mat=m["win_frame"])
-
-    # ---- 烟囱（forge 必有；木/石/砖门+窗壳体给一座；茅草门+窗/敞口不设）
-    ch_x = None
-    ch_w = 30.0
-    if opening == "door_forge" and "forge_x" in extra:
-        ch_x = extra["forge_x"]
-        # 烟囱落在炉体**后方**（yf0+92）：不挡炉口视线，只在屋面以上露出
-        ch_y = yf0 + 92.0
-        ch_foot = 0.0
-    elif material in ("wood", "stone", "brick"):
-        # 烟囱立在屋面**里侧**（顶层前墙之后、前坡靠前的位置），柱身从地面砌起、藏在楼体里，
-        # 只从屋面上露出来。不许贴前脸：贴前脸会读成立面上的一根壁柱，还会挡窗。
-        # 取前坡约 1/4 进深处——再靠屋脊，露在屋面以上的高度就不够了。
-        ch_x = -W * 0.22
-        ch_w = 30.0
-        ch_y = yf_top + roof_depth * 0.24
-        ch_foot = 0.0
-    if ch_x is not None:
-        # 柱顶压到屋脊之下（不抬剪影），但要比所在处的屋面高出足够的可见段
-        ch_top = eave + m["rise"] - 4.0
-        ch_roof = B.gable_roof_z(eave, m["rise"], roof_depth / 2.0 + over,
-                                 ch_y, y_ridge=yc)
-        B.chimney(b, ch_w, 28.0, ch_top,
-                  "brick" if material in ("wood", "stone", "brick")
-                  else "stone_dark",
-                  ch_x, ch_y, foot=ch_foot, cap_mat="white_stone", cap=12.0,
-                  roof=ch_roof)
-
-    # ---- 规格（烘卡元数据 + 调试）
+    # ---- 规格（烘卡元数据 + 调试）：数值取块的实做事实，不在这里另算一遍
+    D, plinth_h, storeys = blk["D"], blk["plinth_h"], blk["storey_h"]
+    eave, over, door_w = blk["eave_h"], blk["overhang"], blk["door_w"]
+    jt, bays, ch_x = m["jetty"], t["bays"], blk["chimney_x"]
+    zs, y_face = blk["floor_z"], blk["y_face"]
     spec = B._mk("shell_%s" % material, int(width_cells), {
         "shell": True,
         "card": shell_name(material, floors, width_cells, opening),
@@ -478,7 +228,7 @@ def assemble_shell(material="thatch", width_cells=8, floors=1,
                                if m["max_floors"] > 1 else None),
         },
     })
-    return b.to_object(), spec
+    return ob, spec
 
 
 # ------------------------------------------------------------------ 烘焙矩阵
@@ -532,6 +282,10 @@ def shell_matrix():
                     if op == "open_stall" and fc > 1:
                         continue
                     if op == "gate" and fc > 3:
+                        continue
+                    # 大门要落在正中那一间：偶数开间（w12 / w16）没有正中开间，拼不出
+                    # 逐开间列表（见 `_ground_for_opening`）
+                    if op == "gate" and SHELL_TIERS[wc]["bays"] % 2 == 0:
                         continue
                     out.append(shell_name(mat, fc, wc, op))
     return out

@@ -1,9 +1,12 @@
 [gd_scene load_steps=4 format=3 uid="uid://ukuvewd7f13x5"]
 
 ; 装备格（背包·角色屏左栏）：64×64 的手绘格（SketchPanel LIGHT 档）+ 48 图标，
-; 格下一行字 = 部位名 · 物品名（item_row 同款定宽列）。整块 96 宽 × 92 高，
+; 格下一行字 = 部位名 · 物品名，两个词当整体居中在格子正下方（HBox alignment = 居中，
+; 两个 Label 都按自然宽度，不撑满）。整块 96 宽 × 92 高，
 ; 在 inventory_screen.tscn 里按立绘部位逐个落位。Ring 是悬停 / 回执的描边层，
 ; 压在格之上（根节点的自绘会落到子节点下面，故单列一个末位子节点）。
+; 物品名不设超宽省略（text_overrun_behavior）：带省略的 Label 最小宽度只有 1px，
+; 不撑满的 HBox 会把它挤成 1px、文字省略成空——物品名整个不显示。
 
 [ext_resource type="Script" path="res://modules/inventory/ui/equip_slot.gd" id="1_slot"]
 [ext_resource type="Script" path="res://modules/ui_global/scripts/sketch/sketch_panel.gd" id="2_panel"]
@@ -60,4 +63,3 @@ mouse_filter = 2
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
-text_overrun_behavior = 3

@@ -12,6 +12,7 @@ signal test_done(code: int)
 ##     可见 ProgressBar ∈ SketchProgress（手绘控件族是全局唯一皮肤）
 ##   4 行高——可见 ItemRow size.y ≥ 36
 ##   5 强调色预算——可见 SketchButton PRIMARY ≤ 1（全屏唯一琥珀实底钮）
+##   6 装备格说明——九格的说明文字（部位名 + 物品名）整体居中在格子正下方（±1px），且没有被截断的字
 ## 夹具照 tests/dev/equip_items_shot.gd：播种背包 → 开屏 → 悬停长矛行（右栏出详情卡）
 ## 再遍历，与玩家实看状态一致。每条断言把违例的节点路径列进失败信息。
 ## 类引用一律显式 preload（tests/README 禁区：不依赖 class_name 全局注册）。
@@ -46,6 +47,7 @@ func _ready() -> void:
 	_runner.add_test("皮肤: 按钮/面板/进度条全是手绘控件族", _test_sketch_skin, true)
 	_runner.add_test("行高: 可见 ItemRow ≥ 36", _test_row_height, true)
 	_runner.add_test("强调色预算: PRIMARY 实底钮 ≤ 1", _test_accent_budget, true)
+	_runner.add_test("装备格说明: 文字整体居中在格子正下方且未被截断", _test_slot_captions, true)
 	await _runner.run_async()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
@@ -213,3 +215,36 @@ func _test_accent_budget() -> void:
 			primaries.append(String((n as Node).get_path()))
 	_runner.assert_true(primaries.size() <= 1,
 			"PRIMARY 实底钮应 ≤ 1，实得 %d：%s" % [primaries.size(), "；".join(primaries)])
+
+
+## ⑥ 装备格说明：九格的说明文字整体居中在格子正下方、没有被截断的字。
+##   量的是 Caption 里可见 Label 的**并集**——Caption 容器横跨整块 96 宽，中心恒等于
+##   格子中心，比容器等于没比。带超宽省略的 Label 最小宽度只有 1px，在居中的 HBox 里
+##    不撑满就会被挤成 1px、文字省略成空（物品名整个不显示），所以「没被截断」要单独量。
+func _test_slot_captions() -> void:
+	var screen: Control = await _open_with_detail()
+	var Slot := PlayerInventory.SlotType
+	var worn: int = 0
+	var bad: Array[String] = []
+	for v: int in Slot.values():
+		var slot: Control = screen.doll_slot(v)
+		var rect := Rect2()
+		for lb: Label in slot.get_node("Caption").get_children():
+			if not lb.visible:
+				continue
+			var r: Rect2 = lb.get_global_rect()
+			rect = r if rect.size == Vector2.ZERO else rect.merge(r)
+			var need: float = lb.get_theme_font("font").get_string_size(lb.text, HORIZONTAL_ALIGNMENT_LEFT,
+					-1, lb.get_theme_font_size("font_size")).x
+			if r.size.x < need - 0.5:
+				bad.append("%s「%s」被截断（占 %.0fpx，文字要 %.0fpx）" % [slot.name, lb.text, r.size.x, need])
+		if slot.has_item():
+			worn += 1
+		if rect.size == Vector2.ZERO:
+			continue
+		var dx: float = rect.get_center().x - slot.get_node("Cell").get_global_rect().get_center().x
+		if absf(dx) > 1.0:
+			bad.append("%s 说明文字整体偏离格子中心 %.1fpx" % [slot.name, dx])
+	# 夹具九个部位都穿了东西：说明行必须是「部位名 + 物品名」两个词
+	_runner.assert_true(worn == Slot.size(), "夹具应九格都有货，实得 %d" % worn)
+	_assert_no_violations(bad, "装备格说明（没居中或被截断）")

@@ -308,8 +308,10 @@ export interface Tip {
 export function tips(s: GameState): Tip[] {
   const out: Tip[] = [];
   const idle = idlePeople(s).length;
-  const cmd = new Staffer(RECOMMENDED_JOBS).step(s, advisorSpare(s));
-  if (cmd) {
+  const step = advise(s);
+  const cmd = new Staffer(RECOMMENDED_JOBS).step(s, step?.act?.kind === 'ensureOrg' ? 1 : 0);
+  // "下一步"已经是派工的时候，提示行不再重复一枚——两张卡写同一句话，等于白占一行
+  if (cmd && step?.act?.kind !== 'staff') {
     out.push({ id: 'staff', cls: 'info', text: idle > 0 ? `${idle} 个人没活干，一键派工` : '有空着的岗位，调整人手', act: { kind: 'staff' }, focus: null });
   }
   // 刚成立还没派人的，交给"一键派工"；没驻建筑的，等它自己的成立步骤

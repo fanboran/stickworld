@@ -94,8 +94,8 @@ function settingsBody(ui: Ui, st: UiState, m: HudModel, br: Bridge, body: Rect, 
 }
 
 /** 设置抽屉：叠在别的面板之上也关得掉（各自的层） */
-export function drawSettings(ui: Ui, st: UiState, m: HudModel, br: Bridge): void {
-  shell(ui, { open: st.settings, close: () => (st.settings = false), closed: () => undefined }, '设置', '齿轮', (body, paint) => settingsBody(ui, st, m, br, body, paint), 'settings');
+export function drawSettings(ui: Ui, st: UiState, m: HudModel, br: Bridge, cap?: number): void {
+  shell(ui, { open: st.settings, close: () => (st.settings = false), closed: () => undefined, cap }, '设置', '齿轮', (body, paint) => settingsBody(ui, st, m, br, body, paint), 'settings');
 }
 
 /** 游戏时长写成"几天几时" */

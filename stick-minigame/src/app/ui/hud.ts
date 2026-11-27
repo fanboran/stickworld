@@ -24,6 +24,9 @@ const HINT_HOURS = 45;
 
 const mmss = (sec: number): string => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 
+/** 开局的镜头提示此刻亮不亮（亮着的时候它占着街景顶上的一行，横幅得排在它下面） */
+export const hintShowing = (m: HudModel, st: UiState, time: number): boolean => m.hours < HINT_HOURS && time < st.hintUntil;
+
 /** 把"建筑#下标"或"plot:侧"还原成镜头焦点 */
 export const focusOf = (key: string): Focus | null => {
   if (key.startsWith('plot:')) return { kind: 'plot', side: key.slice(5) as Side };
@@ -58,11 +61,12 @@ function topBar(ui: Ui, m: HudModel, st: UiState): void {
       id: 'pop',
       icon: '人口',
       main: `${m.pop.now}/${m.pop.cap}`,
-      badge: m.pop.idle,
-      sub: m.pop.idle ? `${m.pop.idle} 人待业` : '都有活干',
-      tone: m.pop.idle ? COLOR.warn : COLOR.textDim,
+      // 有空岗位才亮红灯：点了就能派。岗位都满时闲着几个人是常事，亮红灯却不给杆，玩家只会学会无视它
+      badge: m.canStaff ? m.pop.idle : 0,
+      sub: m.pop.idle ? (m.canStaff ? `${m.pop.idle} 人待业` : `${m.pop.idle} 人闲着`) : '都有活干',
+      tone: m.canStaff ? COLOR.warn : COLOR.textDim,
       hint: `人口：城里的人／床位，现在 ${m.pop.now} 人、${m.pop.cap} 个床位。${
-        m.pop.idle ? `${m.pop.idle} 人待业——进了组织才干活。` : ''
+        m.pop.idle ? (m.canStaff ? `${m.pop.idle} 人待业——有空着的岗位，派下去就干活。` : `${m.pop.idle} 人闲着——岗位都满了，等盖了新房、成立了新组织才有活干。`) : ''
       }有空床位才有移民来投。`,
     },
     ...m.resources.map(c => ({
@@ -119,10 +123,14 @@ function speedPill(ui: Ui, m: HudModel, br: Bridge, bottom: number): void {
     引导走完后改推"下一枚图章"，让玩家一直知道下一个目标是什么 */
 function nextStep(ui: Ui, m: HudModel, st: UiState, br: Bridge, top: number): number {
   const step = m.step;
+  // 引导走完：拿下一枚没拿的图章当目标——它自带"怎么拿"，数得出来的画进度
   const stamp = m.stamps.find(s => s.at === null) ?? null;
+  // 图章也拿齐了：有卡住的地方就直说，别写着"都在转"
+  const settled = m.tips.some(t => t.cls === 'warn') ? '有几处卡住了，看下面提示行' : '各个组织都在转。点街上的建筑看看谁在干什么';
+  const ratio = Math.max(0, Math.min(1, step?.progress ?? stamp?.progress ?? 0));
+  const hasBar = step !== null ? step.progress !== null : stamp !== null && stamp.progress !== null;
   const ctx = ui.ctx;
   const seed = ui.seedOf('next');
-  const hasBar = step !== null && step.progress !== null;
   const act: Act | null = step?.act ?? null;
   const blocked = step?.blocked ?? '';
   const live = act !== null;
@@ -150,15 +158,15 @@ function nextStep(ui: Ui, m: HudModel, st: UiState, br: Bridge, top: number): nu
   drawText(ctx, step?.goal ?? stamp?.title ?? '想干点什么都行', r.x + 12, r.y + 38, { size: 17, color: COLOR.text, bold: true, maxWidth: textW }, ui.dpr);
   drawText(
     ctx,
-    step?.text ?? stamp?.blurb ?? '各个组织都在转。点街上的建筑看看谁在干什么',
+    step?.text ?? (stamp ? `${stamp.how}${stamp.progress !== null ? `（${Math.round(ratio * 100)}%）` : ''}` : settled),
     r.x + 12,
     r.y + 58,
     { size: 13, color: blocked ? COLOR.warn : COLOR.textDim, maxWidth: textW },
     ui.dpr,
   );
-  if (hasBar && step) {
-    const pct = Math.round(Math.max(0, Math.min(1, step.progress ?? 0)) * 100);
-    ui.progressBar({ x: r.x + 12, y: r.y + 71, w: r.w - 24 - 46, h: 10 }, step.progress ?? 0, { id: 'next', color: blocked ? COLOR.warn : undefined });
+  if (hasBar) {
+    const pct = Math.round(ratio * 100);
+    ui.progressBar({ x: r.x + 12, y: r.y + 71, w: r.w - 24 - 46, h: 10 }, ratio, { id: 'next', color: blocked ? COLOR.warn : undefined });
     drawText(ctx, `${pct}%`, r.x + r.w - 12, r.y + 76, { size: 13, color: COLOR.text, bold: true, align: 'right' }, ui.dpr);
   }
   if (step) {
@@ -182,7 +190,7 @@ function nextStep(ui: Ui, m: HudModel, st: UiState, br: Bridge, top: number): nu
       br.focus(go);
     }
   } else {
-    ui.hit('next.card', r, { hint: stamp?.blurb ?? '组织都在转，没有卡住的地方', onTap: () => ui.toggleBubble('next.card', stamp?.blurb ?? '组织都在转，没有卡住的地方', r) });
+    ui.hit('next.card', r, { hint: stamp ? `${stamp.blurb}。${stamp.how}` : settled, onTap: () => ui.toggleBubble('next.card', stamp ? `${stamp.blurb}。${stamp.how}` : settled, r) });
   }
   if (st.flash > 0.01) {
     ctx.fillStyle = `rgba(255, 252, 240, ${0.4 * st.flash})`;
@@ -254,7 +262,7 @@ function queueChip(ui: Ui, q: QueueChip, br: Bridge, bottom: number): void {
 
 /** 开局头几十秒亮着的操作提示：浮在街景顶上，不挡东西 */
 function hintPill(ui: Ui, m: HudModel, st: UiState, y: number): void {
-  if (m.hours >= HINT_HOURS || ui.time >= st.hintUntil) return;
+  if (!hintShowing(m, st, ui.time)) return;
   const text = '点建筑看详情 · 拖动看街 · 双指缩放';
   const hw = measure(ui.ctx, text, 13) + 28;
   const pill: Rect = { x: centerX(ui.safe) - hw / 2, y, w: hw, h: 32 };

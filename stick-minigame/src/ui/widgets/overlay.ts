@@ -65,7 +65,8 @@ function drawToast(ui: Ui): void {
   const lines = wrapLines(ctx, st.text, size, maxW - 56, false, 2);
   const tw = Math.max(...lines.map(l => measure(ctx, l, size)));
   const lh = lineHeight(size);
-  const pill = { x: centerX(ui.safe) - (tw + 56) / 2, y: ui.safe.y + ui.safe.h * 0.36 - (lines.length * lh + 22) / 2, w: tw + 56, h: lines.length * lh + 22 };
+  const cy = ui.toastAnchorY ?? ui.safe.y + ui.safe.h * 0.36;
+  const pill = { x: centerX(ui.safe) - (tw + 56) / 2, y: cy - (lines.length * lh + 22) / 2, w: tw + 56, h: lines.length * lh + 22 };
   const color = KIND_COLOR[st.kind];
   ctx.save();
   ctx.globalAlpha = a;

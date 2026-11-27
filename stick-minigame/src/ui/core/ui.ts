@@ -53,6 +53,8 @@ export class Ui extends UiFrame {
   mouse: Pt | null = null;
   mouseInside = false;
   hoverId: string | null = null;
+  /** 提示条中心的屏幕 y；null＝屏幕上方约三分之一处。画面上方另有横幅、说明胶囊时由使用方挪开 */
+  toastAnchorY: number | null = null;
   /** 本帧的顶层覆盖件（收帧时最后画） */
   readonly overlays: Array<() => void> = [];
   /** 常驻的收尾回调（Toast 与气泡挂在这里） */

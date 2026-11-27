@@ -92,7 +92,9 @@ export function drawSky(p: Painter, dayPhase: number): void {
   const sunUp = dayPhase < 0.56;
   const u = sunUp ? dayPhase / 0.56 : (dayPhase - 0.56) / 0.44;
   const bx = w * (0.08 + 0.84 * u);
-  const by = horizon - 20 * k - Math.sin(u * Math.PI) * (horizon - 30 * k);
+  // 弧顶停在街景区上沿之下：升到顶栏后面的话，会从半透明的顶栏里透出来，成了顶栏上一团黑斑
+  const apex = p.top + 26 * k;
+  const by = horizon - 20 * k - Math.sin(u * Math.PI) * (horizon - 20 * k - apex);
   ctx.beginPath();
   ctx.arc(bx, by, 13 * k, 0, TAU);
   ctx.fillStyle = sunUp ? '#ffe9a0' : '#f1ecd8';

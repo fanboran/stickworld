@@ -1,6 +1,8 @@
 /* 里程碑图章——玩家一路走来的"第一次"：第一次有人替你分忧、第一座自己盖的房、木头第一次进仓、第一个移民、第一把铁剑……
    每个里程碑只达成一次，达成的时刻记进 meta.stamps（图鉴/收藏的素材），并对外的发一条事件供表现层庆祝。
-   判定只读状态；"第一次进仓"这类要看库存的峰值，峰值由 checkMilestones 顺手记在 meta.stats 里。 */
+   判定只读状态；"第一次进仓"这类要看库存的峰值，峰值由 checkMilestones 顺手记在 meta.stats 里。
+   引导篇（到第一把铁剑）走完之后，"下一枚图章"卡片接着拿后面的图章当目标：所以每个都带一句"怎么拿"，
+   数得出来的带进度。表序即目标顺序。 */
 
 import { BUILDING_IDS, type BuildingId } from '../catalog/buildings';
 import type { ItemId } from '../catalog/items';
@@ -14,8 +16,15 @@ export interface Milestone {
   id: string;
   title: string;
   blurb: string;
+  /** 怎么拿：引导走完之后，"下一枚图章"卡片靠这句话告诉玩家往哪使劲 */
+  how: string;
   done: (s: GameState) => boolean;
+  /** 离达成还有多远（0~1）：数得出来的才给，卡片上画成进度条。只读 */
+  progress?: (s: GameState) => number;
 }
+
+/** 引导篇的最后一张图章：走到它，"下一步"功成身退，换成"下一枚图章"指路 */
+export const GUIDE_LAST = 'first_sword';
 
 /** 开局自带的建筑（不算"自己盖的"） */
 const PREBUILT: Partial<Record<BuildingId, number>> = { hall: 1, warehouse: 1 };
@@ -40,25 +49,42 @@ const peak = (s: GameState, item: ItemId): number => {
   return v;
 };
 
+/** 只读版峰值（画进度条用，不写状态） */
+const peakOf = (s: GameState, item: ItemId): number => Math.max(s.meta.stats[`peak.${item}`] ?? 0, resOf(s, item));
+
 /** 第一次拿到某样东西：到过的最高值超过开局家底（开局没有的东西，有了一单位就算） */
 const firstOf = (item: ItemId) => (s: GameState): boolean => peak(s, item) - (START[item] ?? 0) >= 1;
 
+const MORE_HOUSES = '多盖几座民居：有空床位，移民才来投';
+const BUILD_MORE = '民居、作坊、仓库，想要什么盖什么';
+
 export const MILESTONES: readonly Milestone[] = [
-  { id: 'first_org', title: '有人替你分忧', blurb: '成立了第一个下级组织', done: s => s.orgOrder.length > 1 },
-  { id: 'first_build', title: '添砖加瓦', blurb: '第一座自己盖的房子落成', done: s => ownBuildings(s) >= 1 },
-  { id: 'log_in', title: '木头进仓了', blurb: '砍下的原木第一次搬回仓库', done: firstOf('log') },
-  { id: 'first_house', title: '有了民居', blurb: '空床位等着新移民', done: s => s.buildings.house.length >= 1 },
-  { id: 'first_immigrant', title: '有人来投', blurb: '人口超过了开创的十个人', done: s => population(s) >= 11 },
-  { id: 'three_lines', title: '三线并举', blurb: '伐木、采矿、农垦三条线都成立', done: s => hasOrgs(s, 'logging_crew', 'mining_crew', 'farming_crew') },
+  { id: 'first_org', title: '有人替你分忧', blurb: '成立了第一个下级组织', how: '照着"下一步"点"照做"', done: s => s.orgOrder.length > 1 },
+  { id: 'first_build', title: '添砖加瓦', blurb: '第一座自己盖的房子落成', how: '照着"下一步"点"照做"', done: s => ownBuildings(s) >= 1 },
+  { id: 'log_in', title: '木头进仓了', blurb: '砍下的原木第一次搬回仓库', how: '成立伐木队与运输队，打开原木收货', done: firstOf('log') },
+  { id: 'first_house', title: '有了民居', blurb: '空床位等着新移民', how: '攒够原木，盖一座民居', done: s => s.buildings.house.length >= 1 },
+  { id: 'first_immigrant', title: '有人来投', blurb: '人口超过了开创的十个人', how: '有空床位，移民就会来投', done: s => population(s) >= 11 },
+  { id: 'first_lumber', title: '出材了', blurb: '锯木坊有人开工了', how: '盖锯木坊、装上锯架，在里面成立锯木坊', done: s => hasOrgs(s, 'sawmill') },
+  { id: 'pop_20', title: '小有规模', blurb: '人口到了二十', how: MORE_HOUSES, done: s => population(s) >= 20, progress: s => population(s) / 20 },
+  { id: 'first_charcoal', title: '窑火点起来了', blurb: '烧出第一窑木炭', how: '盖炭窑、装窑膛，成立烧炭队', done: firstOf('charcoal') },
+  { id: 'three_lines', title: '三线并举', blurb: '伐木、采矿、农垦三条线都成立', how: '采集中心底下再成立采矿队与农垦队', done: s => hasOrgs(s, 'logging_crew', 'mining_crew', 'farming_crew') },
+  { id: 'first_ore', title: '见着铁了', blurb: '第一批铁矿搬回仓库', how: '成立采矿队，打开铁矿收货', done: firstOf('iron_ore') },
+  { id: 'town_10', title: '成了一条街', blurb: '城里有了十座建筑', how: BUILD_MORE, done: s => ownBuildings(s) + 2 >= 10, progress: s => (ownBuildings(s) + 2) / 10 },
+  { id: 'first_ingot', title: '铁水出炉', blurb: '冶炼坊炼出第一块铁锭', how: '冶炼坊配齐掌炉与炉前，铁矿配木炭入炉', done: firstOf('ingot') },
+  { id: 'pop_30', title: '一座小镇', blurb: '人口到了三十', how: MORE_HOUSES, done: s => population(s) >= 30, progress: s => population(s) / 30 },
   // 锯木坊出的木材随即被软装吃掉，库存峰值靠不住：以坊里的组织成立为准
-  { id: 'first_lumber', title: '出材了', blurb: '锯木坊有人开工了', done: s => hasOrgs(s, 'sawmill') },
-  { id: 'first_charcoal', title: '窑火点起来了', blurb: '烧出第一窑木炭', done: firstOf('charcoal') },
-  { id: 'first_ore', title: '见着铁了', blurb: '第一批铁矿搬回仓库', done: firstOf('iron_ore') },
-  { id: 'first_ingot', title: '铁水出炉', blurb: '冶炼坊炼出第一块铁锭', done: firstOf('ingot') },
-  { id: 'first_sword', title: '第一把铁剑', blurb: '从十个人和一片林子，到一柄开刃的铁剑', done: firstOf('sword') },
-  { id: 'pop_20', title: '小有规模', blurb: '人口到了二十', done: s => population(s) >= 20 },
-  { id: 'town_10', title: '成了一条街', blurb: '城里有了十座建筑', done: s => ownBuildings(s) + 2 >= 10 },
-  { id: 'pop_30', title: '一座小镇', blurb: '人口到了三十', done: s => population(s) >= 30 },
+  { id: GUIDE_LAST, title: '第一把铁剑', blurb: '从十个人和一片林子，到一柄开刃的铁剑', how: '锻造坊装齐熔炉、铁砧、水槽、磨石', done: firstOf('sword') },
+  // 引导篇之后：图章墙上还有一排，"下一枚图章"卡片接着指路
+  { id: 'full_works', title: '四坊齐鸣', blurb: '锯木、烧炭、冶炼、锻造都有人开工', how: '四座坊各配齐人手与设备', done: s => hasOrgs(s, 'sawmill', 'kiln_crew', 'smelter', 'forge') },
+  { id: 'sword_5', title: '武装起来', blurb: '锻造坊打出五把铁剑', how: '铁矿和木炭管够，锻造坊就不停锤', done: s => peak(s, 'sword') >= 5, progress: s => peakOf(s, 'sword') / 5 },
+  { id: 'second_camp', title: '双林场', blurb: '两座伐木小屋同时出木', how: '木头不够用：再盖一座伐木小屋，在里面再成立一支伐木队', done: s => s.buildings.lumber_camp.length >= 2 },
+  { id: 'first_army', title: '常备军成军', blurb: '兵营里有了第一支常备军', how: '攒下五十农作物、备两把铁剑，盖一座兵营，在里面成立常备军', done: s => hasOrgs(s, 'army') },
+  { id: 'pop_40', title: '人丁兴旺', blurb: '人口到了四十', how: MORE_HOUSES, done: s => population(s) >= 40, progress: s => population(s) / 40 },
+  { id: 'town_15', title: '两条街', blurb: '城里有了十五座建筑', how: BUILD_MORE, done: s => ownBuildings(s) + 2 >= 15, progress: s => (ownBuildings(s) + 2) / 15 },
+  { id: 'wood_shop', title: '木器坊开张', blurb: '长矛、木弓、木盾从这里出来', how: '盖一座木工房，在里面成立木器坊', done: s => hasOrgs(s, 'woodshop') },
+  { id: 'weaver', title: '织机声响', blurb: '纺线织布，缝甲缀甲', how: '盖一座织坊，在里面成立织坊', done: s => hasOrgs(s, 'weaver') },
+  { id: 'pop_50', title: '半百小镇', blurb: '人口到了五十', how: MORE_HOUSES, done: s => population(s) >= 50, progress: s => population(s) / 50 },
+  { id: 'town_20', title: '有模有样', blurb: '城里有了二十座建筑', how: BUILD_MORE, done: s => ownBuildings(s) + 2 >= 20, progress: s => (ownBuildings(s) + 2) / 20 },
 ];
 
 /** 检查一遍：把刚达成的记下来并广播，返回这次新达成的（按表序） */
@@ -74,7 +100,25 @@ export function checkMilestones(s: GameState): Milestone[] {
   return fresh;
 }
 
+export interface StampInfo {
+  id: string;
+  title: string;
+  blurb: string;
+  how: string;
+  /** 进度 0~1；数不出来的为 null */
+  progress: number | null;
+  /** 达成的时刻；没达成为 null */
+  at: number | null;
+}
+
 /** 图鉴用：全部里程碑与各自达成的时刻（没达成为 null） */
-export function milestoneList(s: GameState): { id: string; title: string; blurb: string; at: number | null }[] {
-  return MILESTONES.map(m => ({ id: m.id, title: m.title, blurb: m.blurb, at: s.meta.stamps[m.id] ?? null }));
+export function milestoneList(s: GameState): StampInfo[] {
+  return MILESTONES.map(m => ({
+    id: m.id,
+    title: m.title,
+    blurb: m.blurb,
+    how: m.how,
+    progress: m.progress ? Math.min(1, m.progress(s)) : null,
+    at: s.meta.stamps[m.id] ?? null,
+  }));
 }

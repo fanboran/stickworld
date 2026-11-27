@@ -282,5 +282,10 @@ export interface Stamp {
   id: string;
   title: string;
   blurb: string;
+  /** 怎么拿 */
+  how: string;
+  /** 进度 0~1；数不出来的为 null */
+  progress: number | null;
+  /** 达成的时刻；没达成为 null */
   at: number | null;
 }

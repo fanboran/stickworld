@@ -28,12 +28,25 @@ export function inkText(ctx: Ctx, str: string, cx: number, y: number, size: numb
   ctx.fillText(s, cx, y);
 }
 
+/** 街面上的状态用短语：整句放不下，还会压到隔壁的牌子。组织卡上才写整句 */
+const SHORT: [RegExp, string][] = [
+  [/^缺原料/, '缺原料'],
+  [/^缺设备/, '缺设备'],
+  [/^缺手艺/, '缺手艺'],
+  [/^料先让给施工/, '让料给施工'],
+  [/^库存达标/, '歇线'],
+  [/^卫星堆满/, '场地堆满'],
+  [/^未驻建筑/, '没进驻'],
+  [/^空着/, '空着'],
+];
+const short = (note: string): string => SHORT.find(([re]) => re.test(note))?.[1] ?? note;
+
 /** 名字牌的第二行：一句话说清这格现在怎么样 */
 function statusOf(b: TownBuilding): string {
   if (b.build) return `${Math.round(b.build.progress * 100)}%`;
-  if (b.status === 'stalled') return b.note;
+  if (b.status === 'stalled') return short(b.note);
   if (b.orgName) return b.staffed >= b.staffNeed ? `${b.staffed} 人在岗` : `${b.staffed}/${b.staffNeed} 人`;
-  return b.kind === 'plot' ? '' : '空着';
+  return b.kind === 'plot' ? '' : short(b.note);
 }
 
 /** 街上每格一块名字牌：名字＋一句话状态（在岗几人、卡在哪、盖到几成）；产地报名字与人数。
@@ -44,8 +57,10 @@ export function labels(p: Painter, v: TownView): void {
   const edge = 12 * k + 30;
   for (const b of v.buildings) {
     const raw = p.x(b.x + b.w / 2);
-    const maxW = b.w * p.px + 56 * k;
-    if (raw < -maxW / 2 || raw > p.w + maxW / 2) continue;
+    // 中心出了屏幕的不画：夹回屏幕边会跟隔壁的牌子叠成一团
+    if (raw < 0 || raw > p.w) continue;
+    // 牌子不超出这一格的宽，隔壁的牌子才挤不进来
+    const maxW = Math.max(40, b.w * p.px - 8);
     const cx = clamp(raw, edge, p.w - edge);
     const y = p.gy + 39 * k;
     const plot = b.kind === 'plot';

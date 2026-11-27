@@ -18,8 +18,8 @@ export const REF_PX = 390 / FIT_W;
 /** 常驻界面在上下各占多少像素：上＝资源条＋下一步＋提示行，下＝页签栏。街景只在中间那一段取景 */
 export const SCENE_TOP = 196;
 const SCENE_BOTTOM = 68;
-/** 街面落在可用段的哪个高度：上留天与远山，下留草地（名字牌、施工浮条、建造钮） */
-const GROUND_AT = 0.535;
+/** 街面落在可用段的哪个高度：上面留天与远山（占大头），下面留一条草地（名字牌、施工浮条、建造钮） */
+const GROUND_AT = 0.64;
 /** 外部指定焦点后先停几秒；面板关上后停几秒 */
 const HOLD_AFTER_FOCUS = 8;
 const HOLD_AFTER_SHEET = 2;

@@ -22,6 +22,8 @@ interface ShellOpts {
   close: () => void;
   /** 滑下去的动画走完了：适配器据此把面板丢掉 */
   closed: () => void;
+  /** 正文最高多少（像素）；缺省屏高的七成 */
+  cap?: number;
 }
 
 /** 抽屉正文：paint=false 时只推进排版、返回内容总高；paint=true 时才画控件 */
@@ -33,7 +35,7 @@ export function shell(ui: Ui, o: ShellOpts, title: string, icon: string | undefi
   // 与控件库的抽屉同一个算法：抽屉横贯屏宽，正文宽＝屏宽减两侧内边距
   const side = Math.max(0, ui.safe.x - 12);
   const probe: Rect = { x: 0, y: 0, w: ui.w - side * 2 - KIT.padPanel * 2, h: 0 };
-  const height = Math.min(content(probe, false) + 8, ui.safe.h * 0.7);
+  const height = Math.min(content(probe, false) + 8, o.cap ?? ui.safe.h * 0.7);
   const body = ui.beginSheet(id, { open: o.open, height, title, icon, onRequestClose: o.close, onClosed: o.closed });
   if (!body) return;
   ui.beginScroll(id, body);
@@ -98,7 +100,7 @@ function buildCard(ui: Ui, c: BuildCard, r: Rect, br: Bridge): void {
 function buildMenu(ui: Ui, cards: BuildCard[], br: Bridge, body: Rect, paint: boolean): number {
   const f = vflow({ x: 0, y: 4, w: body.w, h: 1e5 }, 10);
   const lead = f.row(22);
-  if (paint) ui.label(lead, '点一张卡就排进施工队列。料不齐也能排：缺的料标红，到了料再开工', { size: 13, color: COLOR.textDim, maxLines: 1 });
+  if (paint) ui.label(lead, '点一张卡排进施工队列；缺的料标红，到了料再开工', { size: 13, color: COLOR.textDim, maxLines: 1 });
   for (let i = 0; i < cards.length; i += 2) {
     const [a, b] = f.pair(CARD_H);
     if (paint) {
@@ -219,7 +221,11 @@ function buildingBody(ui: Ui, sh: BuildingSheet, br: Bridge, body: Rect, paint: 
   if (b && !plot && sh.maxStoreys > 1) {
     const rf = f.row(48);
     if (paint) {
-      ui.label({ x: 0, y: rf.y, w: rf.w - 112, h: rf.h }, `加层：现在是第 ${sh.storeys} 层，最多 ${sh.maxStoreys} 层`, { size: KIT.text.value, maxLines: 2 });
+      ui.label(
+        { x: 0, y: rf.y, w: rf.w - 112, h: rf.h },
+        sh.floor.can ? `加一层：现在 ${sh.storeys} 层，最多 ${sh.maxStoreys} 层` : `加不了：${sh.floor.why}`,
+        { size: KIT.text.value, maxLines: 2 },
+      );
       if (ui.button('bs.floor', { x: rf.w - 104, y: rf.y, w: 104, h: 46 }, '加层', { glyph: 'plus', disabled: !sh.floor.can, reason: sh.floor.why, hint: '往上加一层：拆旧顶、接柱、架楼板、砌墙、盖新顶。层多了室内容量跟着涨' })) {
         br.command({ type: 'build.queue', kind: 'floor', b, idx });
       }

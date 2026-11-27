@@ -12,11 +12,17 @@ import './itemIcons';
 import { drawBanner, drawOffline, drawSettings, type Banner } from './overlays';
 import { drawOrgPage, drawWarehousePage } from './pages';
 import { drawSheet } from './sheets';
-import { drawHud } from './hud';
+import { drawHud, hintShowing } from './hud';
 import { newUiState, type UiState } from './state';
 
 /** 开局多久内亮着"点建筑看详情"的镜头提示（实时间秒） */
 const HINT_SECONDS = 40;
+/** 里程碑横幅的高（与 overlays.ts 里画的一样） */
+const BANNER_H = 74;
+/** 排着队的横幅等多久就不补弹（秒） */
+const BANNER_STALE = 20;
+/** 抽屉标题行、底部内边距与正文余量合起来占的高度：抽屉封顶时要扣掉 */
+const SHEET_FRAME = 60 + 16 + 8;
 
 /** 界面的载体：一块画布＋画在上面的 Ui。浏览器里由 mountUi 建（自己接 Pointer Events）；测试里给一块假画布 */
 export interface UiView {
@@ -43,7 +49,9 @@ export class TownUi implements UiPort {
   private offline: OfflineReport | null = null;
   private offlineOpen = false;
   private offlineGone = 0;
+  /** 此刻在弹的里程碑横幅；等着弹的排在后面 */
   private banner: Banner | null = null;
+  private banners: Banner[] = [];
   private lastToast: unknown = undefined;
   /** 最近一帧的界面模型（自动化验收读它） */
   model: HudModel | null = null;
@@ -94,7 +102,7 @@ export class TownUi implements UiPort {
   }
 
   celebrate(title: string, blurb: string): void {
-    this.banner = { title, blurb, at: this.time };
+    this.banners.push({ title, blurb, at: this.time });
   }
 
   draw(model: HudModel, sheet: SheetModel | null, dt: number): void {
@@ -129,12 +137,28 @@ export class TownUi implements UiPort {
     const { area } = drawHud(ui, model, this.tab, this.state, br);
     if (this.tab === 'org' && sheet?.kind === 'org') drawOrgPage(ui, model, sheet.orgs, br, area);
     else if (this.tab === 'warehouse' && sheet?.kind === 'warehouse') drawWarehousePage(ui, sheet.rows, area);
+    // 抽屉最高到提示行为止：顶栏、下一步、提示行露在外面，玩家对着"下一步"挑该盖什么
+    const cap = ui.safe.y + ui.safe.h - area.y - SHEET_FRAME;
     if (this.shown) {
-      drawSheet(ui, this.shown, { open: this.sheetOpen, close: () => br.closeSheet(), closed: () => (this.shown = null) }, br);
+      drawSheet(ui, this.shown, { open: this.sheetOpen, close: () => br.closeSheet(), closed: () => (this.shown = null), cap }, br);
     }
-    drawSettings(ui, this.state, model, br);
+    drawSettings(ui, this.state, model, br, cap);
     if (this.offline) drawOffline(ui, this.offline, this.offlineOpen, () => br.closeSheet());
-    if (this.banner && !drawBanner(ui, this.banner, area.y + 30)) this.banner = null;
+    // 街景顶上一列一闪而过的东西，竖着排队、各占一行：镜头提示（开局四十秒）→ 里程碑横幅 → 提示条。
+    // 叠在一起的话点一下"照做"同时弹出的横幅和提示条会压成一片，谁都读不清
+    let ty = area.y + 8;
+    if (hintShowing(model, this.state, this.time)) ty += 44;
+    // 面板、整页的管理页、设置、离线报告开着时先不弹：横幅会盖在面板的标题和关闭钮上。等面板关下来再轮到下一张；
+    // 等过二十秒的不再补弹——关了面板冷不丁蹦出一条旧闻，比不弹还糟
+    const covered = this.shown !== null || this.state.settings || this.offline !== null || this.tab !== 'town';
+    if (!this.banner && !covered) {
+      this.banners = this.banners.filter(b => this.time - b.at < BANNER_STALE);
+      const next = this.banners.shift();
+      if (next) this.banner = { title: next.title, blurb: next.blurb, at: this.time };
+    }
+    if (this.banner && !drawBanner(ui, this.banner, ty)) this.banner = null;
+    if (this.banner) ty += BANNER_H + 12;
+    ui.toastAnchorY = ty + 22;
     // 提示条：游戏控制器换了文案（换了个对象）才重弹
     const toast = model.toast;
     if (toast !== this.lastToast) {

@@ -18,7 +18,7 @@ const ORG_HINT = '组织树就是构筑树：每个组织靠岗位运转——�
 
 /** 整页面板底下先压一层深色：黑玻璃只挡住八成多，白天的屋顶会从字后面透出来 */
 function dimmed(ui: Ui, area: Rect): void {
-  ui.ctx.fillStyle = 'rgba(3, 4, 5, 0.6)';
+  ui.ctx.fillStyle = 'rgba(3, 4, 5, 0.86)';
   ui.ctx.fillRect(area.x, area.y, area.w, area.h);
 }
 
@@ -134,6 +134,8 @@ export function drawOrgPage(ui: Ui, m: HudModel, orgs: OrgCard[], br: Bridge, ar
 export function drawWarehousePage(ui: Ui, rows: WarehouseRow[], area: Rect): void {
   let total = 0;
   for (const g of rows) for (const it of g.items) total += it.amount;
+  // 先压底再画面板：底色要垫在面板下面，压在标题上会把标题压暗
+  dimmed(ui, area);
   const body = ui.panel(area, {
     id: 'page.wh',
     title: '仓库',
@@ -141,7 +143,6 @@ export function drawWarehousePage(ui: Ui, rows: WarehouseRow[], area: Rect): voi
     meta: `共存 ${Math.floor(total)}`,
     hint: '产出默认堆在产地，收货政策开着才回运入库。每类库存有上限，堆满了对应的产线会停——那就再盖一座仓库。',
   });
-  dimmed(ui, area);
   const ctx = ui.ctx;
   ui.beginScroll('page.wh', body);
   const f = vflow({ x: 0, y: 6, w: body.w, h: 1e5 }, 2);

@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  advise, applyAct, advisorSpare, bus, chainOf, checkMilestones, housingCap, milestoneList, newGame, resOf, sanityCheck, tips, advance,
+  advise, applyAct, advisorSpare, bus, chainOf, checkMilestones, GUIDE_LAST, housingCap, milestoneList, newGame, resOf, sanityCheck, tips, advance,
 } from '@/core';
 
 describe('开局引导：照着"下一步"点', () => {
@@ -73,7 +73,13 @@ describe('里程碑图章', () => {
     const at = order.map(id => seen.indexOf(id));
     expect(at.every(i => i >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
-    // 走到第一把铁剑时，全部里程碑都该达成
-    expect(milestoneList(s).filter(m => m.at === null).map(m => m.id)).toEqual([]);
+    // 走到第一把铁剑时，引导篇的图章全部达成；还没达成的那一排都是引导之后的目标
+    const all = milestoneList(s);
+    const rank = all.map(m => m.id);
+    const left = all.filter(m => m.at === null).map(m => m.id);
+    expect(left.length).toBeGreaterThan(0);
+    expect(left.every(id => rank.indexOf(id) > rank.indexOf(GUIDE_LAST))).toBe(true);
+    // 引导之后的目标各有各的拿法
+    for (const m of all) expect(m.how.length).toBeGreaterThan(4);
   });
 });

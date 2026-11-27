@@ -24,7 +24,9 @@
     ground       list  首层逐开间开口，长度 = `bays`；元素 door / win / forge / gate /
                        stall / blank，各自的几何见 `block_openings.py` 头注
     upper        str   `per_bay`（每开间一窗）/ `alternate`（隔间开窗，石砌）
-    roof         str   目前只有 `gable`（山墙朝街）；`eave / hip / shed` 由后续批次接
+    roof         str   目前只做出一种，写作 `gable`：双坡、屋脊沿街（临街看到整面前坡，
+                       山墙在两侧）。按装配器设计 §2.1 的词表这种叫 eave；改名与
+                       gable（山墙朝街）/ shed（单坡）由组合施工批次接
     role         str   目前只有 `main`（主导块）；`wing / annex / porch / tower` 由后续批次接
 
 四种整面开口 → 逐开间列表（`shells.assemble_shell` 按此拼好传进来，几何逐一对应）

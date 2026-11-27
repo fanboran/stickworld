@@ -5,10 +5,13 @@
 - instantiate(recipe, variant, name)：算法第 1 步——配方块 → 确定的块 dict 列表；
 - place(blocks) / frontage(placement)：算法第 2~3 步——落成摆放表、量临街总面宽。
 - validate(placement)：算法第 4 步——六条合法性逐条判，第一处违例抛 CompositionError；
-- compose(recipe, variant, name)：算法第 5 步——顶层组装，返回 {blocks, frontage, parts}。
+- anchor_parts(recipe, placement, variant, name)：算法第 5 步——部件挂点表（哪个部件挂在哪
+  一块的第几个开间；细则见该函数 docstring）；
+- compose(recipe, variant, name)：顶层组装，返回 {blocks, frontage, parts}。
 
 确定性是硬要求：同一配方、同一名字、同一变体号，输出逐字段相同；不同变体号有差异。
-实现方式：每个块、每个字段各用一个独立随机源（种子 = 名字|块序号|字段名|变体号）。
+实现方式：每个块、每个字段各用一个独立随机源（种子 = 名字|块序号|字段名|变体号）；部件的
+chance / count 同理，字段名带 part_ 前缀，与块的字段不共用种子。
 为什么每字段独立种子——字段之间互不串流：改配方里任何一个字段的取值范围，
 不会挪动其它字段的随机结果；新增字段也不扰动老字段。这样变体差异均匀铺开，
 且配方迭代后「同一个变体号只改了被改字段的取法」，方便逐变体排查。
@@ -27,8 +30,9 @@ crown/recess。全部落完后所有排统一平移使临街排最左端 x0=0；
 
 import random
 
-# 同目录纯数据模块：材质表（规制条层数范围、上轻下重权重）与体量级表（compose 断言用）
-from recipes import SIZE_CLASS_CELLS
+# 同目录纯数据模块：材质表（规制条层数范围、上轻下重权重）、体量级表（compose 断言用）、
+# 屋顶与部件词表（规制条 / 部件挂点表查拼写）
+from recipes import PART_NAMES, ROOF_NAMES, SIZE_CLASS_CELLS
 from shell_materials import MATERIAL_WEIGHT, SHELL_MATERIALS
 
 #: bay_cells 字段缺省时的取值池（19 §三：每开间 6/7/8 格）
@@ -411,14 +415,19 @@ def validate(placement: list[dict]) -> None:
 
     # ── 规制：每一块（含主导块）——材质在材质表里、开间 6/7/8 格、层数落在该
     #    材质的层数范围；有窗＝首层 ground 里有 win，或 2 层以上且 upper 不是
-    #    none（缺 upper 键按 per_bay 算）——role=="porch" 的块免查窗。
-    #    「部件等级 ≤ 配方等级」等部件挂载接入后再加。
+    #    none（缺 upper 键按 per_bay 算）——role=="porch" 的块免查窗；屋顶在词表里
+    #    （缺 roof 键按 eave 算）。
+    #    「部件等级 ≤ 配方等级」等公建配方（带等级的部件）接入后再加。
     for item in placement:
         block = item["block"]
         material = block.get("material")
         if material not in SHELL_MATERIALS:
             raise CompositionError(
                 "违反规制：块 index=%s 的材质 %r 不在材质表里" % (block["index"], material))
+        if block.get("roof", "eave") not in ROOF_NAMES:
+            raise CompositionError(
+                "违反规制：块 index=%s 的屋顶 %r 不在词表 %s 里"
+                % (block["index"], block.get("roof"), ROOF_NAMES))
         if block.get("bay_cells") not in (6, 7, 8):
             raise CompositionError(
                 "违反规制：块 index=%s 的 bay_cells=%r 不在 (6, 7, 8) 里"
@@ -440,11 +449,122 @@ def validate(placement: list[dict]) -> None:
                     "storeys=%d 也不到开上层窗的 2 层" % (block["index"], storeys))
 
 
+# ---------------------------------------------------------------------------
+# 部件挂点表（装配器设计 §三第 5 步、§2.3）。Blender 侧（attach.py）照这张表施工，
+# 这里只定「哪个部件、挂在哪一块的第几个开间」，单位是格、不涉及像素。
+# ---------------------------------------------------------------------------
+
+
+def _spread(candidates: list, n: int) -> list:
+    """从候选开间（升序）里等距取 n 个。
+
+    n ≤ 0 取空；n ≥ 候选数全取；n = 1 取正中（偶数个取偏右的那个）；n ≥ 2 取首尾并等分。
+    不掷随机——同一个 (候选, n) 永远同一组，部件的变体差异只来自 count 的取值。
+    """
+    if n <= 0:
+        return []
+    if n >= len(candidates):
+        return list(candidates)
+    if n == 1:
+        return [candidates[len(candidates) // 2]]
+    return [candidates[int(round(i * (len(candidates) - 1) / float(n - 1)))]
+            for i in range(n)]
+
+
+def _offers(block_spec: dict, opening: str) -> bool:
+    """配方的块条目有没有可能开出某种开口（ground 元素是它，或候选元组里有它）。"""
+    return any(item == opening or (isinstance(item, tuple) and opening in item)
+               for item in block_spec.get("ground", ()))
+
+
+#: 挂在开间界线（两开间之间 / 两端）而不是开间里的部件：bay = 界线序号、x = 界线。
+#: 界线部件不认 at——它不跟着哪个开口走。
+EDGE_PARTS = ("pilasters",)
+
+
+def anchor_parts(recipe: dict, placement: list, variant: int, name: str = "") -> list:
+    """按配方 parts 生成部件挂点表，每项 {part, block, bay, opening, x}。
+
+    block = 宿主块的 index、bay = 宿主块的首层开间序号、opening = 该开间的开口种类、
+    x = 该开间中心的格坐标（原点 = 临街排最左端）。输出序 = 配方 parts 的书写序，
+    同一部件按宿主在摆放表里的顺序、再按开间升序。
+
+    逐条规则：
+    - 配方写错就抛 CompositionError（「违反规制」）：part 不在部件词表里；on 不是配方里
+      任何块的 role；写了 at 而该 role 的块在配方里不可能开出这种开口；界线部件写了 at。
+    - chance：按变体号决定这个变体带不带这个部件。
+    - 宿主 = 这个变体里 role == on 的每一块（同 role 多块则每块各挂一份）；可选块这个
+      变体没出现，挂在它上面的部件跟着不出现。
+    - 开间：写了 at 取 ground == at 的开间，没写取全部开间。实例数：写了 at 默认每个
+      候选开间一个，没写默认 1 个；count（定值或闭区间）改写它，少于候选数时等距取
+      （`_spread`）。宿主没有候选开间（这个变体没开出那种开口）就不挂。
+    - 界线部件（EDGE_PARTS）不挂开间、挂开间界线：bay = 界线序号（= 界线右侧那个开间
+      的序号，末端界线 = bays）、x = 界线、opening = None；默认每条界线一根。
+    """
+    anchors = []
+    for k, spec in enumerate(recipe.get("parts", ())):
+        part = spec.get("part")
+        if part not in PART_NAMES:
+            raise CompositionError(
+                "违反规制：配方 %r 的第 %d 个部件 part=%r 不在部件词表 %s 里"
+                % (name, k, part, PART_NAMES))
+        edge = part in EDGE_PARTS
+        role = spec.get("on")
+        specs = recipe["blocks"]
+        if not any(b.get("role", "main") == role for b in specs):
+            raise CompositionError(
+                "违反规制：配方 %r 的第 %d 个部件 on=%r，配方里没有这个 role 的块"
+                % (name, k, role))
+        at = spec.get("at")
+        if edge and at is not None:
+            raise CompositionError(
+                "违反规制：配方 %r 的第 %d 个部件 part=%r 挂在开间界线上，不认 at=%r"
+                % (name, k, part, at))
+        if at is not None and not any(b.get("role", "main") == role and _offers(b, at)
+                                      for b in specs):
+            raise CompositionError(
+                "违反规制：配方 %r 的第 %d 个部件 at=%r，role=%r 的块不可能开出这种开口"
+                % (name, k, at, role))
+        if "chance" in spec and \
+                _rng(name, k, "part_chance", variant).random() >= spec["chance"]:
+            continue
+        count = None
+        if "count" in spec:
+            count = _resolve_scalar(spec["count"], _rng(name, k, "part_count", variant))
+        for item in placement:
+            block = item["block"]
+            if block.get("role") != role:
+                continue
+            ground = block.get("ground", [])
+            if edge:
+                candidates = list(range(block["bays"] + 1))
+                default_n = len(candidates)        # 界线部件：每条界线各一根
+            elif at is not None:
+                candidates = [i for i, o in enumerate(ground) if o == at]
+                default_n = len(candidates)        # 点名了开口：每个这种开间各挂一个
+            else:
+                candidates = list(range(block["bays"]))
+                default_n = 1                      # 没点名：只挂正中一个
+            n = default_n if count is None else count
+            for bay in _spread(candidates, n):
+                if edge:
+                    x = item["x0"] + bay * block["bay_cells"]
+                    opening = None
+                else:
+                    x = item["x0"] + (bay + 0.5) * block["bay_cells"]
+                    opening = ground[bay] if bay < len(ground) else None
+                anchors.append({
+                    "part": part, "block": block["index"], "bay": bay,
+                    "opening": opening, "x": x,
+                })
+    return anchors
+
+
 def compose(recipe: dict, variant: int, name: str = "") -> dict:
-    """顶层组装（装配器设计 §三全五步）：实例化 → 摆放 → 合法性校验 → 体量级断言。
+    """顶层组装（装配器设计 §三全五步）：实例化 → 摆放 → 合法性校验 → 体量级断言 → 部件挂点。
 
     name 为空串时取 recipe["name"]。返回 {"blocks": 摆放表, "frontage": 总面宽格数,
-    "parts": 部件挂点表}——parts 现为空表占位，等部件挂载批次（PB-5）填。
+    "parts": 部件挂点表（anchor_parts；配方没写 parts 就是空表）}。
     """
     if not name:
         name = recipe.get("name", "")
@@ -460,4 +580,5 @@ def compose(recipe: dict, variant: int, name: str = "") -> dict:
     if not (lo <= total <= hi):
         raise CompositionError(
             "违反体量级：总面宽 %d 格不在 %s 的 [%d, %d] 里" % (total, size, lo, hi))
-    return {"blocks": placement, "frontage": total, "parts": []}
+    return {"blocks": placement, "frontage": total,
+            "parts": anchor_parts(recipe, placement, variant, name)}

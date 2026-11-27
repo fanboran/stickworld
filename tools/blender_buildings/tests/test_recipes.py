@@ -103,6 +103,16 @@ class TestRecipeFields(unittest.TestCase):
                 self.assertIn("on", item, key)
                 self.assertIn(item["on"], roles,
                               "%s 的部件挂点 on=%r 不是本配方任何块的 role" % (key, item["on"]))
+                self.assertIn(item["part"], recipes.PART_NAMES,
+                              "%s 的部件 part=%r 不在部件词表里" % (key, item["part"]))
+
+    # 块的屋顶取值（定值或候选元组）都在屋顶词表里
+    def test_roof_names(self):
+        for key, recipe in recipes.RECIPES.items():
+            for block in recipe["blocks"]:
+                roofs = block["roof"] if isinstance(block["roof"], tuple) else (block["roof"],)
+                for roof in roofs:
+                    self.assertIn(roof, recipes.ROOF_NAMES, "%s 的屋顶 %r" % (key, roof))
 
 
 class TestDeterminism(unittest.TestCase):

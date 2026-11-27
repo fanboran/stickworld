@@ -452,10 +452,19 @@ class ValidateTests(unittest.TestCase):
         self.assertIn("违反规制", str(cm.exception))
         self.assertIn("index=0", str(cm.exception))
 
+    # 规制 5：屋顶不在词表里（hip 还没接；缺 roof 键按 eave 算，不报）
+    def test_regulation_roof(self):
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.validate(compose.place([blk(0, role="main", roof="hip")]))
+        self.assertIn("违反规制", str(cm.exception))
+        self.assertIn("index=0", str(cm.exception))
+        self.assertIn("hip", str(cm.exception))
+        compose.validate(compose.place([blk(0, role="main", roof="shed")]))
+
     # ── 顶层 compose ─────────────────────────────────────────────────────────
 
     # 酒馆配方：主导 4×6=24 临街、右翼 2×6=12 贴右、后厢 1 开间居中挂后排；
-    # 总面宽 36 落在 S3 [31, 52]，parts 是部件挂点表占位（空表）
+    # 总面宽 36 落在 S3 [31, 52]；配方没写 parts，部件挂点表是空表
     def test_compose_tavern(self):
         out = compose.compose(RECIPE, 0)
         self.assertEqual(out["frontage"], 36)
@@ -480,6 +489,183 @@ class ValidateTests(unittest.TestCase):
         with self.assertRaises(compose.CompositionError) as cm:
             compose.compose(no_size, 0)
         self.assertIn("违反体量级", str(cm.exception))
+
+
+# ---------------------------------------------------------------------------
+# 部件挂点表。摆放表用 blk + place 手搭：主导块 3 开间（门 + 2 窗）x0=0、宽 18；
+# 右翼 2 开间（门 + 窗）x0=18。配方的块条目只用到 role / ground / chance。
+# ---------------------------------------------------------------------------
+
+MAIN_SPEC = dict(material="wood", bays=3, bay_cells=6, storeys=2, ground=["door", "win", "win"])
+WING_SPEC = dict(material="wood", role="wing", side="right", bays=2, bay_cells=6, storeys=1,
+                 ground=["door", "win"])
+
+
+def _placed():
+    return compose.place([
+        blk(0, role="main", storeys=2, ground=["door", "win", "win"]),
+        blk(1, bays=2, ground=["door", "win"]),
+    ])
+
+
+def _anchors(*parts, blocks=(MAIN_SPEC, WING_SPEC), placement=None, variant=0):
+    recipe = dict(name="t", blocks=list(blocks), parts=list(parts))
+    return compose.anchor_parts(recipe, placement or _placed(), variant, "t")
+
+
+def _xys(anchors):
+    """挂点表 → [(part, block, bay, x)]，断言用（opening 另外单独查）。"""
+    return [(a["part"], a["block"], a["bay"], a["x"]) for a in anchors]
+
+
+class AnchorTests(unittest.TestCase):
+    """compose.anchor_parts：挂点怎么选、配方写错怎么报（装配器设计 §三第 5 步）。"""
+
+    # 1. 写了 at：取 ground == at 的开间，每个这种开间各挂一个；x = 开间中心（格）
+    def test_at_picks_matching_bays(self):
+        anchors = _anchors(dict(part="porch", on="main", at="door"),
+                           dict(part="awning", on="main", at="win"))
+        self.assertEqual(_xys(anchors), [("porch", 0, 0, 3.0),
+                                         ("awning", 0, 1, 9.0), ("awning", 0, 2, 15.0)])
+        self.assertEqual([a["opening"] for a in anchors], ["door", "win", "win"])
+
+    # 2. 宿主按 role 找：挂在右翼上的门廊落在右翼的门开间（x = 18 + 3）
+    def test_host_resolved_by_role(self):
+        anchors = _anchors(dict(part="sign", on="wing", at="door"))
+        self.assertEqual(_xys(anchors), [("sign", 1, 0, 21.0)])
+
+    # 3. 没写 at：只挂正中一个开间——奇数开间取正中、偶数开间取偏右的那个
+    def test_no_at_middle_bay(self):
+        self.assertEqual(_xys(_anchors(dict(part="flag", on="main"))),
+                         [("flag", 0, 1, 9.0)])
+        self.assertEqual(_xys(_anchors(dict(part="chimney", on="wing"))),
+                         [("chimney", 1, 1, 27.0)])
+
+    # 4. count：定值——2 个取首尾、超过开间数就全取；闭区间按变体号取 1 或 2，两个值都出现过
+    def test_count(self):
+        self.assertEqual(_xys(_anchors(dict(part="dormer", on="main", count=2))),
+                         [("dormer", 0, 0, 3.0), ("dormer", 0, 2, 15.0)])
+        self.assertEqual([a["bay"] for a in _anchors(dict(part="dormer", on="main", count=9))],
+                         [0, 1, 2])
+        # count 也能给「写了 at」的部件限量：两个窗开间取 1 个 → 取候选里的正中（偏右）
+        self.assertEqual(_xys(_anchors(dict(part="awning", on="main", at="win", count=1))),
+                         [("awning", 0, 2, 15.0)])
+        sizes = {len(_anchors(dict(part="dormer", on="main", count=(1, 2)), variant=v))
+                 for v in range(20)}
+        self.assertEqual(sizes, {1, 2})
+
+    # 5. 界线部件（壁柱）：挂在开间界线上——主导块 3 开间 4 条界线，x = 0/6/12/18，
+    #    bay = 界线序号、opening = None；count=2 取两端
+    def test_edge_part(self):
+        anchors = _anchors(dict(part="pilasters", on="main"))
+        self.assertEqual(_xys(anchors), [("pilasters", 0, 0, 0), ("pilasters", 0, 1, 6),
+                                         ("pilasters", 0, 2, 12), ("pilasters", 0, 3, 18)])
+        self.assertEqual([a["opening"] for a in anchors], [None] * 4)
+        self.assertEqual(_xys(_anchors(dict(part="pilasters", on="main", count=2))),
+                         [("pilasters", 0, 0, 0), ("pilasters", 0, 3, 18)])
+
+    # 6. chance=0 恒不挂、chance=1 恒挂；chance=0.5 两种都有
+    def test_chance(self):
+        for v in range(20):
+            self.assertEqual(_anchors(dict(part="flag", on="main", chance=0.0), variant=v), [])
+            self.assertEqual(len(_anchors(dict(part="flag", on="main", chance=1.0), variant=v)), 1)
+        seen = {len(_anchors(dict(part="flag", on="main", chance=0.5), variant=v))
+                for v in range(30)}
+        self.assertEqual(seen, {0, 1})
+
+    # 7. 可选块这个变体没出现：挂在它上面的部件不出现；出现了就挂上
+    def test_optional_host_absent(self):
+        for chance, expect in ((0.0, []), (1.0, [("chimney", 1, 1, 27.0)])):
+            spec = dict(WING_SPEC, chance=chance)
+            recipe = dict(name="t", blocks=[MAIN_SPEC, spec],
+                          parts=[dict(part="chimney", on="wing")])
+            for v in range(6):
+                placement = compose.place(compose.instantiate(recipe, v, "t"))
+                self.assertEqual(_xys(compose.anchor_parts(recipe, placement, v, "t")), expect)
+
+    # 8. 这个变体没开出那种开口（ground 里的候选元组取到了另一头）：不挂，不报
+    def test_at_missing_in_variant(self):
+        recipe = dict(name="t",
+                      blocks=[dict(MAIN_SPEC, ground=["door", "win", ("win", "stall")])],
+                      parts=[dict(part="awning", on="main", at="stall")])
+        sizes = set()
+        for v in range(20):
+            placement = compose.place(compose.instantiate(recipe, v, "t"))
+            sizes.add(len(compose.anchor_parts(recipe, placement, v, "t")))
+        self.assertEqual(sizes, {0, 1})
+
+    # 9. 同 role 多块：每块各挂一份，按摆放表顺序（左翼 index 2 在前、右翼 index 1 在后；
+    #    左翼落到主导块左侧，整栋平移后主导块 x0=12）
+    def test_every_block_of_role(self):
+        left = dict(WING_SPEC, side="left", ground=["win", "win"])
+        recipe = dict(name="t", blocks=[MAIN_SPEC, WING_SPEC, left],
+                      parts=[dict(part="dormer", on="wing")])
+        placement = compose.place(compose.instantiate(recipe, 0, "t"))
+        self.assertEqual([(p["x0"], p["w"]) for p in placement], [(0, 12), (12, 18), (30, 12)])
+        self.assertEqual(_xys(compose.anchor_parts(recipe, placement, 0, "t")),
+                         [("dormer", 2, 1, 9.0), ("dormer", 1, 1, 39.0)])
+
+    # 10. 配方写错就报「违反规制」：部件名不在词表 / on 不是配方里的 role / at 不可能开出
+    def test_recipe_errors(self):
+        cases = [
+            (dict(part="chimny", on="main"), "chimny"),
+            (dict(part="flag", on="tower"), "tower"),
+            (dict(part="awning", on="main", at="stall"), "stall"),
+            (dict(part="pilasters", on="main", at="door"), "at="),
+        ]
+        for part, needle in cases:
+            with self.assertRaises(compose.CompositionError) as cm:
+                _anchors(part)
+            self.assertIn("违反规制", str(cm.exception), part)
+            self.assertIn(needle, str(cm.exception), part)
+
+    # 11. 顶层 compose 带出挂点表：输出序跟配方 parts 的书写序（主导块 24 宽 x0=0、
+    #     右翼 12 宽 x0=24、后厢 6 宽居中 x0=9）；确定性覆盖 parts
+    def test_compose_parts(self):
+        recipe = dict(RECIPE, parts=[
+            dict(part="porch", on="main", at="door"),
+            dict(part="flag", on="wing"),
+            dict(part="pilasters", on="annex"),
+        ])
+        out = compose.compose(recipe, 0)
+        self.assertEqual(_xys(out["parts"]), [
+            ("porch", 0, 0, 3.0),
+            ("flag", 1, 1, 33.0),
+            ("pilasters", 2, 0, 9.0), ("pilasters", 2, 1, 15.0)])
+        self.assertEqual(out["parts"], compose.compose(recipe, 0)["parts"])
+
+    # 12. 真实配方表全量：每个合法变体的每个挂点都落在宿主块的范围里、开间对得上、
+    #     写了 at 的开口种类对得上；并打印每个配方头一个合法变体的挂点（人眼核对用）
+    def test_real_recipes_anchors(self):
+        print()
+        print("配方       变体 面宽  部件挂点（部件@块.开间(x格)）")
+        checked = 0
+        for key, recipe in recipes.RECIPES.items():
+            first = True
+            for v in range(20):
+                try:
+                    out = compose.compose(recipe, v)
+                except compose.CompositionError:
+                    continue
+                hosts = {p["block"]["index"]: p for p in out["blocks"]}
+                for a in out["parts"]:
+                    host = hosts[a["block"]]
+                    block = host["block"]
+                    spec = next(s for s in recipe["parts"] if s["part"] == a["part"]
+                                and s["on"] == block.get("role", "main"))
+                    top = block["bays"] + 1 if a["part"] in compose.EDGE_PARTS else block["bays"]
+                    self.assertTrue(0 <= a["bay"] < top, (key, v, a))
+                    self.assertTrue(host["x0"] <= a["x"] <= host["x0"] + host["w"], (key, v, a))
+                    if "at" in spec:
+                        self.assertEqual(a["opening"], spec["at"], (key, v, a))
+                    checked += 1
+                if first:
+                    first = False
+                    print("%-10s v%-2d %3d格  %s" % (
+                        key, v, out["frontage"],
+                        ", ".join("%s@%d.%d(%.1f)" % (a["part"], a["block"], a["bay"], a["x"])
+                                  for a in out["parts"]) or "-"))
+        self.assertGreater(checked, 100)
 
 
 if __name__ == "__main__":

@@ -234,9 +234,18 @@ func _card_base_cut(card: String) -> float:
 	return cut
 
 
-## 建筑卡 albedo 图：检索序同贴图（默认 工程 tex/ 副本 → 烘焙工作区；预览模式反过来）；都不在返回 null
+## 建筑卡 albedo 图：检索序同贴图（默认 工程 tex/ 副本 → 烘焙工作区；预览模式反过来）；都不在返回 null。
+## 工程内那份取**已导入的贴图**（`load` + `get_image`）：导出包里只有导入产物、没有源 PNG，直接读源文件会拿不到图，
+## base_cut 退成 0、楼脚悬空。只有烘焙工作区（不在 res:// 里）才直接读图片文件；无头渲染下贴图取不出图，
+## 也退回直接读文件。
 func _card_image(card: String) -> Image:
 	for p: String in Hd2dAPI.meta_json_paths(w.CARD_DIR + card + ".png"):
+		if p.begins_with("res://"):
+			var tex := load(p) as Texture2D
+			if tex != null:
+				var imported := tex.get_image()
+				if imported != null:
+					return imported
 		if FileAccess.file_exists(p):
 			var img := Image.new()
 			if img.load(p) == OK:

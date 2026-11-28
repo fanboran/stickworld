@@ -1,0 +1,23 @@
+[gd_scene load_steps=2 format=3 uid="uid://3hgazyx9dowg5"]
+
+; 斧（AXE）——贴图由 tools/dev/weapon_sprites.py 用代码画（禁 AI 生图），
+;   美术语言照现役武器贴图：纯黑杆身 + 灰钢头件、无描边无渐变。
+;   姿态照占位（镐：柄竖直、头在顶端，斧/锤共用镐的挥法动画）：
+;   起步值抄 weapon_pickaxe.tscn —— rotation=-0.5843；scale 由 0.511 放大到 0.62：
+;   斧头（月牙刃）比镐的细黑横杆宽厚，原尺度下在占位动画里大半被手臂挡住，
+;   放大一档后刃部能甩出手臂剪影（原尺寸出图实测，见任务回执）。
+;   GripPoint 按新贴图重定：贴图 113x190，柄中心 x=55.5（纹理中心 56.5）→ x=-1.0；
+;   手握柄下段（y≈158，纹理中心 95）→ y=63.0（与镐的 63.3 同档，握在同高度）。
+;   节点名 Sprite / GripPoint 是两条渲染路径（hd2d char_rig_3d / 2D weapon_equip）
+;   的硬契约，改名两路都读不到。
+[ext_resource type="Texture2D" path="res://modules/stick_rig/assets/textures/weapons/axe.png" id="1_tex"]
+
+[node name="Axe" type="Node2D"]
+
+[node name="Sprite" type="Sprite2D" parent="."]
+rotation = -0.5843
+scale = Vector2(0.62, 0.62)
+texture = ExtResource("1_tex")
+
+[node name="GripPoint" type="Marker2D" parent="."]
+position = Vector2(-1, 63)

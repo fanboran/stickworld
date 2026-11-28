@@ -40,12 +40,14 @@ const RIG_SCENE_PATH: String = "res://modules/stick_rig/scenes/stickman_test.tsc
 ## 武器类型枚举（装备状态的数值口径；units WeaponMount 与 hd2d billboard 镜像共用——
 ## 真相源在此，WeaponMount 经 const 转发保持旧引用点不变）。
 ## 0~6 为既有段；战斗线新增武器按枚举序追加在 NONE 之后（7~11）——NONE=6 的
-## 序列化值不得移位（已存档的装备记录按整数落库）。新武器视觉为占位复用
-## （斧/锤=镐、戟=矛、弩/投石索=弓的现成组件场景），专属贴图另批替换。
+## 序列化值不得移位（已存档的装备记录按整数落库）。
+## 新武器（斧/锤/戟/弩/投石索）各有专属组件场景与贴图，见 WEAPON_SCENE_PATHS。
 enum WeaponType { SWORD, SPEAR, BOW, PICKAXE, STAFF, MERIC, NONE,
 		AXE, HAMMER, HALBERD, CROSSBOW, SLING }
 
-## 武器表现组件场景路径（贴图由 tools/baking/extract_weapons.gd 从解包图集裁剪）。
+## 武器表现组件场景路径（既有五件贴图由 tools/baking/extract_weapons.gd 从解包图集裁剪；
+## 战斗线新增五件由 tools/dev/weapon_sprites.py 用代码绘制——美术语言同源：
+## 纯黑杆身 + 灰钢头件、无描边无渐变）。
 ## 消费方（weapon_mount 等）经本组常量取路径，不在自己文件里持有跨模块字面量。
 const WEAPON_SWORD_PATH: String = "res://modules/stick_rig/scenes/components/weapon_sword.tscn"
 const WEAPON_SPEAR_PATH: String = "res://modules/stick_rig/scenes/components/weapon_spear.tscn"
@@ -54,10 +56,16 @@ const WEAPON_PICKAXE_PATH: String = "res://modules/stick_rig/scenes/components/w
 const WEAPON_MAGICSTAFF_PATH: String = "res://modules/stick_rig/scenes/components/weapon_magicstaff.tscn"
 const WEAPON_MERICSTAFF_PATH: String = "res://modules/stick_rig/scenes/components/weapon_mericstaff.tscn"
 const WEAPON_SHIELD_PATH: String = "res://modules/stick_rig/scenes/components/weapon_shield.tscn"
+const WEAPON_AXE_PATH: String = "res://modules/stick_rig/scenes/components/weapon_axe.tscn"
+const WEAPON_HAMMER_PATH: String = "res://modules/stick_rig/scenes/components/weapon_hammer.tscn"
+const WEAPON_HALBERD_PATH: String = "res://modules/stick_rig/scenes/components/weapon_halberd.tscn"
+const WEAPON_CROSSBOW_PATH: String = "res://modules/stick_rig/scenes/components/weapon_crossbow.tscn"
+const WEAPON_SLING_PATH: String = "res://modules/stick_rig/scenes/components/weapon_sling.tscn"
 
 ## 武器类型 -> 武器表现组件场景路径
-## 新武器（AXE/HAMMER/HALBERD/CROSSBOW/SLING）暂复用形近武器的现成组件场景
-## 占位（斧/锤→镐劈、戟→矛、弩/投石索→弓），专属贴图由装备线后续替换。
+## 一件武器一套组件场景（贴图 / 握点 / 姿态各自独立）；新增五件的姿态追平各自的
+## 占位动画源（斧/锤←镐、戟←矛、弩/投石索←弓：动画仍是占位，见
+## stickman_anims_weapons.gd），场景头注写明姿态与握点的由来。
 const WEAPON_SCENE_PATHS: Dictionary = {
 	WeaponType.SWORD: WEAPON_SWORD_PATH,
 	WeaponType.SPEAR: WEAPON_SPEAR_PATH,
@@ -65,9 +73,16 @@ const WEAPON_SCENE_PATHS: Dictionary = {
 	WeaponType.PICKAXE: WEAPON_PICKAXE_PATH,
 	WeaponType.STAFF: WEAPON_MAGICSTAFF_PATH,
 	WeaponType.MERIC: WEAPON_MERICSTAFF_PATH,
-	WeaponType.AXE: WEAPON_PICKAXE_PATH,
-	WeaponType.HAMMER: WEAPON_PICKAXE_PATH,
-	WeaponType.HALBERD: WEAPON_SPEAR_PATH,
-	WeaponType.CROSSBOW: WEAPON_BOW_PATH,
-	WeaponType.SLING: WEAPON_BOW_PATH,
+	WeaponType.AXE: WEAPON_AXE_PATH,
+	WeaponType.HAMMER: WEAPON_HAMMER_PATH,
+	WeaponType.HALBERD: WEAPON_HALBERD_PATH,
+	WeaponType.CROSSBOW: WEAPON_CROSSBOW_PATH,
+	WeaponType.SLING: WEAPON_SLING_PATH,
 }
+
+## 弹体贴图（箭 = 既有解包图集裁剪；弩矢 / 石弹由 tools/dev/weapon_sprites.py
+## 程序绘制）。弹体场景在 units，贴图归本模块资产——units 侧经本组常量取，
+## 不在自己文件里持有跨模块资源路径（audit_deps 越界 preload 口径）。
+const PROJECTILE_ARROW_TEX: Texture2D = preload("res://modules/stick_rig/assets/textures/weapons/arrow.png")
+const PROJECTILE_BOLT_TEX: Texture2D = preload("res://modules/stick_rig/assets/textures/weapons/crossbow_bolt.png")
+const PROJECTILE_STONE_TEX: Texture2D = preload("res://modules/stick_rig/assets/textures/weapons/sling_stone.png")

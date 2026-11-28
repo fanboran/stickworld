@@ -148,6 +148,14 @@ z=100  UiInspector    ← F3 调试：悬停 UI 显示控件名+脚本路径
 User Control 模式（USER_CONTROL）→ 不消费，ESC 留给退出接管
 ```
 
+**非模态窗口与暂停菜单的先后**（真机链路，`tests/integration/test_settlement_esc.tscn` 守着）：
+ESC 按键依次经过 `_input`（`UserControlInterface`，仅 USER_CONTROL 时消费并退接管）→ GUI →
+`_unhandled_input`。`_unhandled_input` 按树序反序派发：UIRoot 子树（各 `StickWindow` 与业务面板）
+先收到，GameRoot 的 `ShortcutGate`（暂停菜单/模态栈的总入口）后收到——面板可见时 ESC 先给面板
+逐级退，面板没有一级消费才轮到暂停菜单；面板隐藏时不吞 ESC（否则暂停菜单打不开）。开发场景
+（`tests/dev/`、界面模板目录）另有 `DevSceneEscape` 单例在 `_input` 层兜底弹「回主菜单」，它先让位给
+可见 `StickWindow`（按类型认，含子类）与开着的模态栈。
+
 暂停菜单（`PauseMenuPanel`）：继续游戏 / 设置 / 存档管理 / 保存并回主菜单。
 
 ### 8.4 调试辅助

@@ -20,9 +20,9 @@ import { drawBattle, ownUnits } from "./demo/battle";
 import { drawTown } from "./demo/townBg";
 import { initState, type DemoState } from "./demo/state";
 
-/** 原木的矢量图：图标库里还没有这个母题，演示"缺图回退矢量"（其余资源图标都是管线成品 PNG）。
+/** 矢量顶位的示例：库里没有这枚成品，演示"缺图回退矢量"（其余资源图标都是管线成品 PNG）。
     一截横放的原木：深褐筒身 + 浅色年轮端面。22px 下只有两个大色块读得出来，细节一律不画 */
-registerVectorIcon("原木", (ctx, cx, cy, r, _seed) => {
+registerVectorIcon("矢量示例", (ctx, cx, cy, r, _seed) => {
   ctx.save();
   ctx.lineJoin = "round";
   const ink = Math.max(1.3, r * 0.11);

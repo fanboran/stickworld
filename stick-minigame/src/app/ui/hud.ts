@@ -313,13 +313,14 @@ export interface HudOut {
 }
 
 /** 画全部常驻件。返回中间那块可用区（管理页画在这里） */
-export function drawHud(ui: Ui, m: HudModel, tab: TabId, st: UiState, br: Bridge): HudOut {
+/** covered＝有抽屉盖在上面：施工浮条不画——抽屉里的卡片写着同样的进度，隔着半透明面板浮上来只会打架 */
+export function drawHud(ui: Ui, m: HudModel, tab: TabId, st: UiState, br: Bridge, covered = false): HudOut {
   topBar(ui, m, st);
   const y1 = ui.safe.y + KIT.topBar + GAP;
   const y2 = nextStep(ui, m, st, br, y1);
   const y3 = tipRow(ui, m, br, y2 + GAP);
   const tabTop = ui.safe.y + ui.safe.h - KIT.tabBar;
-  if (tab === 'town' && m.queue) queueChip(ui, m.queue, br, tabTop - GAP);
+  if (tab === 'town' && m.queue && !covered) queueChip(ui, m.queue, br, tabTop - GAP);
   if (tab === 'town') hintPill(ui, m, st, y3 + GAP + 4);
   bottomBar(ui, m, br, tab);
   const top = y3 + GAP;

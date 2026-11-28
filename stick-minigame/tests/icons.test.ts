@@ -3,7 +3,7 @@
    假加载器同步回图（比框架记下图片还早——垫边因此放在第一次画的时候做），假画布记下每一次调用。 */
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { RIM_RATIO, drawIcon, setIconCanvasFactory, setIconLoader, type IconImage } from '@/ui/draw/icons';
+import { RIM_RATIO, drawIcon, registerVectorIcon, setIconCanvasFactory, setIconLoader, type IconImage } from '@/ui/draw/icons';
 
 type Call = { k: string; args: unknown[] };
 
@@ -147,5 +147,21 @@ describe('图标垫边', () => {
 
     expect(first.made).toHaveLength(1);
     expect(second.made).toHaveLength(1);
+  });
+
+  it('缺图回退：成品加载不了，登记了同名矢量就画矢量', () => {
+    const drawn: unknown[][] = [];
+    setIconLoader((_src, done) => {
+      done(false);
+      return null;
+    });
+    registerVectorIcon('木桶', (_ctx, cx, cy, r) => {
+      drawn.push([cx, cy, r]);
+    });
+    const screen = recorder();
+    drawIcon(screen.ctx, '木桶', BOX, 0);
+
+    expect(drawn).toEqual([[BOX.x + BOX.w / 2, BOX.y + BOX.h / 2, BOX.w / 2]]);
+    expect(draws(screen.calls)).toHaveLength(0);
   });
 });

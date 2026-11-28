@@ -65,6 +65,7 @@ const GAINS = [
   { icon: "原木", title: "原木", value: "+12" },
   { icon: "麦穗", title: "农作物", value: "+9" },
   { icon: "铁砧", title: "铁锭", value: "+2" },
+  { icon: "矢量示例", title: "矢量顶位", value: "示例" },
 ];
 
 /** 离线报告：回来的第一件事。每一项都对应城里真实发生的事 */

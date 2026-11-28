@@ -77,7 +77,9 @@ for iid, nm, cat, ic in re.findall(
     items.append((iid, nm, cat, ic))
     add(ic, "物品", nm)
 
-vectors = set(re.findall(r'registerVectorIcon\(\s*"([^"]+)"', read("app", "ui", "itemIcons.ts")))
+# 矢量顶位：成品没到位时的备胎，登记处不一定还在（成品齐了就删）
+_vec = os.path.join(SRC, "app", "ui", "itemIcons.ts")
+vectors = set(re.findall(r'registerVectorIcon\(\s*"([^"]+)"', io.open(_vec, encoding="utf-8").read())) if os.path.exists(_vec) else set()
 
 for dp, dn, fns in os.walk(SRC):
     for f in fns:

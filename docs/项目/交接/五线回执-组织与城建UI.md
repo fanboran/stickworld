@@ -64,3 +64,53 @@
 - 没做的：「停：<原因>」在队列条上只写第一条卡住的环节（逐环节态在悬停里）；估算不模拟仓储 / 物流补料——付不起料按「现在推不动」，补上料后自动转正；街带工地块的脸面不加「停」字标（块窄，原因在悬停与队列条）。
 
 **主协调验收（O4）**：并 main 后（分支 `39a03e19`）复跑九个套件——`test_settlement_ui_tokens` 11 / 11（断言 244 次）、`test_settlement_panel_view` 15 / 15、`test_settlement_row_state` 6 / 6、`test_economy_feedback` 4 / 4、`test_economy_save` 2 / 2、`test_armor_production` 8 / 8、`test_battle_outcome_sink` 7 / 7、`test_settlement_eta` 6 / 6、`test_settlement_sim` 16 / 16，`SCRIPT ERROR` 均 0 行；点击链 `ORG-CIVIC-EXIT checks=14 fails=0`；棘轮与依赖审计 `[PASS]`。队列条、街带施工块、筹建行悬停三张放大图亲看（「约 8 时」「筹建还剩 2 时」可读）。并入 main `39a03e19`。约 19M token（中档）。
+
+## O6a ESC 逐级退的真机验证
+
+- 改动：新集成套件 `tests/integration/test_settlement_esc.gd` / `.tscn`（真 GameRoot + 真经济内核 + `Input.parse_input_event` 真视口输入管线，7 用例 53 断言）；`tests/run_all.sh` 登记（`INTEGRATION_SUITES` + 超时 150s）。修 `modules/debug_gui/scripts/dev_scene_escape.gd`：让位判据原按基类文件名 `resource_path.ends_with("stick_window.gd")` 认窗口，漏掉所有 `StickWindow` 子类——O2 工装「ESC 在进 GUI 前被吞」的真凶；改为按类型认（`is StickWindow` 且 `is_visible_in_tree`）。`tests/dev/org_civic_shots.gd` 的 `_press_esc` 随之改走真输入管线（原直投面板 `_unhandled_input`）。文档：`docs/技术/UI/布局规则与AI自检.md` §8.3 补真机 ESC 派发链、`docs/技术/教程/测试矩阵.md`「模态栈/ESC」行收录本套件。
+- 提交：`32132d1a`（fix，开发场景 ESC 让位 + 工装改走真 ESC）、`4cc498d0`（test，套件 + 登记 + 文档同步）、`76ba4edf`（docs，接管 ESC 优先级注释）、本条回执（docs）。
+- **ESC 在真游戏里经过哪几个节点、谁消费**（临时 `push_warning` 追踪原文，查完已删；EXPLORE、聚落面板可见、建造页三级同开，一发 ESC）：
+
+  ```
+  [ESC-TRACE] UserControlInterface._input mode=1 handled=false
+  [ESC-TRACE] DevSceneEscape._input scene=res://tests/integration/test_settlement_esc.tscn handled=false
+  [ESC-TRACE] StickWindow._unhandled_input node=DebugToolsPanel visible=false handled=false
+  [ESC-TRACE] StickWindow._unhandled_input node=NpcDialoguePanel visible=false handled=false
+  [ESC-TRACE] StickWindow._unhandled_input node=PublicLayerPanel visible=false handled=false
+  [ESC-TRACE] SettlementPanel._unhandled_input visible=true handler_valid=true handled=false
+  [ESC-TRACE] SettlementPanel escape_handler -> true
+  ```
+
+  第四发（页面已无级可退）把事件让给基类：
+
+  ```
+  [ESC-TRACE] SettlementPanel._unhandled_input visible=true handler_valid=true handled=false
+  [ESC-TRACE] SettlementPanel escape_handler -> false
+  [ESC-TRACE] StickWindow._unhandled_input node=SettlementPanel visible=true handled=false
+  ```
+
+  链路＝`_input`（`UserControlInterface` → autoload `DevSceneEscape`；GUI / `_shortcut_input` / `_unhandled_key_input` 无 ESC 消费者）→ `_unhandled_input` 按树序反序：其它 `StickWindow`（DebugToolsPanel / NpcDialoguePanel / PublicLayerPanel，都隐藏即回）→ 聚落面板 → 面板没消费才轮到 GameRoot 的 `ShortcutGate`。四发 ESC 里 `ShortcutGate._unhandled_input` 的追踪一次都没出现 = 面板先消费、ShortcutGate 根本没收到；第四发由 `StickWindow` 基类 `close()` + `set_input_as_handled()`，所以暂停菜单没被开。
+- **接管模式的优先级（正当）**：`[ESC-TRACE] UserControlInterface._input mode=4 handled=false`（4 = USER_CONTROL）一发即消费，后面的 `DevSceneEscape` 与面板都不出现；再按才是 `mode=1`（EXPLORE）放行到面板。`_input` 早于 `_unhandled_input`，所以「接管中按 ESC 先退接管、再按才轮到面板」是设计使然——套件用例与 `user_control_interface.gd` 注释都按这个口径写。
+- **O2 工装里收走 ESC 的节点**（带窗探针原文，`bash tools/dev/shot.sh res://temp/o6a_probe/probe_esc_game.tscn`，修前）：
+
+  ```
+  PROBE current_scene=res://tests/dev/shot_runner.tscn
+  PROBE panel script=res://modules/economy/ui/settlement_panel.gd visible=true ends_with_stick_window=false
+  -- parse_input_event ESC (panel visible=true)
+  WARNING: [ESC-TRACE] DevSceneEscape._input scene=res://tests/dev/shot_runner.tscn handled=false
+  WARNING: [ESC-TRACE] DevSceneEscape hit=true local_ui=false
+     handled=true handler_hits=0
+     after frame: handled=true handler_hits=0 panel_visible=true
+  ```
+
+  `shot.sh` 的 Godot 侧入口是 `tests/dev/shot_runner.tscn`（current_scene 命中 `res://tests/dev/` 前缀）；DevSceneEscape 的让位判据按基类文件名认窗口，聚落面板是子类认不出 → 它在 `_input` 层 `set_input_as_handled()` 并弹「回主菜单」确认框，面板与 GUI 都收不到。**不是「进 GUI 之前被引擎吞」，是一个 autoload 在 `_input` 层抢的。** 修后同一探针：`PROBE escape_handler hit` / `handled=true handler_hits=1`。
+- 套件红绿（原始输出，`F:\VSCode\stickworld\.temp\org-civic\temp\o6a\`）：
+  - 首跑（原始代码，只加追踪）：`=== 测试汇总: 7 / 7 通过（断言 53 次）===`——真机 ESC 链路没被误收，任务书的未知数答案是「本来就好」；四级逐退与接管优先级全绿。
+  - 先红（变异 A＝把任务书假设的 bug 加回去：`escape_handler` 恒 `false`，ESC 绕过逐级退直关面板）：`=== 测试汇总: 2 / 7 通过（断言 53 次）===`；`[FAIL] ESC 第一级` 下 `assert_true 失败: 第一级 ESC 不关面板` / `assert_equal 失败: 右 vs  (扩建位已收起)`，`[FAIL] ESC 第四级` 下 `assert_false 失败: 暂停菜单没被开（ESC 到面板为止，没落到 ShortcutGate）`。改回 → `7 / 7 通过`。
+  - 变异 B（只摘「收加层明细」一级，其余不动）：`=== 测试汇总: 3 / 7 通过（断言 53 次）===`；`[FAIL] ESC 第二级` 下 `assert_not_null 失败: 实际为空 (建筑详情还在)` / `assert_equal 失败:  vs town_hall (选中仍是市政厅)`，`[FAIL] ESC 第三级` 下 `assert_true 失败: 第三级 ESC 不关面板`。改回 → `7 / 7 通过`。
+  - 日志：`run_trace1.log`（首跑 + 追踪）、`run_mutationA.log`、`run_mutationB.log`、`run_green_clean.log` / `run_green_final.log`。
+- `bash tools/dev/shot.sh res://tests/dev/org_civic_shots.tscn`（工装改真 ESC 后）：`ORG-CIVIC-EXIT checks=14 fails=0`，ESC 三条（收扩建位 / 收建筑详情 / 收加层明细）全 `[OK]`；日志 `temp\o6a\org_shot_after.log`。
+- `bash tests/run_all.sh -Filter integration`：`=== 汇总: 55 通过 / 1 失败 / 6 悬置跳过（并行 3）===`，`SCRIPT ERROR` 0 行；`[PASS] tests/integration/test_settlement_esc.tscn [44.8s]`（退出期 exit 139，汇总全绿按通过）。唯一失败 `test_anim_finished`（`攻击动画: attack 播完发射 animation_finished`）与本批无关：单独重跑两次都 `2 / 2 通过（断言 9 次）`，是并行争用下的动画时序 flake。日志 `run_all_integration.log`、`anim_finished_rerun1.log` / `anim_finished_rerun2.log`。
+- 棘轮 `[PASS] 无未入册新超线文件，在册文件均未超基线`；依赖审计 `[PASS] 无新增环、越界未超基线`。
+- 与任务书不一致：①真机 ESC 没被更早的节点误收——集成套件首跑即绿；「先红」用变异 A 复现任务书假设的 bug（ESC 绕过逐级退直关面板）拿到红，另用变异 B（单摘一级）验单级灵敏度。②任务书与 O2 注释里「带窗下 ESC 在 `_input` 之后、进 GUI 之前被收走」的表述不成立：真凶是 autoload `DevSceneEscape` 在 `_input` 层抢（判据漏子类），已修。③接管 ESC 优先不是「误收」而是正当优先级。
+- 没做的：①移动端返回键语义未涉（只桌面键盘）；②`DevSceneEscape` 的修只在 debug 构建生效（发布构建它本来就零行为）；③「面板隐藏时 ESC 落到暂停菜单」由既有 `test_esc_key_input` 守着，本套件不重复断言（同一进程里关面板后 ESC 会开暂停菜单，再断言会让两套件语义纠缠）；④临时探针留在 gitignored 的 `stick-world/temp/o6a_probe/`，不进提交。

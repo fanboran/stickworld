@@ -143,11 +143,11 @@ func _equip(entity: Node, person_id: String) -> void:
 	if item_id != &"" and entity.has_method("set_loadout"):
 		entity.set_loadout({"main_hand": String(item_id),
 				"main_hand_qual": ItemQuality.normalize(qual)})
-	var wt := 0
-	if weapon == "iron_spear":
-		wt = 1
-	elif weapon == "wood_bow":
-		wt = 2
+	# 货物 → 武器类型经 ItemDef.weapon_type 翻译（新增武器不必再补分支）；
+	# 未知/空货物兜底 0 = 剑（旧口径）
+	var wt: int = ItemsApi.weapon_type_for_goods(weapon)
+	if wt < 0:
+		wt = 0
 	var mount: Variant = entity.get("weapon_mount")
 	if mount != null and is_instance_valid(mount) and "weapon_type" in mount:
 		mount.set("weapon_type", wt)

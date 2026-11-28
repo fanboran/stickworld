@@ -30,6 +30,7 @@ func _ready() -> void:
 	_runner.add_test("聚落: 三出身初始条件与建立聚落", _test_origins)
 	_runner.add_test("聚落: 建筑解锁门禁（未解锁→资源检查前拒绝）", _test_unlock_gate)
 	_runner.add_test("聚落: 征募士兵（常备军+铁剑→soldier）", _test_recruit_soldier)
+	_runner.add_test("聚落: 常备军轮转领武器（新武器入库即出库）", _test_recruit_weapon_rotation)
 	_runner.add_test("聚落: 军械磨损按在役人数缩放", _test_wear_scales_with_soldiers)
 	_runner.add_test("聚落: 训练落个体（属性+1）", _test_training)
 	_runner.add_test("聚落: 科研院产出新技能长在实验员身上", _test_research)
@@ -223,6 +224,55 @@ func _test_recruit_soldier() -> void:
 	_runner.assert_equal(demob.size(), 1, "复员 1 名士兵")
 	_runner.assert_false(bool(recruit.get("soldier", false)), "复员后不再是在役士兵")
 	_runner.assert_true(s.idle_people().has(recruit), "复员回待业池")
+
+
+## ③ 出库口轮转：库里有哪型兵器，兵就领哪型——玩家开哪条产线，军队里就出现哪种兵。
+## 两条落点：a) 只有长戟有货 → 领长戟（旧口径写死三件武器时永远领不到）、库存 −1、
+## 品质照产线台账戳上（无台账 = 普通）；b) 矛/剑各 2 → 连征四人交替领
+## [矛, 剑, 矛, 剑]（轮转序号 n = 征募前在役士兵数，在「有货武器」的环上取第 n 项）。
+func _test_recruit_weapon_rotation() -> void:
+	# a) 只有新武器有货：长戟也在出库口之内
+	var s = StateScript.new()
+	Sim.reset(s, 9393)
+	var army := Orgs.add_org_raw(s, "standing_army", "常备军")
+	var pool: Array = s.idle_people()
+	Orgs.put_person(s, String(army.get("id", "")), "军事", String(pool[0].get("id", "")))
+	var first: Dictionary = pool[1]
+	first["entity_id"] = "930001"
+	s.add_stock("iron_halberd", 1.0)
+	var r1: Dictionary = Sim.recruit_soldier(s)
+	_runner.assert_true(bool(r1.get("ok", false)),
+			"只有长戟有货也应征募成功（实得：%s）" % str(r1.get("reason", "")))
+	var soldier: Dictionary = s.person(String(r1.get("person_id", "")))
+	_runner.assert_equal(String(soldier.get("weapon", "")), "iron_halberd",
+			"领到的应是长戟（实得：%s）" % String(soldier.get("weapon", "")))
+	_runner.assert_approx(s.stock("iron_halberd"), 0.0, 0.01, "长戟库存 −1")
+	_runner.assert_true(soldier.has("weapon_qual"), "出库应戳品质字段")
+	_runner.assert_true(int(soldier.get("weapon_qual", 0)) >= 1
+			and int(soldier.get("weapon_qual", 0)) <= 3, "品质档落在 1~3")
+	var feed_text := String((s.feed[s.feed.size() - 1] as Dictionary).get("text", ""))
+	_runner.assert_true(feed_text.contains("长戟"), "入伍通报用中文名（实得：%s）" % feed_text)
+	_runner.assert_false(feed_text.contains("iron_halberd"), "入伍通报不印货物 id")
+	# b) 矛 + 剑各 2：四名新兵轮转领，两型交替
+	var s2 = StateScript.new()
+	Sim.reset(s2, 9394)
+	var army2 := Orgs.add_org_raw(s2, "standing_army", "常备军")
+	var pool2: Array = s2.idle_people()
+	Orgs.put_person(s2, String(army2.get("id", "")), "军事", String(pool2[0].get("id", "")))
+	for i in 4:
+		(pool2[i + 1] as Dictionary)["entity_id"] = "94000%d" % i
+	s2.add_stock("iron_spear", 2.0)
+	s2.add_stock("iron_sword", 2.0)
+	var issued: Array[String] = []
+	for i in 4:
+		var r: Dictionary = Sim.recruit_soldier(s2)
+		_runner.assert_true(bool(r.get("ok", false)),
+				"第 %d 次征募应成功（实得：%s）" % [i + 1, str(r.get("reason", ""))])
+		issued.append(String(s2.person(String(r.get("person_id", ""))).get("weapon", "")))
+	_runner.assert_equal(issued, ["iron_spear", "iron_sword", "iron_spear", "iron_sword"] as Array[String],
+			"连征四人轮转领兵器（实得：%s）" % str(issued))
+	_runner.assert_approx(s2.stock("iron_spear"), 0.0, 0.01, "矛 2 件领尽")
+	_runner.assert_approx(s2.stock("iron_sword"), 0.0, 0.01, "剑 2 件领尽")
 
 
 func _test_wear_scales_with_soldiers() -> void:

@@ -8,7 +8,6 @@ class_name FocusDefenseSupport extends RefCounted
 ##     存活回绑 entity_id、阵亡从经济人口移除——战损真实发生）；
 ##   - cleanup_after_battle：我方 faction 复原 0、攻/守投影实体释放（账面已结算）。
 
-const PlanScript := preload("res://modules/world/scripts/focus_defense_plan.gd")
 const ItemsApi := preload("res://modules/items/api.gd")
 
 ## 宿主回引（FocusDefenseService；无类型注解——私有注入方法走动态派发，
@@ -58,11 +57,9 @@ func project_levy(settlement_id: String, map: Node2D, origin: Vector2) -> Dictio
 		if _entity_in_map(p, map) != null:
 			continue
 		var weapon := str(p.get("weapon", "iron_sword"))
+		# spawn 档案只决定出生姿态/动画占位，不决定武器：一律默认剑档，
+		# 武器差异随后由 loadout 与 weapon_mount.weapon_type 覆盖（数值/外观全跟类型走）
 		var profile := "stm_sword_001"
-		if weapon == "iron_spear":
-			profile = "stm_spear_001"
-		elif weapon == "wood_bow":
-			profile = "stm_bow_001"
 		var pos := origin + Vector2(float(idx % 6) * 36.0 - 90.0, 0.0)
 		var u: Node2D = map.spawn_entity(scene, pos, profile)
 		idx += 1
@@ -79,7 +76,9 @@ func project_levy(settlement_id: String, map: Node2D, origin: Vector2) -> Dictio
 					"main_hand_qual": int(p.get("weapon_qual", ItemQuality.NORMAL))})
 		var mount: Variant = u.get("weapon_mount")
 		if mount != null and is_instance_valid(mount) and "weapon_type" in mount:
-			mount.set("weapon_type", PlanScript.weapon_type_for(weapon))
+			# 货物 → 类型经条目翻译（未知/非武器兜底 0 剑，与兵役桥同口径）
+			var wt: int = ItemsApi.weapon_type_for_goods(weapon)
+			mount.set("weapon_type", wt if wt >= 0 else 0)
 		if economy.has_method("bind_entity"):
 			economy.bind_entity(pid, str(u.get_instance_id()))
 		out["units"].append(u)

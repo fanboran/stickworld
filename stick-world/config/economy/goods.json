@@ -202,6 +202,41 @@
     "icon": "🏹",
     "desc": "木器坊制弓——远程兵器，消耗箭矢"
   },
+  "iron_axe": {
+    "id": "iron_axe",
+    "name_zh": "战斧",
+    "category": "prod",
+    "icon": "🪓",
+    "desc": "锻造坊制斧——慢劈破甲，一斧无视六成护甲"
+  },
+  "iron_hammer": {
+    "id": "iron_hammer",
+    "name_zh": "战锤",
+    "category": "prod",
+    "icon": "🔨",
+    "desc": "锻造坊制锤——重砸眩晕，还会把人撞飞进后排"
+  },
+  "iron_halberd": {
+    "id": "iron_halberd",
+    "name_zh": "长戟",
+    "category": "prod",
+    "icon": "⚔️",
+    "desc": "锻造坊制戟——长柄横扫，一记割倒身前三个人"
+  },
+  "wood_crossbow": {
+    "id": "wood_crossbow",
+    "name_zh": "手弩",
+    "category": "prod",
+    "icon": "🎯",
+    "desc": "木器坊制弩——平射三连穿，耗箭矢，双手不能持盾"
+  },
+  "rope_sling": {
+    "id": "rope_sling",
+    "name_zh": "投石索",
+    "category": "prod",
+    "icon": "🪃",
+    "desc": "木器坊制投石索——短程抛石，击退最重，石头随地可取"
+  },
   "wood_shield": {
     "id": "wood_shield",
     "name_zh": "木盾",

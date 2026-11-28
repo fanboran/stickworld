@@ -520,6 +520,27 @@
         "pos": "semi",
         "step": 6,
         "role": "铁锭+木材打制长矛"
+      },
+      {
+        "fn": "制斧",
+        "n": 1,
+        "pos": "semi",
+        "step": 7,
+        "role": "铁锭+木材打制战斧"
+      },
+      {
+        "fn": "制锤",
+        "n": 1,
+        "pos": "semi",
+        "step": 8,
+        "role": "铁锭+木材打制战锤"
+      },
+      {
+        "fn": "制戟",
+        "n": 1,
+        "pos": "semi",
+        "step": 9,
+        "role": "铁锭+木材打制长戟"
       }
     ],
     "steps": [
@@ -587,6 +608,42 @@
         },
         "out_city": {
           "iron_spear": 1
+        },
+        "art": "锻造"
+      },
+      {
+        "name": "制斧",
+        "equip": "铁砧",
+        "in_city": {
+          "iron_ingot": 1,
+          "timber": 1
+        },
+        "out_city": {
+          "iron_axe": 1
+        },
+        "art": "锻造"
+      },
+      {
+        "name": "制锤",
+        "equip": "铁砧",
+        "in_city": {
+          "iron_ingot": 2,
+          "timber": 1
+        },
+        "out_city": {
+          "iron_hammer": 1
+        },
+        "art": "锻造"
+      },
+      {
+        "name": "制戟",
+        "equip": "铁砧",
+        "in_city": {
+          "iron_ingot": 2,
+          "timber": 2
+        },
+        "out_city": {
+          "iron_halberd": 1
         },
         "art": "锻造"
       }
@@ -808,6 +865,20 @@
         "pos": "semi",
         "step": 4,
         "role": "木板+绳索制弓"
+      },
+      {
+        "fn": "制弩",
+        "n": 1,
+        "pos": "semi",
+        "step": 5,
+        "role": "木板+铁锭+绳索组装手弩"
+      },
+      {
+        "fn": "制投石索",
+        "n": 1,
+        "pos": "semi",
+        "step": 6,
+        "role": "绳索+兽皮搓制投石索"
       }
     ],
     "steps": [
@@ -861,6 +932,31 @@
         },
         "out_city": {
           "wood_bow": 1
+        },
+        "art": "木工"
+      },
+      {
+        "name": "制弩",
+        "equip": "组装架",
+        "in_city": {
+          "plank": 2,
+          "iron_ingot": 1,
+          "rope": 1
+        },
+        "out_city": {
+          "wood_crossbow": 1
+        },
+        "art": "木工"
+      },
+      {
+        "name": "制投石索",
+        "equip": "搓绳架",
+        "in_city": {
+          "rope": 2,
+          "hide": 1
+        },
+        "out_city": {
+          "rope_sling": 1
         },
         "art": "木工"
       }

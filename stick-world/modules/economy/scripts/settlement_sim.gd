@@ -7,6 +7,7 @@ extends RefCounted
 
 const DB := preload("res://modules/economy/scripts/economy_db.gd")
 const SimGearQualityScript := preload("res://modules/economy/scripts/sim/sim_gear_quality.gd")
+const SimGearIssueScript := preload("res://modules/economy/scripts/sim/sim_gear_issue.gd")
 const ROOT_ORG_ID := "o001"
 const HALL_SLOTS: Array[String] = ["市长", "军事", "行政", "生产", "运输", "教育", "情报"]
 const START_STOCKS := {
@@ -259,7 +260,7 @@ static func found_settlement(state) -> bool:
 	return true
 
 
-## 征募一名士兵：消耗铁剑 ×1；选一名有场景实体的待业者标记为 soldier。
+## 征募一名士兵：从库房领一件武器；选一名有场景实体的待业者标记为 soldier。
 ## 实体装备/阵营由 world 的 MilitaryService 消费 soldier_ready 信号处理。
 static func recruit_soldier(state) -> Dictionary:
 	var army: Dictionary = state.first_org_of_template("standing_army")
@@ -267,13 +268,9 @@ static func recruit_soldier(state) -> Dictionary:
 		return {"ok": false, "reason": "尚未组建常备军"}
 	if (army.get("slots", {}).get("军事", {}).get("persons", []) as Array).is_empty():
 		return {"ok": false, "reason": "常备军军事岗无人在编"}
-	var weapon := ""
-	for candidate in ["iron_spear", "wood_bow", "iron_sword"]:
-		if state.stock(String(candidate)) >= 1.0:
-			weapon = String(candidate)
-			break
+	var weapon := SimGearIssueScript.pick_issue_weapon(state)
 	if weapon.is_empty():
-		return {"ok": false, "reason": "库中无可用武器（铁矛/木弓/铁剑）"}
+		return {"ok": false, "reason": "库中无可用武器"}
 	for p in state.people:
 		if bool(p.get("soldier", false)) or not String(p.get("org_id", "")).is_empty():
 			continue
@@ -287,7 +284,7 @@ static func recruit_soldier(state) -> Dictionary:
 		state.add_stock(weapon, -1.0)
 		state.feed.append({"t": state.hours,
 			"text": "%s 应征入伍（%s-1）；用编制面板编入队伍后出征" % [
-				String(p.get("name", "村民")), String(weapon)], "level": "good"})
+				String(p.get("name", "村民")), DB.goods_name(weapon)], "level": "good"})
 		return {"ok": true, "person_id": String(p.get("id", ""))}
 	return {"ok": false, "reason": "没有可应征的待业者（需已有场景实体）"}
 

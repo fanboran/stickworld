@@ -1,5 +1,6 @@
 /* 城镇场景——无头跑：画得出来（白天黑夜、有工地、有人走动），点选点得准，
-   镜头接上活动中心之后真的跟过去、拖了就归玩家，缩放时指针下的那一点不动。
+   镜头接上活动中心之后真的跟过去、拖了就归玩家，缩放时指针下的那一点不动，
+   面板开着时街上的名字牌收起来、关上再淡回来。
    （镜头自己的规则另见 townCamera.test.ts） */
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -7,7 +8,7 @@ import { TownScene, activityOf } from '@/app/scene/townScene';
 import { setCanvasFactory } from '@/render/canvas';
 import { demoTown, type DemoTown } from '@/view/demoTown';
 import type { TownAgent, TownView } from '@/view/contracts';
-import { fakeCanvas } from './helpers/fakeCanvas';
+import { fakeCanvas, fakeCtx } from './helpers/fakeCanvas';
 
 const W = 390;
 const H = 844;
@@ -110,6 +111,40 @@ describe('城镇场景', () => {
     expect(Math.abs(scene.screenOf(act, 0).x - CENTER)).toBeLessThan(12);
     scene.dispose();
     town.dispose();
+  });
+
+  it('面板开着时街上的名字牌收起来；关上之后淡回来', () => {
+    // 会数笔的画布：名字牌是场景里成行的字，数一帧画了几笔字就知道牌子在不在
+    let texts = 0;
+    const ctx = new Proxy(fakeCtx(), {
+      get(t, k) {
+        if (k === 'fillText') return (): void => { texts++; };
+        return Reflect.get(t, k);
+      },
+    }) as CanvasRenderingContext2D;
+    const canvas = { ...fakeCanvas(), getContext: () => ctx } as unknown as HTMLCanvasElement;
+    setCanvasFactory({ main: () => canvas, offscreen: () => fakeCanvas() });
+    try {
+      const { town, scene } = open(40, WARM);
+      const frame = (): number => {
+        const before = texts;
+        scene.render(1 / 30);
+        return texts - before;
+      };
+      const shown = frame();
+      scene.setLabelsVisible(false);
+      for (let i = 0; i < 30; i++) frame();
+      const hidden = frame();
+      // 空地上的"＋"不是名牌，还在画；其余的字都收了
+      expect(hidden).toBeLessThan(shown / 2);
+      scene.setLabelsVisible(true);
+      for (let i = 0; i < 30; i++) frame();
+      expect(frame()).toBeGreaterThan(hidden + 3);
+      scene.dispose();
+      town.dispose();
+    } finally {
+      setCanvasFactory({ main: () => fakeCanvas(), offscreen: () => fakeCanvas() });
+    }
   });
 
   it('缩放：以哪一点为中心放大，那一点底下的东西不动', () => {

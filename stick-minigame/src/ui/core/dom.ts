@@ -6,7 +6,7 @@
 
 import { type FrameOptions, type PointerKind, type SafeInsets } from "./frame";
 import { Ui } from "./ui";
-import { setIconLoader } from "../draw/icons";
+import { setIconCanvasFactory, setIconLoader, type IconCanvasFactory } from "../draw/icons";
 
 export interface DomView {
   canvas: HTMLCanvasElement;
@@ -49,6 +49,17 @@ export function mountUi(root: HTMLElement, o: DomMountOpts): DomView {
   root.appendChild(canvas);
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("拿不到 2D 画布上下文");
+  // 图标成品 64 像素，画到屏幕上多半要缩：缩图走高质量一档
+  ctx.imageSmoothingQuality = "high";
+
+  // 离屏画布：纸感噪点贴图与图标的浅色边都用它
+  const makeCanvas: IconCanvasFactory = (w, h) => {
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const cx = c.getContext("2d");
+    return cx ? { canvas: c, ctx: cx } : null;
+  };
 
   const frame: FrameOptions = {
     ctx,
@@ -56,14 +67,10 @@ export function mountUi(root: HTMLElement, o: DomMountOpts): DomView {
     h: o.h,
     dpr,
     safe: o.safe ?? readSafeArea(),
-    makeCanvas: (w, h) => {
-      const c = document.createElement("canvas");
-      c.width = w;
-      c.height = h;
-      return c.getContext("2d");
-    },
+    makeCanvas: (w, h) => makeCanvas(w, h)?.ctx ?? null,
   };
   const ui = new Ui(frame);
+  setIconCanvasFactory(makeCanvas);
   setIconLoader((src, done) => {
     const im = new Image();
     im.onload = () => done(true);

@@ -119,7 +119,9 @@ try {
     } else {
         $exitCode = [uint32]0
         [void][ShotHost]::GetExitCodeProcess($pi.hProcess, [ref]$exitCode)
-        $code = [int]$exitCode
+        # 退出码按 32 位原样带回：Godot 退出期的段错误是 0xC0000005（3221225477），[int] 直转会溢出抛错、
+        # 宿主误报 1。按位重解释成有符号 Int32 再 exit，Git Bash 侧与 headless 直跑同样显示 139。
+        $code = [BitConverter]::ToInt32([BitConverter]::GetBytes($exitCode), 0)
     }
 } finally {
     if ($pi.hProcess -ne [IntPtr]::Zero) { [void][ShotHost]::CloseHandle($pi.hProcess) }

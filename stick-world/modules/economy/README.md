@@ -80,14 +80,15 @@ ui/
 ├── settlement_line_rows.gd      # 产线工序行组（厂卡：卡头 + 逐道工序行 + 操作条）
 │
 │  # 建造页
-├── settlement_view_city.gd      # 页面骨架：顶部一行提示 / 状态行 / 街景条行 / 下半区（扩建菜单 / 建筑详情 / 导览卡）
+├── settlement_view_city.gd      # 页面骨架：顶部一行提示 / 状态行 / 街景条行 / 下半区（现有建筑表 / 扩建菜单 / 建筑详情）
 ├── settlement_city_model.gd     # 建造视图模型：材质定层 / 街带布局 / 落位锚点 / 环节态 / 工序态 / 剖视布局
-├── settlement_city_overview.gd # 总览视图模型：楼的展示名 / 街序楼表 / 停摆的楼 / 街景条滚动位置
+├── settlement_city_overview.gd # 总览视图模型：楼的展示名 / 街序楼表 / 停摆的楼 / 现有建筑表行 / 街景条滚动位置
 ├── settlement_city_strip.gd     # 城市街景条（横向滚动内容，整条自绘）：排布 / 命中 / 悬停 / 落位预览的位
 ├── settlement_city_block.gd     # 街景条画法与几何：定宽楼块（匾位楼名 / 材质 / 状态）/ 工地 / 落位虚影 / 街道
 ├── settlement_city_anchor.gd    # 街景条两端的常驻扩建位（不随内容滚走）
 ├── settlement_city_status.gd    # 状态行的停摆段：停摆的楼逐栋写原因
-├── settlement_build_menu.gd     # 扩建菜单：候选卡阵 + 开工
+├── settlement_city_row.gd       # 可点清单行（两栏共用）：手绘悬停底 / 整行置灰 / 说明文字按列宽取句
+├── settlement_city_table.gd     # 左栏「现有建筑」表：楼名 / 为什么有 / 现状 / 可扩建，点行开详情
 ├── settlement_build_card.gd     # 扩建候选卡：名 / 壳体（占宽·形制·材质·层数上限）/ 料单 / 工序链 / 拒因
 ├── settlement_queue_bar.gd      # 施工队列条：队首逐环节态 + 进度 + 排队数 + 各工种在岗
 ├── settlement_building_detail.gd # 建筑详情：加层六环节步进条 / 软装设施槽 / 产线配置
@@ -106,7 +107,8 @@ ui/
 - `tests/unit/test_armor_production.gd`：护甲四档配方/停摆/工位/设备手艺门槛/采集副产/出库实例化。
 - `tests/unit/test_settlement_panel_view.gd` / `test_settlement_row_state.gd`：面板装配与槽位行行情。
 - `tests/unit/test_settlement_ui_tokens.gd`：面板排印合规——五页与开局共十六个态逐条查字号阶梯 / 按钮 /
-  文字不出框不相叠 / 控件不出界 / 行高（自绘文字经 `settlement_draw` 的审计钩子登记，仅单测打开）。
+  文字不出框不相叠 / 控件不出界 / 行高（自绘文字经 `settlement_draw` 的审计钩子登记，仅单测打开）；
+  另有建造页两条版式红线——街景条每栋楼块宽 ≥ 110 且名行放得进块面、总览态页面区底部留白不超过页面高的 8%。
 - `tests/dev/settlement_view_shots.tscn`：五视图各一张 1920×1080（须带窗，经 `tools/dev/shot.sh`）。
 - `tests/dev/armor_chain_e2e.gd`：护甲产线端到端样板（采集→纤维/兽皮→布/皮革→军械坊→出库）。
 - `tests/dev/economy_smoke.gd`：headless 内核冒烟（开局/锯木/施工/物流/样板 600h）。

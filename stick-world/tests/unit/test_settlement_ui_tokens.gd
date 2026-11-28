@@ -97,6 +97,7 @@ func _ready() -> void:
 		_runner.add_test(String(scenario["name"]), _run_scenario.bind(scenario), true)
 	_runner.add_test("建造页版式: 街景条每栋楼块宽 ≥ 110，名行（楼名 / 座次 / 层数）放得进块面",
 			_test_city_blocks, true)
+	_runner.add_test("建造页版式: 总览态页面区底部留白不超过页面高的 8%", _test_city_blank, true)
 	await _runner.run_async()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
@@ -704,3 +705,44 @@ func _test_city_blocks() -> void:
 			"；".join(unnamed)])
 	_runner.assert_true(spilling.is_empty(), "街景条楼块的名行应放得进块面：溢出 %d 块——%s" % [spilling.size(),
 			"；".join(spilling)])
+
+
+## 页面区里「有内容」的控件：带字的标签 / 按钮 / 自绘控件（非容器、带脚本、非分隔线）。
+## 容器与卡片（PanelContainer）只算骨架不算内容——一张导览卡撑在下半页、里面没有字，不算填满。
+func _is_ink(n: Node) -> bool:
+	if not (n is Control) or not (n as Control).is_visible_in_tree():
+		return false
+	if n is Label:
+		return not (n as Label).text.is_empty()
+	if n is Button:
+		return true
+	if n is Container or n is SketchSep:
+		return false
+	return n.get_script() != null
+
+
+## ⑩ 建造页总览态（未选建筑、未点扩建位）：页面区里最低的一段内容到页面区底边的距离。
+func _test_city_blank() -> void:
+	var settled: bool = await _open_city()
+	var page := _panel.find_child("Page", true, false) as Control
+	_runner.assert_true(settled and page != null, "建造页应建出页面区（Page）且布局落定")
+	if page == null:
+		return
+	var pr := page.get_global_rect()
+	var all: Array = []
+	_collect(page, all)
+	var bottom := -INF
+	var lowest := ""
+	for n in all:
+		if not _is_ink(n):
+			continue
+		var r := (n as Control).get_global_rect()
+		if r.size.x < 0.5 or r.size.y < 0.5:
+			continue
+		if r.end.y > bottom:
+			bottom = r.end.y
+			lowest = _path(n)
+	var blank := pr.end.y - bottom
+	_runner.assert_true(not lowest.is_empty(), "建造页总览态页面区里应量得到内容")
+	_runner.assert_true(blank <= pr.size.y * CITY_BLANK_MAX + EPS, "建造页总览态页面区底部留白 %.0fpx，超过页面高 %.0f 的 8%%（%.0fpx）——最低的内容是 %s（底边 %.0f，页面区底边 %.0f）" % [
+			blank, pr.size.y, pr.size.y * CITY_BLANK_MAX, lowest, bottom, pr.end.y])

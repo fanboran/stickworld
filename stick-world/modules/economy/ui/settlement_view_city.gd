@@ -4,11 +4,10 @@ extends RefCounted
 ##
 ## 城市一排（03 §八）：市政厅居中，向两翼扩建；卫星区单列。街景条每栋楼一块定宽的块
 ## （楼名 / 层数 / 材质可读、点得中），楼多过一屏横向滚动。下半区：点开扩建位＝扩建菜单；
-## 否则选中建筑＝详情（剖视图 / 软装 / 加层六环节 / 产线配置），未选＝导览卡。
+## 否则选中建筑＝详情（剖视图 / 软装 / 加层六环节 / 产线配置），未选＝左栏「现有建筑」表。
 ## 街景条的滚动位置记在面板 meta 上（不进结构指纹）：页面重建不跳回，首开滚到市政厅居中。
 
 const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
-const CityModel := preload("res://modules/economy/ui/settlement_city_model.gd")
 const Overview := preload("res://modules/economy/ui/settlement_city_overview.gd")
 const Strip := preload("res://modules/economy/ui/settlement_city_strip.gd")
 const Anchor := preload("res://modules/economy/ui/settlement_city_anchor.gd")
@@ -16,10 +15,10 @@ const CityStatus := preload("res://modules/economy/ui/settlement_city_status.gd"
 const QueueBar := preload("res://modules/economy/ui/settlement_queue_bar.gd")
 const BuildMenu := preload("res://modules/economy/ui/settlement_build_menu.gd")
 const Detail := preload("res://modules/economy/ui/settlement_building_detail.gd")
-const Chip := preload("res://modules/economy/ui/settlement_chip.gd")
+const Table := preload("res://modules/economy/ui/settlement_city_table.gd")
 
 ## 顶部一行提示（整段「这一页怎么用」换成它）
-const HINT := "点街上的楼＝看内部结构与加层 · 点两端扩建位再选楼＝落到那一翼（卫星区只收仓库）"
+const HINT := "点街上的楼或表里的一行＝看内部结构与加层 · 点两端扩建位再选楼＝落到那一翼（卫星区只收仓库）"
 
 
 static func build(panel, parent: VBoxContainer) -> void:
@@ -60,12 +59,7 @@ static func build(panel, parent: VBoxContainer) -> void:
 	strip.selected_idx = sel_i
 	var armed := String(panel.ui_state.get("city_menu", ""))
 	strip.armed_side = armed
-	strip.block_clicked.connect(func(t: String, i: int) -> void:
-		panel.selection = {"org": "", "slot": "", "building_type": t, "building_idx": i}
-		panel.ui_state["city_menu"] = ""
-		panel.ui_state["placing_type"] = ""
-		panel.ui_state["floor_open"] = false
-		panel.request_refresh())
+	strip.block_clicked.connect(func(t: String, i: int) -> void: Table.open_building(panel, strip, scroll, t, i))
 	strip.anchor_clicked.connect(func(side: String) -> void: _on_anchor(panel, side))
 	strip.placement_cancelled.connect(func() -> void: BuildMenu.close(panel))
 	panel.escape_handler = func() -> bool:
@@ -78,18 +72,28 @@ static func build(panel, parent: VBoxContainer) -> void:
 			return true
 		return false
 	_keep_street(panel, scroll, strip)
-	var area := VBoxContainer.new()
+	var area := HBoxContainer.new()
 	area.name = "ModeArea"
-	area.add_theme_constant_override("separation", 8)
+	area.add_theme_constant_override("separation", 10)
 	area.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(area)
 	if not armed.is_empty():
 		strip.set_placing(String(panel.ui_state.get("placing_type", "")), armed)
-		BuildMenu.build(panel, area, armed, strip)
+		BuildMenu.build(panel, _fill_box(area, "MenuBox"), armed, strip)
 	elif not sel_b.is_empty() and not api.state.building(sel_b, sel_i).is_empty():
-		Detail.build(panel, area, sel_b, sel_i)
+		Detail.build(panel, _fill_box(area, "DetailBox"), sel_b, sel_i)
 	else:
-		_guide(panel, area)
+		Table.build(panel, area, strip, scroll)
+
+
+## 模式区里撑满的一竖列（扩建菜单 / 建筑详情要竖排容器）
+static func _fill_box(area: Control, node_name: String) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.name = node_name
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	area.add_child(v)
+	return v
 
 
 static func _anchor(panel, side: String) -> Control:
@@ -134,40 +138,3 @@ static func _keep_street(panel, scroll: ScrollContainer, strip: Control) -> void
 	scroll.get_h_scroll_bar().value_changed.connect(func(v: float) -> void:
 		panel.set_meta(Overview.SCROLL_META, int(v)))
 	place.call()
-
-
-## 导览卡（未选建筑时）：怎么用这一页 + 材质定层口径 + 当前施工人力。
-## 三句用法各占一行（辅助字号，放不下就换行——不截字）。
-static func _guide(panel, area: VBoxContainer) -> void:
-	var api: Node = panel.api
-	var card := SketchPanel.new()
-	card.name = "GuideCard"
-	card.tone = SketchPanel.Tone.LIGHT
-	card.compact = true
-	area.add_child(card)
-	var box := VBoxContainer.new()
-	box.name = "GuideBox"
-	box.add_theme_constant_override("separation", 6)
-	card.add_child(box)
-	TypeFace.label(box, "这一页怎么用", TypeFace.Kind.CARD, Color.TRANSPARENT, "Title")
-	for line in [
-		"点街带两端的扩建位 → 选建筑 → 落到这一翼（卫星区只收仓库）",
-		"点街带上的建筑块 → 内部结构预览（需工程队大匠在编）/ 软装设备 / 加层 / 产线配置",
-		"加层＝对既有座的施工单：拆旧顶→接柱立架→架楼板→上层墙→楼梯→盖新顶，层数上限由材质定",
-	]:
-		TypeFace.note(box, "· " + line)
-	var mats := StickKit.row(box, 8)
-	mats.name = "Materials"
-	TypeFace.label(mats, "材质定层", TypeFace.Kind.AUX)
-	for key in ["thatch", "wood", "stone", "brick"]:
-		var m: Dictionary = CityModel.MATERIALS[key]
-		var chip := Chip.new("%s %d 层" % [String(m["name"]), int(m["floors"])],
-				StickTokens.content_color(m["color"]))
-		chip.tooltip_text = "形制——棚（开敞无墙）/ 屋（圆木围合）/ 架（梁柱换料）；石、砖档随石砖经济开"
-		mats.add_child(chip)
-	var crews := CityModel.Orgs.collect_crews(api.state)
-	var parts := PackedStringArray()
-	for trade in ["木匠", "瓦匠", "小工"]:
-		parts.append("%s %d" % [trade, (crews.get(trade, []) as Array).size()])
-	TypeFace.note(box, "施工人力：" + " / ".join(parts) + "（工程队与入驻匠班的在编；对应工种无人＝该环节停摆）",
-			Color.TRANSPARENT, "Crew")

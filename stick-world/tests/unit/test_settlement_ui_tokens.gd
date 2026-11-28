@@ -22,10 +22,12 @@ signal test_done(code: int)
 ## 自绘文字（槽位行 / 卡头 / 芯片 / 页签 / 街带 / 剖视图）不是 Label，量不到字号——经
 ## settlement_draw 的审计钩子登记（Draw.audit，只有本单测打开）：每画一笔文字登记它的行盒、
 ## 字号与文案，进 ①③⑤ 同一套检查。headless 下 _draw 照常执行，所以不出图也量得到。
-## 建造页另有两条版式红线（各自成一条用例，开同一个样板面板切到建造页量）：
+## 建造页另有两条版式红线与两条行为红线（各自成一条用例，开同一个样板面板切到建造页量）：
 ##   ⑨ 街景条每栋楼块宽 ≥ 110 且名行放得进块面——块宽按占格数缩时民居只有三十几像素，
 ##      楼名放不下、鼠标点不中；
-##   ⑩ 页面区底部留白不超过页面高的 8%——下半页只摆一张导览卡时整页四成是空的。
+##   ⑩ 页面区底部留白不超过页面高的 8%——下半页只摆一张导览卡时整页四成是空的；
+##   ⑪ 停摆楼的详情：题下状态行写整句停摆原因（红字）——点开红框的楼第一眼看到它为什么停；
+##   ⑫ 下一步清单：办得动的行给「建」且不置灰，办不动的整行置灰、不给按钮、行里写明缺什么。
 ## 类引用一律显式 preload（tests/README 禁区：不依赖 class_name 全局注册）。
 
 const TestRunner := preload("res://tests/core/test_runner.gd")
@@ -43,6 +45,9 @@ const Model := preload("res://modules/economy/ui/settlement_model.gd")
 const Gate := preload("res://modules/economy/ui/settlement_gate.gd")
 const OrgView := preload("res://modules/economy/ui/settlement_view_org.gd")
 const CityModel := preload("res://modules/economy/ui/settlement_city_model.gd")
+const CityOverview := preload("res://modules/economy/ui/settlement_city_overview.gd")
+const CityRow := preload("res://modules/economy/ui/settlement_city_row.gd")
+const NextRows := preload("res://modules/economy/ui/settlement_next_rows.gd")
 const SketchSep := preload("res://modules/ui_global/scripts/sketch/sketch_separator.gd")
 const ApiScript := preload("res://modules/economy/api.gd")
 const UI_DIR := "res://modules/economy/ui/"
@@ -98,6 +103,8 @@ func _ready() -> void:
 	_runner.add_test("建造页版式: 街景条每栋楼块宽 ≥ 110，名行（楼名 / 座次 / 层数）放得进块面",
 			_test_city_blocks, true)
 	_runner.add_test("建造页版式: 总览态页面区底部留白不超过页面高的 8%", _test_city_blank, true)
+	_runner.add_test("建造页行为: 停摆楼的详情在题下写整句停摆原因", _test_stall_line, true)
+	_runner.add_test("建造页行为: 下一步清单——办得动的给「建」，办不动的整行置灰并写明缺什么", _test_next_rows, true)
 	await _runner.run_async()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
@@ -127,12 +134,21 @@ func _scenarios() -> Array:
 				{"label": "生产页·默认", "do": _go("prod")},
 				{"label": "生产页·选中工序行", "do": func() -> void: _panel.select_org(_first_of("sawmill_shop"), "制梁")},
 			]},
-		{"name": "样板·建造页: 字号 / 按钮 / 文字不出框不相叠 / 控件不出界 / 行高（四个态）", "fixture": "demo",
+		{"name": "样板·建造页: 字号 / 按钮 / 文字不出框不相叠 / 控件不出界 / 行高（五个态）", "fixture": "demo",
 			"steps": [
 				{"label": "建造页·导览", "do": _go("build")},
 				{"label": "建造页·建筑详情（剖视图 / 软装 / 产线配置）", "do": func() -> void:
 					back.call()
 					_panel.selection = {"org": "", "slot": "", "building_type": "sawmill", "building_idx": 0}
+					_panel.request_refresh()},
+				{"label": "建造页·停摆楼的详情（题下状态行）", "do": func() -> void:
+					var stalled: Array = CityOverview.stalled_buildings(_api)
+					_runner.assert_false(stalled.is_empty(), "夹具：样板里应有停摆的楼")
+					if stalled.is_empty():
+						return
+					back.call()
+					_panel.selection = {"org": "", "slot": "", "building_type": String(stalled[0]["type"]),
+						"building_idx": int(stalled[0]["idx"])}
 					_panel.request_refresh()},
 				{"label": "建造页·选定扩建位（右栏的新楼落到这一翼）", "do": func() -> void:
 					back.call()
@@ -705,6 +721,69 @@ func _test_city_blocks() -> void:
 			"；".join(unnamed)])
 	_runner.assert_true(spilling.is_empty(), "街景条楼块的名行应放得进块面：溢出 %d 块——%s" % [spilling.size(),
 			"；".join(spilling)])
+
+
+## ⑪ 停摆楼的详情：题下状态行（StateLine）可见、写整句停摆原因、红字。
+## 原因取 api.get_stall_info（所驻组织报的那句）——面板不另编一套。
+func _test_stall_line() -> void:
+	var settled: bool = await _open_city()
+	var stalled: Array = CityOverview.stalled_buildings(_api)
+	_runner.assert_true(settled and not stalled.is_empty(), "夹具：样板里应有停摆的楼（实得 %d 栋）" % stalled.size())
+	if stalled.is_empty():
+		return
+	var b: Dictionary = stalled[0]
+	_panel.selection = {"org": "", "slot": "", "building_type": String(b["type"]), "building_idx": int(b["idx"])}
+	_panel.request_refresh()
+	await _settle()
+	var line := _panel.find_child("StateLine", true, false) as Label
+	_runner.assert_true(line != null and line.is_visible_in_tree(), "停摆楼（%s）的详情应有可见的题下状态行（StateLine）" % [
+			String(b["name"])])
+	if line == null:
+		return
+	_runner.assert_true(line.text.contains(String(b["why"])), "停摆楼的状态行应写整句停摆原因「%s」，实得「%s」" % [
+			String(b["why"]), line.text])
+	_runner.assert_true(line.modulate.is_equal_approx(StickTokens.DANGER), "停摆原因应红字（实得 %s）" % str(line.modulate))
+
+
+## ⑫ 下一步清单（右栏）：逐行对行模型——办得动＝按钮在、整行不置灰、状态写「已满足」；
+## 办不动＝按钮收起、整行置灰（CityRow.DIM_A）、行里写明原因（不为空）。新楼候选每种一行，仓库也在。
+func _test_next_rows() -> void:
+	var settled: bool = await _open_city()
+	var area := _panel.find_child("ModeArea", true, false) as Control
+	_runner.assert_true(settled and area != null, "建造页总览态应有下半区（ModeArea）且布局落定")
+	if area == null:
+		return
+	var list: Array = NextRows.rows(_api)
+	var missing := PackedStringArray()
+	for def_v in _api.get_build_candidates():
+		if _panel.find_child("Next_shell_%s" % String((def_v as Dictionary).get("id", "")), true, false) == null:
+			missing.append(String((def_v as Dictionary).get("id", "")))
+	_runner.assert_true(missing.is_empty(), "下一步清单应给每种候选新楼一行：缺 %s" % "、".join(missing))
+	_runner.assert_true(_panel.find_child("Next_shell_warehouse", true, false) != null,
+			"下一步清单应有仓库一行（卫星区端只收它）")
+	var bad := PackedStringArray()
+	for data_v in list:
+		var data: Dictionary = data_v
+		var key := String(data["key"])
+		var row := _panel.find_child("Next_%s" % key, true, false) as Control
+		if row == null:
+			bad.append("%s 缺行" % key)
+			continue
+		var go := row.get_node_or_null("Go") as Button
+		var status := row.get_node_or_null("Status") as Label
+		if go == null or status == null:
+			bad.append("%s 缺按钮或状态格" % key)
+			continue
+		var can := bool(data["can"])
+		if go.visible != can:
+			bad.append("%s %s" % [key, "办得动却没给「建」" if can else "办不动却给了「建」"])
+		if absf(row.modulate.a - (1.0 if can else CityRow.DIM_A)) > 0.01:
+			bad.append("%s 整行不透明度 %.2f（应 %s）" % [key, row.modulate.a, "1.00" if can else str(CityRow.DIM_A)])
+		if status.text.is_empty():
+			bad.append("%s 状态格空着" % key)
+		elif can and not status.text.begins_with("已满足"):
+			bad.append("%s 办得动却写「%s」" % [key, status.text])
+	_runner.assert_true(bad.is_empty(), "下一步清单逐行违例 %d 处：%s" % [bad.size(), "；".join(bad)])
 
 
 ## 页面区里「有内容」的控件：带字的标签 / 按钮 / 自绘控件（非容器、带脚本、非分隔线）。

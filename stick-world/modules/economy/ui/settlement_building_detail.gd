@@ -1,10 +1,12 @@
 extends RefCounted
 ## 建筑详情：剖视图（设计岗门控）+ 软装设施槽 + 加层（六环节）+ 产线配置。
 ##
-## 点街带上的建筑块进入。剖视图见 settlement_cutaway.gd；软装逐座配置（03 §十：设备装了
+## 点街景条上的楼块或左栏表的一行进入。剖视图见 settlement_cutaway.gd；软装逐座配置（03 §十：设备装了
 ## 就分走均摊工时——按需装/拆，拆卸返料）；加层＝对既有座的施工单六环节
 ## 「拆旧顶→接柱立架→架楼板→上层墙→楼梯→盖新顶」（裁决38），层数上限由材质定。
 ## 产线配置与生产页同一张厂卡（settlement_line_rows.gd）——同一份数据两处摆。
+## 题下有一行状态（有话才出）：停摆写整句原因（红；歇线是决策，淡字）、在产的写运转几道——
+## 玩家点开一栋红框的楼，第一眼就该看到它为什么停。
 
 const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
 const CityModel := preload("res://modules/economy/ui/settlement_city_model.gd")
@@ -14,6 +16,8 @@ const Cutaway := preload("res://modules/economy/ui/settlement_cutaway.gd")
 const LineRows := preload("res://modules/economy/ui/settlement_line_rows.gd")
 const Chip := preload("res://modules/economy/ui/settlement_chip.gd")
 const Draw := preload("res://modules/economy/ui/settlement_draw.gd")
+const Overview := preload("res://modules/economy/ui/settlement_city_overview.gd")
+const Table := preload("res://modules/economy/ui/settlement_city_table.gd")
 
 ## 右栏宽：加层题行（「加层」+ 料单 249 + 入口钮 82）与六环节行（最长一句 324，正文档）都要
 ## 单行放下——右栏自带滚动条，去掉滚动条内宽 398 仍够。
@@ -98,10 +102,40 @@ static func _title(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 	panel.bind(func() -> void:
 		var inst: Dictionary = api.state.building(btype, idx)
 		storeys.text = "%d / %d 层" % [int(inst.get("storeys", 1)), CityModel.floor_cap(def)])
-	TypeFace.button(head, "收起", func() -> void:
-		panel.selection = {"org": "", "slot": "", "building_type": "", "building_idx": -1}
-		panel.ui_state["floor_open"] = false
-		panel.request_refresh(), StickKit.ButtonKind.NORMAL).name = "Close"
+	# 题下状态行：有话才出（停摆 / 歇线 / 运转几道），居住 / 仓库 / 空座不出
+	var state := TypeFace.note(box, "", Color.TRANSPARENT, "StateLine")
+	panel.bind(func() -> void: _sync_state(api, btype, idx, state))
+	TypeFace.button(head, "收起", func() -> void: Table.close_building(panel),
+			StickKit.ButtonKind.NORMAL).name = "Close"
+
+
+## 题下状态行（逐拍回填）：所驻组织报了停摆原因＝红字写整句（歇线＝库存到了目标线，是决策不是故障，淡字）；
+## 有工序在产＝写运转几道（全开绿 / 开了一部分白 / 都没开红）；没有工序的楼（居住 / 仓库 / 市政厅）不出行。
+static func _sync_state(api, btype: String, idx: int, line: Label) -> void:
+	var inst: Dictionary = api.state.building(btype, idx)
+	var why := Overview.stall_of(api, inst)
+	if not why.is_empty():
+		var rest := Overview.is_rest(why)
+		line.text = ("歇线：%s（库存到了目标线，是决策不是故障）" if rest else "停摆：%s") % why
+		line.modulate = StickTokens.TEXT_DIM if rest else StickTokens.DANGER
+		line.visible = true
+		return
+	var s: Dictionary = Overview.building_state(api, inst)
+	var steps: Array = s["steps"]
+	if steps.is_empty():
+		line.visible = false
+		return
+	var running := int(s["running"])
+	line.visible = true
+	if running == steps.size():
+		line.text = "运转中：%d 道工序全开" % steps.size()
+		line.modulate = StickTokens.SUCCESS
+	elif running > 0:
+		line.text = "运转 %d/%d 道，其余没开——逐道看下面的产线配置" % [running, steps.size()]
+		line.modulate = StickTokens.TEXT
+	else:
+		line.text = "%d 道工序都没开——逐道看下面的产线配置" % steps.size()
+		line.modulate = StickTokens.DANGER
 
 
 ## 加层：入口钮 + 六环节步进条（展开或在办时显示）。

@@ -92,7 +92,7 @@ ui/
 ├── settlement_build_menu.gd     # 右栏「下一步能建」清单：楼名 / 做什么 / 已满足或缺什么 /「建」；办不动的置灰保留，接 queue_shell / queue_floor / install_equipment
 ├── settlement_next_rows.gd      # 下一步清单的行模型（纯读）：新楼候选 / 加层（并成一行）/ 软装，拒因一律走 CityModel.blocked
 ├── settlement_queue_bar.gd      # 施工队列条：队首逐环节态 + 进度 + 排队数 + 各工种在岗
-├── settlement_building_detail.gd # 建筑详情：加层六环节步进条 / 软装设施槽 / 产线配置
+├── settlement_building_detail.gd # 建筑详情：题下状态行（停摆原因 / 运转几道）/ 加层六环节步进条 / 软装设施槽 / 产线配置
 ├── settlement_cutaway.gd        # 剖视图：逐层内构格 + 设备块 + 工位人点（设计岗门控，否则锁卡）
 │
 │  # 其余页
@@ -109,13 +109,15 @@ ui/
 - `tests/unit/test_settlement_panel_view.gd` / `test_settlement_row_state.gd`：面板装配与槽位行行情。
 - `tests/unit/test_settlement_ui_tokens.gd`：面板排印合规——五页与开局共十六个态逐条查字号阶梯 / 按钮 /
   文字不出框不相叠 / 控件不出界 / 行高（自绘文字经 `settlement_draw` 的审计钩子登记，仅单测打开）；
-  另有建造页两条版式红线——街景条每栋楼块宽 ≥ 110 且名行放得进块面、总览态页面区底部留白不超过页面高的 8%。
+  另有建造页四条红线——街景条每栋楼块宽 ≥ 110 且名行放得进块面、总览态页面区底部留白不超过页面高的 8%、
+  停摆楼的详情在题下写整句停摆原因、下一步清单办得动的给「建」而办不动的整行置灰并写明缺什么。
 - `tests/dev/settlement_view_shots.tscn`：五视图各一张 1920×1080（须带窗，经 `tools/dev/shot.sh`）。
 - `tests/dev/armor_chain_e2e.gd`：护甲产线端到端样板（采集→纤维/兽皮→布/皮革→军械坊→出库）。
 - `tests/dev/economy_smoke.gd`：headless 内核冒烟（开局/锯木/施工/物流/样板 600h）。
 - `tests/dev/economy_panel_shots.tscn`：四页截图（需显示运行）。
 - `tests/dev/org_civic_shots.tscn`：控制中枢逐态截图（页签门控 / 任命与筹建流程 / 建造 / 剖视 /
-  运输 / 情报；须带窗，产物落 `temp/org-civic/`）。
+  运输 / 情报；须带窗，产物落 `temp/org-civic/`）；建造页段带点击链自检——点楼开详情 / 点「建」进入
+  筹建 / 点停摆楼看到原因 / ESC 逐级退，逐条打 `[OK]` / `[FAIL]`，末行 `ORG-CIVIC-EXIT checks=N fails=M`。
 
 ## 当前边界
 

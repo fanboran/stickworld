@@ -112,6 +112,13 @@ static func _row(panel, strip: Control, street: ScrollContainer, b: Dictionary) 
 	return row
 
 
+## 收起建筑详情（「收起」钮 / ESC）：回到总览，加层明细一并收起
+static func close_building(panel) -> void:
+	panel.selection = {"org": "", "slot": "", "building_type": "", "building_idx": -1}
+	panel.ui_state["floor_open"] = false
+	panel.request_refresh()
+
+
 ## 点一行＝选中那座楼（下半区换成它的详情）；楼不在街景条的视野里就把街滚到它。
 static func open_building(panel, strip: Control, street: ScrollContainer, btype: String, idx: int) -> void:
 	panel.selection = {"org": "", "slot": "", "building_type": btype, "building_idx": idx}

@@ -1,18 +1,21 @@
 extends Node
 ## 组织控制中枢截图工装（必须带显示运行）——组织页 / 页签门控 / 生产页 / 建造页 /
-## 剖视图 / 运输页 / 情报页的逐态截图，供对话贴图判读与回归对照。
+## 剖视图 / 运输页 / 情报页的逐态截图，供对话贴图判读与回归对照；建造页段顺带跑点击链自检
+## （点楼开详情 / 点「建」进入筹建 / 点停摆楼看到原因 / ESC 逐级退），逐条打 [OK] / [FAIL]，
+## 有 FAIL 退出码 1（末行 ORG-CIVIC-EXIT 记 checks / fails——shot.sh 退出段引擎自毁的退出码不作数，看这行）。
 ##
 ##   bash tools/dev/shot.sh res://tests/dev/org_civic_shots.tscn
 ##
 ## 产物：res://temp/org-civic/<序号_名>.png（gitignored，每条打一行绝对路径）。
 ## 场景即真相：UIRoot 场景装配 + SettlementPanel 走 UIKit.full_rect 进 ModalOverlay 槽；
 ## 本脚本只造经济状态、驱动面板（真实鼠标事件走视口输入管线）与拍照。
-## 场景按序推进（后景依赖前景的状态），全跑约半分钟。
+## 场景按序推进（后景依赖前景的状态），全跑约一分钟。
 
 const OUT_DIR := "res://temp/org-civic/"
 const UiRootScene := preload("res://modules/ui_global/scenes/ui_root.tscn")
 const PanelScript := preload("res://modules/economy/ui/settlement_panel.gd")
 const ApiScript := preload("res://modules/economy/api.gd")
+const Overview := preload("res://modules/economy/ui/settlement_city_overview.gd")
 
 ## 拍照前把鼠标挪到面板外的落点（避开展示悬停态的场景）
 const PARK := Vector2(60.0, 600.0)
@@ -20,6 +23,8 @@ const PARK := Vector2(60.0, 600.0)
 var _api: Node = null
 var _panel: Control = null
 var _out_dir := ""
+var _checks := 0
+var _fails := 0
 
 
 func _ready() -> void:
@@ -47,7 +52,8 @@ func _run() -> void:
 	await _part_start()
 	await _part_demo()
 	print("=== ORG CIVIC SHOTS DONE ===")
-	get_tree().quit(0)
+	print("ORG-CIVIC-EXIT checks=%d fails=%d" % [_checks, _fails])
+	get_tree().quit(1 if _fails > 0 else 0)
 
 
 ## 开局聚落：四页全锁 → 点空槽放人（页签解锁过渡）→ 筹建读条 → 成编制转任主管。
@@ -101,17 +107,74 @@ func _part_demo() -> void:
 	# 扩建位是滚动区两侧的常驻控件（Anchor_左 / Anchor_右）：点开＝选定这一翼
 	_click(_find("Anchor_右"))
 	await _frames(6)
+	_check("点扩建位＝选定这一翼（右翼端转琥珀、提示行改写）",
+			String(_panel.ui_state.get("city_menu", "")) == "右" and _hint_text().begins_with("已选右翼端"))
+	_press_esc()
+	await _frames(20)
+	_check("ESC 收起扩建位（第一级）", String(_panel.ui_state.get("city_menu", "")).is_empty())
+	_click(_find("Anchor_右"))   # 重新点开，接着拍 08a
+	await _frames(6)
 	# 悬停右栏「下一步能建」里民居那一行＝街景条在右翼端出占地虚影（提示同时弹出）
 	var next_house := _find("Next_shell_house")
+	_check("右栏有民居那一行（Next_shell_house）", next_house != null)
 	if next_house != null:
 		await _hover(next_house)
 	await _shot("08a_city_place_menu")
-	# 点行尾的「建」＝落到这一端；鼠标先挪开，出图不带悬停态
+	# 点击链②：点行尾的「建」＝落到这一端，进筹建队列；鼠标先挪开，出图不带悬停态
+	var shells_before := _shell_orders()
 	if next_house != null:
 		_click(next_house.get_node("Go") as Control)
 	await _park()
 	await _stable()
 	await _shot("08c_city_placed")
+	var shells_after := _shell_orders()
+	var last: Dictionary = shells_after[shells_after.size() - 1] if not shells_after.is_empty() else {}
+	_check("点「建」进入筹建：新楼施工单 %d → %d，队尾 民居 落右翼端" % [shells_before.size(), shells_after.size()],
+			shells_after.size() == shells_before.size() + 1 and String(last.get("type", "")) == "house"
+			and String(last.get("side", "")) == "右")
+	_check("开工后扩建位自动收起", String(_panel.ui_state.get("city_menu", "")).is_empty())
+	# 点击链①：点街上的楼＝下半区换成它的详情；ESC 回总览
+	var strip := _find("CityStrip")
+	var hall: Rect2 = strip.block_rect("town_hall", 0)
+	var hall_seen: bool = await _show_block(strip, hall) if hall.size.x > 0.0 else false
+	_check("市政厅的块滚得进街景条视野", hall_seen)
+	if hall_seen:
+		_click(strip, hall.get_center())
+	await _frames(20)
+	var detail_title := _label_in("TitleRow", "Title")
+	_check("点街上的楼＝开它的详情（选中 市政厅，题「%s」）" % (detail_title.text if detail_title != null else "无"),
+			String(_panel.selection.get("building_type", "")) == "town_hall" and detail_title != null
+			and detail_title.text.contains("市政厅"))
+	await _park()
+	_press_esc()
+	await _frames(20)
+	_check("ESC 收起建筑详情回总览", _find("DetailBox") == null
+			and String(_panel.selection.get("building_type", "")) == "")
+	# 点击链③：点停摆的楼＝详情题下写它为什么停（先把它滚进视野）
+	var stalled: Array = Overview.stalled_buildings(_api)
+	_check("样板里有停摆的楼（%d 栋）" % stalled.size(), not stalled.is_empty())
+	if not stalled.is_empty():
+		var st: Dictionary = stalled[0]
+		var why := String(st["why"])
+		# 经济逐拍在走，页面随时可能重建：用前重新找街景条（旧引用已释放）
+		strip = _find("CityStrip")
+		var r: Rect2 = strip.block_rect(String(st["type"]), int(st["idx"]))
+		_check("街景条上量得到 %s 的块" % String(st["name"]), r.size.x > 0.0)
+		if r.size.x > 0.0:
+			# 停摆的楼多半在视野外：先把街滚到它
+			var seen: bool = await _show_block(strip, r)
+			_check("停摆的楼已滚进街景条视野", seen)
+			if seen:
+				_click(strip, r.get_center())
+			await _frames(20)
+			await _park()
+			await _shot("08d_stalled_detail")
+			var line := _find("StateLine") as Label
+			_check("点停摆的楼＝详情题下写原因「%s」" % why, line != null and line.is_visible_in_tree()
+					and line.text.contains(why))
+			_click(_find("Close"))
+			await _frames(6)
+			_check("「收起」回总览", _find("DetailBox") == null)
 	# 剖视图：先撤走大匠（锁卡）→ 再放回（剖面 + 软装 + 产线）
 	var saw := _first_of("sawmill_shop")
 	var saw_inst: Dictionary = _api.state.building_by_id(String(_api.get_org(saw).get("building_id", "")))
@@ -139,6 +202,13 @@ func _part_demo() -> void:
 		_click(open_btn)
 		await _stable()
 		await _shot("11a_floor_six_phases")
+		_press_esc()
+		await _stable()
+		_check("ESC 收起加层明细（第二级；「开工」钮随之收起）", _find("FloorGo") == null
+				and not bool(_panel.ui_state.get("floor_open", true))
+				and _find("DetailBox") != null)
+		_click(_find("FloorOpen"))   # 重新展开，接着拍 11b
+		await _stable()
 		var go := _find("FloorGo")
 		_click(go)
 		await _stable()
@@ -235,14 +305,56 @@ func _click(control: Control, local: Vector2 = Vector2(-1.0, -1.0)) -> void:
 	get_viewport().push_input(release)
 
 
-## 按视口坐标补发一次按下/松开（目标控件可能在按下时就随重建失效）
-func _mouse_at(pos: Vector2, pressed: bool) -> void:
-	var ev := InputEventMouseButton.new()
-	ev.button_index = MOUSE_BUTTON_LEFT
-	ev.pressed = pressed
-	ev.position = pos
-	ev.global_position = pos
-	get_viewport().push_input(ev)
+## 键盘 ESC 投给面板的 _unhandled_input（页面先经 escape_handler 逐级消费，没消费完才关窗）。
+## 不走 push_input：带窗出图跑在不可见桌面上，合成的 ESC 按下事件经 push_input /
+## Input.parse_input_event 都在 _input 之后、进 GUI 之前被收走（同一场景 headless 下到得了
+## _unhandled_input；松开事件与别的键正常）——逐级退的逻辑都在 escape_handler 里，从面板入口投进去
+## 量的是同一条链。
+func _press_esc() -> void:
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_ESCAPE
+	ev.physical_keycode = KEY_ESCAPE
+	ev.pressed = true
+	_panel._unhandled_input(ev)
+
+
+func _hint_text() -> String:
+	var hint := _find("PageHint") as Label   # 顶栏另有一枚 Hint，建造页提示行点名 PageHint
+	return hint.text if hint != null else ""
+
+
+## 把街滚到某块居中（与左栏点行时的 reveal 同一口径），返回它此刻是否在滚动区的视野里。
+## 街景条的块多半在视野外（楼多过一屏）：不先滚过去，按块的坐标点出去会落到滚动区外面。
+func _show_block(strip: Control, r: Rect2) -> bool:
+	var scroll := strip.get_parent() as ScrollContainer
+	scroll.scroll_horizontal = clampi(int(r.get_center().x - scroll.size.x * 0.5), 0,
+			int(scroll.get_h_scroll_bar().max_value))
+	await _frames(6)
+	return scroll.get_global_rect().has_point(strip.get_global_transform() * r.get_center())
+
+
+## 名为 row_name 的行里名为 label_name 的标签
+func _label_in(row_name: String, label_name: String) -> Label:
+	var row := _find(row_name)
+	if row == null or row.get_node_or_null(label_name) == null:
+		return null
+	return row.get_node(label_name) as Label
+
+
+## 在办的新楼施工单 [{type, side, …}]（队列序）
+func _shell_orders() -> Array:
+	var out: Array = []
+	for o in _api.get_build_orders():
+		if String(o.get("kind", "")) == "shell":
+			out.append(o)
+	return out
+
+
+func _check(what: String, ok: bool) -> void:
+	_checks += 1
+	if not ok:
+		_fails += 1
+	print("[OK]  " if ok else "[FAIL]", " ", what)
 
 
 ## 悬停到提示弹出（tooltip_delay + 余量）。

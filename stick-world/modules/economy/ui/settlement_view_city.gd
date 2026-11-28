@@ -35,7 +35,7 @@ static func build(panel, parent: VBoxContainer) -> void:
 	var hint := HINT
 	if not armed.is_empty():
 		hint = HINT_ARMED % BuildMenu.side_label(armed)
-	TypeFace.label(box, hint, TypeFace.Kind.AUX, Color.TRANSPARENT, "Hint")
+	TypeFace.label(box, hint, TypeFace.Kind.AUX, Color.TRANSPARENT, "PageHint")
 	# 状态行：在办的施工（队列条）+ 停摆的楼
 	var status := StickKit.row(box, 12)
 	status.name = "StatusRow"
@@ -68,13 +68,17 @@ static func build(panel, parent: VBoxContainer) -> void:
 	strip.block_clicked.connect(func(t: String, i: int) -> void: Table.open_building(panel, strip, scroll, t, i))
 	strip.anchor_clicked.connect(func(side: String) -> void: _on_anchor(panel, side))
 	strip.placement_cancelled.connect(func() -> void: BuildMenu.close(panel))
+	# ESC 逐级退：收起扩建位 → 收起加层明细 → 收起建筑详情（回到总览）→ 才轮到关面板
 	panel.escape_handler = func() -> bool:
-		if not String(panel.ui_state.get("city_menu", "")).is_empty():
+		if not armed.is_empty():
 			BuildMenu.close(panel)
 			return true
 		if bool(panel.ui_state.get("floor_open", false)):
 			panel.ui_state["floor_open"] = false
 			panel.request_refresh()
+			return true
+		if not sel_b.is_empty() and not api.state.building(sel_b, sel_i).is_empty():
+			Table.close_building(panel)
 			return true
 		return false
 	_keep_street(panel, scroll, strip)

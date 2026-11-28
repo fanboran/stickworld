@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://c9cardimprobe"]
+
+[ext_resource type="Script" path="res://tests/dev/card_import_probe.gd" id="1_driver"]
+
+[node name="CardImportProbe" type="Node"]
+script = ExtResource("1_driver")

@@ -176,6 +176,25 @@ func _part_demo() -> void:
 			var line := _find("StateLine") as Label
 			_check("点停摆的楼＝详情题下写原因「%s」" % why, line != null and line.is_visible_in_tree()
 					and line.text.contains(why))
+			# 点击链④：点剖视里的停摆设备＝右栏产线配置滚到那道工序行并短促高亮
+			var cut := _find("Cutaway")
+			var dev_r: Rect2 = cut.zone_rect("device", "铁砧") if cut != null else Rect2()
+			_check("停摆楼剖视图量得到停摆设备块（铁砧）", dev_r.size.x > 0.0)
+			if dev_r.size.x > 0.0:
+				var org_id := String(_api.state.building(String(st["type"]), int(st["idx"])).get("org_id", ""))
+				var step_row := "Step_%s_锻打" % org_id
+				_click(cut, dev_r.get_center())
+				await _frames(3)
+				var focused := _find(step_row) as Control
+				_check("点停摆设备＝右栏滚到产线配置的锻打行并高亮",
+						focused != null and _in_view(focused) and float(focused.get("flash")) > 0.2
+						and String(_panel.selection.get("slot", "")) == "锻打")
+				await _shot("08e_stall_device_focus")
+			# 右栏已滚到工序行，先滚回顶部才点得到题行的「收起」
+			var side_top := _find("DetailScroll") as ScrollContainer
+			if side_top != null:
+				side_top.scroll_vertical = 0
+				await _frames(4)
 			_click(_find("Close"))
 			await _frames(6)
 			_check("「收起」回总览", _find("DetailBox") == null)
@@ -219,6 +238,23 @@ func _part_demo() -> void:
 		_api.advance(12.0)
 		await _stable()
 		await _shot("11b_floor_in_progress")
+		# 点击链⑤：点未建层虚影＝右栏滚回加层段（先把右栏滚到底，证明是这个点击拉回来的）
+		var side := _find("DetailScroll") as ScrollContainer
+		if side != null:
+			side.scroll_vertical = int(side.get_v_scroll_bar().max_value)
+			await _frames(6)
+		var saw_head := _in_view(_find("FloorHead"))
+		var cut2 := _find("Cutaway")
+		var ghost_r: Rect2 = cut2.zone_rect("ghost", 2) if cut2 != null else Rect2()
+		_check("1/3 层楼的剖视图量得到 3 层未建虚影", ghost_r.size.x > 0.0)
+		if ghost_r.size.x > 0.0:
+			_click(cut2, ghost_r.get_center())
+			await _frames(12)
+			var focus := _panel.get_meta("last_focus", {}) as Dictionary
+			_check("点未建层虚影＝右栏滚到加层段（点前不在视野 → 点后在视野）",
+					not saw_head and _in_view(_find("FloorHead"))
+					and String(focus.get("kind", "")) == "floor")
+			await _shot("11c_ghost_floor_focus")
 	_panel.set_tab("haul")
 	await _stable()
 	await _shot("12_haul")
@@ -345,6 +381,13 @@ func _label_in(row_name: String, label_name: String) -> Label:
 	if row == null or row.get_node_or_null(label_name) == null:
 		return null
 	return row.get_node(label_name) as Label
+
+
+## 控件（或它的中心）此刻在右栏滚动区的视野里
+func _in_view(control: Control) -> bool:
+	var scroll := _find("DetailScroll") as ScrollContainer
+	return control != null and scroll != null \
+			and scroll.get_global_rect().has_point(control.get_global_rect().get_center())
 
 
 ## 在办的新楼施工单 [{type, side, …}]（队列序）

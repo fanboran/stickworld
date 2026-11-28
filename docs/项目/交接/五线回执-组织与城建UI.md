@@ -125,3 +125,14 @@
 - 任务书订正：「带窗下 ESC 在 `_input` 之后、进 GUI 之前被收走」不成立，真凶是 `DevSceneEscape`——O6a 一节的立题段落与落地事实已按结论改写。
 - 出图宿主的老毛病（与本批无关，主协调另修）：`shot_host.ps1` 在 Godot 退出期段错误时拿到的退出码是 `3221225477`，`[int]` 强转抛错，
   `shot.sh` 一律报 1——场景自检行（`ORG-CIVIC-EXIT` 等）才是准的。
+
+## O5 回执（2026-11-29）
+
+- 提交 `feat(economy): 剖视图设备态、未建层虚影、点设备直达工序`（本批，分支 `agent/org-civic`）。
+- 改动：`settlement_cutaway.gd`（设备块按工序态上色 + 未建层虚影绘制/命中 + 点设备/虚影定位）、新增 `settlement_cutaway_ghosts.gd`（态色 / 虚影行模型 / 行几何）、新增 `settlement_focus.gd`（选中 + 滚动 + 短促高亮）、`settlement_panel.focus_step`、`settlement_slot_row.focus_flash`、`settlement_building_detail` 加层题行命名、`tests/dev/org_civic_shots.gd` 点击链、`tests/unit/test_settlement_cutaway.gd`（登记 `batch_runner`）、`聚落经济内核.md` 建筑详情段与模块 README。
+- 门禁：`ORG-CIVIC-EXIT checks=18 fails=0`；unit 批量 `=== 批量汇总: 141 / 141 通过（243.0s）===`（含新套件 `[OK  ] test_settlement_cutaway 用例 6 / 断言 34`）；`SCRIPT ERROR` 0 行；棘轮 `[PASS] 无未入册新超线文件，在册文件均未超基线`；依赖审计 `[PASS]`。
+- 先红后绿：桩实现 `=== 测试汇总: 0 / 6 通过（断言 28 次）===`（6 条 FAIL）；实装 `=== 测试汇总: 6 / 6 通过（断言 34 次）===`。
+- 变异：去停摆红边 → `5 / 6 通过（断言 34 次）`（`(1,1,1,0) vs (0.9,0.34,0.3,1)` 两条 FAIL）；去未建层虚影 → `4 / 6 通过（断言 30 次）`（虚影层数 / 行数 / 层名 FAIL）；改回均绿。
+- 出图（原尺寸）：停摆楼剖视局部 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\org-civic\o5_08d_cutaway_crop.png`；1/3 层详情整页 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\org-civic\11b_floor_in_progress.png`；点设备后右栏定位 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\org-civic\08e_stall_device_focus.png`；另出点虚影定位 `11c_ghost_floor_focus.png`。
+- 与任务书不一致：①任务书预期 checks 14→16；实为 18（两条点击链各多一条「量得到命中块」守卫，缺块即红而非静默跳过）。②`focus_floor` 未在面板加壳：面板加 `focus_step` 后 397 行，再加第二壳会顶到 402，虚影点击直接调 `settlement_focus.focus_floor(panel)`。③既有 `focus_building` 实际只选中 + 切页、没有滚动与高亮，本批的滚动 + 高亮是照着它的「选中」思路新做的。
+- 没做的：设备悬停文案只拼进 `_get_tooltip`（未单独出悬停图）；虚影层不放设备 / 人点占位（布局只排已建层）。

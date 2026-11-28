@@ -729,6 +729,35 @@ class AnchorTests(unittest.TestCase):
         self.assertEqual(_xys(compose.anchor_parts(recipe, placement, 0, "t")),
                          [("dormer", 2, 1, 9.0), ("dormer", 1, 1, 39.0)])
 
+    # 9b. style 透传 / rel 过滤：同 role 不同关系的块各挂各的（西塔 abut / 交叉塔 crown）；
+    #     没写 style 的挂点不带这个键
+    def test_style_passthrough_and_rel_filter(self):
+        west = dict(material="stone", role="tower", rel="abut", side="left", bays=1, bay_cells=8,
+                    storeys=4, roof="eave", ground=["gate"])
+        crossing = dict(material="stone", role="tower", rel="crown", bays=1, bay_cells=8,
+                        storeys=2, roof="eave", ground=["win"])
+        recipe = dict(name="t", blocks=[MAIN_SPEC, west, crossing], parts=[
+            dict(part="dome", on="tower", style="spire"),
+            dict(part="lantern", on="tower", rel="crown", style="pointed"),
+            dict(part="arch", on="tower", at="gate", style="point"),
+            dict(part="clock", on="tower"),
+        ])
+        placement = compose.place(compose.instantiate(recipe, 0, "t"))
+        rels = dict((p["block"]["index"], p["rel"]) for p in placement)
+        anchors = compose.anchor_parts(recipe, placement, 0, "t")
+        got = [(a["part"], rels[a["block"]], a.get("style")) for a in anchors]
+        self.assertEqual(sorted(got[:2]), [("dome", "abut", "spire"), ("dome", "crown", "spire")])
+        self.assertEqual(got[2:], [("lantern", "crown", "pointed"), ("arch", "abut", "point"),
+                                   ("clock", "abut", None), ("clock", "crown", None)])
+        self.assertEqual([("style" in a) for a in anchors[4:]], [False, False])   # 没写 style 不带键
+        self.assertEqual([("rel" in a) for a in anchors], [False] * 6)   # rel 是过滤条件，不进挂点
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.anchor_parts(
+                dict(name="t", blocks=[MAIN_SPEC, west, crossing],
+                     parts=[dict(part="dome", on="tower", rel="front")]), placement, 0, "t")
+        self.assertIn("违反规制", str(cm.exception))
+        self.assertIn("rel=", str(cm.exception))
+
     # 10. 配方写错就报「违反规制」：部件名不在词表 / on 不是配方里的 role / at 不可能开出
     def test_recipe_errors(self):
         cases = [

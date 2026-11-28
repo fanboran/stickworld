@@ -217,7 +217,8 @@ RECIPES = {
     ),
     # ── 公建（R4·S4；19 §六「公共」：7~14 开间、柱廊门厅、可用钟楼 / 穹顶；取形见 19 §十四）──
     # 主块一律 7 开间、正门在第 3 间；翼楼写定值（左右对称），材质跟主块（"main"）。
-    # 市政厅：主体 + 两翼 + front 柱廊门厅 + crown 钟楼（旗 / 钟）+ 大门拱
+    # 市政厅：主体 + 两翼 + crown 钟楼（灯亭 + 尖顶帽上立旗、塔身钟面）+ 大门拱与台阶。
+    # 门开间前不立柱廊门厅——它的檐枋在 26° 俯角下会把门上方的拱头整段挡掉（`portal.arch_site`）。
     "town_hall": dict(
         name="town_hall",
         level="R4",
@@ -230,17 +231,17 @@ RECIPES = {
                  ground={3: ["win", "win", "win"]}),
             dict(material="main", role="wing", rel="abut", side="right", bays=3, storeys=2, roof="eave",
                  ground={3: ["win", "win", "win"]}),
-            dict(material="wood", role="porch", rel="front", bays=1, storeys=1, roof="shed",
-                 ground={1: ["door"]}, bay=3),
             dict(material="main", role="tower", rel="crown", bays=1, storeys=(2, 3), roof="eave",
                  ground={1: ["win"]}),
         ],
         parts=[dict(part="pilasters", on="main", count=6),
                dict(part="flag", on="tower"),
                dict(part="clock", on="tower"),
+               dict(part="lantern", on="tower", style="arcade"),
+               dict(part="dome", on="tower", style="cap"),
                dict(part="arch", on="main", at="door")],
     ),
-    # 学院：主体 + 两翼 + front 柱廊门厅 + crown 塔（圆顶）
+    # 学院：主体 + 两翼 + front 柱廊门厅 + crown 塔（柱廊灯亭 + 圆顶）
     "academy": dict(
         name="academy",
         level="R4",
@@ -259,9 +260,10 @@ RECIPES = {
                  ground={1: ["win"]}),
         ],
         parts=[dict(part="pilasters", on="main", count=6),
+               dict(part="lantern", on="tower"),
                dict(part="dome", on="tower")],
     ),
-    # 兵营：主体 + 两翼，正中一间车马门，屋脊一面旗
+    # 兵营：主体 + 两翼，正中一间车马门（门洞拱 + 台阶），屋脊一面旗
     "barracks": dict(
         name="barracks",
         level="R4",
@@ -275,9 +277,11 @@ RECIPES = {
             dict(material="main", role="wing", rel="abut", side="right", bays=2, storeys=2, roof="eave",
                  ground={2: ["win", "win"]}),
         ],
-        parts=[dict(part="flag", on="main")],
+        parts=[dict(part="flag", on="main"),
+               dict(part="arch", on="main", at="gate")],
     ),
-    # 小教堂（罗曼式，R4 才许用钟楼）：7 开间石造 + 贴在右侧的 4 层钟楼（底层是门）
+    # 小教堂（罗曼式，R4 才许用钟楼）：7 开间石造 + 贴在右侧的 4 层钟楼（底层是门）；
+    # 钟楼顶 = 圆拱钟亭（灯亭里挂钟；前脸不立中柱、开一个宽拱——中柱会把钟劈成两瓣）+ 低矮尖顶
     "chapel": dict(
         name="chapel",
         level="R4",
@@ -290,10 +294,14 @@ RECIPES = {
                  roof="eave", ground={1: ["door"]}),
         ],
         parts=[dict(part="arch", on="main", at="door"),
+               dict(part="lantern", on="tower", style="arcade"),
                dict(part="bell", on="tower"),
+               dict(part="dome", on="tower", style="cap"),
                dict(part="pilasters", on="main")],
     ),
-    # 大教堂（R5·S5；「主体 14+」）：17 开间石造中殿 + 西端塔（仪典大门）+ attach 横厅 + crown 交叉塔
+    # 大教堂（R5·S5；「主体 14+」，哥特式）：17 开间石造中殿 + 西端塔（仪典大门）+ attach 横厅 +
+    # crown 交叉塔；两处尖拱门，西塔顶尖拱灯亭 + 尖塔、交叉塔顶尖拱灯亭 + 顶帽（同 role 的两座塔
+    # 按 rel 各挂各的）
     "cathedral": dict(
         name="cathedral",
         level="R5",
@@ -309,9 +317,12 @@ RECIPES = {
             dict(material="main", role="tower", rel="crown", bays=1, bay_cells=8, storeys=2, roof="eave",
                  ground={1: ["win"]}),
         ],
-        parts=[dict(part="arch", on="main", at="door"),
-               dict(part="arch", on="tower", at="gate"),
-               dict(part="dome", on="tower"),
+        parts=[dict(part="arch", on="main", at="door", style="point"),
+               dict(part="arch", on="tower", at="gate", style="point"),
+               dict(part="lantern", on="tower", rel="abut", style="pointed"),
+               dict(part="lantern", on="tower", rel="crown", style="pointed"),
+               dict(part="dome", on="tower", rel="abut", style="spire"),
+               dict(part="dome", on="tower", rel="crown", style="cap"),
                dict(part="pilasters", on="main", count=8)],
     ),
 }

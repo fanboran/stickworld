@@ -109,6 +109,13 @@ const mod: DemoModule = {
       focus: (f: Parameters<typeof handle.shell.bridge.focus>[0]) => handle.shell.bridge.focus(f),
       command: (cmd: Parameters<typeof handle.shell.bridge.command>[0]) => handle.shell.bridge.command(cmd),
       tap: (id: string) => uiTap(handle, id),
+      /** 在屏幕某点按一下（走外壳的触点分家，和手指一样） */
+      tapAt: (x: number, y: number) => {
+        const t = performance.now();
+        handle.shell.touch('down', 99, x, y, t);
+        handle.shell.touch('up', 99, x, y, t + 30);
+        handle.frame(1 / 30);
+      },
       rectOf: (id: string) => handle.ui.rectOf(id),
       hits: () => handle.ui.ids(),
       hitsAt: (x: number, y: number) => handle.ui.hitsAt(x, y),

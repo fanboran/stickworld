@@ -78,17 +78,22 @@ def quoins(b, W, D, h, mat, yf0, z, wt, closed):
                          zz, mat, bevel=B.BEV_BIG)
 
 
-def bay_rails(b, W, bays, wins, y_face, post=16.0):
+def bay_rails(b, W, bays, wins, y_face, post=16.0, x=0.0):
     """窗顶横楣贯通到所在开间两侧柱子的内皮（只画有窗的开间）。
 
     单扇窗自带的木楣只比洞口宽一点，两头悬在灰泥上像一片帽檐；接到柱子上才读得出
-    木骨架的「梁」。柱位公式与 `timber_frame` 的竖柱同一条，别各算各的。"""
+    木骨架的「梁」。柱位公式与 `timber_frame` 的竖柱同一条，别各算各的。
+
+    `x` / `W` = 这一段的墙心与宽（`_seg` 的 u 相对墙心，窗位置也一并换算到段心系）：
+    木骨按非敞口段分调用时（`block_openings.ground_layout` 的 `wall_segs`），横楣跟着段走，
+    不按整块宽摆。"""
     n = bays + 1
     xs = [-W / 2.0 + post / 2.0 + (W - post) * i / float(n - 1) for i in range(n)]
     for w in wins:
+        cu = w["cx"] - x
         for i in range(n - 1):
-            if xs[i] - 1.0 <= w["cx"] <= xs[i + 1] + 1.0:
-                B._seg(b, "X", (0.0, y_face), -1.0, xs[i] + post / 2.0,
+            if xs[i] - 1.0 <= cu <= xs[i + 1] + 1.0:
+                B._seg(b, "X", (x, y_face), -1.0, xs[i] + post / 2.0,
                        xs[i + 1] - post / 2.0, -3.0, 5.0, w["z1"] - 2.0, w["z1"] + 8.0,
                        "timber", bevel=B.BEV_MID)
                 break

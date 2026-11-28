@@ -31,7 +31,8 @@ crown/recess。全部落完后所有排统一平移使临街排最左端 x0=0；
 import random
 
 # 同目录纯数据模块：材质表（规制条层数范围、上轻下重权重）、体量级表（compose 断言用）、
-# 屋顶与部件词表（规制条 / 部件挂点表查拼写）
+# 屋顶与部件词表（规制条 / 部件挂点表查拼写）、首层摆法规则（规制条，与块生成器同一份）
+import ground_rules
 from recipes import PART_NAMES, ROOF_NAMES, SIZE_CLASS_CELLS
 from shell_materials import MATERIAL_WEIGHT, SHELL_MATERIALS
 
@@ -442,6 +443,13 @@ def validate(placement: list[dict]) -> None:
             raise CompositionError(
                 "违反规制：块 index=%s 的 bay_cells=%r 不在 (6, 7, 8) 里"
                 % (block["index"], block.get("bay_cells")))
+        # 首层摆法：块生成器与组合器读同一份规则（`ground_rules`）——组合器放行的变体
+        # 必须建得出来，不等到 Blender 侧才炸。
+        why = ground_rules.violation(block.get("ground", []), block["bays"],
+                                     block["bay_cells"] * ground_rules.CELL_PX)
+        if why:
+            raise CompositionError(
+                "违反规制：块 index=%s 的首层摆法不合规——%s" % (block["index"], why))
         row_m = SHELL_MATERIALS[material]
         storeys = block.get("storeys")
         if not isinstance(storeys, int) or isinstance(storeys, bool) \

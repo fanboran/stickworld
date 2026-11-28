@@ -23,7 +23,8 @@
     bays         int   开间数
     storeys      int   层数（1 ~ `len(m["storeys"])`）
     ground       list  首层逐开间开口，长度 = `bays`；元素 door / win / forge / gate /
-                       stall / blank，各自的几何见 `block_openings.py` 头注
+                       stall / blank，各自的几何见 `block_openings.py` 头注。摆法合规性
+                       （种类、大门座数与开间宽）由 `ground_rules` 一处判，组合器读同一份
     upper        str   `per_bay`（每开间一窗）/ `alternate`（隔间开窗，石砌）
     roof         str   屋顶词表 `recipes.ROOF_NAMES`，缺省 eave：
                        eave  檐口朝街——双坡、屋脊沿街，临街看到整面前坡，山墙在两侧
@@ -43,8 +44,8 @@
 四种整面开口 → 逐开间列表（`shells.assemble_shell` 按此拼好传进来，几何逐一对应）
     door_win    ["door"] + ["win"] * (bays - 1)               门固定 0 号开间，其余各一窗
     door_forge  ["door"] + ["win"] * (bays - 2) + ["forge"]    炉口占最后一开间，该间不布窗
-    gate        ["blank"] + ["gate"] + ["blank"]               大门居中
-    open_stall  ["stall"] * bays                                整面敞口
+    gate        ["blank"] + ["gate"] + ["blank"]               大门居中（组合配方也可偏置）
+    open_stall  ["stall"] * bays                                整面敞口（混排由组合配方用）
 
 开间宽为什么用浮点
     开间宽（像素）= W / bays，不取整。w20 档是 3 开间除不尽（640 / 3），一取整开间中心与
@@ -54,17 +55,19 @@
     `Builder` 的材质槽按材质**首次出现**的先后排（`_slot`），网格面也按调用先后进 bmesh。
     挪动任何一次绘制的先后，轻则材质槽换序、面序变，重则共面重叠面的遮挡关系变——卡就
     不逐像素一致了。所以下面每一段都照抽出前 `assemble_shell` 的次序落笔；首层开口件
-    分「立墙前 / 立墙后」两段，洞口表固定「门 → 大门 → 炉口 → 窗」（详见
+    分「立墙前 / 立墙后」两段，洞口表固定「门 → 大门 → 炉口 → 敞口开间 → 窗」（详见
     `block_openings.py` 头注）。贴建块与单坡块另走的分支（`block_roofs`）只在带了
     `closed` / 屋顶是 shed 时才进，敞开的檐口朝街块一笔未动——
-    `tools/dev/block_fingerprint.py` 的前后两份指纹逐行相同即证。
+    `tools/dev/block_fingerprint.py` 的前后两份指纹逐行相同即证。敞口开间走的是立墙
+    这一步的「整开间洞」：整面全敞口时前墙整片落空，后墙 / 侧墙 / 前柱 / 柜台 / 檐枋的
+    落笔次序与拆成逐开间件之前相同，指纹同样逐行相同。
 """
 
 import buildings as B
 import block_roofs as R
 import block_trim as T
 from block_openings import (check_ground, ground_layout, ground_post, ground_pre,
-                            stall_front, window_row)
+                            stall_runs, window_row)
 from recipes import ROOF_NAMES
 
 CELL = B.CELL
@@ -97,11 +100,12 @@ def _upper_storey(b, m, W, D, z, h, wins, y_face, y_center, depth, bays):
         B.put_window(b, w, w["cx"], y_face, frame_mat=m["win_frame"])
 
 
-def _check(spec, m, bays, ground):
+def _check(spec, m, bays, ground, bay_px):
     """块的入参自检：不支持的取值直接报错，不静默降级成别的块。
 
-    首层开口列表的规矩（长度 / 种类 / 敞口全有全无 / 大门居中）在 `check_ground`。"""
-    check_ground(ground, bays)
+    首层开口列表的规矩（长度 / 种类 / 大门座数与开间宽）在 `check_ground`，规则单一出处在
+    `ground_rules`（组合器读同一份）。"""
+    check_ground(ground, bays, bay_px)
     if spec.get("roof", "eave") not in ROOF_NAMES:
         raise ValueError("未知屋顶 %r（词表：%s）" % (spec.get("roof"), " / ".join(ROOF_NAMES)))
     for side in spec.get("closed", ()):
@@ -111,7 +115,7 @@ def _check(spec, m, bays, ground):
         if int(spec["storeys"]) != 1:
             raise ValueError("单坡屋顶目前只支持单层块，收到 %d 层" % int(spec["storeys"]))
         if "stall" in ground:
-            raise ValueError("单坡屋顶目前不支持整面敞口")
+            raise ValueError("单坡屋顶目前不支持敞口开间")
         if spec.get("shed_side") not in SIDES:
             raise ValueError("单坡块要指明低侧 shed_side（'left' / 'right'），收到 %r"
                              % (spec.get("shed_side"),))
@@ -145,14 +149,14 @@ def build_block(spec, m, t, chimney=True):
     material = spec["material"]
     bays = int(spec["bays"])
     ground = list(spec["ground"])
-    _check(spec, m, bays, ground)
+    W = int(spec["width_cells"]) * CELL
+    _check(spec, m, bays, ground, W / float(bays))
     floors = int(spec["storeys"])
     roof = spec.get("roof", "eave")
     closed = tuple(spec.get("closed", ()))
     shed = roof == "shed"
     s = (1.0 if spec.get("shed_side") == "right" else -1.0) if shed else 0.0
 
-    W = int(spec["width_cells"]) * CELL
     D = t["D"]
     wt = m["wt"]
     plinth_h = m["footing_h"]
@@ -176,7 +180,7 @@ def build_block(spec, m, t, chimney=True):
 
     b = B.Builder(spec["name"])
     B.contact_shadow(b, W, D + jt, spread=30.0)
-    g = ground_layout(m, W, bays, plinth_h, door_w, ground)
+    g = ground_layout(m, W, bays, plinth_h, door_w, ground, storeys[0])
     ground_pre(b, W, plinth_h, door_w, g["items"], yf0)
 
     # ---- 地面层
@@ -186,22 +190,29 @@ def build_block(spec, m, t, chimney=True):
         line = R.shed_line(m, W, eave, g["items"], g["wins"], s, spec.get("shed_cap"))
         R.shed_shell(b, m, W, D, plinth_h, wt, g["holes"], s, line)
         ground_post(b, m, material, door_w, g["items"], g["wins"], yf0)
-    elif g["stall"]:
-        stall_front(b, m, W, D, wt, bays, storeys[0], plinth_h, yf0)
     else:
+        # 敞口开间在 front 洞表里是一整开间洞——那片前墙自然落空，墙只剩墙开间的墙垛；
+        # 敞口段的前柱 / 檐枋 / 柜台另落（整面全敞口 = 一段，几何与拆前逐点相同）
         B.room_shell(b, W, D, plinth_h, storeys[0], wt, m["walls"],
                      front_openings=g["holes"])
+        if g["runs"]:
+            stall_runs(b, g["runs"], W, bays, storeys[0], plinth_h, yf0)
         ground_post(b, m, material, door_w, g["items"], g["wins"], yf0)
 
     # ---- 地面层木骨（木/茅草）；石/砖只做石活
-    if m["frame"] and not g["stall"]:
+    if m["frame"]:
         if shed:
             R.shed_frame(b, m, W, plinth_h, s, line, yf0, bays, g["frame"])
+            T.bay_rails(b, W, bays, g["wins"], yf0, post=15.0)
         else:
-            B.timber_frame(b, W, storeys[0], m["frame"], (0.0, yf0), plinth_h,
-                           depth=7.0, post=15.0, top_band=18.0, bays=bays,
-                           braces=True, side_braces=True, openings=g["frame"])
-        T.bay_rails(b, W, bays, g["wins"], yf0, post=15.0)
+            # 按非敞口段分调用：木骨的上下横带跨不过敞口开间（那一段本该没有墙）
+            for seg in g["wall_segs"]:
+                B.timber_frame(b, seg["w"], storeys[0], m["frame"], (seg["x"], yf0),
+                               plinth_h, depth=7.0, post=15.0, top_band=18.0,
+                               bays=seg["bays"], braces=True, side_braces=True,
+                               openings=seg["frame"])
+                T.bay_rails(b, seg["w"], seg["bays"], seg["wins"], yf0, post=15.0,
+                            x=seg["x"])
     if m["quoins"]:
         if shed or closed:
             hq = max(0.0, (line["zb"] if shed else eave) - plinth_h - 6.0)

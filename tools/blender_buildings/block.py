@@ -145,6 +145,7 @@ def build_block(spec, m, t, chimney=True):
         roof                            屋顶名（eave / gable / shed）
         shed_line                       单坡块的 (低侧屋面高, 高压边屋面高)（屋面中面，墙皮处）；
                                         其余屋顶为 None
+        stall_counter_top               敞口段柜台台面的高（橱窗架在它上面）；无敞口开间为 None
     """
     material = spec["material"]
     bays = int(spec["bays"])
@@ -334,5 +335,7 @@ def build_block(spec, m, t, chimney=True):
         "chimney_x": ch_x, "chimney_y": ch_y, "chimney_w": ch_w,
         "roof": roof,
         "shed_line": ((line["z_out"], line["z_in"]) if shed else None),
+        # 敞口段柜台的台面高（部件侧架橱窗用；没有敞口开间为 None）
+        "stall_counter_top": (g["runs"][0]["counter_top"] if g["runs"] else None),
     }
     return b.to_object(), block_spec

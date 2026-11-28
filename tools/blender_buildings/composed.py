@@ -10,9 +10,10 @@
        烟囱，烟囱由配方的挂点表决定（部件挂载批次按表挂）；
     2. 按摆放表平移：x = (x0 + w/2) × CELL；临街面齐平——各块进深随宽度档而异，一律把前墙外皮
        对齐到主导块的前墙外皮，y 方向平移 −(D_main − D_i) / 2；
-    3. 各块对象用 `bpy.ops.object.join` 合成一个对象，材质槽去重并核对无重复。
+    3. 部件（`attach.attach_parts`）用独立 `Builder` 画成另一个对象（坐标已是组合坐标，不再平移）；
+    4. 各块对象与部件对象用 `bpy.ops.object.join` 合成一个对象，材质槽去重并核对无重复。
 返回 (object, spec)：spec = `shells.shell_spec`（主导块的实做事实，宽度取总面宽）+ 组合字段
-（recipe / variant / blocks / built）。
+（recipe / variant / blocks / built / parts）。
 
 摆放事实怎么传给块生成器
     块生成器只认单块，邻块带来的三件事由这里按摆放表算好、写进块 spec：
@@ -25,7 +26,9 @@
 import bpy
 from mathutils import Matrix
 
+import attach
 import block
+import buildings as B
 import shells as S
 from shell_materials import SHELL_MATERIALS
 from tiers import tier_for
@@ -180,10 +183,24 @@ def build_composition(comp, recipe=None, variant=0):
             ob.data.transform(Matrix.Translation((dx, dy, 0.0)))
             objs.append(ob)
             built.append({"index": blk["index"], "spec": bs, "dx": dx, "dy": dy,
-                          "closed": tuple(fact["closed"]), "x0": r["x0"], "w": r["w"]})
+                          "closed": tuple(fact["closed"]), "shed_side": fact["shed_side"],
+                          "x0": r["x0"], "w": r["w"]})   # shed_side：部件挂单坡屋顶算坡面用
     except Exception:
         _drop(objs)                            # 施工失败：已经出了的块对象清掉，不留半栋
         raise
+
+    # 部件：独立 Builder 出成一个对象，坐标已是组合坐标（不再平移），随 _join 并进本栋
+    parts = []
+    try:
+        pb = B.Builder(card + "_parts")
+        parts = attach.attach_parts(pb, comp, built, CELL)
+        # 全部挂点都没画成（如整栋没有部件）就不出空对象；to_object 自己释放 bmesh
+        pob = pb.to_object() if pb.mat_names else None
+    except Exception:
+        _drop(objs)
+        raise
+    if pob is not None:
+        objs.append(pob)
 
     try:
         ob = _join(objs, card)
@@ -202,6 +219,8 @@ def build_composition(comp, recipe=None, variant=0):
                    for r in rows],
         # 逐块的实做事实与平移量：部件挂载按挂点表施工时用（坐标 = 块内坐标 + dx / dy）
         "built": built,
+        # 部件实做表（挂点表原样 + 每项实做后的坐标 / 没画的原因，见 `attach.plan`）
+        "parts": parts,
         "material_slots": slot_names,
     })
     return ob, spec

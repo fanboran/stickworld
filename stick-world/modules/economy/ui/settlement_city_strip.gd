@@ -1,55 +1,43 @@
 extends Control
-## 城市街带（单控件自绘）：街道 + 两翼建筑块 + 市政厅 + 卫星区 + 扩建位 + 落位预览。
+## 城市街景条（横向滚动内容，单控件自绘）：一横排建筑块 + 市政厅 + 矿井卫星区 + 落位预览。
 ##
-## 一横排＝地面层（裁决44）：块宽＝占格数，块面叠层示层数；加层入口在建筑详情。
-## 城市一排（03 §八）：市政厅居中，向两翼扩建；卫星区单独一段（只有仓库能建过去）。
-## 落位三件套（网格吸附 / 占地预览 / 道路连接）：扩建菜单开着时，待建块的占地虚影
-## 吸附到街带格线、贴在扩建位上，门前画出门→街道的连接线；鼠标在街带上移动，
-## 虚影在各可落位的扩建位之间按格吸附跳转，点街带即按当前吸附位开工。
-## 块面只画外壳（层数/材质）——内部结构归剖视图，受设计岗门控，不在这里漏。
-## 块上的名行（建筑名 / 层数）取辅助档：块宽＝占格数，放得进块面才画，字不溢出块面
-## （相邻两块的字会叠）；放不进的整句在悬停里。
+## 城市一排（03 §八）：市政厅居中，向两翼扩建；卫星区单独一段接在右翼之后。
+## 每栋楼一块定宽的块：楼名写在顶层的匾位上，块底一行材质与状态——块宽不按占格数缩
+## （二十来栋楼各占几十像素时楼名放不下、鼠标点不中），占格数进了悬停。画法与几何在
+## settlement_city_block.gd，本件只管排布、命中与悬停。
+## 楼多过一屏时整条横向滚动（滚轮即滚），两翼的扩建位是常驻在滚动区两侧的独立控件
+## （settlement_city_anchor.gd），不随内容滚走；卫星区端的扩建位画在内容末尾。
+## 落位预览：点了扩建位（armed_side）后，右栏清单里悬停一行＝街景条对应一端出占地虚影；
+## 虚影占的位置在排版时留出来（落到哪端，哪端多出一块的空位），滚动区由页面滚到它。
+## 块面只画外壳——内部结构归剖视图（建筑详情），不在这里漏。
 
 signal block_clicked(btype: String, idx: int)
-signal anchor_clicked(side: String)
-signal placed(side: String)
+signal anchor_clicked(side: String)        # 卫星区端（画在内容里的那个扩建位）
 signal placement_cancelled
 
 const CityModel := preload("res://modules/economy/ui/settlement_city_model.gd")
+const Overview := preload("res://modules/economy/ui/settlement_city_overview.gd")
+const Block := preload("res://modules/economy/ui/settlement_city_block.gd")
 const Draw := preload("res://modules/economy/ui/settlement_draw.gd")
-
-const STRIP_H := 180.0
-## 建筑名行高：辅助字号（行高 13）上下各留 4.5。街带块面是图形（块宽＝占格数），块上的字
-## 取辅助档——块名在悬停里有整句（名 / 材质 / 占格 / 层数 / 驻谁）。
-const LABEL_H := 22.0
-const FLOOR_H := 18.0     # 每层高（两排内构格的底纹）
-const ROOF_H := 12.0
-const STREET_H := 18.0
-const END_PAD := 40.0     # 两端扩建位留白
-const SAT_GAP := 34.0     # 主城与卫星区的间隔
-const CELL_MAX := 12.5
-const CELL_MIN := 4.5
-const ANCHOR_R := 9.0
 
 var panel: Control = null
 var selected_type := ""
 var selected_idx := -1
-## 落位预览：placing_type 非空＝扩建菜单开着的待建型；home_side＝点开扩建位的锚点
+## 落位预览：placing_type 非空＝待预览的楼型；armed_side＝点开的扩建位（空 = 没点开）
 var placing_type := ""
-var home_side := "右"
+var armed_side := ""
 
-var _hover_block := -1              # cells 下标（-1 = 无）
+var _hover_block := -1              # hits 下标（-1 = 无）
 var _hover_anchor := ""
-var _ghost_side := ""
-var _geo: Dictionary = {}           # 最近一帧的几何（命中区/格宽/起点）
+var _geo: Dictionary = {}           # 最近一帧的几何（命中区 / 扩建位 / 厅心 / 翼尾）
 var _boil := SketchBoil.new()       # boiling 相位（种子+节拍公共件，_draw 读 _boil.phase）
 
 
 func _init(p: Control) -> void:
 	panel = p
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	custom_minimum_size = Vector2(0, STRIP_H)
-	_ghost_side = home_side
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	custom_minimum_size = Vector2(0, Block.STRIP_H)
 
 
 func _ready() -> void:
@@ -62,94 +50,111 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
-## 进入/退出落位预览（扩建菜单开合时由建造页调）。
+## 进入 / 退出落位预览（扩建位点开与右栏清单悬停时由建造页调）。
 func set_placing(btype: String, side: String = "") -> void:
 	placing_type = btype
 	if not side.is_empty():
-		home_side = side
-	_ghost_side = home_side
+		armed_side = side
 	queue_redraw()
+
+
+## 市政厅块的中心横坐标（内容坐标）：页面首开时把街滚到厅居中。
+func hall_center() -> float:
+	return float(_geo.get("hall_c", 0.0))
+
+
+## 某座楼的块面命中区（内容坐标；找不到返回空矩形）——页面按它把街滚到选中的楼。
+func block_rect(btype: String, idx: int) -> Rect2:
+	for h in (_geo.get("hits", []) as Array):
+		var entry: Dictionary = (h as Dictionary).get("entry", {})
+		if String(entry.get("type", "")) == btype and int(entry.get("idx", -2)) == idx:
+			return (h as Dictionary).get("rect", Rect2())
+	return Rect2()
 
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
-		_track(event.position)
+		_track((event as InputEventMouse).position)
 		queue_redraw()
-	elif event is InputEventMouseButton and event.pressed:
-		if event.button_index == MOUSE_BUTTON_RIGHT and not placing_type.is_empty():
-			placement_cancelled.emit()
-			accept_event()
-		elif event.button_index == MOUSE_BUTTON_LEFT:
-			if not placing_type.is_empty():
-				if not _hover_anchor.is_empty():
-					_ghost_side = _hover_anchor
-				if not _ghost_side.is_empty():
-					placed.emit(_ghost_side)
-			elif not _hover_anchor.is_empty():
+	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+		var button := (event as InputEventMouseButton).button_index
+		if button == MOUSE_BUTTON_WHEEL_UP or button == MOUSE_BUTTON_WHEEL_DOWN:
+			# 竖向滚轮＝横向滚街（楼是一横排），一格两栋；内容没超出一屏时不拦，事件照常往上走
+			var scroll := get_parent() as ScrollContainer
+			if scroll != null and scroll.get_h_scroll_bar().max_value > scroll.size.x:
+				scroll.scroll_horizontal += (-2 if button == MOUSE_BUTTON_WHEEL_UP else 2) * int(Block.BLOCK_W + Block.GAP)
+				accept_event()
+		elif button == MOUSE_BUTTON_RIGHT:
+			if not armed_side.is_empty():
+				placement_cancelled.emit()
+				accept_event()
+		elif button == MOUSE_BUTTON_LEFT:
+			if not _hover_anchor.is_empty():
 				anchor_clicked.emit(_hover_anchor)
 			elif _hover_block >= 0:
-				var cells: Array = _geo.get("cells", [])
-				var entry: Dictionary = cells[_hover_block]
-				if String(entry.get("kind", "")) != "pending" and int(entry.get("idx", -1)) >= 0:
-					block_clicked.emit(String(entry.get("type", "")), int(entry.get("idx", -1)))
+				var hits: Array = _geo.get("hits", [])
+				if _hover_block < hits.size():
+					var entry: Dictionary = (hits[_hover_block] as Dictionary).get("entry", {})
+					if String(entry.get("kind", "")) != "pending" and int(entry.get("idx", -1)) >= 0:
+						block_clicked.emit(String(entry.get("type", "")), int(entry.get("idx", -1)))
 			accept_event()
 
 
 func _track(pos: Vector2) -> void:
 	_hover_anchor = ""
 	for a in (_geo.get("anchors", []) as Array):
-		if (Vector2(a["c"]) - pos).length() <= ANCHOR_R + 5.0:
-			_hover_anchor = String(a["side"])
+		if (Vector2((a as Dictionary)["c"]) - pos).length() <= Block.ANCHOR_R + 5.0:
+			_hover_anchor = String((a as Dictionary)["side"])
 	_hover_block = -1
-	for i in (_geo.get("hits", []) as Array).size():
-		if (( _geo["hits"][i] as Dictionary).get("rect", Rect2()) as Rect2).has_point(pos):
+	var hits: Array = _geo.get("hits", [])
+	for i in hits.size():
+		if ((hits[i] as Dictionary).get("rect", Rect2()) as Rect2).has_point(pos):
 			_hover_block = i
-	if placing_type.is_empty():
-		return
-	# 吸附：指到扩建位就落它，否则按横向距离取最近的可落位锚点
-	if not _hover_anchor.is_empty() and CityModel.anchor_valid(placing_type, _hover_anchor):
-		_ghost_side = _hover_anchor
-		return
-	var best := ""
-	var best_d := INF
-	for a2 in (_geo.get("anchors", []) as Array):
-		if not CityModel.anchor_valid(placing_type, String(a2["side"])):
-			continue
-		var d: float = absf(float(a2["c"].x) - pos.x)
-		if d < best_d:
-			best_d = d
-			best = String(a2["side"])
-	if not best.is_empty():
-		_ghost_side = best
 
 
 func _get_tooltip(at_position: Vector2) -> String:
 	for a in (_geo.get("anchors", []) as Array):
-		if (Vector2(a["c"]) - at_position).length() <= ANCHOR_R + 5.0:
-			return "扩建位·%s：点开扩建菜单（新座排到这一端）" % String(a["label"])
-	if _hover_block >= 0 and _hover_block < (_geo.get("cells", []) as Array).size():
-		return _block_tip((_geo["cells"] as Array)[_hover_block])
-	if not placing_type.is_empty():
-		return "点街带按当前吸附位开工；右键/ESC 取消"
-	return "城市一排：市政厅居中，向两翼扩建。点建筑块看内部结构与软装"
+		if (Vector2((a as Dictionary)["c"]) - at_position).length() <= Block.ANCHOR_R + 5.0:
+			return "扩建位·%s：卫星区只收仓库（矿场堆容 +80 的分布式仓，集中短驳）" % String(
+					(a as Dictionary)["label"])
+	var hits: Array = _geo.get("hits", [])
+	if _hover_block >= 0 and _hover_block < hits.size():
+		return _block_tip((hits[_hover_block] as Dictionary).get("entry", {}) as Dictionary)
+	if not armed_side.is_empty():
+		return "在「下一步能建」里悬停一行＝这里出占地预览；右键 / ESC 取消"
+	return "城市一排：市政厅居中，向两翼扩建；点楼看内部结构 / 加层 / 软装。滚轮横向滚街"
 
 
+## 一块的悬停全文：楼名 / 材质 / 占格；落成的楼带层数上限、所驻组织与停摆整句，工地带进度。
 func _block_tip(entry: Dictionary) -> String:
 	var api: Node = panel.api
 	var btype := String(entry.get("type", ""))
 	var def: Dictionary = CityModel.DB.get_building(btype)
-	var lines: PackedStringArray = ["%s｜%s｜占 %d 格" % [String(def.get("name_zh", btype)),
-			CityModel.material_name(def), int(entry.get("w", 0))]]
+	var idx := int(entry.get("idx", -1))
+	var lines: PackedStringArray = ["%s｜%s｜占 %d 格" % [Overview.display_name(api, btype, idx),
+			CityModel.material_name(def), int(def.get("width", 8))]]
 	if String(entry.get("kind", "")) == "pending":
 		var order: Dictionary = entry.get("order", {})
-		var vol := maxf(1.0, float(order.get("vol", 1.0)))
-		lines.append("施工中 %d%%——%d 道工序" % [int(100.0 * float(order.get("done", 0.0)) / vol),
-				(order.get("phases", []) as Array).size()])
+		lines.append("施工中 %d%%——%d 道工序" % [int(100.0 * float(order.get("done", 0.0))
+				/ maxf(1.0, float(order.get("vol", 1.0)))), (order.get("phases", []) as Array).size()])
+		var eta_text := CityModel.order_eta_text(api, order)
+		if eta_text.is_empty():
+			lines.append("排队中：同时只推进队首一单，前面的单完工才开工")
+		elif eta_text.begins_with("停"):
+			lines.append("%s——补上缺的工种 / 料才继续" % eta_text)
+		else:
+			lines.append("预计：" + eta_text + "（按当前在岗人力与料况空推的近似值）")
 		return "\n".join(lines)
-	var inst: Dictionary = api.state.building(btype, int(entry.get("idx", 0)))
-	lines.append("%d 层 / 上限 %d 层（材质定层）" % [int(inst.get("storeys", 1)), CityModel.floor_cap(def)])
+	var inst: Dictionary = api.state.building(btype, idx)
+	lines.append("%d 层 / 上限 %d 层（材质定层）" % [maxi(1, int(inst.get("storeys", 1))), CityModel.floor_cap(def)])
 	var org: Dictionary = api.get_org(String(inst.get("org_id", "")))
-	lines.append("驻 " + String(org.get("name", "")) if not org.is_empty() else "空置")
+	if org.is_empty():
+		lines.append("空置：无组织进驻")
+	else:
+		lines.append("驻 %s（在编 %d）" % [String(org.get("name", "")), api.state.members_of(org)])
+		var why := Overview.stall_of(api, inst)
+		if not why.is_empty():
+			lines.append("停摆：" + why)
 	return "\n".join(lines)
 
 
@@ -158,216 +163,76 @@ func _draw() -> void:
 	var layout := CityModel.strip_layout(api)
 	var cells: Array = layout["cells"]
 	var sat: Array = layout["satellite"]
-	var total := 0
-	var sat_cells := 0
-	for c in cells:
-		total += int(c["w"])
-	for c2 in sat:
-		sat_cells += int(c2["w"])
-	var sat_extra := SAT_GAP + END_PAD * 0.5 if sat_cells > 0 else 0.0
-	var cell := clampf((size.x - END_PAD * 2.0 - sat_extra) / maxf(1.0, float(total + sat_cells)), CELL_MIN, CELL_MAX)
-	custom_minimum_size.x = END_PAD * 2.0 + sat_extra + float(total) * CELL_MIN
-	var city_w := float(total) * cell
-	var x0 := maxf(END_PAD, (size.x - city_w - float(sat_cells) * cell - sat_extra) * 0.5)
-	var gy := size.y - STREET_H - 6.0
+	var fh := Block.floor_h(api, cells, sat)
+	var view := {"phase": _boil.phase, "sel_type": selected_type, "sel_idx": selected_idx}
 	var hits: Array = []
 	var anchors: Array = []
-	_street(x0 - END_PAD * 0.45, city_w + float(sat_cells) * cell + sat_extra + END_PAD * 0.9, gy)
-	# 两翼 + 厅
-	var x := x0
-	for i in cells.size():
-		var entry: Dictionary = cells[i]
-		hits.append({"rect": _draw_block(x, gy, cell, entry, i == _hover_block), "entry": entry})
-		x += int(entry["w"]) * cell
-	anchors.append({"side": "左", "label": "左翼端", "c": Vector2(x0 - END_PAD * 0.5, gy - FLOOR_H * 0.5)})
-	anchors.append({"side": "右", "label": "右翼端", "c": Vector2(x + END_PAD * 0.5, gy - FLOOR_H * 0.5)})
-	# 卫星区
-	var sx := x + END_PAD * 0.5 + SAT_GAP
-	if sat_cells > 0:
-		Draw.dashed_rect(self, Rect2(Vector2(sx - 10.0, gy - FLOOR_H * 3.0 - ROOF_H - LABEL_H),
-				Vector2(float(sat_cells) * cell + 30.0, FLOOR_H * 3.0 + ROOF_H + LABEL_H + 2.0)),
+	var hall_c := 0.0
+	var slot := Block.BLOCK_W + Block.GAP
+	# 落到哪一端，哪端多出一块的空位给虚影（左翼端在厅左侧的最外，右翼端在右翼尾）
+	var x := Block.PAD_X + (slot if armed_side == "左" else 0.0)
+	for entry_v in cells:
+		var entry: Dictionary = entry_v
+		var drawn: Dictionary = Block.draw(self, api, x, entry, hits.size() == _hover_block, fh, view)
+		if String(entry.get("kind", "")) == "hall":
+			hall_c = x + Block.BLOCK_W * 0.5
+		if not drawn.is_empty():
+			drawn["entry"] = entry
+			hits.append(drawn)
+		x += slot
+	var wing_end := x - Block.GAP
+	var end := wing_end + (slot if armed_side == "右" else 0.0)
+	# 卫星区：虚线框一段，接在右翼（与右翼落位空位）之后
+	if not sat.is_empty():
+		var sx := end + Block.SAT_GAP
+		Draw.dashed_rect(self, Rect2(Vector2(sx - 10.0, Block.TOP_PAD), Vector2(float(sat.size()) * slot - Block.GAP
+				+ 20.0 + Block.ANCHOR_W, Block.GROUND_Y - Block.TOP_PAD + Block.INFO_H + 2.0)),
 				Color(StickTokens.TEXT, 0.22), 4.0, 4.0)
-		Draw.text(self, Vector2(sx - 6.0, gy - FLOOR_H * 3.0 - ROOF_H - LABEL_H - 18.0), "矿井卫星区",
-				Draw.FS_AUX, StickTokens.TEXT_DIM, 16.0)
-	for e in sat:
-		hits.append({"rect": _draw_block(sx, gy, cell, e, false), "entry": e})
-		sx += int(e["w"]) * cell
-	var sat_end := sx
-	if sat_cells > 0:
-		anchors.append({"side": "矿卫", "label": "卫星区", "c": Vector2(sx + END_PAD * 0.5, gy - FLOOR_H * 0.5)})
-	for a in anchors:
-		_draw_anchor(Vector2(a["c"]), String(a["side"]))
-	_geo = {"cells": cells, "hits": hits, "anchors": anchors, "x0": x0, "cell": cell, "gy": gy, "city_w": city_w,
-			"sat_x": x + END_PAD * 0.5 + SAT_GAP, "sat_end": sat_end}
+		for e_v in sat:
+			var drawn2: Dictionary = Block.draw(self, api, sx, e_v, false, fh, view)
+			if not drawn2.is_empty():
+				drawn2["entry"] = e_v
+				hits.append(drawn2)
+			sx += slot
+		anchors.append({"side": "矿卫", "label": "卫星区", "c": Vector2(sx + Block.ANCHOR_R, Block.GROUND_Y
+				- Block.FLOOR_H * 0.5)})
+		_draw_anchor(Vector2(anchors[0]["c"]), "矿卫")
+		end = sx + Block.ANCHOR_W
+	Block.draw_street(self, end + Block.PAD_X, _boil.phase)
+	if not sat.is_empty():
+		_draw_sat_label(float(end), float(sat.size()) * slot)
 	if not placing_type.is_empty():
-		_draw_ghost()
+		var gx := wing_end + Block.GAP
+		if armed_side == "左":
+			gx = Block.PAD_X
+		elif armed_side == "矿卫" and not anchors.is_empty():
+			gx = float((anchors[0] as Dictionary)["c"].x) + Block.ANCHOR_R + Block.GAP
+		Block.draw_ghost(self, placing_type, gx, CityModel.anchor_valid(placing_type, armed_side), fh)
+	custom_minimum_size = Vector2(end + Block.PAD_X, Block.STRIP_H)
+	_geo = {"cells": cells, "hits": hits, "anchors": anchors, "hall_c": hall_c, "wing_end": wing_end, "floor_h": fh}
 
 
-## 街道：上下两条手绘线 + 中线虚线；每座建筑门前沿一条短线接到街上（道路连接）。
-func _street(left: float, width: float, gy: float) -> void:
-	var r := Rect2(Vector2(left, gy), Vector2(width, STREET_H))
-	draw_rect(r, Color(1.0, 1.0, 1.0, 0.035))
-	SketchDraw.draw_wavy_line(self, r.position, Vector2(r.end.x, r.position.y), _boil.phase,
-			Color(StickTokens.TEXT, 0.34), 1.3)
-	SketchDraw.draw_wavy_line(self, Vector2(r.position.x, r.end.y), r.end, _boil.phase + 7,
-			Color(StickTokens.TEXT, 0.34), 1.3)
-	var mid := gy + STREET_H * 0.5
-	var t := r.position.x
-	while t < r.end.x:
-		draw_line(Vector2(t, mid), Vector2(minf(t + 7.0, r.end.x), mid), Color(StickTokens.TEXT, 0.16), 1.0)
-		t += 15.0
-	Draw.text(self, Vector2(r.position.x + 4.0, gy), "街道", Draw.FS_AUX, StickTokens.TEXT_FAINT, STREET_H)
-
-
-## 画一座建筑块，返回命中区（含名行与屋顶）。
-func _draw_block(x: float, gy: float, cell: float, entry: Dictionary, hot: bool) -> Rect2:
-	var api: Node = panel.api
-	var btype := String(entry.get("type", ""))
-	var def: Dictionary = CityModel.DB.get_building(btype)
-	var w := float(int(entry.get("w", 8))) * cell
-	var mc := CityModel.material_color(def)
-	var is_sel := btype == selected_type and int(entry.get("idx", -1)) == selected_idx
-	var tip_top := gy - LABEL_H
-	if String(entry.get("kind", "")) == "pending":
-		var pr := Rect2(Vector2(x + 1.0, gy - FLOOR_H), Vector2(w - 2.0, FLOOR_H))
-		draw_rect(pr, Color(StickTokens.ACCENT, 0.08))
-		Draw.dashed_rect(self, pr, Color(StickTokens.ACCENT, 0.7), 4.0, 3.0)
-		var order: Dictionary = entry.get("order", {})
-		var ratio := float(order.get("done", 0.0)) / maxf(1.0, float(order.get("vol", 1.0)))
-		SketchDraw.draw_progress(self, Rect2(Vector2(x + 3.0, gy - 7.0), Vector2(w - 6.0, 5.0)), ratio,
-				_boil.phase, StickTokens.ACCENT, StickTokens.GROOVE_BG)
-		Draw.text_c(self, x + w * 0.5, gy - FLOOR_H - LABEL_H, "施工 %d%%" % int(ratio * 100.0),
-				Draw.FS_AUX, StickTokens.ACCENT, LABEL_H)
-		return Rect2(Vector2(x, gy - FLOOR_H - LABEL_H), Vector2(w, FLOOR_H + LABEL_H + 4.0))
-	var inst: Dictionary = api.state.building(btype, int(entry.get("idx", 0)))
-	if inst.is_empty():
-		return Rect2()
-	var storeys := maxi(1, int(inst.get("storeys", 1)))
-	var top := gy - float(storeys) * FLOOR_H
-	# 逐层：底色 + 内构格底纹（占格数 × 两排）
-	for f in storeys:
-		var fy := gy - float(f + 1) * FLOOR_H
-		draw_rect(Rect2(Vector2(x + 1.0, fy), Vector2(w - 2.0, FLOOR_H - 1.0)),
-				Color(mc, 0.22 if String(entry.get("kind", "")) != "hall" else 0.3))
-		for cx in int(entry.get("w", 8)):
-			for row in 2:
-				draw_rect(Rect2(Vector2(x + 2.0 + float(cx) * cell, fy + 2.0 + float(row) * 8.0),
-						Vector2(cell - 2.0, 6.0)), Color(mc, 0.5), false, 1.0)
-	var outline := Color(StickTokens.ACCENT, 0.95) if is_sel else (StickTokens.BORDER_STRONG if hot else Color(mc, 0.85))
-	SketchDraw.draw_panel(self, Rect2(Vector2(x + 1.0, top), Vector2(w - 2.0, float(storeys) * FLOOR_H)),
-			_boil.phase + int(x), Color.TRANSPARENT, outline, 2.0 if is_sel else 1.3, 2.0)
-	# 层间线
-	for f2 in range(1, storeys):
-		draw_line(Vector2(x + 2.0, gy - float(f2) * FLOOR_H), Vector2(x + w - 2.0, gy - float(f2) * FLOOR_H),
-				Color(mc, 0.7), 1.2)
-	# 屋顶：棚＝平顶虚线 + 前后柱；屋/架＝人字顶
-	var form := String(def.get("form", ""))
-	if form == "棚":
-		draw_line(Vector2(x + 3.0, top - 4.0), Vector2(x + w - 3.0, top - 4.0), Color(mc, 0.9), 1.6)
-		draw_line(Vector2(x + 4.0, top - 4.0), Vector2(x + 4.0, top), Color(mc, 0.9), 1.4)
-		draw_line(Vector2(x + w - 4.0, top - 4.0), Vector2(x + w - 4.0, top), Color(mc, 0.9), 1.4)
-		tip_top = top - 6.0
-	else:
-		var peak := Vector2(x + w * 0.5, top - ROOF_H)
-		var roof := PackedVector2Array([Vector2(x - 1.0, top), peak, Vector2(x + w + 1.0, top)])
-		draw_colored_polygon(roof, Color(mc, 0.42))
-		roof.append(roof[0])
-		draw_polyline(roof, outline, 1.3, true)
-		tip_top = top - ROOF_H
-	# 加层在办：顶层之上虚影层
-	var fo := CityModel.floor_order_on(api, btype, int(entry.get("idx", 0)))
-	if not fo.is_empty():
-		var fr := Rect2(Vector2(x + 3.0, top - ROOF_H - FLOOR_H + 2.0), Vector2(w - 6.0, FLOOR_H - 4.0))
-		draw_rect(fr, Color(StickTokens.ACCENT, 0.1))
-		Draw.dashed_rect(self, fr, Color(StickTokens.ACCENT, 0.8), 4.0, 3.0)
-		var r2 := float(fo.get("done", 0.0)) / maxf(1.0, float(fo.get("vol", 1.0)))
-		SketchDraw.draw_progress(self, Rect2(fr.position + Vector2(2.0, fr.size.y - 6.0), Vector2(fr.size.x - 4.0, 4.0)),
-				r2, _boil.phase, StickTokens.ACCENT, StickTokens.GROOVE_BG)
-		tip_top = fr.position.y
-	# 名行：建筑名 + 层数。块宽＝占格数，不因字撑宽——「名 + 层数」放得进块面才整体画，放不进
-	# 退成只画名，名也放不进就不画（悬停见全句）。不许字溢出块面：相邻两块的字会叠在一起。
-	var label := String(def.get("name_zh", btype))
-	var sub := "%d层" % storeys if storeys > 1 else ""
-	var lw := Draw.text_w(label, Draw.FS_AUX)
-	var sw := Draw.text_w(sub, Draw.FS_AUX) if not sub.is_empty() else 0.0
-	var room := w - 2.0
-	# 「名 + 层数」整体放得进块面才带层数；名自己放不进就整个不画
-	var both := lw + 3.0 + sw <= room
-	var total := lw + (3.0 + sw if both else 0.0)
-	var lx := x + 1.0 + (room - total) * 0.5
-	if lw <= room:
-		Draw.text(self, Vector2(lx, tip_top - LABEL_H), label, Draw.FS_AUX,
-				StickTokens.TEXT if is_sel else Color(mc, 0.95), LABEL_H)
-		if both:
-			Draw.text(self, Vector2(lx + lw + 3.0, tip_top - LABEL_H), sub, Draw.FS_AUX, StickTokens.TEXT_DIM, LABEL_H)
-	# 门前接到街道
-	draw_line(Vector2(x + w * 0.5, gy), Vector2(x + w * 0.5, gy + 4.0), Color(mc, 0.9), 2.0)
-	return Rect2(Vector2(x, tip_top - LABEL_H), Vector2(w, gy - tip_top + LABEL_H))
+## 卫星区的区名：写在街道带上、垫一块底（虚线框内从屋顶起就是楼，没有题的位置）。
+func _draw_sat_label(end: float, width: float) -> void:
+	var label := "矿井卫星区"
+	var lx := end - Block.ANCHOR_W - width + Block.GAP - 10.0
+	var ly := Block.GROUND_Y + Block.INFO_H + 3.0
+	draw_rect(Rect2(Vector2(lx, ly), Vector2(Draw.text_w(label, Draw.FS_AUX) + 6.0, 16.0)),
+			Color(StickTokens.WINDOW_BG, 0.8))
+	Draw.text(self, Vector2(lx + 3.0, ly), label, Draw.FS_AUX, StickTokens.TEXT_DIM, 16.0)
 
 
 func _draw_anchor(c: Vector2, side: String) -> void:
 	var hot := side == _hover_anchor
-	var placing := not placing_type.is_empty()
-	var ok := not placing or CityModel.anchor_valid(placing_type, side)
-	var ghost := placing and side == _ghost_side
-	var color := StickTokens.TEXT_DIM
-	if placing:
-		color = StickTokens.ACCENT if ok else Color(StickTokens.DANGER, 0.6)
-	elif hot:
-		color = StickTokens.TEXT
-	if ghost:
-		color = StickTokens.ACCENT
+	var armed := side == armed_side
+	var color := StickTokens.ACCENT if armed else (StickTokens.TEXT if hot else StickTokens.TEXT_DIM)
 	var pts := PackedVector2Array()
 	for i in 14:
 		var a := TAU * float(i) / 14.0
-		var rr := ANCHOR_R + SketchDraw.wobble(i * 3, _boil.phase + 19) * 0.6
+		var rr := Block.ANCHOR_R + SketchDraw.wobble(i * 3, _boil.phase + 19) * 0.6
 		pts.append(c + Vector2(cos(a), sin(a)) * rr)
-	draw_colored_polygon(pts, Color(color, 0.9 if ghost else (0.22 if hot else 0.12)))
+	draw_colored_polygon(pts, Color(color, 0.22 if hot or armed else 0.12))
 	var loop := pts.duplicate()
 	loop.append(pts[0])
 	draw_polyline(loop, color, 1.4, true)
-	if ok:
-		Draw.glyph_plus(self, c, 4.0, Color(color, 1.0) if ghost or hot or placing else Color(StickTokens.TEXT, 0.7))
-	else:
-		Draw.glyph_ban(self, c, 4.5, StickTokens.DANGER)
-
-
-## 落位预览：占地虚影吸附在锚点格线上 + 门→街道连接线 + 占格/形制标注。
-func _draw_ghost() -> void:
-	var def: Dictionary = CityModel.DB.get_building(placing_type)
-	var cell := float(_geo["cell"])
-	var gy := float(_geo["gy"])
-	var w := float(int(def.get("width", 8))) * cell
-	var x := 0.0
-	match _ghost_side:
-		"左":
-			x = float(_geo["x0"]) - w
-		"矿卫":
-			x = float(_geo["sat_end"])
-		_:
-			x = float(_geo["x0"]) + float(_geo["city_w"])
-	var ok := CityModel.anchor_valid(placing_type, _ghost_side)
-	var color := StickTokens.ACCENT if ok else StickTokens.DANGER
-	var footprint := Rect2(Vector2(x + 1.0, gy - FLOOR_H - ROOF_H), Vector2(w - 2.0, FLOOR_H + ROOF_H))
-	draw_rect(Rect2(Vector2(x + 1.0, gy - FLOOR_H), Vector2(w - 2.0, FLOOR_H)), Color(color, 0.16))
-	# 占地格网：按街带格线吸附
-	for cx in int(def.get("width", 8)):
-		draw_rect(Rect2(Vector2(x + 2.0 + float(cx) * cell, gy - FLOOR_H + 2.0), Vector2(cell - 2.0, FLOOR_H - 4.0)),
-				Color(color, 0.9), false, 1.0)
-	Draw.dashed_rect(self, footprint, Color(color, 0.9), 5.0, 3.0, 1.5)
-	var form := String(def.get("form", ""))
-	if form != "棚":
-		var roof := PackedVector2Array([Vector2(x, gy - FLOOR_H), Vector2(x + w * 0.5, gy - FLOOR_H - ROOF_H),
-				Vector2(x + w, gy - FLOOR_H)])
-		draw_polyline(roof, color, 1.5, true)
-	# 道路连接：门（块底中点）→ 街道中线
-	var door := Vector2(x + w * 0.5, gy)
-	var join := Vector2(door.x, gy + STREET_H * 0.5)
-	draw_rect(Rect2(door + Vector2(-3.0, -6.0), Vector2(6.0, 6.0)), Color(color, 0.95))
-	draw_line(door, join, color, 2.0)
-	draw_circle(join, 2.4, color)
-	var tip := "落位预览：%s 占 %d 格 · %s · %s" % [String(def.get("name_zh", placing_type)),
-			int(def.get("width", 8)), form, CityModel.material_name(def)]
-	Draw.text_c(self, clampf(x + w * 0.5, 150.0, size.x - 150.0), 4.0, tip, Draw.FS_AUX, color, LABEL_H)
-	if not ok:
-		Draw.glyph_ban(self, Vector2(x + w * 0.5, gy - FLOOR_H * 0.5), 9.0, color)
+	Draw.glyph_plus(self, c, 4.0, color if hot or armed else Color(StickTokens.TEXT, 0.7))

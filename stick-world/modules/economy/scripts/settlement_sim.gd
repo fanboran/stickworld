@@ -165,10 +165,8 @@ static func advance(state, dt: float) -> void:
 	var flow: Dictionary = {}
 	for def in _as_array(DB.all_goods()):
 		flow[String(def.get("id", ""))] = 0.0
-	var mult := 1.0
-	if bool(state.mobilized):
-		var army: Dictionary = state.first_org_of_template("standing_army")
-		mult = 1.0 if not army.is_empty() and String(army.get("settings", {}).get("兵役制度", "")) == "常备兵役" else 0.5
+	# 全城出力倍率（动员且未转常备兵役＝半力）；施工工期估算读同一处
+	var mult: float = state.work_mult()
 
 	# ① 信息通报与移调
 	var notices := SimProduction.build_notifications(state)

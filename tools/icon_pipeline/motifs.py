@@ -1042,16 +1042,18 @@ def _m_bow():
     L = (dx * dx + dz * dz) ** 0.5
     ux, uz = dx / L, dz / L
     ang = math.atan2(dz, dx)
+    # 箭杆 / 箭头 / 羽片的长轴都是局部 Z：要在 XZ 面里转到箭的走向 (ux, uz) 上，得绕 Y 轴转
+    # (π/2 − ang)——绕 Z 转等于绕自身长轴转，图里箭杆会立着不斜。
+    tilt = math.pi / 2 - ang
     def at(t):
         return (x0 + ux * t, yA, z0 + uz * t)
     p0, p1 = at(0.14), at(0.80)
     box((0.075, 0.075, 0.80), ((p0[0] + p1[0]) / 2, yA, (p0[2] + p1[2]) / 2),
-        rot=(0, 0, ang), pid=2)                                                 # 箭杆
+        rot=(0, tilt, 0), pid=2)                                                 # 箭杆
     tp = at(0.98)
     bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.085, depth=0.24,
-                                    location=tp,
-                                    rotation=(math.radians(90), 0, ang + math.radians(90)))
-    tip = bpy.context.object                                                    # 箭头（锥尖朝右上）
+                                    location=tp, rotation=(0, tilt, 0))
+    tip = bpy.context.object                                                    # 箭头（锥尖在 +Z 端，随 tilt 朝右上）
     tip.scale = (1.0, 1.0, 0.6)
     for p in tip.data.polygons:
         p.use_smooth = False
@@ -1059,9 +1061,9 @@ def _m_bow():
     tip["pid"] = 2
     b0 = at(0.02)
     sph(0.085, (b0[0] - uz * 0.07, yA, b0[2] + ux * 0.07),
-        scale=(1.0, 0.45, 1.9), rot=(0, 0, ang), pid=4)                         # 羽片 A
+        scale=(1.0, 0.45, 1.9), rot=(0, tilt, 0), pid=4)                         # 羽片 A
     sph(0.085, (b0[0] + uz * 0.07, yA, b0[2] - ux * 0.07),
-        scale=(1.0, 0.45, 1.9), rot=(0, 0, ang), pid=4)                         # 羽片 B
+        scale=(1.0, 0.45, 1.9), rot=(0, tilt, 0), pid=4)                         # 羽片 B
 
 @motif("crossbow", "弩")
 def _m_crossbow():

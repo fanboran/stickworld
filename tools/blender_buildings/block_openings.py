@@ -46,6 +46,9 @@ KIND_ORDER = ("door", "gate", "forge")
 STALL_COUNTER_INSET = 26.0
 #: 敞口段两端贴建筑端头时，前柱从端面内缩的距离（px）
 STALL_POST_INSET = 10.0
+#: 敞口段柜台的柜身高与台板厚（px）：台面 = 勒脚顶 + 两段之和（部件侧的橱窗架在台面上）
+STALL_COUNTER_H = 82.0
+STALL_COUNTER_TOP_H = 9.0
 
 
 def check_ground(ground, bays, bay_px):
@@ -131,6 +134,9 @@ def ground_layout(m, W, bays, plinth_h, door_w, ground, storey_h):
         [(w["cx"], w["ow"]) for w in wins] + \
         [(x, w) for (x, w, _z0, _z1) in stall_holes]
     runs, wall_segs = _segments(ground, W, bays, frame, wins)
+    for run in runs:
+        # 台面高 = 勒脚顶 + 柜身 + 台板：部件侧（橱窗）据此架在柜台上，不再各算一遍这两段
+        run["counter_top"] = plinth_h + STALL_COUNTER_H + STALL_COUNTER_TOP_H
     return {"items": items, "wins": wins, "holes": holes, "frame": frame,
             "gaps": gaps, "stall": bool(runs), "runs": runs, "wall_segs": wall_segs}
 
@@ -224,8 +230,8 @@ def stall_runs(b, runs, W, bays, h, plinth_h, yf0):
             B.post(b, 18.0, h, "timber", px, yf0 + 8.0, plinth_h)
         B.beam(b, w + 8.0, 18.0, 18.0, "timber", x, yf0 + 8.0, plinth_h + h - 18.0)
         cw = w - 2.0 * STALL_COUNTER_INSET
-        b.box_bottom((cw, 30.0, 82.0), (x, yf0 + 24.0), plinth_h,
+        b.box_bottom((cw, 30.0, STALL_COUNTER_H), (x, yf0 + 24.0), plinth_h,
                      "timber", bevel=B.BEV_MID)
-        b.box_bottom((cw + 10.0, 34.0, 9.0), (x, yf0 + 24.0),
-                     plinth_h + 82.0, "wood_light", bevel=B.BEV_BIG)
+        b.box_bottom((cw + 10.0, 34.0, STALL_COUNTER_TOP_H), (x, yf0 + 24.0),
+                     plinth_h + STALL_COUNTER_H, "wood_light", bevel=B.BEV_BIG)
         B.awning_rail(b, cw * 0.9, yf0 + 2.0, plinth_h + h - 34.0, x=x, hooks=4)

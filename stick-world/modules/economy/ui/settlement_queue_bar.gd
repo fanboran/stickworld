@@ -47,10 +47,17 @@ func _get_tooltip(_at_position: Vector2) -> String:
 	var orders: Array = panel.api.get_build_orders()
 	if not orders.is_empty():
 		var order: Dictionary = orders[0]
+		var eta_text := CityModel.order_eta_text(panel.api, order)
+		if eta_text.begins_with("停"):
+			lines.append("%s——补上缺的工种 / 料才继续（同时只推进队首一单）" % eta_text)
+		elif not eta_text.is_empty():
+			lines.append("预计：" + eta_text + "（按当前在岗人力与料况空推的近似值）")
 		var phases: Array = order.get("phases", [])
 		for ph in phases:
 			var code := CityModel.phase_state(panel.api, order, phases, ph)
 			lines.append("%s：%s" % [String(ph.get("name", "")), String(CityModel.PHASE_STATE[code]["label"])])
+		if orders.size() > 1:
+			lines.append("排队 %d 单：只推进队首，前单完工才轮得到" % (orders.size() - 1))
 	return "\n".join(lines)
 
 
@@ -89,6 +96,15 @@ func _draw() -> void:
 	var queued := "排队 %d" % (orders.size() - 1)
 	Draw.text_r(self, right, 0.0, queued, Draw.FS_AUX, StickTokens.TEXT_DIM, H)
 	right -= Draw.text_w(queued, Draw.FS_AUX) + 14.0
+	# 时间预期：紧挨总进度（「约 N 时」/「停：<环节>等料」）。余位不够塞下所有环节小签时不画，
+	# 让位给逐环节的状态——小签是诊断卡在哪一道的主视图，估算只是补充。
+	var phases: Array = order.get("phases", [])
+	var eta_text := CityModel.order_eta_text(api, order)
+	var eta_w := Draw.text_w(eta_text, Draw.FS_AUX)
+	if not eta_text.is_empty() and right - x > eta_w + 12.0 + float(phases.size()) * CHIP_H:
+		var eta_color := StickTokens.DANGER if eta_text.begins_with("停") else StickTokens.ACCENT
+		Draw.text_r(self, right, 0.0, eta_text, Draw.FS_AUX, eta_color, H)
+		right -= eta_w + 12.0
 	var ratio := float(order.get("done", 0.0)) / maxf(1.0, float(order.get("vol", 1.0)))
 	var pct := "%d%%" % int(ratio * 100.0)
 	Draw.text_r(self, right, 0.0, pct, Draw.FS_AUX, StickTokens.ACCENT, H)
@@ -97,7 +113,6 @@ func _draw() -> void:
 			_boil.phase, StickTokens.ACCENT, StickTokens.GROOVE_BG)
 	right -= BAR_W + 12.0
 	# ── 环节小签：余位均分（有上限），放不下的只留状态图形 ──
-	var phases: Array = order.get("phases", [])
 	var seg_w := minf(SEG_MAX, (right - x) / maxf(1.0, float(phases.size())))
 	var y := (H - CHIP_H) * 0.5
 	for i in phases.size():

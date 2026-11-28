@@ -106,8 +106,9 @@ static func building_state(api, inst: Dictionary) -> Dictionary:
 	}
 
 
-## 这座楼为什么有（表里的一格）：开局预置 / 某个组织的设施 / 村民居住 / 空置待进驻。
-## 「谁建的」经济状态里没有记录（建筑实例只有类型 / 层数 / 软装 / 所驻组织），这里不编。
+## 这座楼为什么有（表里的一格）：某个组织的设施 / 村民居住 / 聚落的公共建筑（市政厅 / 仓库，没有组织进驻）/ 空置待进驻。
+## 「谁建的」经济状态里没有记录（建筑实例只有类型 / 层数 / 软装 / 所驻组织），这里不编：仓库既可能开局自带、
+## 也可能是工程队缺容时自动再建的（SimPopulation._advance_engineer），分不出，只写归属。
 static func why_of(api, inst: Dictionary) -> String:
 	var def: Dictionary = CityModel.DB.get_building(String(inst.get("type", "")))
 	if String(inst.get("type", "")) == "town_hall":
@@ -115,7 +116,7 @@ static func why_of(api, inst: Dictionary) -> String:
 	if not String(inst.get("org_id", "")).is_empty():
 		return "%s的设施" % String(api.get_org(String(inst.get("org_id", ""))).get("name", ""))
 	if bool(def.get("prebuilt", false)):
-		return "开局预置"
+		return "聚落公产"
 	if String(inst.get("type", "")) == "house":
 		return "村民居住"
 	return "空置·待进驻"
@@ -161,7 +162,9 @@ static func existing_row(api, btype: String, idx: int) -> Dictionary:
 			tone = StickTokens.TEXT_DIM if rest else StickTokens.DANGER
 		elif int(s["running"]) > 0:
 			var all_running: bool = int(s["running"]) == steps.size()
-			full = "在编 %d · 运转 %d/%d 道 · 出 %s" % [members, int(s["running"]), steps.size(), out_text]
+			# 出物只列进城库存的（半成品不出厂）；在跑的工序只出半成品时不写「出」
+			var made := "" if out_text.is_empty() else " · 出 %s" % out_text
+			full = "在编 %d · 运转 %d/%d 道%s" % [members, int(s["running"]), steps.size(), made]
 			mid = "在编 %d · 运转 %d/%d 道" % [members, int(s["running"]), steps.size()]
 			short = "在编 %d" % members
 			tone = StickTokens.SUCCESS if all_running else StickTokens.TEXT
@@ -233,7 +236,8 @@ static func existing_tip(api, btype: String, idx: int, s: Dictionary, why: Strin
 		if not why.is_empty():
 			lines.append("停摆：" + why)
 	elif bool(def.get("prebuilt", false)):
-		lines.append("为什么有：开局预置——聚落起步时就有的那一座")
+		lines.append("为什么有：聚落的公共建筑，没有组织进驻" + ("；仓库缺容时工程队会自动再建一座"
+				if btype == "warehouse" else ""))
 	elif btype == "house":
 		lines.append("为什么有：村民的居住位——有空位，移民来投")
 	else:

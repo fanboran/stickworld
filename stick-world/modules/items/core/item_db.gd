@@ -52,6 +52,8 @@ static func _def(id: String, name: String, cat: int, max_stack: int,
 static func _build_defs() -> void:
 	# 图标 = 图标管线成品（母题中文名_64.png）；全物品接线，无贴图走简笔兜底
 	# ── 武器（weapon_type 对齐 WeaponMount.WeaponType；MERIC 祭司专用不开放）──
+	#    战斗身份（冷却/破甲/横扫/击退/眩晕/弹道）住在 weapon_stats.gd；战斗线
+	#    新条目（7~11）的 attack_mult / speed_mult 一律 1.0，不在物品层叠第二套手感。
 	_def("wpn_sword_001", "铁剑", ItemDef.Category.WEAPON, 1, "短剑_64.png",
 			{"attack_mult": 1.2, "speed_mult": 0.9, "weight": 5}, 0, false,
 			"制式铁剑。挥砍均衡，士兵的可靠伙伴。")
@@ -69,6 +71,25 @@ static func _build_defs() -> void:
 	_def("wpn_staff_001", "学徒法杖", ItemDef.Category.WEAPON, 1, "法杖_64.png",
 			{"attack_mult": 1.0, "speed_mult": 0.8, "weight": 3}, 4, false,
 			"施法媒介。不可格挡的魔法飞弹。")
+	# ── 战斗线五类武器（weapon_type 7~11；身份表 = weapon_stats.gd，数值差异
+	#    全由它承担。弹药口径：弩耗箭矢（与弓同一种、不新开产线），投石索免弹
+	#    （石块随地可取）。弩双手 = 不能持盾，与弓同规则）──
+	_def("wpn_axe_001", "战斧", ItemDef.Category.WEAPON, 1, "斧头_64.png",
+			{"attack_mult": 1.0, "speed_mult": 1.0, "weight": 6}, 7, false,
+			"慢劈破甲。一斧无视六成护甲，代价是挥得慢。")
+	_def("wpn_hammer_001", "战锤", ItemDef.Category.WEAPON, 1, "锻造锤_64.png",
+			{"attack_mult": 1.0, "speed_mult": 1.0, "weight": 7}, 8, false,
+			"重砸眩晕。砸中的人长时间发懵，还会被撞飞进后排。")
+	_def("wpn_halberd_001", "长戟", ItemDef.Category.WEAPON, 1, "长戟_64.png",
+			{"attack_mult": 1.0, "speed_mult": 1.0, "weight": 7}, 9, false,
+			"长柄横扫。一记横扫同时割倒身前三个人。")
+	_def("wpn_crossbow_001", "手弩", ItemDef.Category.WEAPON, 1, "弩_64.png",
+			{"attack_mult": 1.0, "speed_mult": 1.0, "weight": 4}, 10, true,
+			"双手武器。平射三连穿，无视大部分护甲，装填慢；每箭消耗一支箭矢，射空不能射，装备时无法持盾。",
+			"ammo_arrow_001")
+	_def("wpn_sling_001", "投石索", ItemDef.Category.WEAPON, 1, "弹弓_64.png",
+			{"attack_mult": 1.0, "speed_mult": 1.0, "weight": 1}, 11, false,
+			"短程抛石。石头随地可取，击退最重，专把人撞进人堆。")
 	# ── 盾 ──
 	_def("shd_wood_001", "木盾", ItemDef.Category.SHIELD, 1, "圆盾_64.png",
 			{"weight": 6}, -1, false,

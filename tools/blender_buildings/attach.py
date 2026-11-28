@@ -7,9 +7,10 @@
 定高度 / 进深 / 尺寸，逐件调 `buildings.py` 里现成的部件函数。
 
 坐标口径
-    部件一律画在**组合坐标**里（块内坐标 + 该块的 `dx / dy`，`built` 行给）。各块是各自 `Builder`
-    出对象后 join 的，块内坐标不一样；组合坐标只有一套，挂在不同块上的部件才对得齐各自的前墙外皮
-    与屋顶。部件对象自己不另做平移。
+    部件一律画在**组合坐标**里（块内坐标 + 该块的 `dx / dy / dz`，`built` 行给）。各块是各自
+    `Builder` 出对象后 join 的，块内坐标不一样；组合坐标只有一套，挂在不同块上的部件才对得齐
+    各自的前墙外皮与屋顶。部件对象自己不另做平移。挂在 crown（塔 / 穹顶）上的部件：x / y 由
+    各 `_*()` 加 dx / dy，z 在 `plan()` 末尾统一补宿主块的 dz。
 
 挂法（逐件；改口径要同批改本节与对应 `_*()`）
     porch        `door_pentice` 对正开间中心，贴墙侧檐口在门 / 大门楣之上 30（装不下就压到檐下 12，
@@ -115,7 +116,7 @@ def hosts(comp, built):
             "row": row, "spec": sp, "blk": blk, "material": blk["material"],
             "m": SHELL_MATERIALS[blk["material"]],
             "bays": int(sp["bays"]), "bay_px": sp["W"] / float(sp["bays"]),
-            "dx": row["dx"], "dy": row["dy"],
+            "dx": row["dx"], "dy": row["dy"], "dz": row.get("dz", 0.0),
         }
     return out
 
@@ -261,12 +262,17 @@ def _pilaster(h, a, px):
 _SITE.update(porch=_porch, sign=_sign, awning=_awning, shop_window=_shop_window,
              dormer=_dormer, chimney=_chimney, flag=_flag, pilasters=_pilaster)
 
+#: 实做表里的 z 坐标键：crown 上的宿主（塔 / 穹顶）整块被抬到宿主墙顶，挂在上面的部件
+#: 全都要跟着加 `hosts()` 的 dz（x / y 已由各 `_*()` 各自加 dx / dy，z 统一在这里补）。
+_Z_KEYS = ("z", "z_top", "z0", "z1", "z_split", "z_sill", "roof_z", "top")
+
 
 def plan(comp, built, cell):
     """挂点表 → 实做表（纯函数，不碰 Blender）。
 
     每项 = 挂点原样（part / block / bay / opening / x）+ `shown`（这个变体真的画了没）+ `note`
-    （没画的原因）+ 实做坐标（`px / y / z …`，见各 `_*()` 的返回值）。输出序 = 挂点表序。"""
+    （没画的原因）+ 实做坐标（`px / y / z …`，见各 `_*()` 的返回值）。输出序 = 挂点表序；
+    挂在被抬高块（crown）上的部件，各 z 坐标统一加该块的 dz。"""
     hs = hosts(comp, built)
     out = []
     for a in comp.get("parts", ()):
@@ -275,7 +281,7 @@ def plan(comp, built, cell):
         h = hs.get(a["block"])
         fn = _SITE.get(a["part"])
         if h is None:
-            item["note"] = "宿主块不在临街排"
+            item["note"] = "宿主块不在组合里（未施工）"
         elif fn is None:
             item["note"] = "本批不接这个部件"
         else:
@@ -283,6 +289,11 @@ def plan(comp, built, cell):
             item["note"] = note
             if site is not None:
                 item["shown"] = True
+                site = dict(site)
+                if h["dz"]:
+                    for k in _Z_KEYS:
+                        if k in site and isinstance(site[k], (int, float)):
+                            site[k] += h["dz"]
                 item.update(dict((k, _r(v)) for k, v in site.items()))
         out.append(item)
     return out

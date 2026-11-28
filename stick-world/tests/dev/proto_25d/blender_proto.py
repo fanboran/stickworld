@@ -605,7 +605,7 @@ def layout_composed():
     """组合卡：配方 × 变体号 → compose → build_composition，沿 X 摆开。
 
     每个配方按变体号从小到大取前 COMPOSED_PER_RECIPE 个合法变体；compose 抛 CompositionError
-    的变体跳过并打印原因（「违反××」），施工接不了的（非临街排 / 非 abut）同样跳过。
+    的变体跳过并打印原因（「违反××」），施工抛错的（宿主缺失 / 单坡线压开口等）同样跳过。
     后半段（去阴影面、落地、量尺寸、沿 X 摆开）同 layout_shells。"""
     keys = COMPOSED_RECIPES or list(RC.RECIPES.keys())
     built = []

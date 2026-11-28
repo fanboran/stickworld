@@ -22,7 +22,7 @@ CELL = 32.0
 def _built(index=0, material="brick", W=672.0, bays=3, D=228.0, jetty=0.0, depth=228.0,
            eave=421.0, plinth=16.0, storeys=(205.0,), roof="eave", over=60.0,
            openings=(), windows=(), closed=(), shed_side=None, shed_line=None,
-           counter_top=None, dx=None, dy=0.0):
+           counter_top=None, dx=None, dy=0.0, dz=0.0):
     """最小实做块事实（`block.build_block` 的第二个返回值 + 平移量），字段按需覆写。"""
     if dx is None:
         dx = W / 2.0          # 单块组合：摆放表 x0=0，dx = (0 + w/2) × CELL
@@ -32,7 +32,7 @@ def _built(index=0, material="brick", W=672.0, bays=3, D=228.0, jetty=0.0, depth
     for h in storeys:
         zs.append(zs[-1] + h)
     return {
-        "index": index, "dx": dx, "dy": dy, "closed": tuple(closed),
+        "index": index, "dx": dx, "dy": dy, "dz": dz, "closed": tuple(closed),
         "shed_side": shed_side,
         "spec": {
             "W": W, "D": D, "depth": depth, "jetty": jetty, "bays": bays,
@@ -88,10 +88,10 @@ class TestPlanBasics(unittest.TestCase):
         self.assertEqual([i["x"] for i in out], [a["x"] for a in anchors])
 
     def test_unknown_host_keeps_row(self):
-        """挂点指向不在临街排的块：留行、shown=False、记原因。"""
+        """挂点指向不在组合里的块：留行、shown=False、记原因。"""
         item = attach.plan(_comp([_anchor("flag", block=3)]), [_built()], CELL)[0]
         self.assertFalse(item["shown"])
-        self.assertIn("临街排", item["note"])
+        self.assertIn("不在组合里", item["note"])
 
     def test_unhandled_part_keeps_row(self):
         """词表里有、本批不接的部件（arch 等）：留行、shown=False。"""
@@ -285,6 +285,15 @@ class TestFlagAndPilasters(unittest.TestCase):
         item = _one("pilasters", b, _anchor("pilasters", bay=1, opening=None, x=224.0),
                     block={"material": "wood"})
         self.assertEqual(item["mat"], "timber")
+
+    def test_crown_host_lifts_part_z_by_dz(self):
+        """挂在被抬到墙顶的 crown（塔）上的部件：z 坐标统一加宿主块的 dz。"""
+        b = _built(storeys=(205.0,), dz=852.0)
+        item = _one("flag", b, _anchor("flag"))
+        self.assertTrue(item["shown"])
+        # _flag：z = 檐口 + 材质 rise − 24，再加塔块 dz
+        self.assertEqual(item["z"], 421.0 + 118.0 - 24.0 + 852.0)
+        self.assertEqual(_one("flag", _built(), _anchor("flag"))["z"], 421.0 + 118.0 - 24.0)
 
 
 if __name__ == "__main__":

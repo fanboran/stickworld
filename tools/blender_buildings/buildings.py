@@ -2744,18 +2744,22 @@ def tri_prism_y(b, x, y, half_w, rise, z_base, depth, mat):
 
 def roof_gable_y(b, w, span, rise, over_x, mat, x=0.0, y=0.0, z=0.0, thickness=14.0,
                  over_y=18.0, mat_under=None, ridge_cap=True, cap_size=(30.0, 15.0),
-                 cap_mat=None, eave_board=True, board_mat=None, board_h=0.0):
+                 cap_mat=None, eave_board=True, board_mat=None, board_h=0.0,
+                 over_x_left=None, over_x_right=None):
     """屋脊沿 Y 的双坡顶：**正面看到山墙三角**（教堂/门楼的正立面读法）。
 
     w = 跨脊方向宽度（X，不含出檐）；span = 屋脊长度（Y）；over_x = 檐口出檐（每侧 X）；
     over_y 给负值可让屋面退到山墙面之后（山墙由 tri_prism_y 收口）。
-    """
-    half = w / 2.0 + over_x
-    slope = math.hypot(half, rise)
-    ang = math.atan2(rise, half)
-    ca, sa = math.cos(ang), math.sin(ang)
+    `over_x_left` / `over_x_right` 逐侧改出檐（缺省 = `over_x`）：贴建侧给负值让屋面收进邻块墙里，
+    两坡的脊仍落在 x=0、檐高仍为 z。"""
+    over_l = over_x if over_x_left is None else over_x_left
+    over_r = over_x if over_x_right is None else over_x_right
     span_y = span + 2.0 * over_y
     for sign in (-1.0, 1.0):
+        half = w / 2.0 + (over_l if sign < 0.0 else over_r)
+        slope = math.hypot(half, rise)
+        ang = math.atan2(rise, half)
+        ca, sa = math.cos(ang), math.sin(ang)
         c = Vector((x + sign * half / 2.0, y, z + rise / 2.0))
         a0 = Vector((sign * ca, 0.0, -sa))          # 顺坡向下（脊 -> 檐）
         a1 = Vector((0.0, sign, 0.0))
@@ -2769,12 +2773,15 @@ def roof_gable_y(b, w, span, rise, over_x, mat, x=0.0, y=0.0, z=0.0, thickness=1
     if eave_board:
         bh = board_h if board_h else max(7.0, thickness * 0.42)
         for sign in (-1.0, 1.0):
+            half = w / 2.0 + (over_l if sign < 0.0 else over_r)
             b.box_bottom((10.0, span_y + 1.0, bh), (x + sign * (half - 2.0), y),
                          z - bh * 0.55, board_mat or mat_under or "wood_dark")
     if ridge_cap:
         b.box_bottom((cap_size[0], span_y + 2.0, cap_size[1]), (x, y),
                      z + rise - cap_size[1] * 0.35, cap_mat or mat)
-    return {"ridge_z": z + rise, "half": half, "angle_deg": math.degrees(ang)}
+    half = w / 2.0 + max(over_l, over_r)
+    return {"ridge_z": z + rise, "half": half,
+            "angle_deg": math.degrees(math.atan2(rise, half))}
 
 
 def mill_sails(b, hx, hy, hz, length, mat="wood", spar=13.0, blade_w=0.0,

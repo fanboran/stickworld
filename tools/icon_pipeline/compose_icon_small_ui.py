@@ -23,6 +23,7 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 # (tag, 中文名, 假光参数 or None)
 TAGS = [
+    ("icon_hammer_v9", "锻造锤", (0.10, 0.02, 0.20)),
     ("test_cube_v9", "立方体", None),
     ("test_sphere_v9", "正球", None),
     ("test_cylinder_v9", "圆柱", None),

@@ -179,6 +179,8 @@ export class TownUi implements UiPort {
       }
     }
     this.model = model;
+    // 离线报告压在最上面：旧 Toast 收掉，别浮在结算卡上
+    if (this.offline !== null) ui.clearToast();
     const { area } = drawHud(ui, model, this.tab, this.state, br, this.shown !== null);
     if (this.tab === 'org' && sheet?.kind === 'org') drawOrgPage(ui, model, sheet.orgs, br, area);
     else if (this.tab === 'warehouse' && sheet?.kind === 'warehouse') drawWarehousePage(ui, sheet.rows, area);
@@ -196,19 +198,22 @@ export class TownUi implements UiPort {
     // 面板、整页的管理页、设置、离线报告开着时先不弹：横幅会盖在面板的标题和关闭钮上。等面板关下来再轮到下一张；
     // 等过二十秒的不再补弹——关了面板冷不丁蹦出一条旧闻，比不弹还糟
     const covered = this.shown !== null || this.state.settings || this.offline !== null || this.tab !== 'town';
-    if (!this.banner && !covered) {
-      this.banners = this.banners.filter(b => this.time - b.at < BANNER_STALE);
-      const next = this.banners.shift();
-      if (next) this.banner = { title: next.title, blurb: next.blurb, at: this.time };
+    // 有东西盖着时连正在放的横幅也收起来，只把队列留住：横幅压在离线报告/抽屉的标题上读不清
+    if (!covered) {
+      if (!this.banner) {
+        this.banners = this.banners.filter(b => this.time - b.at < BANNER_STALE);
+        const next = this.banners.shift();
+        if (next) this.banner = { title: next.title, blurb: next.blurb, at: this.time };
+      }
+      if (this.banner && !drawBanner(ui, this.banner, ty)) this.banner = null;
+      if (this.banner) ty += BANNER_H + 12;
     }
-    if (this.banner && !drawBanner(ui, this.banner, ty)) this.banner = null;
-    if (this.banner) ty += BANNER_H + 12;
     ui.toastAnchorY = ty + 22;
-    // 提示条：游戏控制器换了文案（换了个对象）才重弹
+    // 提示条：游戏控制器换了文案（换了个对象）才重弹。离线报告开着时不弹——报告里已经写了这段时间发生了什么
     const toast = model.toast;
     if (toast !== this.lastToast) {
       this.lastToast = toast;
-      if (toast) ui.toast(toast.text, toast.cls === 'good' ? 'success' : 'danger');
+      if (toast && this.offline === null) ui.toast(toast.text, toast.cls === 'good' ? 'success' : 'danger');
     }
     ui.end();
   }

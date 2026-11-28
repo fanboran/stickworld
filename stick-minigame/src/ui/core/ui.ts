@@ -29,6 +29,7 @@ import { badge, chip, label, progressBar, separator, type BarOpts, type ChipOpts
 import {
   attachOverlays,
   bubbleOpen,
+  hideToast,
   closeBubble,
   hint,
   showBubble,
@@ -164,6 +165,11 @@ export class Ui extends UiFrame {
 
   endLayer(): void {
     this.depth = Math.max(0, this.depth - 1);
+  }
+
+  /** 收掉正在显示的 Toast（整页结算压上来时别让旧提示浮在上面） */
+  clearToast(): void {
+    hideToast(this);
   }
 
   // ───────────── 动效 ─────────────

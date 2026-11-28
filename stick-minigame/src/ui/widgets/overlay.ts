@@ -44,6 +44,13 @@ const getToast = (ui: Ui): ToastState => ui.remember("toast", () => ({ text: "",
 const getBubble = (ui: Ui): BubbleState =>
   ui.remember("bubble", () => ({ id: null, text: "", anchor: { x: 0, y: 0, w: 0, h: 0 }, t0: -1e9 }));
 
+/** 收掉正在显示的 Toast（离线报告这类整页结算压上来时用） */
+export function hideToast(ui: Ui): void {
+  const st = getToast(ui);
+  st.text = "";
+  st.t0 = -1e9;
+}
+
 /** 弹一条 Toast */
 export function toast(ui: Ui, text: string, kind: ToastKind = "info"): void {
   const st = getToast(ui);

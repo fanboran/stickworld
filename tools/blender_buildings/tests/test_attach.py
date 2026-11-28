@@ -94,8 +94,8 @@ class TestPlanBasics(unittest.TestCase):
         self.assertIn("不在组合里", item["note"])
 
     def test_unhandled_part_keeps_row(self):
-        """词表里有、本批不接的部件（arch 等）：留行、shown=False。"""
-        item = attach.plan(_comp([_anchor("arch", opening="arch")]), [_built()], CELL)[0]
+        """词表里有、本批不接的部件（lamp 等）：留行、shown=False。"""
+        item = attach.plan(_comp([_anchor("lamp", opening="lamp")]), [_built()], CELL)[0]
         self.assertFalse(item["shown"])
         self.assertIn("不接", item["note"])
 

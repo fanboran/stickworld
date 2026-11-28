@@ -2,15 +2,17 @@
 """attach.py —— 部件挂载：按挂点表把标志件画到组合楼上（`composed.build_composition` 调）。
 
 设计依据：docs/技术/架构/建筑管线/块组合装配器.md §2.3（部件）。组合器只给「哪个部件挂在哪一块的
-第几个开间」（`compose(...)["parts"]`，每项 `{part, block, bay, opening, x}`，`x` 以格为单位、原点 =
-临街排最左端）；本文件把它换算成像素（`x × cell`），再按宿主块的**实做事实**（`built` 行的 `spec`）
-定高度 / 进深 / 尺寸，逐件调 `buildings.py` 里现成的部件函数。
+第几个开间」（`compose(...)["parts"]`，每项 `{part, block, bay, opening, x[, style]}`，`x` 以格为单位、
+原点 = 临街排最左端）；本文件把它换算成像素（`x × cell`），再按宿主块的**实做事实**（`built` 行的
+`spec`）定高度 / 进深 / 尺寸，逐件调 `buildings.py` 里现成的部件函数。标志件（拱门 arch 与钟楼四件
+lantern / dome / clock / bell）的定位与几何分别在 `portal.py`、`belfry.py`，本文件只接挂点、分派落笔。
 
 坐标口径
     部件一律画在**组合坐标**里（块内坐标 + 该块的 `dx / dy / dz`，`built` 行给）。各块是各自
     `Builder` 出对象后 join 的，块内坐标不一样；组合坐标只有一套，挂在不同块上的部件才对得齐
     各自的前墙外皮与屋顶。部件对象自己不另做平移。挂在 crown（塔 / 穹顶）上的部件：x / y 由
-    各 `_*()` 加 dx / dy，z 在 `plan()` 末尾统一补宿主块的 dz。
+    各 `_*()` 加 dx / dy，z 在 `plan()` 末尾统一补宿主块的 dz（`_Z_KEYS` 里的键；钟楼四件的 z 键
+    不在其中，由 `belfry` 自己加好 dz）。
 
 挂法（逐件；改口径要同批改本节与对应 `_*()`）
     porch        `door_pentice` 对正开间中心，贴墙侧檐口在门 / 大门楣之上 30（装不下就压到檐下 12，
@@ -33,10 +35,19 @@
                  之下 4。单坡宿主没有屋脊、高压边又压在邻块墙顶之下，柱顶压到高压边就整根埋掉——改挂
                  低檐那一端的界线（同样夹进墙内）。材质：茅草宿主 `stone_dark`，其余 `brick`。
     flag         `flag_pole` 立在屋脊线上、挂点开间中心处（山墙朝街的屋脊沿 Y、在块心）；杆脚埋进屋面 24。
-                 单坡宿主没有屋脊（最高一条高压边正贴着邻块），不挂并记原因。
+                 单坡宿主没有屋脊（最高一条高压边正贴着邻块），不挂并记原因。宿主塔块上挂着灯亭 /
+                 顶帽时（`belfry.stack_top`）改立到顶帽的顶尖上——留在屋脊上会和灯亭穿在一起。
     pilasters    `pilaster_strip` 每条挂点界线一根，从勒脚顶到檐口；砖石宿主 `white_stone`、木宿主
                  `timber`。宿主贴建侧的最外一条界线不挂（会插进邻块）。有外挑（jetty）的宿主按层
                  分段贴各自的墙皮，不整根按一层墙皮走。
+    arch        拱门 + 大台阶，挂在 `at` 点名的 door / gate 开口上、贴在墙前盖掉旧的平楣门套；尺寸 / 拱形
+                 / 台阶见 `portal.py` 头注。门开间前立着柱廊门厅时不画（拱头会被它的檐枋挡掉）。
+    lantern     塔顶灯亭，骑 role=tower 塔块的屋脊、以块心为心；`dome` 扣在灯亭檐口板上、`bell` 吊在
+                 灯亭里、`clock` 落在塔身顶层的窗位上。四件的见天线 / 样式 / 比例见 `belfry.py` 头注。
+
+标志件之间互相看
+    `plan` 把整张挂点表与各块事实装进 `ctx` 传给各 `_*()`——顶帽找同塔的灯亭、旗让顶帽、拱门躲
+    门廊，都不靠挂点表的书写顺序。
 
 档表的两个用途
     `plan(comp, built, cell)` 是纯函数（不碰 Blender）：挂点表 → 实做表，每项 `{part, block, bay,
@@ -44,6 +55,8 @@
     spec / cards.json。单测只跑 `plan`（系统 Python 没有 bpy）。
 """
 
+import belfry
+import portal
 from shell_materials import SHELL_MATERIALS
 
 #: 部件尺寸口径（px）。沿用 `buildings` 里同名部件的缺省值，集中在这里好一眼看全一栋楼的部件表。
@@ -57,7 +70,7 @@ CHIMNEY_W, CHIMNEY_D = 30.0, 28.0     # 与 `block.build_block` 的自动烟囱�
 PILASTER_W = 16.0
 FLAG_H = 250.0
 
-#: 部件名 → 定坐标的函数（`recipes.PART_NAMES` 里本批接的八个）
+#: 部件名 → 定坐标的函数（`recipes.PART_NAMES` 里接了的十三件；`lamp` 还没接）
 _SITE = {}
 
 
@@ -135,7 +148,7 @@ def _opening(h, x_px):
     return best if best_d is not None and best_d <= h["bay_px"] / 2.0 else None
 
 
-def _porch(h, a, px):
+def _porch(h, a, px, ctx=None):
     op = _opening(h, px)
     if op is None:
         return None, "挂点开间没有门 / 大门开口"
@@ -149,7 +162,7 @@ def _porch(h, a, px):
     return dict(px=px, y=_y_face(h), z=z, w=w, depth=depth, drop=drop), ""
 
 
-def _sign(h, a, px):
+def _sign(h, a, px, ctx=None):
     sp = h["spec"]
     b, bays, bw = int(a["bay"]), h["bays"], h["bay_px"]
     # 门在左半边 → 右界线；在右半边 → 左界线；正中（含双开间偏右的那间）→ 右界线
@@ -161,7 +174,7 @@ def _sign(h, a, px):
                 z_top=z_top, w=SIGN_W, h=SIGN_H), ""
 
 
-def _awning(h, a, px):
+def _awning(h, a, px, ctx=None):
     sp = h["spec"]
     top1 = _f1(sp)
     w = _r(h["bay_px"] * AWNING_FRAC)
@@ -180,7 +193,7 @@ def _awning(h, a, px):
     return dict(px=px, y=_y_face(h), z=z, w=w, hooks=hooks), ""
 
 
-def _shop_window(h, a, px):
+def _shop_window(h, a, px, ctx=None):
     sp = h["spec"]
     if a.get("opening") != "stall":
         return None, "橱窗只挂敞口开间"
@@ -197,7 +210,7 @@ def _shop_window(h, a, px):
                 lights=max(3, int(round(w / 48.0)))), ""
 
 
-def _dormer(h, a, px):
+def _dormer(h, a, px, ctx=None):
     sp = h["spec"]
     if sp["roof"] == "gable":
         return None, "山墙朝街的屋顶没有前坡"
@@ -213,7 +226,7 @@ def _dormer(h, a, px):
                 frame_mat=m["frame"] or "timber"), ""
 
 
-def _chimney(h, a, px):
+def _chimney(h, a, px, ctx=None):
     sp, m = h["spec"], h["m"]
     mat = "stone_dark" if h["material"] == "thatch" else "brick"
     y = _y_face(h, -1) + sp["depth"] * 0.24    # 屋面里侧（block.py 自动烟囱同口径）
@@ -240,16 +253,49 @@ def _chimney(h, a, px):
     return dict(px=x, y=y, top=top, roof=roof, mat=mat), ""
 
 
-def _flag(h, a, px):
+def _flag(h, a, px, ctx=None):
     sp = h["spec"]
     if sp["roof"] == "shed":
         # 单坡没有屋脊：最高的一条是高压边，而高压边正贴着邻块、柱脚会插进邻块屋面
         return None, "单坡屋顶没有屋脊，立不住旗"
     x = h["dx"] if sp["roof"] == "gable" else px   # 山墙朝街的屋脊沿 Y、在块心
+    # 塔顶有灯亭 / 顶帽（`belfry.stack_top`）：旗杆立到顶帽的顶尖上，不和灯亭穿在一起。
+    # stack_top 含 dz，而 plan 会给 z 键统一补 dz，这里先减回去。
+    top = belfry.stack_top(h, ctx["anchors"]) if ctx else None
+    if top is not None:
+        return dict(px=x, y=_ridge_y(h), z=top - 6.0 - h["dz"], h=FLAG_H), ""
     return dict(px=x, y=_ridge_y(h), z=sp["eave_h"] + h["m"]["rise"] - 24.0, h=FLAG_H), ""
 
 
-def _pilaster(h, a, px):
+def _arch(h, a, px, ctx=None):
+    op = _opening(h, px)
+    if op is None or op[0] not in ("door", "gate"):
+        return None, "挂点开间没有门 / 大门开口"
+    x = op[1] + h["dx"]
+    return portal.arch_site(h, op, a.get("style"),
+                            porch=portal.porch_in_front(ctx["hosts"].values(), h, x))
+
+
+def _lantern(h, a, px, ctx=None):
+    return belfry.lantern_site(h, a.get("style"), ctx["anchors"])
+
+
+def _dome(h, a, px, ctx=None):
+    return belfry.dome_site(h, a.get("style"), ctx["anchors"])
+
+
+def _clock(h, a, px, ctx=None):
+    site, note = belfry.clock_site(h)
+    if site is not None:                          # 钟面以挂点开间的窗位为心（不是块心）
+        site["px"] = px
+    return site, note
+
+
+def _bell(h, a, px, ctx=None):
+    return belfry.bell_site(h, ctx["anchors"])
+
+
+def _pilaster(h, a, px, ctx=None):
     sp, b = h["spec"], int(a["bay"])
     closed = h["row"].get("closed", ())
     if (b == 0 and "left" in closed) or (b == h["bays"] and "right" in closed):
@@ -260,7 +306,8 @@ def _pilaster(h, a, px):
 
 
 _SITE.update(porch=_porch, sign=_sign, awning=_awning, shop_window=_shop_window,
-             dormer=_dormer, chimney=_chimney, flag=_flag, pilasters=_pilaster)
+             dormer=_dormer, chimney=_chimney, flag=_flag, pilasters=_pilaster,
+             arch=_arch, lantern=_lantern, dome=_dome, clock=_clock, bell=_bell)
 
 #: 实做表里的 z 坐标键：crown 上的宿主（塔 / 穹顶）整块被抬到宿主墙顶，挂在上面的部件
 #: 全都要跟着加 `hosts()` 的 dz（x / y 已由各 `_*()` 各自加 dx / dy，z 统一在这里补）。
@@ -274,6 +321,8 @@ def plan(comp, built, cell):
     （没画的原因）+ 实做坐标（`px / y / z …`，见各 `_*()` 的返回值）。输出序 = 挂点表序；
     挂在被抬高块（crown）上的部件，各 z 坐标统一加该块的 dz。"""
     hs = hosts(comp, built)
+    # ctx：整张挂点表与各块事实——标志件之间互相看（顶帽找同塔的灯亭、旗让顶帽、拱门躲门廊）
+    ctx = {"anchors": comp.get("parts", ()), "hosts": hs}
     out = []
     for a in comp.get("parts", ()):
         item = {"part": a["part"], "block": a["block"], "bay": a["bay"],
@@ -285,7 +334,7 @@ def plan(comp, built, cell):
         elif fn is None:
             item["note"] = "本批不接这个部件"
         else:
-            site, note = fn(h, a, a["x"] * cell)
+            site, note = fn(h, a, a["x"] * cell, ctx)
             item["note"] = note
             if site is not None:
                 item["shown"] = True
@@ -306,6 +355,7 @@ def attach_parts(b, comp, built, cell):
     才拿到——`buildings` 的导入放在函数里。"""
     import buildings as B
     items = plan(comp, built, cell)
+    hs = hosts(comp, built)
     for it in items:
         if not it["shown"]:
             continue
@@ -341,4 +391,8 @@ def attach_parts(b, comp, built, cell):
             else:
                 B.pilaster_strip(b, it["px"], it["y0"], it["z0"], it["z1"],
                                  w=PILASTER_W, mat=it["mat"])
+        elif k in portal.PARTS:                   # 标志件：几何在 portal.py / belfry.py
+            portal.draw(k, b, it)
+        elif k in belfry.PARTS:
+            belfry.draw(k, b, it, hs.get(it["block"]))
     return items

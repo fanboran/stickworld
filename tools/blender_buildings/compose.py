@@ -555,10 +555,14 @@ def anchor_parts(recipe: dict, placement: list, variant: int, name: str = "") ->
 
     逐条规则：
     - 配方写错就抛 CompositionError（「违反规制」）：part 不在部件词表里；on 不是配方里
-      任何块的 role；写了 at 而该 role 的块在配方里不可能开出这种开口；界线部件写了 at。
+      任何块的 role；写了 at 而该 role 的块在配方里不可能开出这种开口；界线部件写了 at；
+      写了 rel 而该 role 的块没有这种关系。
     - chance：按变体号决定这个变体带不带这个部件。
     - 宿主 = 这个变体里 role == on 的每一块（同 role 多块则每块各挂一份）；可选块这个
-      变体没出现，挂在它上面的部件跟着不出现。
+      变体没出现，挂在它上面的部件跟着不出现。写了 rel 的只挂关系也是 rel 的那些块
+      （同 role 的块关系不同——大教堂的西塔 abut 与交叉塔 crown 各挂各的顶帽）。
+    - style：配方给部件写的样式（拱门的拱形、灯亭与顶帽的样式）原样带进挂点，Blender 侧
+      照它取形；没写就不带这个键。
     - 开间：写了 at 取 ground == at 的开间，没写取全部开间。实例数：写了 at 默认每个
       候选开间一个，没写默认 1 个；count（定值或闭区间）改写它，少于候选数时等距取
       （`_spread`）。宿主没有候选开间（这个变体没开出那种开口）就不挂。
@@ -589,6 +593,12 @@ def anchor_parts(recipe: dict, placement: list, variant: int, name: str = "") ->
             raise CompositionError(
                 "违反规制：配方 %r 的第 %d 个部件 at=%r，role=%r 的块不可能开出这种开口"
                 % (name, k, at, role))
+        rel = spec.get("rel")
+        if rel is not None and not any(b.get("role", "main") == role and b.get("rel") == rel
+                                       for b in specs):
+            raise CompositionError(
+                "违反规制：配方 %r 的第 %d 个部件 rel=%r，role=%r 的块没有这种关系"
+                % (name, k, rel, role))
         if "chance" in spec and \
                 _rng(name, k, "part_chance", variant).random() >= spec["chance"]:
             continue
@@ -598,6 +608,8 @@ def anchor_parts(recipe: dict, placement: list, variant: int, name: str = "") ->
         for item in placement:
             block = item["block"]
             if block.get("role") != role:
+                continue
+            if rel is not None and item.get("rel") != rel:
                 continue
             ground = block.get("ground", [])
             if edge:
@@ -617,10 +629,11 @@ def anchor_parts(recipe: dict, placement: list, variant: int, name: str = "") ->
                 else:
                     x = item["x0"] + (bay + 0.5) * block["bay_cells"]
                     opening = ground[bay] if bay < len(ground) else None
-                anchors.append({
-                    "part": part, "block": block["index"], "bay": bay,
-                    "opening": opening, "x": x,
-                })
+                anchor = {"part": part, "block": block["index"], "bay": bay,
+                          "opening": opening, "x": x}
+                if "style" in spec:              # 样式透传（拱形 / 灯亭 / 顶帽），没写不带键
+                    anchor["style"] = spec["style"]
+                anchors.append(anchor)
     return anchors
 
 

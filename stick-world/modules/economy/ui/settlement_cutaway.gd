@@ -232,7 +232,7 @@ func _draw() -> void:
 			var note := Ghosts.state_note(code)
 			if not note.is_empty():
 				tip += "\n" + note
-			var st := Ghosts.step_of_equip(org, item_name)
+			var st := Ghosts.focus_step_of_equip(api, org, item_name)
 			_zones.append({"rect": r, "kind": "device", "key": item_name,
 					"org": String(inst.get("org_id", "")), "step": String(st.get("name", "")), "tip": tip})
 		# 工位人点：工序岗实心点叠在他的设备顶上（多人横排），非工序岗空心点落在底层空格

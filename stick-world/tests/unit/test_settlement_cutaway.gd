@@ -15,6 +15,7 @@ const TestRunner := preload("res://tests/core/test_runner.gd")
 const ApiScript := preload("res://modules/economy/api.gd")
 const CityModel := preload("res://modules/economy/ui/settlement_city_model.gd")
 const Ghosts := preload("res://modules/economy/ui/settlement_cutaway_ghosts.gd")
+const Orgs := preload("res://modules/economy/scripts/sim/sim_orgs.gd")
 
 var _runner: TestRunner
 
@@ -25,6 +26,7 @@ func _ready() -> void:
 	_runner.add_test("设备态: 运转不描红，陈设不出态色", _test_running_color)
 	_runner.add_test("设备态: 歇线压暗不描红", _test_rest_color)
 	_runner.add_test("设备态: 同设备多道工序取第一道，悬停接态文案", _test_multi_step)
+	_runner.add_test("设备态: 同设备多道工序按「设备有没有在动」聚合", _test_multi_step_aggregate)
 	_runner.add_test("未建层虚影: 层数上限 − 已建，上限已满 0 层", _test_ghost_rows)
 	_runner.add_test("未建层虚影: 加层在办那层＝施工态", _test_ghost_pending)
 	_runner.run()
@@ -80,13 +82,38 @@ func _test_rest_color() -> void:
 func _test_multi_step() -> void:
 	var api := _api_demo()
 	var smithy: Dictionary = api.state.first_org_of_template("smithy_shop")
-	# 样板锻造坊：铁砧同时是「锻打」与「制矛」的设备——按 steps 序取第一道
+	# 样板锻造坊：铁砧同时是「锻打」与「制矛」的设备——悬停报效果按 steps 序取第一道
 	var st: Dictionary = Ghosts.step_of_equip(smithy, "铁砧")
 	_runner.assert_equal(String(st.get("name", "")), "锻打", "共用设备取第一道工序")
 	_runner.assert_equal(Ghosts.device_code(api, smithy, "熔炉"), "no_input", "熔炉同样缺原料")
 	_runner.assert_true(Ghosts.state_note("no_input").contains("缺原料"), "悬停接一句态文案")
 	_runner.assert_true(Ghosts.state_note("running").contains("运转中"), "运转也有态文案")
 	_runner.assert_equal(Ghosts.state_note(""), "", "陈设不接态文案")
+
+
+func _test_multi_step_aggregate() -> void:
+	var api := _api_demo()
+	var smithy: Dictionary = api.state.first_org_of_template("smithy_shop")
+	var names: Array = []
+	for st in Ghosts.steps_of_equip(smithy, "铁砧"):
+		names.append(String((st as Dictionary).get("name", "")))
+	_runner.assert_true(names.size() >= 2 and names[0] == "锻打" and names[1] == "制矛",
+			"铁砧带多道工序，头两道是锻打 / 制矛（实得 %s）" % str(names))
+	# 都不在转：取第一道停摆工序的原因（锻打缺铁水＝缺原料，描红），点过去也定位到这道
+	var before: String = Ghosts.device_code(api, smithy, "铁砧")
+	_runner.assert_true(Ghosts.is_stall(before), "都不在转时设备停摆（实得 %s）" % before)
+	_runner.assert_equal(String(Ghosts.focus_step_of_equip(api, smithy, "铁砧").get("name", "")), "锻打",
+			"停摆时点设备定位到停摆的那道工序")
+	# 把锻打的人挪到制矛、给足制矛的料：锻打停（槽位空置）但制矛在转 → 设备在出活，不标红
+	var smith_pid: String = String(Orgs.slot_persons(smithy, "锻打")[0])
+	(smithy.slots as Dictionary)["锻打"]["persons"] = []
+	(smithy.slots as Dictionary)["制矛"]["persons"] = [smith_pid]
+	var stocks: Dictionary = api.get_stocks()
+	stocks["iron_ingot"] = 3.0
+	stocks["timber"] = 3.0
+	var after: String = Ghosts.device_code(api, smithy, "铁砧")
+	_runner.assert_equal(after, "running", "一道在转就算设备在动（锻打停、制矛转 → 运转）")
+	_runner.assert_equal(Ghosts.device_border(after), Color.TRANSPARENT, "设备在动不描红")
 
 
 # ───────────────────────── 未建层虚影 ─────────────────────────

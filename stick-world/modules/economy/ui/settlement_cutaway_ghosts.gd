@@ -16,20 +16,54 @@ const STALL_CODES: Array[String] = ["no_building", "no_worker", "no_input", "no_
 const DIM := 0.55
 
 
-## 设备所辖工序（同一设备对应多道工序时按 steps 序取第一道；风箱 / 床铺这类陈设 → {}）。
-static func step_of_equip(org: Dictionary, item: String) -> Dictionary:
+## 设备所辖的工序（steps 序；同一设备可带多道——铁砧带锻打 / 制矛 / 制斧 / 制锤 / 制戟）。
+## 风箱 / 床铺这类陈设 → []。
+static func steps_of_equip(org: Dictionary, item: String) -> Array:
+	var out: Array = []
 	for st in (org.get("steps", []) as Array):
 		if String((st as Dictionary).get("equip", "")) == item:
-			return st
-	return {}
+			out.append(st)
+	return out
 
 
-## 设备块态码（"" = 不是工序设备）：判定归 CityModel.step_state。
+## 设备所辖的第一道工序（悬停里报设备效果用；风箱 / 床铺这类陈设 → {}）。
+static func step_of_equip(org: Dictionary, item: String) -> Dictionary:
+	var steps := steps_of_equip(org, item)
+	return steps[0] if not steps.is_empty() else {}
+
+
+## 设备块态码（"" = 不是工序设备）。态本身只由 CityModel.step_state 判，这里只做聚合——
+## 一台设备带多道工序时按「设备有没有在动」说：
+##   · 任一道在转 → running（设备确实在出活，不因为另一道停着就标红）；
+##   · 都不在转 → 任一道停摆就取第一道停摆工序的原因（描红），全都歇线才记 target（只压暗）。
+## 只看第一道会在共用设备上说错：锻打撤了人、制矛在转的铁砧被标成停摆；反之锻打在转、
+## 制戟缺料时也该显示运转——停的是那道工序，「产线配置」行上有红字。
 static func device_code(api, org: Dictionary, item: String) -> String:
-	var st := step_of_equip(org, item)
-	if st.is_empty() or org.is_empty():
+	var steps := steps_of_equip(org, item)
+	if steps.is_empty() or org.is_empty():
 		return ""
-	return CityModel.step_state(api, org, st)
+	var stall := ""
+	var rest := ""
+	for st in steps:
+		var code := String(CityModel.step_state(api, org, st))
+		if code == "running":
+			return "running"
+		if stall.is_empty() and is_stall(code):
+			stall = code
+		if rest.is_empty():
+			rest = code
+	return stall if not stall.is_empty() else rest
+
+
+## 点设备块该定位到的工序：设备停摆时是第一道停摆工序（红字的出处），否则是第一道工序；
+## 陈设 → {}（不定位）。
+static func focus_step_of_equip(api, org: Dictionary, item: String) -> Dictionary:
+	var steps := steps_of_equip(org, item)
+	for st in steps:
+		var code := String(CityModel.step_state(api, org, st))
+		if is_stall(code):
+			return st
+	return steps[0] if not steps.is_empty() else {}
 
 
 static func is_stall(code: String) -> bool:

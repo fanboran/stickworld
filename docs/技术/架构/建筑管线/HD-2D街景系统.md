@@ -152,6 +152,16 @@ godot --path stick-world res://modules/hd2d/scenes/hd2d_world.tscn -- --shots=c 
 godot --path stick-world res://tests/dev/verify_hd2d_map.tscn
 ```
 
+### 3.1 卡图导入参数（纹理显存与包体）
+
+**为什么压**：卡按 2 px/建模像素烘（`cards.json` 的 `zoom`=2，实测 71~78 px/格），进图默认倍率 0.75、常看 1 倍（24 px/格）——平时是 2~3 倍过采样。RGBA8 常驻 = 像素数 × 4 B：单张 40 格三层组合卡三通道 71 MB；既有 122 张功能卡（193.7 MP）合计 **2.32 GB** 纹理显存，组合卡全面入库再翻一倍以上。
+
+**参数**：`tools/dev/card_import_template.txt`（`compress/mode=2` 显存压缩 + `high_quality=true`（桌面 = BPTC/BC7）+ `mipmaps/generate=true`，`detect_3d/compress_to=0` 钉死不被编辑器改写）。12 张样卡（小宅 / 店面 / 仓库 / 行会堂，albedo+glow+night）实测：纹理显存 **175.8 → 68.2 MB**，1 倍图上只表现为 mip 带来的柔和（梯度能量约 74%），砖缝/窗棂无块状噪。**mip 必须开**——`card.gdshader` 的三个贴图采样器本来就写着 `filter_linear_mipmap`，此前 `.import` 从不生成 mip，0.75~1 倍下一直是不带 mip 的欠采样（相机平移起摩尔纹）。
+
+**代价与替代**：显存压缩后的 `.ctex` 是不可再压的块数据，**包体会涨**（12 张样卡 23.7 → 57.3 MB；122 张功能卡若同批套模板，投影 261 → 777 MB，换回显存 2.32 → 0.77 GB）。包体优先的替代档是 Basis（`compress/mode=4`）+ mip：包体只有上面一半、显存同档，但 1 倍图上砖缝/抹灰肉眼可见发糊，不作默认。`process/size_limit` 还能再砍包体（样卡 12 张 2048 上限时 ctex 35.9 MB、显存 47.6 MB，≤40 格的卡 1×/2× 观感不变）——按「每格约 52 px」逐卡设上限最合算（只缩不放大）；直接全局 2048 会让 >42 格的卡在 zoom 2 掉清晰度。
+
+**判读口径**：① 样图必须落在 res:// 内才会被 Godot 导入；② 生产卡解析对「只在烘焙工作区」的卡走 `Hd2dAPI.tex_from_file` 直读 PNG，**绕过 `.import`**——只有随包镜像（`modules/hd2d/assets/tex/`）那份才吃导入参数，验收必须看入库后的卡；③ 改过压缩参数必须删 `.godot/imported/` 里对应 ctex 再 `--headless --import`，否则陈旧 ctex 会原样进包。量测与出图入口：`tests/dev/card_import_probe.tscn`（显存差值 / `.ctex` 大小 / 真加载格式，逐卡 1×/2× 出图）。
+
 ## 三点五、地面口径与城市布局生成（地面创始人定稿；布局定稿）
 
 **地面两态（城内一个材质、城外全草地）**（沿 z 从远到近，横向随城市宽度延展；贴图均在 tex/ground_tiles/）：

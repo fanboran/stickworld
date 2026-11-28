@@ -1,0 +1,59 @@
+; card_import_template.txt —— 卡片贴图（HD-2D 建筑/组合卡三通道 PNG）的导入参数模板（PB-10a 选型结论）
+;
+; 用法：把本文件**参数段**（下面以方括号 params 开头的那一段，到文件末）整段覆盖进每张卡
+; （<卡名>.png / _glow.png / _night.png）的 .import 参数段（组合卡入库批的 apply_card_import.py
+; --template 即此文件）。截取方式：按**行首精确等于**参数段标题行来定位，不要用子串查找——
+; 本注释里也会提到同一个词。改完必须删对应 .godot/imported/ 里的 ctex 再 --headless --import
+; 重建——不删会拿陈旧 ctex 原样进包（AGENTS.md 的坑）。
+;
+; 为什么是这几个值（选型依据 = tests/dev/card_import_probe.tscn 的量测与并排图，结论见
+; docs/技术/架构/建筑管线/HD-2D街景系统.md §3.1「卡图导入参数」）：
+;   compress/mode=2     显存压缩（桌面 = S3TC/BPTC）。卡片按 2 px/建模像素烘、进图常见 0.75~1 倍 →
+;                       平时是 2~3 倍过采样，RGBA8 的 4 B/px 纯属浪费；压缩后 1 B/px，12 张样卡实测
+;                       纹理显存 175.8 MB → 68.2 MB（带 mip；无 mip 为 50.2 MB）。
+;   high_quality=true   显存压缩的高质量档：true = BPTC(BC7)，false = S3TC(DXT5)。同为 1 B/px，
+;                       BC7 的块内端点与分区更细，砖缝/窗棂这类高频区更干净（并排图）。
+;   mipmaps/generate=true
+;                       card.gdshader 的三个贴图采样器都写着 filter_linear_mipmap——材质本来就按
+;                       mip 采样写，此前 .import 从不生成，1 倍下一直是不带 mip 的欠采样（平移起摩尔纹）。
+;                       代价：显存 +35%（12 张样卡 50.2 → 68.2 MB）、1 倍图上略软（梯度能量约 74%）。
+;   detect_3d/compress_to=0
+;                       关掉编辑器的「检测到用于 3D 就自动改压缩」安全网：参数由本模板显式钉死，
+;                       不留给编辑器在某次打开工程时静默改写（卡是运行期按字符串路径加载，编辑器看不到
+;                       3D 用法，这条本来也不会触发——关掉纯为确定性）。
+;   其余保持 Godot 默认：lossy_quality 只在有损档生效；uastc_level / rdo_quality_loss 只在 Basis
+;   档生效（本引擎构建上 Basis 档的 high_quality / uastc_level 实测不改变产物）；fix_alpha_border=true
+;   （默认）必须留着——压缩透明边不做修复会出黑边。
+;
+; 包体代价（同一批 12 张样卡 .ctex 合计）：无损 23.7 MB → 本模板 57.3 MB（×2.4）；显存压缩后的
+; ctex 是不可再压的块数据，包体会涨。既有 122 张功能卡照本模板全量套：ctex 261 → 777 MB（投影），
+; 换回纹理显存 2.32 GB → 0.77 GB。包体优先的替代档是 Basis（compress/mode=4）+ mip：包体只有
+; 本模板的一半、显存同档，但 1 倍图上砖缝/抹灰肉眼可见发糊。process/size_limit 另可再砍包体
+; （实测 2048 上限时 12 张 ctex 35.9 MB、显存 47.6 MB，≤40 格的卡 1×/2× 观感与无上限一致；
+; >42 格的卡在 zoom 2 会掉清晰度——按「每格约 52 px」逐卡设上限最合算，只缩不放大）。
+
+[params]
+
+compress/mode=2
+compress/high_quality=true
+compress/lossy_quality=0.7
+compress/uastc_level=0
+compress/rdo_quality_loss=0.0
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+roughness/mode=0
+roughness/src_normal=""
+process/channel_remap/red=0
+process/channel_remap/green=1
+process/channel_remap/blue=2
+process/channel_remap/alpha=3
+process/fix_alpha_border=true
+process/premult_alpha=false
+process/normal_map_invert_y=false
+process/hdr_as_srgb=false
+process/hdr_clamp_exposure=false
+process/size_limit=0
+detect_3d/compress_to=0

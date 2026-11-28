@@ -14,6 +14,10 @@ extends Node
 ##   anim    同一套装备下的 站/走/攻击/受击 帧（部件随骨骼的证据）。
 ##   multi   多角色同场交替换装：逐个角色核对槽块容量 ≥ 部件数、槽块互不重叠
 ##           （不串到别人身上的簿记证据）+ 换装后合影。
+##   weapons 五类武器专属外观：剑/矛/弓/镐/杖/斧/锤/戟/弩/投石索 十人并排，
+##           一张站姿整身图 + 一张攻击帧整身图；外加逐类单个角色的手部原尺寸
+##           裁切 4× 最近邻放大（站姿 hand_* + 命中帧 atk_hand_* 两套）——
+##           原尺寸判剪影：新武器要与各自占位（镐/矛/弓）可分、彼此也可分。
 ##
 ## 运行（带显示；headless 渲染不出画面；经 tools/dev/shot.sh 起在不可见桌面上）：
 ##   bash tools/dev/shot.sh res://tests/dev/equip_matrix_shots.tscn -- --mode=all
@@ -29,12 +33,23 @@ extends Node
 
 ## 3D 世界场景经 Hd2dAPI 契约取（不跨模块 preload hd2d 内部路径）
 const _HD2D_WORLD_SCENE: PackedScene = preload("res://modules/hd2d/api.gd").WORLD_SCENE
-## 骨骼 id（与 stickman_skeleton.BONE_NAME_TO_ID 同值；工装只读骨位，不引内部脚本）
-const _B_HEAD := 10
-const _B_UPPER_TORSO := 7
-const _B_CHEST_MID := 22
-const _B_SPINE := 21
-const _B_FOOT_INNER := 12
+## 动画名真相源（武器类型 → 站姿/攻击动画；weapons 模式按类型取真名）
+const _ANIMS := preload("res://modules/stick_rig/api.gd").ANIMS_SCRIPT
+## 骨骼下标（= char_rig_3d._acc 的下标序：骨架建树后的 Bone2D 先序，**不是**
+## stickman_skeleton.BONE_NAME_TO_ID 的 SWL id——两者的数完全对不上，按 id 取会
+## 把「脚」对到「上躯干」。先序来自 SKELETON_DATA 的建骨顺序：
+## 0 hip / 1 spine_root / 2 thigh_outer / 3 shin_outer / 4 foot_outer / 5 toe_outer /
+## 6 thigh_inner / 7 shin_inner / 8 foot_inner / 9 toe_inner / 10 lower_torso /
+## 11 chest_mid / 12 upper_torso / 13 neck / 14 head / 15 upper_arm_inner /
+## 16 forearm_inner / 17 hand_inner / 18 weapon_hand / 19 upper_arm_outer /
+## 20 forearm_outer / 21 hand_outer / 22 shield_hand（实跑 dump 校正过）
+const _B_SPINE := 1
+const _B_UPPER_TORSO := 12
+const _B_CHEST_MID := 11
+const _B_HEAD := 14
+const _B_FOOT_INNER := 8
+## 武器骨（武器挂在这里；手部裁切以它为中心）
+const _B_WEAPON_HAND := 18
 
 ## 探针每次换装后观测的帧数
 const PROBE_FRAMES := 12
@@ -50,6 +65,48 @@ const LINEUP_GAP := 1.9
 const LINEUP_HIP_Y := 640.0
 ## 画面尺寸（验收图固定 1920×1080）
 const VIEW := Vector2i(1920, 1080)
+
+## weapons 模式的十类武器（wt = WeaponType 枚举序；顺序照任务书的排布）
+const _WEAPON_LINEUP := [
+	{"id": "01", "label": "剑", "wt": 0},
+	{"id": "02", "label": "矛", "wt": 1},
+	{"id": "03", "label": "弓", "wt": 2},
+	{"id": "04", "label": "镐", "wt": 3},
+	{"id": "05", "label": "杖", "wt": 4},
+	{"id": "06", "label": "斧", "wt": 7},
+	{"id": "07", "label": "锤", "wt": 8},
+	{"id": "08", "label": "戟", "wt": 9},
+	{"id": "09", "label": "弩", "wt": 10},
+	{"id": "10", "label": "投石索", "wt": 11},
+]
+## 十人并排的相机缩放（整身约 340px 高，10 人在 1920 宽内排开且互不遮挡）
+const WEAPON_ZOOM := 3.5
+## 十人并排的世界间距（约 180 屏 px；持弩的横弓臂也不压邻位）
+const WEAPON_GAP := 2.15
+## 十人并排时髋骨落屏高度（头顶留出矛/戟的杆尖）
+const WEAPON_HIP_Y := 610.0
+## 手部裁切用的相机缩放（比并排大：武器细节在原尺寸下才判得清；裁切仍是
+## 原始渲染像素，不是插值放大后的像素）
+const HAND_ZOOM := 8.0
+## 手部裁切边长（屏 px，原尺寸）：要装下矛/戟整杆（手为握点，杆向两侧各 ~190px）
+const HAND_CROP_SIDE := 560
+## 手部裁切的最近邻放大倍数
+const HAND_UPSCALE := 4
+## 攻击帧取样时刻（s）：取各自占位动画的命中帧（挥到前伸段，武器露出身体剪影）
+const WEAPON_HIT_TIMES: Dictionary = {
+	0: 1.0,      # 剑：Swordwrath-Attack1 Hit
+	1: 0.8667,   # 矛：Spearton-Attack1 Hit
+	2: 0.5333,   # 弓：Archidon-Draw Hit（放箭）
+	3: 0.6667,   # 镐：Miner-Attack1 Hit
+	4: 1.0,      # 杖：Magikill-Spell1 Hit
+	7: 0.6667,   # 斧：占位=镐的挥法
+	8: 0.6667,   # 锤：占位=镐的挥法
+	9: 0.8667,   # 戟：占位=矛的刺法
+	10: 0.5333,  # 弩：占位=放箭段
+	11: 0.5333,  # 投石索：占位=放箭段
+}
+## 攻击帧取样时刻（s；镐挥/矛刺的命中帧在 0.6~0.86s，取 0.6 = 挥到前伸段）
+const WEAPON_ATTACK_T := 0.6
 
 ## 全身同档的档位名
 const _TIER_NAMES := ["无", "布", "皮", "锁子", "板"]
@@ -112,7 +169,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_cam = _hd.get("_cam") as Camera3D
-	var modes: Array = ["probe", "lineup", "matrix", "anim", "multi"] if _mode == "all" else [_mode]
+	var modes: Array = ["probe", "lineup", "matrix", "anim", "multi", "weapons"] if _mode == "all" else [_mode]
 	for m: String in modes:
 		if not has_method("_run_" + m):
 			push_error("[equip_shots] 未知 --mode=%s" % m)
@@ -286,6 +343,127 @@ func _run_multi() -> void:
 	for ch in chars:
 		ch.queue_free()
 	await get_tree().process_frame
+
+
+# ─────────────────────────────── weapons ────────────────────────────────
+
+## 五类武器专属外观的验收工位：十类武器（含五个占位对照）并排一张站姿整身图、
+## 一张攻击帧整身图，再逐类出手部原尺寸裁切 4× 最近邻放大。
+## 手部裁切单独逐个角色出（不并排）：邻位会挤进裁切框、黑色杆身又会和身体颜色
+## 糊在一起，单个角色 + 无标签才有干净的剪影判读。
+## 主协调要看的是**原尺寸剪影**：斧/锤 vs 镐、戟 vs 矛、弩/投石索 vs 弓 两两可分。
+func _run_weapons() -> void:
+	_prepare_dir("weapons")
+	_clear_labels()
+	# 先出手部裁切、再出十人并排：并排的相机取景（3.5 缩放）会把武器深度微移的
+	# 分辨余量吃掉——之后再拉近裁切，武器头会被躯干按深度判掉（实跑核实）。
+	# 裁切走干净的初始取景，武器与站姿/命中帧的遮挡关系才与单个角色的实测一致。
+	await _shots_hand_crops()
+	var chars: Array = await _spawn_weapon_row()
+	await _shot("weapons_1_站姿_十人并排", "weapons")
+	for i in chars.size():
+		# 第三参 swap 把状态机的动画片段换成武器专属攻击段（不存在的状态名会报
+		# "not found current state"——状态名统一用 idle/attack，片段名走 swap）
+		chars[i].set_anim("attack", 200 + i,
+				_ANIMS.anim_for_weapon(int(_WEAPON_LINEUP[i]["wt"])))
+	await _settle(WEAPON_ATTACK_T)
+	await _shot("weapons_2_攻击帧_十人并排", "weapons")
+	for ch in chars:
+		ch.queue_free()
+	await get_tree().process_frame
+
+
+## 十类武器一排：类型经生产入口 set_weapon_type 落（贴图/姿态镜像与游戏内同源），
+## 摆位与 _spawn_row 同法（中间角色髋骨定行、其余同 z 同屏高），脚下一行标签。
+func _spawn_weapon_row() -> Array:
+	_hd.set_cam_x(0.0)
+	_hd.set_cam_zoom(WEAPON_ZOOM)
+	var n: int = _WEAPON_LINEUP.size()
+	var chars: Array = []
+	for i in n:
+		var wt: int = int(_WEAPON_LINEUP[i]["wt"])
+		var ch: Node = _spawn((float(i) - float(n - 1) * 0.5) * WEAPON_GAP, 7.0)
+		ch.set_shield_visible(false)
+		ch.set_equip_skin(_all_slots(0))
+		ch.set_weapon_type(wt)
+		ch.set_anim("idle", 0, _ANIMS.idle_for_weapon(wt))
+		chars.append(ch)
+	await _settle(_settle_s)
+	var mid: int = n / 2
+	await _put_anchor_at_y(chars[mid], _B_SPINE, WEAPON_HIP_Y)
+	var z: float = float(chars[mid].get("last_fed_xz").y)
+	for i in n:
+		if i != mid:
+			chars[i].set_world_pos((float(i) - float(n - 1) * 0.5) * WEAPON_GAP, z, false, 1.0, 0.0)
+	await _settle(0.4)
+	for i in n:
+		# 标签落在脚下（纵深行 +z 在屏幕上往下），不压兵器剪影
+		var foot: Vector3 = _rig_point(chars[i], _B_FOOT_INNER)
+		_add_label("%s %s" % [_WEAPON_LINEUP[i]["id"], _WEAPON_LINEUP[i]["label"]],
+				foot + Vector3(0.0, 0.0, 0.32))
+	await _settle(0.2)
+	return chars
+
+
+## 逐类手部裁切：单个角色站在画面中央（无邻位、无标签），以武器骨的屏幕位置为
+## 中心取原尺寸方块，再整数倍最近邻放大。长柄（矛/戟）放大裁切边长，短柄只取
+## 手部周围；武器类型仍经 set_weapon_type 走生产入口装配。
+## 站姿与命中帧各一套：镐/斧/锤的占位动画把武器搂在身侧，单看站姿大半被
+## 躯干/手臂挡住——命中帧（挥砍前伸）才看得出刃/头的剪影。
+func _shots_hand_crops() -> void:
+	_clear_labels()
+	_hd.set_cam_x(0.0)
+	_hd.set_cam_zoom(HAND_ZOOM)
+	for i in _WEAPON_LINEUP.size():
+		var row: Dictionary = _WEAPON_LINEUP[i]
+		var wt: int = int(row["wt"])
+		var ch: Node = _spawn(0.0, 7.0)
+		ch.set_shield_visible(false)
+		ch.set_equip_skin(_all_slots(0))
+		ch.set_weapon_type(wt)
+		ch.set_anim("idle", 0, _ANIMS.idle_for_weapon(wt))
+		await _settle(1.4)
+		await _crop_at_weapon_hand(ch, "hand_%s_%s_%dx" % [
+				row["id"], row["label"], HAND_UPSCALE])
+		ch.set_anim("attack", 300 + i, _ANIMS.anim_for_weapon(wt))
+		await _settle(WEAPON_HIT_TIMES.get(wt, 0.7))
+		await _crop_at_weapon_hand(ch, "atk_hand_%s_%s_%dx" % [
+				row["id"], row["label"], HAND_UPSCALE])
+		ch.queue_free()
+		await get_tree().process_frame
+
+
+## 以当前武器骨的屏幕位置为中心裁一张原尺寸 4× 图
+func _crop_at_weapon_hand(ch: Node, shot_name: String) -> void:
+	var center: Vector2 = _cam.unproject_position(_rig_point(ch, _B_WEAPON_HAND))
+	await _shot_crop_around(shot_name, center, HAND_CROP_SIDE, HAND_UPSCALE)
+
+
+## 以屏坐标为中心的方形裁切 + 最近邻放大（原尺寸像素判读；截图不缩放）
+func _shot_crop_around(shot_name: String, center: Vector2,
+		side: int, upscale: int) -> void:
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	var s: int = mini(side, mini(img.get_width(), img.get_height()))
+	var x: int = clampi(int(center.x) - s / 2, 0, img.get_width() - s)
+	var y: int = clampi(int(center.y) - s / 2, 0, img.get_height() - s)
+	img = img.get_region(Rect2i(Vector2i(x, y), Vector2i(s, s)))
+	img.resize(s * upscale, s * upscale, Image.INTERPOLATE_NEAREST)
+	var path := "%s/%s.png" % [_out_dir, shot_name]
+	var err := img.save_png(path)
+	if err != OK:
+		push_error("[equip_shots] 截图失败 %s (err=%d)" % [path, err])
+	else:
+		print("[equip_shots] %s  %dx%d" % [
+				ProjectSettings.globalize_path(path), img.get_width(), img.get_height()])
+
+
+## 清掉 HUD 上的旧标签（标签是屏幕空间定位，换模式后位置就失效）
+func _clear_labels() -> void:
+	if _hud == null:
+		return
+	for ch in _hud.get_children():
+		ch.queue_free()
 
 
 # ─────────────────────────────── 摆位 ────────────────────────────────

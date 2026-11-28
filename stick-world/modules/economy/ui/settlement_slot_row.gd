@@ -114,6 +114,9 @@ func _get_tooltip(at_position: Vector2) -> String:
 	var who := Gate.slot_who(api, org, slot_name)
 	if not who.is_empty():
 		lines.append("在编：" + who)
+	var task := Model.task_on(api, String(org.get("id", "")), slot_name)
+	if not task.is_empty():
+		lines.append("筹建还剩 %s" % Model.hours_label(Model.task_remaining(task)))
 	if not String(def.get("role", "")).is_empty():
 		lines.append(String(def["role"]))
 	if not Model.req_locked(api, org, slot_name).is_empty():
@@ -291,7 +294,7 @@ func _chip_w(label: String) -> float:
 
 
 ## 筹建读条（裁决48）：芯片 + 读条 + 百分比，靠次行右端。窄列整条放不下时读条让位，
-## 只留芯片与百分比（数字优先）。
+## 只留芯片与百分比（数字优先）。悬停给剩余时长——读条每拍按游戏时间推进，剩余＝need − progress。
 func _draw_task(pos: Vector2, task: Dictionary, limit: float) -> void:
 	var y := pos.y + (H2 - CHIP_H) * 0.5
 	var tname := String(Model.DB.get_org(String(task.get("template", ""))).get("name_zh", ""))
@@ -299,7 +302,8 @@ func _draw_task(pos: Vector2, task: Dictionary, limit: float) -> void:
 	var ratio := float(task.get("progress", 0.0)) / maxf(0.001, float(task.get("need", 3.0)))
 	var pct := "%d%%" % int(ratio * 100.0)
 	var pct_w := Draw.text_w(pct, Draw.FS_AUX)
-	var tip := "筹建读条：经办人读条 3 时成编制，完成转任新组织主管\n撤走经办人＝任务作废"
+	var tip := "筹建读条：经办人读条 %d 时成编制，完成转任新组织主管\n还剩 %s\n撤走经办人＝任务作废" % [
+			int(round(float(task.get("need", 3.0)))), Model.hours_label(Model.task_remaining(task))]
 	var chip_w := _chip_w(label)
 	var bar_w := BAR_W if pos.x + chip_w + 12.0 + BAR_W + pct_w <= limit else 0.0
 	var bar := Rect2(Vector2(limit - pct_w - 6.0 - bar_w, pos.y + H2 * 0.5 - 3.0), Vector2(bar_w, 6.0))

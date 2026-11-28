@@ -191,6 +191,17 @@ func pay(cost: Dictionary) -> void:
 		add_stock(String(goods_id), -float(cost[goods_id]))
 
 
+## 全城出力倍率（生产 / 施工 / 物流共用）：动员且没转常备兵役＝半力（0.5），平时 1.0。
+## 真推进与工期估算都读这里——估算若另算一份，动员期的时间预期会和实际差一倍。
+func work_mult() -> float:
+	if not mobilized:
+		return 1.0
+	var army: Dictionary = first_org_of_template("standing_army")
+	if army.is_empty():
+		return 0.5
+	return 1.0 if String((army.get("settings", {}) as Dictionary).get("兵役制度", "")) == "常备兵役" else 0.5
+
+
 func total_stock() -> float:
 	var total := 0.0
 	for goods_id in stocks:

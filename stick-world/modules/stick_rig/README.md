@@ -27,7 +27,9 @@ modules/stick_rig/
 ├── scenes/
 │   ├── stickman_test.tscn    # 骨架场景（实体场景与 HD-2D billboard 共用实例源）
 │   └── components/           # 武器表现组件场景（weapon_*.tscn）
-└── assets/textures/weapons/  # 武器纹理 png
+└── assets/textures/weapons/  # 武器纹理 png（既有五件由 tools/baking/extract_weapons.gd
+                              #   从解包图集裁剪；斧/锤/戟/弩/投石索与弩矢/石弹由
+                              #   tools/dev/weapon_sprites.py 程序绘制）
 ```
 
 ## 机制要点

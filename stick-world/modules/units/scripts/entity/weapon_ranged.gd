@@ -16,6 +16,9 @@ extends RefCounted
 const ScriptStatusEffects := preload("res://modules/units/scripts/entity/status_effects.gd")
 ## 兵种行为档案（spell_aoe_radius/aim_scatter 按武器类型读取）
 const ScriptBehaviorProfiles := preload("res://modules/units/scripts/ai/behavior_profiles.gd")
+## 弹体脚本（弹体外观身份的真相源：visual_kind_for_weapon / set_projectile_kind——
+## 弩射短矢、投石索甩石弹，与弓共用同一箭矢场景与弹道链路）
+const ScriptArrowProjectile := preload("res://modules/units/scripts/weapons/arrow_projectile.gd")
 
 var _mount  ## 宿主 WeaponMount（动态回引；状态唯一真相源在宿主）
 
@@ -103,6 +106,9 @@ func fire_arrow_manual(aim_dir: Vector2, power: float) -> Node2D:
 	var from: Vector2 = get_muzzle_pos(owner_entity)
 	var vel: Vector2 = aim_dir.normalized() * _mount.charge_launch_speed(power)
 	var arrow: Node2D = scene.instantiate()
+	# 弹体外观按武器身份（弩=短矢 / 投石索=石弹 / 其余=箭；场景不拆，只换贴图）
+	arrow.call("set_projectile_kind",
+			ScriptArrowProjectile.visual_kind_for_weapon(int(_mount.weapon_type)))
 	var parent: Node = owner_entity.get_parent()
 	if parent == null:
 		parent = _mount.get_tree().current_scene
@@ -316,6 +322,8 @@ func fire_arrow(target: Node) -> void:
 	if wt == _mount.WeaponType.BOW:
 		_mount.add_sustained_fire_heat()
 	var arrow: Node2D = scene.instantiate()
+	# 弹体外观按武器身份（弩=短矢 / 投石索=石弹 / 弓=箭；场景不拆，只换贴图）
+	arrow.call("set_projectile_kind", ScriptArrowProjectile.visual_kind_for_weapon(wt))
 	var parent: Node = owner_entity.get_parent()
 	if parent == null:
 		parent = _mount.get_tree().current_scene

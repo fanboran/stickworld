@@ -134,9 +134,15 @@ func _scenarios() -> Array:
 				{"label": "生产页·默认", "do": _go("prod")},
 				{"label": "生产页·选中工序行", "do": func() -> void: _panel.select_org(_first_of("sawmill_shop"), "制梁")},
 			]},
-		{"name": "样板·建造页: 字号 / 按钮 / 文字不出框不相叠 / 控件不出界 / 行高（五个态）", "fixture": "demo",
+		{"name": "样板·建造页: 字号 / 按钮 / 文字不出框不相叠 / 控件不出界 / 行高（六个态）", "fixture": "demo",
 			"steps": [
 				{"label": "建造页·导览", "do": _go("build")},
+				{"label": "建造页·在办施工（队列条「约 N 时」+ 街带工地块）", "do": func() -> void:
+					# 时间预期是队列条与工地块上新增的一段字：让它进⑤文字不相叠 / ④不出框的同一套检查
+					_api.queue_shell("house", "右")
+					_runner.assert_false(_api.get_build_orders().is_empty(), "夹具：应有一张在办施工单")
+					back.call()
+					_panel.set_tab("build")},
 				{"label": "建造页·建筑详情（剖视图 / 软装 / 产线配置）", "do": func() -> void:
 					back.call()
 					_panel.selection = {"org": "", "slot": "", "building_type": "sawmill", "building_idx": 0}

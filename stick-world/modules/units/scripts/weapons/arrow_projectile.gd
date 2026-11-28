@@ -43,6 +43,27 @@ const GROUND_DROP: float = 375.0
 ## 兜底寿命（s）：超时强制插地（防极端弹道永生）
 const MAX_FLIGHT_TIME: float = 6.0
 
+# ─────────────────────────────── 弹体外观 ────────────────────────────────
+## 弹体外观种类（发射方按武器身份选：弓=箭 / 弩=短矢 / 投石索=石弹）。
+## **箭矢场景不拆**——三套外观共用同一场景与整条弹道链路，只换 Sprite 的贴图与缩放；
+## 矛投射物场景（spear_projectile.tscn）自带贴图，不调本组接口即保持原样。
+const VISUAL_ARROW := 0
+const VISUAL_BOLT := 1
+const VISUAL_STONE := 2
+## 跨模块武器枚举与弹体贴图经 stick_rig api 契约取（units 已依赖 stick_rig，
+## 不新增长边；弹体贴图归 stick_rig 资产，见 api.gd PROJECTILE_*_TEX）
+const RigApi := preload("res://modules/stick_rig/api.gd")
+## 弹体贴图（箭 = 既有 arrow.png；弩矢 / 石弹由 tools/dev/weapon_sprites.py 程序绘制）
+const TEX_ARROW: Texture2D = RigApi.PROJECTILE_ARROW_TEX
+const TEX_BOLT: Texture2D = RigApi.PROJECTILE_BOLT_TEX
+const TEX_STONE: Texture2D = RigApi.PROJECTILE_STONE_TEX
+## 弹体缩放（箭沿用 arrow.tscn 的 0.26；短矢略大；石弹近 1:1 才看得出是圆的）
+const VISUAL_SCALES: Dictionary = {
+	VISUAL_ARROW: Vector2(0.26, 0.26),
+	VISUAL_BOLT: Vector2(0.30, 0.30),
+	VISUAL_STONE: Vector2(0.55, 0.55),
+}
+
 # ─────────────────────────────── 运行时 ────────────────────────────────
 ## 飞行速度矢量（px/s；vel.y 每帧 += gravity×delta = 抛物线）
 var _vel: Vector2 = Vector2.RIGHT * 640.0
@@ -82,6 +103,8 @@ var _target_collider: Node2D = null
 var _collision_shape: CollisionShape2D = null
 ## 插身宿主（_stick_into_deferred 换父后记录）：宿主死亡时箭脱离冻结（修乱飞）
 var _stuck_host: Node = null
+## 弹体外观种类（VISUAL_*；默认箭——未调 set_projectile_kind 的既有调用方零变化）
+var _visual_kind: int = VISUAL_ARROW
 # ── 弹体武器身份（发射方 WeaponStats 落载；穿透=贯穿跳数/递减，钝击=击退倍率）
 var pierce_left: int = 0
 var pierce_falloff: float = 0.7
@@ -126,6 +149,36 @@ func _ready() -> void:
 	_vis.wrap_root()
 	_stuck_mgr = preload("res://modules/units/scripts/weapons/arrow_stuck.gd").new(self)
 	_setup_collision_shape()
+
+
+## 武器类型 → 弹体外观（单一真相源：weapon_ranged 的两条出手路径都经这里取）。
+## 只有弩 / 投石索有自己的飞行外观，其余弹道武器（弓）沿用箭。
+static func visual_kind_for_weapon(weapon_type: int) -> int:
+	match weapon_type:
+		RigApi.WeaponType.CROSSBOW:
+			return VISUAL_BOLT
+		RigApi.WeaponType.SLING:
+			return VISUAL_STONE
+		_:
+			return VISUAL_ARROW
+
+
+## 按武器身份换弹体外观（实例化后、入场前调用；不调用＝箭）。
+## 只换 Sprite 的贴图与缩放——碰撞形状由 _setup_collision_shape 按脚本常量重建，
+## 与外观无关（三套弹体共用同一判定口径）。
+func set_projectile_kind(kind: int) -> void:
+	_visual_kind = kind
+	var spr := get_node_or_null("Sprite") as Sprite2D
+	if spr == null:
+		return
+	match kind:
+		VISUAL_BOLT:
+			spr.texture = TEX_BOLT
+		VISUAL_STONE:
+			spr.texture = TEX_STONE
+		_:
+			spr.texture = TEX_ARROW
+	spr.scale = VISUAL_SCALES.get(kind, VISUAL_SCALES[VISUAL_ARROW])
 
 
 ## 碰撞形状真相源（脚本，场景 tscn 里的形状只是编辑器占位——箭/矛两个场景

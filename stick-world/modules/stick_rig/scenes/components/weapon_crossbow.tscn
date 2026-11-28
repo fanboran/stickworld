@@ -1,0 +1,20 @@
+[gd_scene load_steps=2 format=3 uid="uid://o96r4xndmofef"]
+
+; 弩（CROSSBOW）——贴图由 tools/dev/weapon_sprites.py 用代码画（禁 AI 生图），
+;   美术语言照现役武器贴图：纯黑弩身 + 少量灰钢 + 深灰弦、无描边无渐变。
+;   姿态照占位（弓：竖直弧，弩/投石索共用弓的持瞄与放箭动画）：
+;   起步值抄 weapon_bow.tscn —— Sprite.rotation=0.97058 / scale=(0.955,0.965)。
+;   GripPoint 按新贴图重定：贴图 100x200，弩身中心 x=50（纹理中心 50）→ x=0；
+;   手握弩身后段（弓臂下方 y≈130，纹理中心 100）→ y=30.0。
+;   识别点＝横弓臂 + 搭在槽里的短矢（弓只有一条竖弧）。
+[ext_resource type="Texture2D" path="res://modules/stick_rig/assets/textures/weapons/crossbow.png" id="1_tex"]
+
+[node name="Crossbow" type="Node2D"]
+
+[node name="Sprite" type="Sprite2D" parent="."]
+rotation = 0.97058
+scale = Vector2(0.955, 0.965)
+texture = ExtResource("1_tex")
+
+[node name="GripPoint" type="Marker2D" parent="."]
+position = Vector2(0, 30)

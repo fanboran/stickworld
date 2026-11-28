@@ -178,6 +178,29 @@ static func phase_state(api, order: Dictionary, phases: Array, ph: Dictionary) -
 	return "run"
 
 
+## 施工单的时间预期文案（建造页三处共用）："" = 排队中（-2）/ 查不到这一单；
+## "约 N 时"；"停：<环节名><等料 / 缺工种>"。数值与判定都在 sim（SimConstruction.estimate_hours），
+## 这里只把 -1 / -2 翻成人话。
+static func order_eta_text(api, order: Dictionary) -> String:
+	var eta: float = api.build_eta(String(order.get("id", "")))
+	if eta == Construction.ETA_QUEUED:
+		return ""
+	if eta == Construction.ETA_BLOCKED:
+		return "停：" + push_reason(api, order)
+	return "约 " + Model.hours_label(eta)
+
+
+## 这一单卡在哪一道：第一条等料 / 缺工种的环节（「铺顶等料」）；都查不出来（超估算上限）
+## 时给「推不动」——悬停里的完整原因归停摆行与环节态，这里只要一个说得清的短因。
+static func push_reason(api, order: Dictionary) -> String:
+	var phases: Array = order.get("phases", [])
+	for ph in phases:
+		var code := phase_state(api, order, phases, ph)
+		if code == "material" or code == "crew":
+			return String(ph.get("name", "")) + String(PHASE_STATE[code]["label"])
+	return "推不动"
+
+
 ## 该座的加层在办单（空 = 无）。
 static func floor_order_on(api, btype: String, idx: int) -> Dictionary:
 	for order in api.get_build_orders():

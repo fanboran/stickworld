@@ -1,0 +1,20 @@
+[gd_scene load_steps=2 format=3 uid="uid://fvom1bjlyyqto"]
+
+; 戟（HALBERD）——贴图由 tools/dev/weapon_sprites.py 用代码画（禁 AI 生图），
+;   美术语言照现役武器贴图：纯黑长杆 + 灰钢头件、无描边无渐变。
+;   姿态照占位（矛：杆竖直、尖朝上，戟共用矛的刺击动画）：
+;   起步值抄 weapon_spear.tscn —— Sprite.rotation=0.012392 / scale=(0.616,0.631)。
+;   GripPoint 按新贴图重定：贴图 44x380，杆中心 x=14.5（纹理中心 22）→ x=-7.5；
+;   手握杆中段（y≈198，纹理中心 190）→ y=8.0（与矛的 5.5 同档，握在中段）。
+;   识别点＝单侧灰钢斧刃（矛只有细尖），杆也比矛粗一档。
+[ext_resource type="Texture2D" path="res://modules/stick_rig/assets/textures/weapons/halberd.png" id="1_tex"]
+
+[node name="Halberd" type="Node2D"]
+
+[node name="Sprite" type="Sprite2D" parent="."]
+rotation = 0.012392
+scale = Vector2(0.616, 0.631)
+texture = ExtResource("1_tex")
+
+[node name="GripPoint" type="Marker2D" parent="."]
+position = Vector2(-7.5, 8)

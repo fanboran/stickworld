@@ -1,0 +1,20 @@
+[gd_scene load_steps=2 format=3 uid="uid://m4rxc7ho000vk"]
+
+; 锤（HAMMER）——贴图由 tools/dev/weapon_sprites.py 用代码画（禁 AI 生图），
+;   美术语言照现役武器贴图：纯黑杆身 + 灰钢头件、无描边无渐变。
+;   姿态照占位（镐：柄竖直、头在顶端，斧/锤共用镐的挥法动画）：
+;   起步值抄 weapon_pickaxe.tscn —— Sprite.rotation=-0.5843 / scale=(0.511,0.512)。
+;   GripPoint 按新贴图重定：贴图 113x190，柄中心 x=55.5（纹理中心 56.5）→ x=-1.0；
+;   手握柄下段（y≈158，纹理中心 95）→ y=63.0（与镐的 63.3 同档）。
+;   方头比镐的细黑横杆宽而厚，屏幕剪影一眼可分。
+[ext_resource type="Texture2D" path="res://modules/stick_rig/assets/textures/weapons/hammer.png" id="1_tex"]
+
+[node name="Hammer" type="Node2D"]
+
+[node name="Sprite" type="Sprite2D" parent="."]
+rotation = -0.5843
+scale = Vector2(0.511, 0.512)
+texture = ExtResource("1_tex")
+
+[node name="GripPoint" type="Marker2D" parent="."]
+position = Vector2(-1, 63)

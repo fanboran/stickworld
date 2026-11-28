@@ -54,6 +54,12 @@ const RULES := [
 	["bounds", "⑥ 控件超出所在卡片 / 父容器"],
 	["row_h", "⑦ 行高低于 ROW_H"],
 ]
+## 清单行的节点名前缀（行高须 ≥ ROW_H）：槽位行 / 工序行 / 卡头 / 待业行 / 施工队列条 / 加层六环节行 /
+## 采集行 / 运输页读数行（分类容量 / 库存 / 场地堆 / 半成品 / 载具磨损）/ 情报页题行与读数行
+## （呈报流是消息行，按正文字号行高 24，不在此列）
+const ROW_NAMES: Array[String] = ["Slot_", "Step_", "Head_", "LineHead_", "Idle_", "QueueBar", "Phase_",
+	"Gather_", "Cat_", "Good_", "Buf_", "Wip_", "Intakes", "Wear", "Chain", "Population", "Skills",
+	"Candidate", "Snap_", "Order_"]
 ## 矩形比较的容差（亚像素布局）
 const EPS := 0.5
 const NO_SELECTION := {"org": "", "slot": "", "building_type": "", "building_idx": -1}
@@ -495,10 +501,11 @@ func _violations(step_label: String) -> Dictionary:
 					(out["bounds"] as Array).append("%s 超出父容器 %s（控件 %s，容器 %s）" % [path, String(par.name),
 							str(r), str(pr)])
 		# ⑦ 行高
-		if p.begins_with("Slot_") or p.begins_with("Step_") or p.begins_with("Head_") \
-				or p.begins_with("LineHead_") or p.begins_with("Idle_") or p == "QueueBar":
-			if r.size.y < Tokens.ROW_H - EPS:
-				(out["row_h"] as Array).append("%s 高 %.0f < %d" % [path, r.size.y, Tokens.ROW_H])
+		for row_name in ROW_NAMES:
+			if p.begins_with(String(row_name)):
+				if r.size.y < Tokens.ROW_H - EPS:
+					(out["row_h"] as Array).append("%s 高 %.0f < %d" % [path, r.size.y, Tokens.ROW_H])
+				break
 		if gone:
 			continue
 		# ①②④ Label

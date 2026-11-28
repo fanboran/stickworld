@@ -59,6 +59,35 @@ static func note(parent: Control, text: String, color: Color = Color.TRANSPARENT
 	return l
 
 
+## 清单行（一项一行的读数 / 操作行）：行高取清单行下限 ROW_H（36）——与组织页槽位行同口径，
+## 行自带上下留白，行与行之间不再另加间距（容器 separation 记 0）。消息流一类的紧凑行
+## 另给 height（正文字号行高 16 + 上下各 4 = 24）。成员间距 8。
+static func row(parent: Control, node_name: String = "", height: float = StickTokens.ROW_H) -> HBoxContainer:
+	var r := HBoxContainer.new()
+	if not node_name.is_empty():
+		r.name = node_name
+	r.add_theme_constant_override("separation", 8)
+	r.custom_minimum_size.y = height
+	parent.add_child(r)
+	return r
+
+
+## 行内成员垂直居中：标签靠 vertical_alignment（标签默认撑满行高），其余控件（芯片 / 读条 /
+## 按钮）不拉伸、居中放。
+static func mid(c: Control) -> Control:
+	if c is Label:
+		(c as Label).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	else:
+		c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return c
+
+
+## 网格里的读数格（键 / 值两枚标签并排）：最小宽按列定（同列对齐），格高 = ROW_H，字在格内居中。
+static func cell(l: Label, min_x: float) -> Label:
+	l.custom_minimum_size = Vector2(min_x, StickTokens.ROW_H)
+	return mid(l) as Label
+
+
 ## 中性操作按钮
 static func button(parent: Control, text: String, callback: Callable = Callable(),
 		kind: StickKit.ButtonKind = StickKit.ButtonKind.NORMAL, height: float = BTN_H) -> Button:

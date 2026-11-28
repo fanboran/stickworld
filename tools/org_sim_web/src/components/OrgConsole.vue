@@ -1,26 +1,50 @@
 <script setup>
 import { computed, onMounted, onBeforeUnmount } from "vue";
 import { S, ORG_PANELS, ARTS, person, membersOf, idle, slotProduct, slotCap, housingCap, mineBufCap,
-         toggleMobilized, select, stallInfo, wipOf, orgEquip, targetHit, targetOf, targetResOf,
-         stepBlock, conscriptFolk, disbandMilitia, inviteImmigrant, refreshIntel } from "../sim.js";
+         militiaCap, toggleMobilized, select, stallInfo, wipOf, orgEquip, targetHit, targetOf, targetResOf,
+         stepBlock, orgMods, conscriptFolk, disbandMilitia, inviteImmigrant, refreshIntel } from "../sim.js";
+import GatherPanel from "./console/GatherPanel.vue";
+import LogisticsPanel from "./console/LogisticsPanel.vue";
+import MilitaryPanel from "./console/MilitaryPanel.vue";
+import TrainingPanel from "./console/TrainingPanel.vue";
+import BuildPanel from "./console/BuildPanel.vue";
+import OfficePanel from "./console/OfficePanel.vue";
+import AggregatePanel from "./console/AggregatePanel.vue";
 
 /* 业务面板：只放部门职能控件与业务数字，不放人事、不放组织结构控制。
    市政厅＝五张部门职能卡；工厂＝按工序依赖排成的产线（来料→工序段→出品，底部运行设定/辅机），
    排版跟着生产结构走，不是等宽卡片阵列。扁平样式：指示灯/量条/流程都用主题色平铺。 */
-const org = computed(() => (S.sel && S.orgs[S.sel]) || null);
+/* 业务面板只在「选中组织且没选中具体槽」时打开：卡头＝中控台，槽行＝派工弹层 */
+const org = computed(() => (S.sel && !S.selSlot && S.orgs[S.sel]) || null);
 function close() { select(null); }
 function onKey(e) { if (e.key === "Escape" && org.value) close(); }
 onMounted(() => window.addEventListener("keydown", onKey));
 onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
 const isHall = computed(() => org.value?.kind === "hall");
+/* 组织家族：不同业务面用不同控制台版式（同一弹窗壳，内容各特化） */
+const family = computed(() => {
+  const o = org.value; if (!o) return "";
+  if (o.kind === "hall") return "hall";
+  if (o.steps?.length) return "factory";
+  if (["伐木队", "采矿队", "农垦队"].includes(o.template)) return "gather";
+  if (o.template === "运输队") return "logistics";
+  if (o.template === "常备军") return "military";
+  if (o.template === "训练营") return "training";
+  if (["工程队", "木作班", "泥瓦班"].includes(o.template)) return "build";
+  if (["生产局", "采集中心", "制造中心"].includes(o.template)) return "aggregate";
+  if (/总坊|总队/.test(o.template)) return "aggregate";
+  if (["林务所", "矿务所", "农务所", "库务所", "人事局", "情报局"].includes(o.template)) return "office";
+  return "misc";
+});
+const custom = computed(() => ["gather", "logistics", "military", "training", "build", "aggregate", "office"].includes(family.value));
 const P = computed(() => S.personnel || { auto: "开", adjust: "开" });
 function toggleP(key) {
   if (!S.personnel) S.personnel = { auto: "开", adjust: "开" };
   S.personnel[key] = S.personnel[key] === "关" ? "开" : "关";
 }
 const militia = computed(() => (S.conscript || []).length);
-const folkTotal = computed(() => S.people.filter(p => p.folk).length);
+const milCap = computed(() => militiaCap());
 const milStaffed = computed(() => Object.values(S.orgs).some(o =>
   o.template === "常备军" ? o.slots["军事"].persons.length > 0 : false)
   || !!S.orgs.o01?.slots["军事"]?.persons.length);
@@ -188,6 +212,9 @@ function auxRows(o) {
   return rows;
 }
 const aux = computed(() => (org.value && factory.value ? auxRows(org.value) : []));
+/* 该组织吃到的产能加成（与 tick 乘区同源）：只亮生效项，未生效项收在悬停里 */
+const modsOn = computed(() => (org.value ? orgMods(org.value).filter(m => m.on) : []));
+const modsOff = computed(() => (org.value ? orgMods(org.value).filter(m => !m.on) : []));
 
 /* 市政厅五职能卡（教育已撤） */
 const HALL_FNS = ["军事", "行政", "生产", "运输", "情报"];
@@ -226,7 +253,7 @@ const infoOn = sl => sl.persons.length > 0 ||
 
 <template>
   <div v-if="org" class="cmask" @click.self="close">
-    <div class="console" :class="{ auto: !!factory }" :style="factory ? {} : { width: consoleW + 'px' }">
+    <div class="console" :class="{ auto: !!factory || custom }" :style="!factory && !custom ? { width: consoleW + 'px' } : {}">
       <div class="chead">
         <span class="led" :class="stallInfo(org) ? 'off' : 'on'"></span>
         <span class="cname">{{ org.name }}</span>
@@ -241,18 +268,25 @@ const infoOn = sl => sl.persons.length > 0 ||
           <!-- 军事 -->
           <template v-if="c.fn === '军事'">
             <div class="ct"><i class="led" :class="S.mobilized ? 'on amber' : (duty('军事') ? 'on' : 'off')"></i>军事
-              <span class="rt">民兵 {{ militia }}</span></div>
-            <div class="bar"><i :style="{ width: pct(militia, folkTotal) + '%' }"></i></div>
+              <span class="rt">民兵 {{ militia }}/{{ milCap }}</span></div>
+            <div class="bar"><i :style="{ width: pct(militia, milCap) + '%' }"></i></div>
             <div class="ctl">
-              <button class="mini" :disabled="!duty('军事') || !idle().length" @click="conscriptFolk()">征召</button>
-              <button class="mini" :disabled="!duty('军事') || !militia" @click="disbandMilitia()">遣散</button>
+              <button class="mini" :disabled="!duty('军事') || !idle().length || militia >= milCap"
+                      :title="!duty('军事') ? '军事岗无人——无人领军' : !idle().length ? '无待业村民可征召'
+                        : militia >= milCap ? '民兵已满编——增设哨卫才能扩编（每名哨卫 +5 上限）' : '征召待业村民入民兵名册'"
+                      @click="conscriptFolk()">征召</button>
+              <button class="mini" :disabled="!duty('军事') || !militia"
+                      :title="!militia ? '民兵名册为空' : '遣散全部民兵，回待业'"
+                      @click="disbandMilitia()">遣散</button>
               <button class="mini" :class="{ on: S.mobilized }" :disabled="!milStaffed"
+                      :title="milStaffed ? '耕战一体：动员后产率减半（常备兵役职业兵不减产）' : '需动员官在编（市政厅军事槽或常备军军事槽）'"
                       @click="toggleMobilized()">{{ S.mobilized ? "解除" : "动员" }}</button>
             </div>
             <template v-if="instOrgOf(c.sl)">
               <div class="ctl" v-if="instPanel(instOrgOf(c.sl))">
                 <button v-for="ch in choicesOf(instOrgOf(c.sl), instPanel(instOrgOf(c.sl)))" :key="ch[0]" class="mini"
                         :class="{ on: instOrgOf(c.sl).settings[instPanel(instOrgOf(c.sl)).key] === ch[0] }"
+                        :title="ch[1]"
                         @click="choose(instOrgOf(c.sl), instPanel(instOrgOf(c.sl)), ch[0])">{{ ch[0] }}</button>
               </div>
               <button class="mini wide" @click="select(c.sl.institution)">进入常备军 ›</button>
@@ -264,10 +298,17 @@ const infoOn = sl => sl.persons.length > 0 ||
               <span class="rt">待业 {{ idle().length }}</span></div>
             <div class="bar"><i :style="{ width: pct(idle().length, S.people.length) + '%' }"></i></div>
             <div class="ctl">
-              <button class="mini" :class="{ on: P.auto !== '关' }" :disabled="!duty('行政')" @click="toggleP('auto')">补员</button>
-              <button class="mini" :class="{ on: P.adjust !== '关' }" :disabled="!duty('行政')" @click="toggleP('adjust')">调剂</button>
+              <button class="mini" :class="{ on: P.auto !== '关' }" :disabled="!duty('行政')"
+                      :title="duty('行政') ? '开：待业者补进缺员的必须岗（人事岗越多补得越勤）' : '行政槽无人——补员停'"
+                      @click="toggleP('auto')">补员</button>
+              <button class="mini" :class="{ on: P.adjust !== '关' }" :disabled="!duty('行政')"
+                      :title="duty('行政') ? '开：无闲人时从多人非必须岗匀一人补缺（不拆必须岗）' : '行政槽无人——调剂停'"
+                      @click="toggleP('adjust')">调剂</button>
             </div>
-            <button class="mini wide" :disabled="!duty('行政') || !canInvite" title="空床＋安家口粮 10"
+            <button class="mini wide" :disabled="!duty('行政') || !canInvite"
+                    :title="!duty('行政') ? '行政槽无人——无人办招揽'
+                      : housingCap() <= S.people.length ? '无空床——先建民居/装床铺'
+                      : (S.res['农作物'] || 0) < 10 ? '安家口粮不足（需农作物 10）' : '空床＋安家口粮 10，吸引外来匠人'"
                     @click="inviteImmigrant()">招揽移民（粮 10）</button>
             <button v-if="instOrgOf(c.sl)" class="mini wide" @click="select(c.sl.institution)">进入人事局 ›</button>
           </template>
@@ -278,6 +319,7 @@ const infoOn = sl => sl.persons.length > 0 ||
             <div class="modes">
               <button v-for="l in ['均匀', '原木', '铁矿', '农作物']" :key="l" class="mode"
                       :class="{ on: S.idleLine === l }" :disabled="!duty('生产')"
+                      :title="duty('生产') ? '散工（生产槽/生产局·采集岗）泛采集去向：均匀分摊或偏某条线' : '生产槽无人——散工没有督办者'"
                       @click="S.idleLine = l">{{ l }}</button>
             </div>
             <div class="st">散工去向 · 泛采集</div>
@@ -302,7 +344,9 @@ const infoOn = sl => sl.persons.length > 0 ||
               <span class="rt">{{ snapAge === null ? "无快照" : snapAge + " 时" }}</span></div>
             <div class="bar"><i :style="{ width: pct(snapAge === null ? 24 : snapAge, 24) + '%' }"></i></div>
             <div class="ctl">
-              <button class="mini" :disabled="!duty('情报')" @click="refreshIntel()">汇总一次</button>
+              <button class="mini" :disabled="!duty('情报')"
+                      :title="duty('情报') ? '立刻把各线文书汇总成快照（平时按情报链周期自动更新）' : '情报岗无人——无人汇总文书'"
+                      @click="refreshIntel()">汇总一次</button>
             </div>
             <div class="st">一站式总览</div>
             <button v-if="instOrgOf(c.sl)" class="mini wide" @click="select(c.sl.institution)">进入情报局 ›</button>
@@ -380,10 +424,25 @@ const infoOn = sl => sl.persons.length > 0 ||
             <span v-for="a in aux" :key="a.key" class="auxchip" :class="a.cls" :title="a.title"
                   @click="a.enter && select(a.enter)">{{ a.label }}</span>
           </div>
+          <div v-if="modsOn.length || modsOff.length" class="auxgrp modsgrp">
+            <span class="sk">产能加成</span>
+            <span v-for="m in modsOn" :key="m.fn + m.text" class="auxchip on" :title="m.text">{{ m.text }}</span>
+            <span v-if="modsOff.length" class="auxchip off"
+                  :title="modsOff.map(m => m.text).join('\n')">另有 {{ modsOff.length }} 项未生效</span>
+          </div>
         </div>
       </template>
 
-      <!-- 其他组织：采集/信息/机构/设置/训练 卡 -->
+      <!-- 家族业务面板：采集 / 运输 / 军政 / 训练 / 施工 / 所务 / 统筹 -->
+      <GatherPanel v-else-if="family === 'gather'" :org="org" />
+      <LogisticsPanel v-else-if="family === 'logistics'" :org="org" />
+      <MilitaryPanel v-else-if="family === 'military'" :org="org" />
+      <TrainingPanel v-else-if="family === 'training'" :org="org" />
+      <BuildPanel v-else-if="family === 'build'" :org="org" />
+      <OfficePanel v-else-if="family === 'office'" :org="org" />
+      <AggregatePanel v-else-if="family === 'aggregate'" :org="org" />
+
+      <!-- 兜底：未知模板用通用卡 -->
       <div v-else class="cards">
         <div v-for="c in orgCards" :key="c.key" class="card">
           <template v-if="c.kind === 'gather'">
@@ -558,4 +617,6 @@ const infoOn = sl => sl.persons.length > 0 ||
 .auxchip.on { color: #b8ecd0; border-color: #2f5a45; }
 .auxchip.off { color: var(--faint); }
 .auxchip[title] { cursor: help; }
+.modsgrp { max-width: 100%; }
+.modsgrp .auxchip { max-width: 168px; overflow: hidden; text-overflow: ellipsis; }
 </style>

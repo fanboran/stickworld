@@ -10,16 +10,23 @@ extends Node2D
 ##
 ## 挂载：MapStyleBase.on_style_state 在 L3 宿主上挂一次（宿主文件行数在棘轮上，不在宿主里加行）；
 ## 作为宿主的子节点，画在宿主自绘内容之上。不写 class_name（与 map_style_base.gd 同款，防全局类循环引用）。
+##
+## 版位：旗在锚点右上（底边离锚点四分之一个旗高），名牌在锚点下方——锚点处的城市 / 都城标记
+## 不被压住；旗 / 名牌的屏幕矩形经 screen_reserve_rects 交给地图标注层，政权名同屏让位。
 
 const TABLE_PATH := "res://modules/world_map/data/kingdoms.json"
 const NODE_NAME := "KingdomLayer"
 
 ## 旗面屏幕宽（像素）；高按图集格的宽高比
 const FLAG_W := 44.0
-## 名牌字号 / 内边距 / 与旗的间距（像素）
+## 旗位（屏幕像素）：锚点右上——底边离锚点四分之一个旗高，左边离锚点 FLAG_SIDE_GAP。
+## 两级偏移一起让开锚点本身（锚点处的城市 / 都城标记不被旗压住）
+const FLAG_DROP := 0.25
+const FLAG_SIDE_GAP := 12.0
+## 名牌字号 / 内边距 / 与锚点的间距（屏幕像素；绘制时 × 缩放倒数换世界单位）
 const NAME_SIZE := 15
 const PLATE_PAD := Vector2(7.0, 4.0)
-const PLATE_GAP := 3.0
+const PLATE_GAP := 4.0
 ## 相机缩放（屏幕像素 / 世界像素）超过此值不再画旗 / 名牌——L3 整图适配约 0.13
 const FLAG_MAX_SCALE := 0.9
 const NAME_MAX_SCALE := 0.32
@@ -128,29 +135,77 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	var tex := atlas()
 	var z := _zoom()
-	if tex == null or z <= 0.0 or z > FLAG_MAX_SCALE:
+	if tex == null or z <= 0.0 or z > FLAG_MAX_SCALE or _entries.is_empty():
 		return
 	var inv := 1.0 / z
-	var flag_world := Vector2(FLAG_W, FLAG_W * _entries[0].cell.size.y / _entries[0].cell.size.x) * inv
 	var ink := Color.html(str(table().get("ink", "#1F3347")))
 	var show_names := z <= NAME_MAX_SCALE
 	var font := SketchFonts.hand()
-	for e: Dictionary in _entries:
-		var kd: Dictionary = e.kingdom
+	for i in _entries.size():
+		var kd: Dictionary = (_entries[i] as Dictionary).kingdom
 		var primary := Color.html(str(kd.get("primary", "#808080")))
 		var secondary := Color.html(str(kd.get("secondary", "#808080")))
-		# 旗：底边悬在锚点上方
-		draw_texture_rect_region(tex, Rect2(e.pos - Vector2(flag_world.x, flag_world.y) * 0.5 - Vector2(0.0, PLATE_GAP * inv), flag_world), e.cell)
-		if not show_names:
+		# 旗：锚点右上（几何见 flag_rect）
+		draw_texture_rect_region(tex, flag_rect(i, z), (_entries[i] as Dictionary).cell)
+		if not show_names or font == null:
 			continue
-		# 名牌：墨底 + 王国主色描边 + 辅色字
+		# 名牌：锚点下方，墨底 + 王国主色描边 + 辅色字；尺寸全按屏幕像素口径（矩形 /
+		# 字号 / 描边 / 内边距一律 ÷zoom）——不换算是世界单位尺寸，适配档下只剩十来像素
 		var text := str(kd.get("name", ""))
-		var ts := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE)
-		var plate := Rect2(e.pos + Vector2(-ts.x * 0.5 - PLATE_PAD.x, PLATE_GAP * inv), ts + PLATE_PAD * 2.0)
+		var plate := name_plate_rect(i, z)
 		draw_rect(plate, Color(ink, PLATE_ALPHA), true)
-		draw_rect(plate, primary, false, PLATE_BORDER)
-		draw_string(font, plate.position + Vector2(PLATE_PAD.x, PLATE_PAD.y + font.get_ascent(NAME_SIZE)), text,
-				HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE, secondary)
+		draw_rect(plate, primary, false, PLATE_BORDER * inv)
+		var origin := plate.position + (PLATE_PAD + Vector2(0.0, font.get_ascent(NAME_SIZE))) * inv
+		draw_string(font, origin, text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE * inv, secondary)
+
+
+## 旗在屏幕上的尺寸（像素）：宽 = FLAG_W，高按图集格的宽高比
+func _flag_screen_size() -> Vector2:
+	var cell: Rect2 = (_entries[0] as Dictionary).cell
+	return Vector2(FLAG_W, FLAG_W * cell.size.y / cell.size.x)
+
+
+## 旗矩形（世界坐标；z = 屏幕像素 / 世界像素）。锚点右上：底边离锚点四分之一个旗高、
+## 左边离锚点 FLAG_SIDE_GAP 像素——锚点处的城市 / 都城标记留在旗外
+func flag_rect(index: int, z: float) -> Rect2:
+	if index < 0 or index >= _entries.size() or z <= 0.0:
+		return Rect2()
+	var size := _flag_screen_size()
+	var pos: Vector2 = (_entries[index] as Dictionary).pos
+	var off := Vector2(FLAG_SIDE_GAP, -size.y * (1.0 + FLAG_DROP))
+	return Rect2(pos + off / z, size / z)
+
+
+## 名牌矩形（世界坐标）：锚点下方水平居中的文字盒 + 内边距，屏幕像素恒定的尺寸。
+## 名字越长板越宽；字体缺失时只剩内边距（绘制侧同时按 font == null 跳过画字）
+func name_plate_rect(index: int, z: float) -> Rect2:
+	if index < 0 or index >= _entries.size() or z <= 0.0:
+		return Rect2()
+	var text := str(((_entries[index] as Dictionary).kingdom as Dictionary).get("name", ""))
+	var font := SketchFonts.hand()
+	var text_size := Vector2.ZERO
+	if font != null:
+		text_size = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_SIZE)
+	var size := text_size + PLATE_PAD * 2.0
+	var pos: Vector2 = (_entries[index] as Dictionary).pos
+	return Rect2(pos + Vector2(-size.x * 0.5, PLATE_GAP) / z, size / z)
+
+
+## 本层当前在屏幕上占的位置（旗 + 名牌，屏幕矩形；z / off 与标注层同口径）。
+## 由地图标注层在贪心避让前排进占位集：王国旗 / 名牌是比政权名更高一层的标注，同屏相撞时
+## 让位的是政权名。z 超过 FLAG_MAX_SCALE（本层整个隐藏）→ 空表；名牌未显示 → 只让旗。
+func screen_reserve_rects(z: float, off: Vector2) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if z <= 0.0 or z > FLAG_MAX_SCALE or _entries.is_empty():
+		return out
+	var show_names := z <= NAME_MAX_SCALE
+	for i in _entries.size():
+		var fr := flag_rect(i, z)
+		out.append(Rect2(fr.position * z + off, fr.size * z))
+		if show_names:
+			var pr := name_plate_rect(i, z)
+			out.append(Rect2(pr.position * z + off, pr.size * z))
+	return out
 
 
 static func _ensure_loaded() -> void:

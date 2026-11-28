@@ -70,7 +70,9 @@ static func bind_lut(h, lut: PoliticalLut) -> void:
 
 
 ## 矢量 fill 三角网 → ArrayMesh 分块列表（MapMeshBuilder：运行时零几何计算，三角剖分已在
-## 生成端完成；分块规避 canvas 65535 顶点限制）。包里无矢量 mesh / 数据不全返回空 = mask 回退
+## 生成端完成；分块规避 canvas 65535 顶点限制）。包里无矢量 mesh / 数据不全返回空 = mask 回退。
+## 先裁到本地区 context 窗口：生成端的 fill 覆盖到窗口外的邻省陆地，直画会伸出窗口右缘 /
+## 下缘压在窗口外的空白上（窗口矩形 = 渲染坐标 [0, context_size]，与底面层同源）。
 static func build_fill_parts(h, lut: PoliticalLut) -> Array:
 	var pm: Dictionary = h._data.political_mesh
 	var verts: PackedVector2Array = pm.get("verts", PackedVector2Array())
@@ -78,8 +80,10 @@ static func build_fill_parts(h, lut: PoliticalLut) -> Array:
 	var idx: PackedInt32Array = pm.get("idx", PackedInt32Array())
 	if verts.is_empty() or idx.is_empty() or codes.size() < verts.size():
 		return []
-	return MapMeshBuilder.build_political_fill_parts(verts, codes, idx, lut,
-			MapMeshBuilder.active_see_through_codes())
+	var clipped: Dictionary = MapMeshBuilder.clip_triangles_to_rect(verts, codes, idx,
+			Rect2(Vector2.ZERO, h._context_size))
+	return MapMeshBuilder.build_political_fill_parts(clipped["verts"], clipped["codes"],
+			clipped["idx"], lut, MapMeshBuilder.active_see_through_codes())
 
 
 ## LUT 改色（PoliticalLut.set_state_color）→ 重烘 fill 顶点色（调试低频操作）

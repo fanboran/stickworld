@@ -119,3 +119,80 @@ static func _make_surface_mesh(sverts: PackedVector2Array, scolors: PackedColorA
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	mesh.set_meta(META_CODES, scodes)
 	return mesh
+
+
+## 三角网裁到矩形窗口（L2 政权 fill 用：生成端的 fill 覆盖到窗口外的邻省陆地上，
+## 直画会伸出 context 窗口压在窗口外的空白上）。逐三角 Sutherland–Hodgman 裁成凸多边形
+## 再扇形三角化；完全在内的三角顶点不重建、完全在外的整块丢弃。
+## 一个三角只属于一个政权（生成端保证同三角三顶点同码），裁出的新顶点沿用该码。
+## 返回 {"verts": PackedVector2Array, "codes": PackedInt32Array, "idx": PackedInt32Array}
+static func clip_triangles_to_rect(verts: PackedVector2Array, codes: PackedInt32Array,
+		idx: PackedInt32Array, rect: Rect2) -> Dictionary:
+	var out_v := PackedVector2Array()
+	var out_c := PackedInt32Array()
+	var out_i := PackedInt32Array()
+	if rect.size.x <= 0.0 or rect.size.y <= 0.0 or verts.is_empty() or idx.is_empty():
+		return {"verts": verts, "codes": codes, "idx": idx}
+	var lo := rect.position
+	var hi := rect.end
+	var remap := {}   # 去重键（位置按 1/8 单位取整 + 码）→ 输出顶点号
+	for t in range(0, idx.size(), 3):
+		var a := verts[idx[t]]
+		var b := verts[idx[t + 1]]
+		var c := verts[idx[t + 2]]
+		var code := codes[idx[t]]
+		# 快速排除：三角包围盒与窗口不相交（生成端大量三角落在窗口外）
+		if maxf(a.x, maxf(b.x, c.x)) < lo.x or minf(a.x, minf(b.x, c.x)) > hi.x \
+				or maxf(a.y, maxf(b.y, c.y)) < lo.y or minf(a.y, minf(b.y, c.y)) > hi.y:
+			continue
+		var poly := PackedVector2Array([a, b, c])
+		if _tri_inside(a, b, c, lo, hi):
+			_emit_tri(out_v, out_c, out_i, remap, a, b, c, code)
+			continue
+		poly = _clip_poly(poly, 0, lo.x, true)
+		poly = _clip_poly(poly, 0, hi.x, false)
+		poly = _clip_poly(poly, 1, lo.y, true)
+		poly = _clip_poly(poly, 1, hi.y, false)
+		for k in range(1, poly.size() - 1):
+			_emit_tri(out_v, out_c, out_i, remap, poly[0], poly[k], poly[k + 1], code)
+	return {"verts": out_v, "codes": out_c, "idx": out_i}
+
+
+## 三角三顶点都在窗口内（先判这个，绝大多数三角免裁剪）
+static func _tri_inside(a: Vector2, b: Vector2, c: Vector2, lo: Vector2, hi: Vector2) -> bool:
+	for p: Vector2 in [a, b, c]:
+		if p.x < lo.x or p.y < lo.y or p.x > hi.x or p.y > hi.y:
+			return false
+	return true
+
+
+## 输出一个三角（顶点按「1/8 单位位置 + 码」去重，保持顶点数接近原网格）
+static func _emit_tri(out_v: PackedVector2Array, out_c: PackedInt32Array, out_i: PackedInt32Array,
+		remap: Dictionary, a: Vector2, b: Vector2, c: Vector2, code: int) -> void:
+	for p: Vector2 in [a, b, c]:
+		var key := Vector3i(roundi(p.x * 8.0), roundi(p.y * 8.0), code)
+		var at: int = remap.get(key, -1)
+		if at < 0:
+			at = out_v.size()
+			remap[key] = at
+			out_v.append(p)
+			out_c.append(code)
+		out_i.append(at)
+
+
+## Sutherland–Hodgman 一步：按单条轴对齐边界裁凸多边形（keep_greater = 保留 ≥ bound 那侧）
+static func _clip_poly(poly: PackedVector2Array, axis: int, bound: float,
+		keep_greater: bool) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var n := poly.size()
+	for i in n:
+		var cur := poly[i]
+		var prev := poly[(i + n - 1) % n]
+		var cur_in: bool = cur[axis] >= bound if keep_greater else cur[axis] <= bound
+		var prev_in: bool = prev[axis] >= bound if keep_greater else prev[axis] <= bound
+		if cur_in != prev_in:
+			var t: float = (bound - prev[axis]) / (cur[axis] - prev[axis])
+			out.append(prev.lerp(cur, t))
+		if cur_in:
+			out.append(cur)
+	return out

@@ -138,7 +138,7 @@ PAGE = """<!doctype html>
   figure img { width: 128px; height: 128px; image-rendering: auto; display: block; margin: 0 auto; }
   figure.same img { opacity: .55; }
   figcaption { font-size: 12px; color: #9aa1ae; margin-top: 2px; }
-  figure.same figcaption::after { content: "（重置版还没做出来）"; color: #7d8493; }
+  figure.same figcaption .note { color: #7d8493; }
   .none { color: #7d8493; font-size: 13px; line-height: 128px; text-align: center; }
   .mini { display: flex; gap: 14px; align-items: center; background: #0d0e11; border-radius: 8px; padding: 6px 10px; border: 1px solid #262932; }
   .mini span { font-size: 12px; color: #7d8493; margin-right: -6px; }
@@ -221,8 +221,9 @@ function card(d) {
     ? '<figure><img src="' + d.old256 + '" alt=""><figcaption>旧版</figcaption></figure>'
     : '<figure><div class="none">旧版没有这枚</div><figcaption>以前是矢量顶位</figcaption></figure>';
   const same = d.changed === 'same';
+  const sameNote = same ? '<span class="note">（' + (v === 'keep' ? '保留旧版' : '重置版还没做出来') + '）</span>' : '';
   const newFig = d.new256
-    ? '<figure class="' + (same ? 'same' : '') + '"><img src="' + d.new256 + '" alt=""><figcaption>重置版</figcaption></figure>'
+    ? '<figure class="' + (same ? 'same' : '') + '"><img src="' + d.new256 + '" alt=""><figcaption>重置版' + sameNote + '</figcaption></figure>'
     : '<figure><div class="none">重置版没做</div><figcaption>重置版</figcaption></figure>';
   const mini = (src, px) => src ? '<img src="' + src + '" width="' + px + '" height="' + px + '" alt="">' : '';
   const row = '<span>旧 新</span>' + mini(d.old64, 28) + mini(d.new64, 28) + '<span>·</span>' + mini(d.old64, 20) + mini(d.new64, 20);
@@ -261,7 +262,7 @@ function card(d) {
 function visible(d) {
   if (query && !(d.name.includes(query) || d.tag.includes(query))) return false;
   if (filter === 'both') return d.old256 && d.new256 && d.changed !== 'same';
-  if (filter === 'pending') return !d.new256 || d.changed === 'same';
+  if (filter === 'pending') return (!d.new256 || d.changed === 'same') && pick[d.name] !== 'keep';
   if (filter === 'mg') return d.mg.length > 0;
   if (filter === 'picked') return !!pick[d.name];
   if (filter === 'noted') return !!notes[d.name];
@@ -325,9 +326,9 @@ document.getElementById('save').onclick = () => saveToServer(true);
 document.getElementById('fresh').onclick = () => { location.href = '?fresh=1'; };
 document.getElementById('copy').onclick = async () => {
   const s = summary();
-  let text = '保留旧版：' + (s.keep.join('、') || '（无）') + '\n都不行，再改：' + (s.redo.join('、') || '（无）') + '\n其余用新版。';
+  let text = '保留旧版：' + (s.keep.join('、') || '（无）') + '\\n都不行，再改：' + (s.redo.join('、') || '（无）') + '\\n其余用新版。';
   const ns = Object.entries(s.notes);
-  if (ns.length) text += '\n批注：\n' + ns.map(([n, t]) => '- ' + n + '：' + t).join('\n');
+  if (ns.length) text += '\\n批注：\\n' + ns.map(([n, t]) => '- ' + n + '：' + t).join('\\n');
   try { await navigator.clipboard.writeText(text); toast('已复制，贴回对话'); }
   catch { window.prompt('复制下面这段：', text); }
 };

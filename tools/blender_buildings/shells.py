@@ -10,8 +10,8 @@
 单测）：材质表 `SHELL_MATERIALS` 在 `shell_materials.py`（四族材质的外观识别写在那里），宽度档
 `SHELL_TIERS` 在 `tiers.py`；这里把前者转出，`shells.SHELL_MATERIALS` 的用法不变。
 几何不在这里——`assemble_shell` 把入参拼成「块 spec」交给 `block.build_block`（块生成器，
-首层逐开间开口；单块壳体卡 = 只有一个块的组合，组合器后续在 `build_block` 之上接多块摆放），
-自己只做校验与卡规格。
+首层逐开间开口；单块壳体卡 = 只有一个块的组合），自己只做校验与卡规格（`shell_spec`）。
+多块的组合卡（配方 × 变体）在 `composed.py`，烘卡入口 `blender_proto.py` 的 `BAKE_COMPOSED=1`。
 
 开口变体（模块需求驱动，见设计 §四）：
 * door_win   门 + 窗（住所/行政/科研/酒馆/宗教）
@@ -75,7 +75,8 @@ def assemble_shell(material="thatch", width_cells=8, floors=1,
     前墙，上层统一按材质窗型逐层布窗。
 
     几何全在 `block.build_block`：这里校验入参 → 拼块 spec（整面开口改写成首层逐开间
-    列表；石砌上层隔间开窗走 `alternate`）→ 调块生成器 → 按块的实做事实出卡规格。
+    列表；石砌上层隔间开窗走 `alternate`）→ 调块生成器 → 按块的实做事实出卡规格
+    （`shell_spec`）。多块的组合卡走 `composed.build_composition`。
     """
     if material not in SHELL_MATERIALS:
         raise ValueError("未知壳体材质: %s" % material)
@@ -99,19 +100,30 @@ def assemble_shell(material="thatch", width_cells=8, floors=1,
         "ground": _ground_for_opening(opening, t["bays"]),
         # 石砌上层隔一间开窗（窗位疏、与木/砖不同），其余材质每开间一窗
         "upper": "alternate" if m["win_layout"] == "stone" else "per_bay",
-        "roof": "gable",
+        # 檐口朝街：屋脊沿街、临街看到整面前坡（词表 `recipes.ROOF_NAMES` 的 eave）
+        "roof": "eave",
         "role": "main",
     }
     ob, blk = block.build_block(bspec, m, t)
+    return ob, shell_spec(material, width_cells, opening, blk)
 
-    # ---- 规格（烘卡元数据 + 调试）：数值取块的实做事实，不在这里另算一遍
+
+def shell_spec(material, width_cells, opening, blk, card=None, segment=True):
+    """壳体卡规格（烘卡元数据 + 调试）：数值取块的实做事实 `blk`（`block.build_block` 的第二个
+    返回值），不另算一遍。单块壳体卡与组合卡（`composed.build_composition` 取主导块的事实、
+    宽度取总面宽）共用这一份。
+
+    `card` 缺省按单块卡名规则；`segment=False` 的卡不参与竖向拼接，`joint.segment_source`
+    （标准层段的裁段来源）写 None。"""
+    m = SHELL_MATERIALS[material]
+    floors, bays = len(blk["storey_h"]), blk["bays"]
     D, plinth_h, storeys = blk["D"], blk["plinth_h"], blk["storey_h"]
     eave, over, door_w = blk["eave_h"], blk["overhang"], blk["door_w"]
-    jt, bays, ch_x = m["jetty"], t["bays"], blk["chimney_x"]
+    jt, ch_x = m["jetty"], blk["chimney_x"]
     zs, y_face = blk["floor_z"], blk["y_face"]
     spec = B._mk("shell_%s" % material, int(width_cells), {
         "shell": True,
-        "card": shell_name(material, floors, width_cells, opening),
+        "card": card or shell_name(material, floors, width_cells, opening),
         "material": material,
         "floors": floors,
         "width": int(width_cells),
@@ -155,10 +167,10 @@ def assemble_shell(material="thatch", width_cells=8, floors=1,
             "segments": ["base"] + ["storey"] * (floors - 1) + ["top"],
             "segment_source": (shell_name(material, min(3, m["max_floors"]),
                                           width_cells, DEFAULT_OPENING)
-                               if m["max_floors"] > 1 else None),
+                               if m["max_floors"] > 1 and segment else None),
         },
     })
-    return ob, spec
+    return spec
 
 
 # ------------------------------------------------------------------ 烘焙矩阵

@@ -3,16 +3,17 @@
 
 由 `shells.py` 的 `assemble_shell` 主体抽出（`docs/技术/架构/建筑管线/块组合装配器.md`
 §2.1「块」、§三、§六「代码落点」）。单块壳体卡 = 只有一个块的组合；组合器后续在本函数
-之上接「多块摆放」（逐块出几何、按摆放表平移），所以这里只认「块」——卡名规则、宽度档表、
-烘焙矩阵都不进来，留在 `shells.py`。
+之上接「多块摆放」（逐块出几何、按摆放表平移，见 `composed.py`），所以这里只认「块」——卡名规则、
+宽度档表、烘焙矩阵都不进来，留在 `shells.py`。
 
 本文件不 import `shells`（`shells` 要 import 本文件，反向再 import 就成环）：材质行 `m`
 （`SHELL_MATERIALS` 的一行）与宽度档行 `t`（`SHELL_TIERS` 的一行）由调用方传入。
 层高、进深、起坡、层数上限、窗形、墙与屋顶做法全从 `m` 取——材质表仍是唯一真相源，
 这里不另存第二份。
 
-块体（勒脚 / 木骨 / 隅石 / 上层 / 屋顶 / 烟囱）在本文件；首层逐开间开口的排洞与开口件
-几何在 `block_openings.py`（开口子域，新开口种类往后都加在那边）。
+本文件是落笔次序的编排（地面层 → 木骨 / 隅石 / 勒脚 → 上层 → 屋顶 → 烟囱）。块体收边件（勒脚 /
+腰线 / 隅石 / 窗顶横楣）在 `block_trim.py`；首层逐开间开口的排洞与开口件几何在
+`block_openings.py`；三种屋顶（檐口朝街 / 山墙朝街 / 单坡）与顺坡收口的墙在 `block_roofs/`。
 
 块 spec 的字段
     name         str   对象名（`Builder` 名 = Blender 对象名 / 网格名）
@@ -24,10 +25,20 @@
     ground       list  首层逐开间开口，长度 = `bays`；元素 door / win / forge / gate /
                        stall / blank，各自的几何见 `block_openings.py` 头注
     upper        str   `per_bay`（每开间一窗）/ `alternate`（隔间开窗，石砌）
-    roof         str   目前只做出一种，写作 `gable`：双坡、屋脊沿街（临街看到整面前坡，
-                       山墙在两侧）。按装配器设计 §2.1 的词表这种叫 eave；改名与
-                       gable（山墙朝街）/ shed（单坡）由组合施工批次接
-    role         str   目前只有 `main`（主导块）；`wing / annex / porch / tower` 由后续批次接
+    roof         str   屋顶词表 `recipes.ROOF_NAMES`，缺省 eave：
+                       eave  檐口朝街——双坡、屋脊沿街，临街看到整面前坡，山墙在两侧
+                             （单块壳体卡全是这种，几何走 `buildings.roof_gable`）；
+                       gable 山墙朝街——屋脊垂直于街，临街看到山墙三角 + 阁楼小窗；
+                       shed  单坡——高压边贴主导块一侧、低侧朝外（附属块用；只支持单层、非敞口）
+    role         str   main / wing / annex / porch / tower…；role 只进组合器的合法性校验，
+                       不影响单块几何，这里原样接受
+
+    以下三项是**摆放事实**，单块壳体卡不带，组合施工（`composed.build_composition`）按摆放表填：
+
+    closed       tuple  贴建侧，"left" / "right" 的组合：那一侧与邻块共用墙——屋面的山墙端不出檐
+                       （`block_roofs.eave_joined`），勒脚 / 腰线 / 隅石在那一侧不外扩
+    shed_side    str   单坡块的低侧朝向："left" / "right"
+    shed_cap     float 单坡块高压边（屋面中面）的上限——邻块的墙顶；缺省不限
 
 四种整面开口 → 逐开间列表（`shells.assemble_shell` 按此拼好传进来，几何逐一对应）
     door_win    ["door"] + ["win"] * (bays - 1)               门固定 0 号开间，其余各一窗
@@ -44,60 +55,31 @@
     挪动任何一次绘制的先后，轻则材质槽换序、面序变，重则共面重叠面的遮挡关系变——卡就
     不逐像素一致了。所以下面每一段都照抽出前 `assemble_shell` 的次序落笔；首层开口件
     分「立墙前 / 立墙后」两段，洞口表固定「门 → 大门 → 炉口 → 窗」（详见
-    `block_openings.py` 头注）。
+    `block_openings.py` 头注）。贴建块与单坡块另走的分支（`block_roofs`）只在带了
+    `closed` / 屋顶是 shed 时才进，敞开的檐口朝街块一笔未动——
+    `tools/dev/block_fingerprint.py` 的前后两份指纹逐行相同即证。
 """
 
 import buildings as B
+import block_roofs as R
+import block_trim as T
 from block_openings import (check_ground, ground_layout, ground_post, ground_pre,
                             stall_front, window_row)
+from recipes import ROOF_NAMES
 
 CELL = B.CELL
 
 #: 上层布窗方式
 UPPER_MODES = ("per_bay", "alternate")
 
-
-def _footing(b, W, D, h, mat, gaps=()):
-    """石勒脚：贴地深色石带（不是灰白台基平台）。
-
-    HD-2D 烘卡端关了 `buildings.plinth()`（创始人：地面灰白台基别烘进卡），
-    但木/石/砖族的外观识别需要"石勒脚"——这里用**深色石带 + 小外扩**直接砌，
-    不依赖 PLINTH_ENABLED，也不会读成悬浮台基。
-
-    `gaps` = 门口 / 大门口的 (x0, x1) 让位段（给踏步留口）；空 = 整圈不断。
-    """
-    if h <= 0.0:
-        return
-    lip = 5.0
-    if not gaps:
-        b.box_bottom((W + 2.0 * lip, D + 2.0 * lip, h), (0.0, 0.0), 0.0, mat,
-                     bevel=B.BEV_BIG)
-        return
-    for (x0, x1) in B._solid_segments((-W / 2.0 - lip, W / 2.0 + lip), list(gaps)):
-        b.box_bottom((x1 - x0, D + 2.0 * lip, h), ((x0 + x1) / 2.0, 0.0), 0.0,
-                     mat, bevel=B.BEV_BIG)
+#: 块的两端
+SIDES = ("left", "right")
 
 
-def _belt(b, W, D, z, mat):
-    """层间腰线：一整套外扩压条（正面/背面/两侧都能读到）。"""
-    b.box_bottom((W + 10.0, D + 10.0, 14.0), (0.0, 0.0), z - 14.0, mat,
-                 bevel=B.BEV_BIG)
-
-
-def _bay_rails(b, W, bays, wins, y_face, post=16.0):
-    """窗顶横楣贯通到所在开间两侧柱子的内皮（只画有窗的开间）。
-
-    单扇窗自带的木楣只比洞口宽一点，两头悬在灰泥上像一片帽檐；接到柱子上才读得出
-    木骨架的「梁」。柱位公式与 `timber_frame` 的竖柱同一条，别各算各的。"""
-    n = bays + 1
-    xs = [-W / 2.0 + post / 2.0 + (W - post) * i / float(n - 1) for i in range(n)]
-    for w in wins:
-        for i in range(n - 1):
-            if xs[i] - 1.0 <= w["cx"] <= xs[i + 1] + 1.0:
-                B._seg(b, "X", (0.0, y_face), -1.0, xs[i] + post / 2.0,
-                       xs[i + 1] - post / 2.0, -3.0, 5.0, w["z1"] - 2.0, w["z1"] + 8.0,
-                       "timber", bevel=B.BEV_MID)
-                break
+def eave_height(blk, m):
+    """块 dict（组合器实例化后的那一行）的墙顶高 = 勒脚高 + 逐层净高之和——与 `build_block` 里
+    同一个式子。给组合施工在出几何之前先算邻块的墙顶（单坡高压边的上限 `shed_cap`）用。"""
+    return m["footing_h"] + sum(m["storeys"][:int(blk["storeys"])])
 
 
 def _upper_storey(b, m, W, D, z, h, wins, y_face, y_center, depth, bays):
@@ -110,7 +92,7 @@ def _upper_storey(b, m, W, D, z, h, wins, y_face, y_center, depth, bays):
         B.timber_frame(b, W, h, m["frame"], (0.0, y_face), z, depth=7.0,
                        post=16.0, top_band=16.0, bays=bays, braces=True, side_braces=True,
                        openings=[(w["cx"], w["ow"]) for w in wins])
-        _bay_rails(b, W, bays, wins, y_face, post=16.0)
+        T.bay_rails(b, W, bays, wins, y_face, post=16.0)
     for w in wins:
         B.put_window(b, w, w["cx"], y_face, frame_mat=m["win_frame"])
 
@@ -120,10 +102,19 @@ def _check(spec, m, bays, ground):
 
     首层开口列表的规矩（长度 / 种类 / 敞口全有全无 / 大门居中）在 `check_ground`。"""
     check_ground(ground, bays)
-    if spec.get("roof") != "gable":
-        raise ValueError("块生成器目前只支持 gable 屋顶，收到 %s" % spec.get("roof"))
-    if spec.get("role") != "main":
-        raise ValueError("块生成器目前只支持 main 块，收到 %s" % spec.get("role"))
+    if spec.get("roof", "eave") not in ROOF_NAMES:
+        raise ValueError("未知屋顶 %r（词表：%s）" % (spec.get("roof"), " / ".join(ROOF_NAMES)))
+    for side in spec.get("closed", ()):
+        if side not in SIDES:
+            raise ValueError("块的贴建侧只认 'left' / 'right'，收到 %r" % (side,))
+    if spec.get("roof", "eave") == "shed":
+        if int(spec["storeys"]) != 1:
+            raise ValueError("单坡屋顶目前只支持单层块，收到 %d 层" % int(spec["storeys"]))
+        if "stall" in ground:
+            raise ValueError("单坡屋顶目前不支持整面敞口")
+        if spec.get("shed_side") not in SIDES:
+            raise ValueError("单坡块要指明低侧 shed_side（'left' / 'right'），收到 %r"
+                             % (spec.get("shed_side"),))
     if spec.get("upper") not in UPPER_MODES:
         raise ValueError("未知上层布窗方式: %s" % spec.get("upper"))
     floors = int(spec["storeys"])
@@ -132,24 +123,34 @@ def _check(spec, m, bays, ground):
                          % (len(m["storeys"]), floors))
 
 
-def build_block(spec, m, t):
+def build_block(spec, m, t, chimney=True):
     """块生成器：块 spec + 材质行 + 宽度档行 → (object, block_spec)。字段见模块头注。
+
+    `chimney=False`：不自动给烟囱，有炉口的那座也不给——组合里的烟囱由配方的挂点表决定
+    （`compose.compose(...)["parts"]`），块自己不知道自己是不是组合里的一块。
 
     返回的 `block_spec` 是**实做出来的块事实**（像素）——卡规格、部件挂点、组合器写
     cards.json 都读它，不各自再算一遍：
-        W / D / depth / jetty           像素宽 / 首层进深 / 顶层进深 / 外挑
-        plinth_h / storey_h / eave_h    勒脚高 / 逐层净高 / 檐口高
+        W / D / depth / jetty / bays  像素宽 / 首层进深 / 顶层进深 / 外挑 / 开间数
+        plinth_h / storey_h / eave_h    勒脚高 / 逐层净高 / 檐口高（矩形墙顶）
         overhang                        出檐
         floor_z / y_face                逐层地面高 / 逐层前墙外皮 y（竖向拼接裁段用）
         door_w                          门宽（宽度档给）
         openings / windows              首层非窗开口 `[(kind, x, w, z0, z1)]` / 首层窗 dict
         chimney_x / chimney_y / chimney_w  烟囱位置（无烟囱则 x、y 为 None）
+        roof                            屋顶名（eave / gable / shed）
+        shed_line                       单坡块的 (低侧屋面高, 高压边屋面高)（屋面中面，墙皮处）；
+                                        其余屋顶为 None
     """
     material = spec["material"]
     bays = int(spec["bays"])
     ground = list(spec["ground"])
     _check(spec, m, bays, ground)
     floors = int(spec["storeys"])
+    roof = spec.get("roof", "eave")
+    closed = tuple(spec.get("closed", ()))
+    shed = roof == "shed"
+    s = (1.0 if spec.get("shed_side") == "right" else -1.0) if shed else 0.0
 
     W = int(spec["width_cells"]) * CELL
     D = t["D"]
@@ -179,7 +180,13 @@ def build_block(spec, m, t):
     ground_pre(b, W, plinth_h, door_w, g["items"], yf0)
 
     # ---- 地面层
-    if g["stall"]:
+    line = None
+    if shed:
+        # 单坡块（单层）：先定屋面线，墙带 / 两侧墙 / 木骨 / 隅石都顺着它收（做法见 block_roofs.shed 头注）
+        line = R.shed_line(m, W, eave, g["items"], g["wins"], s, spec.get("shed_cap"))
+        R.shed_shell(b, m, W, D, plinth_h, wt, g["holes"], s, line)
+        ground_post(b, m, material, door_w, g["items"], g["wins"], yf0)
+    elif g["stall"]:
         stall_front(b, m, W, D, wt, bays, storeys[0], plinth_h, yf0)
     else:
         B.room_shell(b, W, D, plinth_h, storeys[0], wt, m["walls"],
@@ -188,16 +195,23 @@ def build_block(spec, m, t):
 
     # ---- 地面层木骨（木/茅草）；石/砖只做石活
     if m["frame"] and not g["stall"]:
-        B.timber_frame(b, W, storeys[0], m["frame"], (0.0, yf0), plinth_h,
-                       depth=7.0, post=15.0, top_band=18.0, bays=bays,
-                       braces=True, side_braces=True, openings=g["frame"])
-        _bay_rails(b, W, bays, g["wins"], yf0, post=15.0)
+        if shed:
+            R.shed_frame(b, m, W, plinth_h, s, line, yf0, bays, g["frame"])
+        else:
+            B.timber_frame(b, W, storeys[0], m["frame"], (0.0, yf0), plinth_h,
+                           depth=7.0, post=15.0, top_band=18.0, bays=bays,
+                           braces=True, side_braces=True, openings=g["frame"])
+        T.bay_rails(b, W, bays, g["wins"], yf0, post=15.0)
     if m["quoins"]:
-        B.quoins(b, W - 2.0 * wt, D, max(0.0, eave - plinth_h - 6.0),
-                 m["quoins"], 0.0, yf0 + wt / 2.0, plinth_h + 4.0,
-                 size=22.0, step=46.0, front=True, sides=True)
+        if shed or closed:
+            hq = max(0.0, (line["zb"] if shed else eave) - plinth_h - 6.0)
+            T.quoins(b, W, D, hq, m["quoins"], yf0, plinth_h + 4.0, wt, closed)
+        else:
+            B.quoins(b, W - 2.0 * wt, D, max(0.0, eave - plinth_h - 6.0),
+                     m["quoins"], 0.0, yf0 + wt / 2.0, plinth_h + 4.0,
+                     size=22.0, step=46.0, front=True, sides=True)
     if m["footing"]:
-        _footing(b, W, D, plinth_h, m["footing"], gaps=g["gaps"])
+        T.footing(b, W, D, plinth_h, m["footing"], gaps=g["gaps"], closed=closed)
 
     # ---- 上层（逐层外挑只给 wood；石/砖 flush）；布窗方式跟 spec["upper"]
     alternate = spec["upper"] == "alternate"
@@ -207,11 +221,7 @@ def build_block(spec, m, t):
         wins = window_row(m, W, bays, z, ground=False, alternate=alternate)
         _upper_storey(b, m, W, D, z, h, wins, y_face[i], y_center[i],
                       depth[i], bays)
-        if m["belt"] == "timber":
-            b.box_bottom((W + 8.0, depth[i] + 8.0, 14.0), (0.0, y_center[i]),
-                         z - 14.0, "timber", bevel=B.BEV_BIG)
-        elif m["belt"]:
-            _belt(b, W, depth[i], z, m["belt"])
+        T.belt(b, m, W, depth[i], z, y_center[i], closed)
         if jt > 0.0:
             nbr = 5
             for k in range(nbr):
@@ -219,37 +229,64 @@ def build_block(spec, m, t):
                 b.box_bottom((14.0, 18.0, 14.0), (px, y_face[i] + 9.0),
                              z - 14.0, "timber")
 
-    # ---- 屋顶（spec["roof"] 目前只认 gable，其余在 _check 已拦）
+    # ---- 屋顶（按词表分派；eave 的敞开块沿用抽出的 roof_gable 做法）
     top_i = floors - 1
     roof_depth = depth[top_i]
     yc = y_center[top_i]
     yf_top = y_face[top_i]
-    B.roof_gable(b, W, roof_depth, m["rise"], over, m["roof"], z=eave,
-                 thickness=m["roof_thickness"], mat_under="wood_dark",
-                 cap_size=m["roof_cap"], board_h=m["roof_board"],
-                 eave_ao=(not g["stall"] or floors > 1),
-                 ao_faces=(yf_top, D / 2.0), y=yc)
-    gable_w = B.win_rect(B.WIN_GABLE, bay_w=roof_depth * 0.5, floor_z=eave)
-    gable_w["u"] = -roof_depth * 0.14
-    # 山墙与顶层同一面墙（木族的山墙是抹灰木骨，不是底层的木板）
-    B.gable_infill(b, W, roof_depth, m["rise"], m.get("walls_upper") or m["walls"], z=eave,
-                   thickness=14.0, y=yc,
-                   hole=(gable_w["u"], gable_w["ow"], gable_w["z0"],
-                         gable_w["z1"]))
-    if m["frame"]:
-        for sx in (-1.0, 1.0):
-            B.gable_timber(b, roof_depth, m["rise"], m["frame"],
-                           (sx * (W / 2.0), yc), eave, axis="Y", face_dir=sx,
-                           thick=11.0)
-    for sx in (-1.0, 1.0):
-        B.put_window(b, gable_w, gable_w["u"], sx * (W / 2.0), axis="Y",
-                     face_dir=sx, frame_mat=m["win_frame"])
+    gable_mat = m.get("walls_upper") or m["walls"]
+    if roof == "eave":
+        if closed:
+            R.eave_joined(b, m, W, roof_depth, over, eave, yc, (yf_top, D / 2.0),
+                          not g["stall"] or floors > 1, closed)
+        else:
+            B.roof_gable(b, W, roof_depth, m["rise"], over, m["roof"], z=eave,
+                         thickness=m["roof_thickness"], mat_under="wood_dark",
+                         cap_size=m["roof_cap"], board_h=m["roof_board"],
+                         eave_ao=(not g["stall"] or floors > 1),
+                         ao_faces=(yf_top, D / 2.0), y=yc)
+        gable_w = B.win_rect(B.WIN_GABLE, bay_w=roof_depth * 0.5, floor_z=eave)
+        gable_w["u"] = -roof_depth * 0.14
+        hole = (gable_w["u"], gable_w["ow"], gable_w["z0"], gable_w["z1"])
+        if closed:
+            # 贴建侧的山墙：有墙、不开阁楼窗洞、不加山墙木骨（缘由见 block_roofs.eave 头注）
+            for sx in (-1.0, 1.0):
+                shut = (sx < 0.0 and "left" in closed) or (sx > 0.0 and "right" in closed)
+                R.gable_end(b, sx, W, roof_depth, m["rise"], eave, yc, gable_mat,
+                            None if shut else hole)
+                if shut:
+                    continue
+                if m["frame"]:
+                    B.gable_timber(b, roof_depth, m["rise"], m["frame"],
+                                   (sx * (W / 2.0), yc), eave, axis="Y", face_dir=sx,
+                                   thick=11.0)
+                B.put_window(b, gable_w, gable_w["u"], sx * (W / 2.0), axis="Y",
+                             face_dir=sx, frame_mat=m["win_frame"])
+        else:
+            # 山墙与顶层同一面墙（木族的山墙是抹灰木骨，不是底层的木板）
+            B.gable_infill(b, W, roof_depth, m["rise"], gable_mat, z=eave,
+                           thickness=14.0, y=yc, hole=hole)
+            if m["frame"]:
+                for sx in (-1.0, 1.0):
+                    B.gable_timber(b, roof_depth, m["rise"], m["frame"],
+                                   (sx * (W / 2.0), yc), eave, axis="Y", face_dir=sx,
+                                   thick=11.0)
+            for sx in (-1.0, 1.0):
+                B.put_window(b, gable_w, gable_w["u"], sx * (W / 2.0), axis="Y",
+                             face_dir=sx, frame_mat=m["win_frame"])
+    elif roof == "gable":
+        R.gable_front(b, m, W, roof_depth, eave, yc, yf_top, D / 2.0, m["win_frame"])
+    else:
+        R.shed_roof(b, m, W, roof_depth, s, line, yc, yf_top, D / 2.0,
+                    ao=not g["stall"] or floors > 1)
 
     # ---- 烟囱（有炉口必有，落在炉体后方；木/石/砖的其余开口给一座；茅草无炉口不设）
     ch_x = ch_y = None
     ch_w = 30.0
     forge = next((it for it in g["items"] if it[0] == "forge"), None)
-    if forge is not None:
+    if not chimney:
+        pass                                   # 组合块：烟囱由配方的挂点表给
+    elif forge is not None:
         ch_x = forge[1]
         # 烟囱落在炉体**后方**（yf0+92）：不挡炉口视线，只在屋面以上露出
         ch_y = yf0 + 92.0
@@ -264,9 +301,14 @@ def build_block(spec, m, t):
         ch_foot = 0.0
     if ch_x is not None:
         # 柱顶压到屋脊之下（不抬剪影），但要比所在处的屋面高出足够的可见段
-        ch_top = eave + m["rise"] - 4.0
-        ch_roof = B.gable_roof_z(eave, m["rise"], roof_depth / 2.0 + over,
-                                 ch_y, y_ridge=yc)
+        if shed:                               # 单坡：屋面沿 X 斜，没有屋脊，柱顶压到高压边之下
+            z_o, z_i = line["z_out"], line["z_in"]
+            ch_top = z_i - 4.0
+            ch_roof = z_o + (z_i - z_o) * (W / 2.0 - s * ch_x) / W
+        else:
+            ch_top = eave + m["rise"] - 4.0
+            ch_roof = B.gable_roof_z(eave, m["rise"], roof_depth / 2.0 + over,
+                                     ch_y, y_ridge=yc)
         B.chimney(b, ch_w, 28.0, ch_top,
                   "brick" if material in ("wood", "stone", "brick")
                   else "stone_dark",
@@ -274,10 +316,12 @@ def build_block(spec, m, t):
                   roof=ch_roof)
 
     block_spec = {
-        "W": W, "D": D, "depth": depth[top_i], "jetty": jt,
+        "W": W, "D": D, "depth": depth[top_i], "jetty": jt, "bays": bays,
         "plinth_h": plinth_h, "storey_h": storeys, "eave_h": eave, "overhang": over,
         "floor_z": zs, "y_face": y_face, "door_w": door_w,
         "openings": g["items"], "windows": g["wins"],
         "chimney_x": ch_x, "chimney_y": ch_y, "chimney_w": ch_w,
+        "roof": roof,
+        "shed_line": ((line["z_out"], line["z_in"]) if shed else None),
     }
     return b.to_object(), block_spec

@@ -147,3 +147,15 @@
 - 主协调补刀：设备态原只看该设备的第一道工序，EU-8b 给铁砧 / 组装架各加了几道工序后会在共用设备上说错——改成按「设备有没有在动」聚合（`94d48c3f`）：
   新用例先红（锻打撤人、制矛在转时铁砧被标成「槽位空置」）后绿，`test_settlement_cutaway` 7/7（39），点击链 18/0。
 - 任务书订正：既有 `focus_building` 只做选中 + 切页，没有滚动与高亮（原任务书说照它的做法）；`checks` 14 → 18（两条点击链各带一条命中块守卫）。
+
+## O6b 回执（2026-11-29）
+
+- 提交：`461b0e8b` feat(economy)（操作反馈 / 拒因直达 / 候选表）；`40e29218` fix(formation)（班组卡皮肤 + 验收台就绪等待）；本回执 docs(交接)。
+- 改动：`settlement_city_row`（不整行压暗 + 行闪光）、`settlement_focus`（flash_slot/next/soft、goto_org_slot）、`settlement_view_org` / `settlement_org_head`（任命 / 撤下 / 解散结果提示）、`settlement_building_detail`（SoftRow 闪光 + 装拆提示）、`settlement_build_menu`（拒因分诊 + 开工闪光）、`settlement_next_rows`（unlock_target，撤 EXTRA_TYPES）、`api.get_build_candidates`（仓库在列、市政厅不在）、`settlement_panel` 过时注释；`squad_card` 继承 SketchPanel + `combat_test_setup` 等 `_initial_map_loaded`（修 verify 台「SquadCard 未装配」）。
+- 门禁：`ORG-CIVIC-EXIT checks=24 fails=0`；unit 批量 `=== 批量汇总: 141 / 141 通过（160.6s）===`（`test_settlement_ui_tokens` 11/11、断言 246）；`test_squad_card` 13/13（52）；`SCRIPT ERROR` 0 行；棘轮 / audit `[PASS]`。
+- 先红后绿：旧代码 `=== 测试汇总: 10 / 11 通过（断言 246 次）===`，`置灰行的原因文字不透明度 = 1` FAIL（缺料 0.50 / 未解锁 0.28）；修后 `11 / 11`。
+- 变异：注释掉缺料行的 `set_tab("haul")` → `ORG-CIVIC-EXIT checks=24 fails=1`（`点缺料行…当前页「build」`）；改回 24/0。
+- 出图（原尺寸）：任命行闪光 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\org-civic\02b1_appoint_flash_row.png`；置灰右栏 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\org-civic\07b_next_rows_lack.png`；跳运输页 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\org-civic\07c_lack_jump_haul.png`；另出未解锁入口 `07d_unlock_jump_org.png`；班组卡前后 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\shots_squadcard\before\` / `after\`（四态全过）。
+- 与任务书不一致：①未解锁行按父组织 host 槽实现（`tech_medicine` 展示名「医药」而槽名「制药」，展示名不能直接当槽名；槽不存在退已建成组织卡）；②任务书指「UI.md 聚落面板一段」该文无此段，面板描述实际在 `聚落经济内核.md` §6.1，已同步那里；③`settlement_org_head` 无任命/撤下动作（只有解散），其反馈＝解散结果 + 闪被腾空的入驻槽；④预置类型只放开仓库，市政厅不开放再建（否则刷第二座中枢）。
+- 没做的：未跑全量 integration 批（只跑 `test_squad_card` 与本线相关）；软装「撤单」成功未加提示（任务只点装/拆）；未解锁行在上级组织尚未建出时只留提示、不硬跳。
+

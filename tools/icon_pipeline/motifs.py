@@ -950,6 +950,53 @@ def _m_spear():
     tor(0.08, 0.035, (0, 0, 1.04), rot=(math.radians(90), 0, 0), pid=3)
 
 
+def _prism(pts, depth=0.13, bev=0.02, pid=2):
+    """2D 轮廓 (x, z) → 直棱柱（板面朝镜头，厚度沿 Y，棱线锋利）。斧刃专用：
+    曲线挤出（圆盾的 extrude+bevel 范式）的刃口是圆棱，64/256 都磨成圆石；
+    斧头既有语言本就是三角棱柱，刃口必须是锐棱。bev 只倒掉 90° 棱避免硬 shading。"""
+    import bpy, bmesh
+    n = len(pts)
+    vs = [(x, y, z) for y in (-depth / 2, depth / 2) for (x, z) in pts]
+    fs = [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))]
+    for i in range(n):
+        j = (i + 1) % n
+        fs.append((i, j, n + j, n + i))
+    me = bpy.data.meshes.new('prism')
+    me.from_pydata(vs, [], fs)
+    me.validate()
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    me.update()
+    ob = bpy.data.objects.new('Prism', me)
+    bpy.context.scene.collection.objects.link(ob)
+    if bev:
+        bv = ob.modifiers.new('bev', 'BEVEL')
+        bv.width = bev
+        bv.segments = 2
+        bv.limit_method = 'ANGLE'
+        bv.angle_limit = math.radians(40)
+    for p in ob.data.polygons:
+        p.use_smooth = False
+    _base_mat(ob)
+    ob["pid"] = pid
+    return ob
+
+
+@motif("halberd", "长戟")
+def _m_halberd():
+    # 戟=竖长杆（长矛语言）+ 顶端四棱尖刺 + 单侧宽斧刃。64px 判读靠三段轮廓：
+    # 长杆 / 右伸宽刃 / 顶尖。刃用直棱柱（锐刃口），顶尖比箍宽出两档、刃顶压在
+    # 箍下——灰钢三段各自留缝，才不糊成一块
+    cyl(0.062, 1.22, (0, 0, 0.30), pid=3)                       # 杆 z -0.31..0.91
+    box((0.12, 0.12, 0.18), (0, 0, 0.80), bev=0.03, pid=2)      # 刃座/箍 z 0.71..0.89
+    pyramid(0.115, 0.52, (0, 0, 1.13), pid=2)                   # 顶端尖刺（4 棱刻意棱面）
+    _prism([(0.04, 0.82), (0.36, 0.86), (0.62, 0.62), (0.34, 0.38), (0.04, 0.50)],
+           depth=0.13, bev=0.018, pid=2)                        # 斧刃（外角=刃尖，下缘带须）
+
+
 @motif("shield", "圆盾", az=20, el=10)
 def _m_shield():
     # 鸢盾（heater）轮廓挤出——正圆+同心圆读成箭靶
@@ -1015,6 +1062,35 @@ def _m_bow():
         scale=(1.0, 0.45, 1.9), rot=(0, 0, ang), pid=4)                         # 羽片 A
     sph(0.085, (b0[0] + uz * 0.07, yA, b0[2] - ux * 0.07),
         scale=(1.0, 0.45, 1.9), rot=(0, 0, ang), pid=4)                         # 羽片 B
+
+@motif("crossbow", "弩")
+def _m_crossbow():
+    import bpy
+    # 横卧弩身（细托身 + 尾托肩板 + 墨炭箭轨）+ 前端横向弓臂（竖 C 弧，开口朝后）
+    # + 弦 + 搭在轨上的短矢。托必须细——粗托读成木槌。弓臂取木（同弓箭）才能让
+    # 灰钢镞从弓臂前穿过时靠色差读出来；矢靠红尾羽 + 钢镞两端锚定，中段压在轨上
+    box((0.86, 0.13, 0.11), (-0.08, 0, 0.265), bev=0.02, pid=3)       # 托身 x -0.51..0.35
+    box((0.10, 0.14, 0.15), (-0.575, 0, 0.265), bev=0.03, pid=3)      # 尾托肩板（低矮，别读成槌头）
+    box((0.56, 0.16, 0.032), (0.08, 0, 0.336), bev=0.008, pid=7)      # 箭轨（墨炭凹槽，托住矢）
+    # 弓臂：竖 C 弧，中段前凸 0.22（弓梢 x=0.34）；y 略靠后让矢从弓臂前穿过
+    pts = []
+    for i in range(11):
+        a = math.radians(-76 + i * (152 / 10))
+        pts.append((0.34 + (math.cos(a) - math.cos(math.radians(76))) * 0.22, 0.06,
+                    0.265 + math.sin(a) * 0.60))
+    tube(pts, 0.075, pid=3, chaikin=2)                                # 弓臂（木）
+    cyl(0.018, 1.16, (0.34, 0.06, 0.265), pid=6)                      # 弦（弓梢到弓梢）
+    box((0.70, 0.09, 0.10), (0.13, 0, 0.41), pid=3)                   # 矢杆 x -0.22..0.48
+    sph(0.06, (-0.155, 0, 0.475), scale=(1.6, 0.5, 1.15), pid=4)      # 尾羽（红，翘在矢尾上）
+    bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=0.10, depth=0.32,
+                                    location=(0.64, 0, 0.41),
+                                    rotation=(0, math.radians(90), 0))
+    tip = bpy.context.object                                          # 钢镞（锥尖朝 +X）
+    tip.scale = (1.0, 0.5, 1.0)
+    for p in tip.data.polygons:
+        p.use_smooth = False
+    _base_mat(tip)
+    tip["pid"] = 2
 
 @motif("drum", "战鼓")
 def _m_drum():

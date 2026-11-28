@@ -65,6 +65,9 @@ export class TownScene implements ScenePort {
   private pickables: Pickable[] = [];
   private agentRects: AgentRect[] = [];
   private pose: PoseIn = { anim: 'idle', t: 0, weapon: 'fist', shield: false, speed: 0, wx: 0, facing: 1, dt: 0, aim: 0.3 };
+  private labelsOn = true;
+  /** 名字牌的不透明度：收起与放出来都走约 0.15 秒的淡变，不闪 */
+  private labelAlpha = 1;
 
   constructor(container: HTMLElement, w: number, h: number) {
     this.surface = createSurface(container, w, h);
@@ -113,6 +116,10 @@ export class TownScene implements ScenePort {
 
   setAutoFollow(on: boolean): void {
     this.cam.setFollowing(on);
+  }
+
+  setLabelsVisible(on: boolean): void {
+    this.labelsOn = on;
   }
 
   screenToWorld(sx: number, sy: number): { x: number; y: number } {
@@ -238,6 +245,11 @@ export class TownScene implements ScenePort {
       markers(p, b, base, this.freshAt);
     }
     burstFx(p, this.bursts);
-    labels(p, v);
+    this.labelAlpha += ((this.labelsOn ? 1 : 0) - this.labelAlpha) * Math.min(1, dt * 14);
+    if (this.labelAlpha > 0.01) {
+      ctx.globalAlpha = this.labelAlpha;
+      labels(p, v);
+      ctx.globalAlpha = 1;
+    }
   }
 }

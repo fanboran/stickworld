@@ -146,8 +146,9 @@ export class Shell {
     game.update(dt);
     this.lastView = buildTownView(game.s, game.layout, game.life);
     scene.setView(this.lastView);
-    // 面板开着时镜头别自己漂走：人正在看面板
+    // 面板开着时镜头别自己漂走、街上的名字牌收起来：人正在看面板
     scene.setAutoFollow?.(!this.sheet);
+    scene.setLabelsVisible?.(!this.sheet);
     scene.render(dt);
     this.refreshSheet();
     ui.setTab(this.tab);

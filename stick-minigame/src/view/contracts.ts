@@ -153,6 +153,8 @@ export interface QueueChip {
   waiting: boolean;
   /** 后面还排着几张 */
   queued: number;
+  /** 还要等多久（"还要约 5 时"一类）；说不好为空串 */
+  eta: string;
 }
 
 /** 仓库页的一类：基础原料／材料／制品 */

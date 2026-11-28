@@ -166,8 +166,12 @@ function nextStep(ui: Ui, m: HudModel, st: UiState, br: Bridge, top: number): nu
   );
   if (hasBar) {
     const pct = Math.round(ratio * 100);
-    ui.progressBar({ x: r.x + 12, y: r.y + 71, w: r.w - 24 - 46, h: 10 }, ratio, { id: 'next', color: blocked ? COLOR.warn : undefined });
+    // 百分比后面跟一句"还要约 N 时"；进度条让出写这句的地方
+    const eta = step?.eta ?? '';
+    const etaW = eta ? measure(ctx, eta, 13) + 10 : 0;
+    ui.progressBar({ x: r.x + 12, y: r.y + 71, w: r.w - 24 - 46 - etaW, h: 10 }, ratio, { id: 'next', color: blocked ? COLOR.warn : undefined });
     drawText(ctx, `${pct}%`, r.x + r.w - 12, r.y + 76, { size: 13, color: COLOR.text, bold: true, align: 'right' }, ui.dpr);
+    if (eta) drawText(ctx, eta, r.x + r.w - 12 - 44, r.y + 76, { size: 13, color: blocked ? COLOR.warn : COLOR.textDim, align: 'right' }, ui.dpr);
   }
   if (step) {
     const hint = `目标：${step.goal}。${blocked ? `卡在：${blocked}。` : ''}${go ? '点卡片把镜头带过去。' : act ? '点"照做"一步办完。' : '等着就行。'}`;
@@ -238,19 +242,29 @@ function tipRow(ui: Ui, m: HudModel, br: Bridge, top: number): number {
   return top + h;
 }
 
-/** 施工浮条：当前这张单在哪个环节、进度多少、是不是在等料。点一下开那座建筑的面板 */
+/** 施工浮条：当前这张单在哪个环节、进度多少、还要多久、是不是在等料。点一下开那座建筑的面板 */
 function queueChip(ui: Ui, q: QueueChip, br: Bridge, bottom: number): void {
   const ctx = ui.ctx;
-  const r: Rect = { x: ui.safe.x, y: 0, w: Math.min(ui.safe.w - 76, 300), h: q.queued > 0 ? 74 : 56 };
+  // 等待时间："还要约 5 时"一类短的挨着百分比；"至少 5 时，之后等料"这类长的另起一行，不挤标题
+  const eta = q.eta ?? '';
+  const under = !!eta && measure(ctx, eta, 13) > 96;
+  const r: Rect = { x: ui.safe.x, y: 0, w: Math.min(ui.safe.w - 76, 300), h: (q.queued > 0 ? 74 : 56) + (under ? 18 : 0) };
   r.y = bottom - r.h;
   ui.panel(r, { tone: 'light' });
   const body = inset(r, 10, 8);
-  drawText(ctx, `${q.name} · ${q.phase}`, body.x, body.y + 10, { size: 14, color: COLOR.text, bold: true, maxWidth: body.w - 48 }, ui.dpr);
+  drawText(ctx, `${q.name} · ${q.phase}`, body.x, body.y + 10, { size: 14, color: COLOR.text, bold: true, maxWidth: body.w - 48 - (eta && !under ? 100 : 0) }, ui.dpr);
   const rx = body.x + body.w;
   if (q.waiting) drawText(ctx, '等料', rx, body.y + 10, { size: 13, color: COLOR.warn, bold: true, align: 'right' }, ui.dpr);
   else drawText(ctx, `${Math.round(q.progress * 100)}%`, rx, body.y + 10, { size: 13, color: COLOR.textDim, align: 'right' }, ui.dpr);
+  const etaColor = q.waiting ? COLOR.warn : COLOR.textDim;
+  if (eta && !under) drawText(ctx, eta, rx - 44, body.y + 10, { size: 13, color: etaColor, align: 'right' }, ui.dpr);
   ui.progressBar({ x: body.x, y: body.y + 24, w: body.w, h: KIT.barH }, q.progress, { id: 'queue', color: q.waiting ? COLOR.warn : undefined });
-  if (q.queued > 0) drawText(ctx, `后面还排着 ${q.queued} 张单`, body.x, body.y + 50, { size: 12, color: COLOR.textDim }, ui.dpr);
+  let y = body.y + 50;
+  if (q.queued > 0) {
+    drawText(ctx, `后面还排着 ${q.queued} 张单`, body.x, y, { size: 12, color: COLOR.textDim }, ui.dpr);
+    y += 18;
+  }
+  if (eta && under) drawText(ctx, eta, body.x, y, { size: 12, color: etaColor }, ui.dpr);
   ui.hit('queue', r, {
     hint: '施工是结构工作量制：每个环节有自己的料单与工作量，时长＝工作量÷施工队出力。缺料就停工等料。',
     onTap: () => {

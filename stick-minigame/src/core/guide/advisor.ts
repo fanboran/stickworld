@@ -5,17 +5,19 @@
    它自己也是无头验证的对象：照着"下一步"一步步做，必须走到第一把铁剑（tests/guide.test.ts）。 */
 
 import { BUILDINGS, type BuildingId } from '../catalog/buildings';
-import { ITEMS } from '../catalog/items';
+import { ITEMS, type ItemId } from '../catalog/items';
 import { ORGS, type OrgTplId } from '../catalog/orgs';
 import { type BuildOrder, type GameState, type Org } from '../state/types';
 import { dispatch } from '../api/dispatch';
 import type { Side } from '../api/types';
 import { fail, ok, type Result } from '../util/result';
+import { EPS } from '../util/math';
 import { catRoom, housingCap, liveOrgs, orgsOfTpl, resOf } from '../org/base';
 import { createBlocked } from '../org/ops';
 import { idlePeople } from '../org/people';
 import { QUIET, stallInfo } from '../org/queries';
 import { buildBlocked } from '../sim/plan';
+import { aboutHours, etaText, orderEta } from '../sim/eta';
 import { RECOMMENDED_JOBS } from './jobs';
 import { Staffer } from './staffing';
 
@@ -50,6 +52,8 @@ export interface Step {
   text: string;
   /** 0~1；瞬时动作或说不好进度时为 null */
   progress: number | null;
+  /** 还要等多久（"还要约 5 时"一类）；瞬时动作或说不好时为空串 */
+  eta: string;
   /** 一键照做；null＝只能等，或被别的事卡着 */
   act: Act | null;
   /** 被什么卡住了（缺人、缺料……）；空串＝没卡 */
@@ -106,32 +110,52 @@ const currentPhase = (o: BuildOrder): string => o.phases.find(p => !p.finished)?
 const orderWaiting = (o: BuildOrder): boolean => o.phases.some(p => p.waiting && !p.finished);
 const orderFocus = (o: BuildOrder): Focus => (o.idx >= 0 ? { kind: 'building', b: o.b, idx: o.idx } : { kind: 'plot', side: o.side });
 
+/** 各料近期每时的库存涨落（界面从采样里量出来传进来）：估计等料时用它 */
+type Drift = Partial<Record<ItemId, number>>;
+
+/** 一张施工单还要等多久，写成一句话；不在队列里为空串 */
+const orderEtaText = (s: GameState, o: BuildOrder | undefined, drift: Drift): string => {
+  if (!o) return '';
+  const e = orderEta(s, x => x === o, drift);
+  return e ? etaText(e) : '';
+};
+
+/** 筹建跑腿还要多久：经办人的筹建单按固定时限走 */
+const foundingEta = (s: GameState, link: Link): string => {
+  const host = link.host;
+  const task = host ? s.orgTasks.find(k => k.hostOrg === host.id && k.slot === ORGS[link.tpl].host) : undefined;
+  return task ? aboutHours(task.need - task.prog) : '';
+};
+
+/** 一步此刻的样子：eta 可以不带（没得等就没话说） */
+type StageView = Omit<Step, 'id' | 'goal' | 'eta'> & { eta?: string };
+
 interface Stage {
   id: string;
   goal: string;
   done: (s: GameState) => boolean;
-  view: (s: GameState) => Omit<Step, 'id' | 'goal'>;
+  view: (s: GameState, drift: Drift) => StageView;
 }
 
-const BLANK: Omit<Step, 'id' | 'goal'> = { text: '', progress: null, act: null, blocked: '', focus: null };
+const BLANK: StageView = { text: '', progress: null, act: null, blocked: '', focus: null };
 
 const orgStage = (id: string, goal: string, tpl: OrgTplId): Stage => ({
   id,
   goal,
   done: s => orgsOfTpl(s, tpl).length > 0,
-  view: s => {
+  view: (s, drift) => {
     const link = orgLink(s, tpl);
     if (!link) return BLANK;
     const name = ORGS[link.tpl].name;
     const h = link.host;
     const focus: Focus = !h ? { kind: 'hall' } : h.bldg ? { kind: 'building', ...h.bldg } : h.hall ? { kind: 'hall' } : { kind: 'org', id: h.id };
-    if (link.state === 'running') return { text: `正在成立${name}`, progress: link.progress, act: null, blocked: '', focus };
+    if (link.state === 'running') return { text: `正在成立${name}`, progress: link.progress, eta: foundingEta(s, link), act: null, blocked: '', focus };
     if (link.state === 'blocked') {
       // 筹建要一个待业的人跑腿。人人有活干时：住房还有空位就等移民，住满了就先盖民居
       const noHands = link.why.includes('无待业者');
       if (noHands && housingCap(s) - Object.keys(s.people).length <= 0) {
         const house = s.buildOrders.find(o => o.b === 'house' && o.kind === 'shell');
-        if (house) return { text: `正在盖民居，等移民来投`, progress: orderProgress(house), act: null, blocked: '', focus: orderFocus(house) };
+        if (house) return { text: `正在盖民居，等移民来投`, progress: orderProgress(house), eta: orderEtaText(s, house, drift), act: null, blocked: '', focus: orderFocus(house) };
         const side = pickSide(s);
         if (!buildBlocked(s, 'shell', 'house')) {
           return { text: `人手不够成立${name}，先盖一座民居等移民`, progress: null, act: { kind: 'build', b: 'house', side }, blocked: '', focus: { kind: 'plot', side } };
@@ -147,11 +171,11 @@ const buildStage = (id: string, goal: string, b: BuildingId): Stage => ({
   id,
   goal,
   done: s => s.buildings[b].length > 0,
-  view: s => {
+  view: (s, drift) => {
     const name = BUILDINGS[b].name;
     const order = s.buildOrders.find(o => o.b === b && o.kind === 'shell');
     if (order) {
-      return { text: `正在盖${name}：${currentPhase(order)}`, progress: orderProgress(order), act: null, blocked: orderWaiting(order) ? '施工等料' : '', focus: orderFocus(order) };
+      return { text: `正在盖${name}：${currentPhase(order)}`, progress: orderProgress(order), eta: orderEtaText(s, order, drift), act: null, blocked: orderWaiting(order) ? '施工等料' : '', focus: orderFocus(order) };
     }
     const side = pickSide(s);
     const why = buildBlocked(s, 'shell', b);
@@ -164,11 +188,11 @@ const installStage = (id: string, goal: string, b: BuildingId, item: string): St
   id,
   goal,
   done: s => s.buildings[b].some(inst => inst.interior[item]),
-  view: s => {
+  view: (s, drift) => {
     const part = BUILDINGS[b].interior.find(i => i.id === item)?.name ?? '设备';
     const order = s.buildOrders.find(o => o.b === b && o.kind === 'interior' && o.item === item);
     if (order) {
-      return { text: `正在装${part}`, progress: orderProgress(order), act: null, blocked: orderWaiting(order) ? '施工等料' : '', focus: orderFocus(order) };
+      return { text: `正在装${part}`, progress: orderProgress(order), eta: orderEtaText(s, order, drift), act: null, blocked: orderWaiting(order) ? '施工等料' : '', focus: orderFocus(order) };
     }
     const idx = s.buildings[b].findIndex(inst => !inst.interior[item]);
     if (idx < 0) return BLANK;
@@ -222,13 +246,18 @@ const STAGES: readonly Stage[] = [
     id: 'logs',
     goal: '攒木头',
     done: s => firstHouseOrdered(s) || resOf(s, 'log') >= LOGS_FOR_HOUSE,
-    view: s => ({
-      text: `等仓库攒到 ${LOGS_FOR_HOUSE} 原木（现在 ${Math.floor(resOf(s, 'log'))}）`,
-      progress: Math.min(1, resOf(s, 'log') / LOGS_FOR_HOUSE),
-      act: null,
-      blocked: '',
-      focus: { kind: 'building', b: 'warehouse', idx: 0 },
-    }),
+    view: (s, drift) => {
+      const rate = drift.log ?? 0;
+      return {
+        text: `等仓库攒到 ${LOGS_FOR_HOUSE} 原木（现在 ${Math.floor(resOf(s, 'log'))}）`,
+        progress: Math.min(1, resOf(s, 'log') / LOGS_FOR_HOUSE),
+        // 原木在进才说还要多久；不进或往外流就只报数
+        eta: rate > EPS ? aboutHours((LOGS_FOR_HOUSE - resOf(s, 'log')) / rate) : '',
+        act: null,
+        blocked: '',
+        focus: { kind: 'building', b: 'warehouse', idx: 0 },
+      };
+    },
   },
   buildStage('house', '有空床位，移民才来投', 'house'),
   orgStage('farming', '农作物入药、纺线，也是烧炭的料', 'farming_crew'),
@@ -262,11 +291,12 @@ const STAGES: readonly Stage[] = [
   },
 ];
 
-/** 此刻该做的下一件事；一路走到第一把铁剑之后返回 null（之后看 tips） */
-export function advise(s: GameState): Step | null {
+/** 此刻该做的下一件事；一路走到第一把铁剑之后返回 null（之后看 tips）。
+    drift＝各料近期每时的库存涨落（界面从采样里量出来），估计"还要等多久"时把等料算进去 */
+export function advise(s: GameState, drift: Drift = {}): Step | null {
   for (const st of STAGES) {
     if (st.done(s)) continue;
-    const step: Step = { id: st.id, goal: st.goal, ...st.view(s) };
+    const step: Step = { id: st.id, goal: st.goal, eta: '', ...st.view(s, drift) };
     // 能照做、或者被别的事卡住的，照原样给；只能等的（施工、筹建在读条）先看有没有闲人可派
     return step.act || step.blocked ? step : staffFirst(s, step);
   }
@@ -283,6 +313,7 @@ function staffFirst(s: GameState, wait: Step): Step {
     goal: '把手头闲着的人派上工',
     text: idle > 0 ? `${idle} 个人没活干，先派到缺人的岗位上` : '有空着的岗位，调整一下人手',
     progress: null,
+    eta: '',
     act: { kind: 'staff' },
     blocked: '',
     focus: null,

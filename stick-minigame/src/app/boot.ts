@@ -40,7 +40,7 @@ export interface Snapshot {
   orders: number;
   res: Record<string, number>;
   /** 下一步：顾问此刻给的活 */
-  step: { goal: string; text: string; act: string | null; blocked: string; progress: number | null } | null;
+  step: { goal: string; text: string; act: string | null; blocked: string; progress: number | null; eta: string } | null;
   /** 此刻的提示（id） */
   tips: string[];
   tab: TabId;
@@ -95,7 +95,7 @@ export function bootGame(root: HTMLElement, o: BootOpts): GameHandle {
       buildings: Object.fromEntries(BUILDING_IDS.map(b => [b, s.buildings[b].length])),
       orders: s.buildOrders.length,
       res: Object.fromEntries(ITEM_IDS.map(id => [id, Math.floor(resOf(s, id) * 10) / 10])),
-      step: step ? { goal: step.goal, text: step.text, act: step.act?.kind ?? null, blocked: step.blocked, progress: step.progress } : null,
+      step: step ? { goal: step.goal, text: step.text, act: step.act?.kind ?? null, blocked: step.blocked, progress: step.progress, eta: step.eta } : null,
       tips: m?.tips.map(t => t.id) ?? [],
       tab: shell.tab,
       sheet: shell.sheet?.kind ?? null,

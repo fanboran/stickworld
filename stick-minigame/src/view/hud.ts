@@ -6,6 +6,7 @@ import { BUILDINGS, BUILDING_IDS, type BuildingId } from '../core/catalog/buildi
 import { ITEMS, ITEM_IDS, type ItemId } from '../core/catalog/items';
 import { ORGS, ORG_TPL_IDS, type OrgTplId } from '../core/catalog/orgs';
 import { planTotal, buildBlocked } from '../core/sim/plan';
+import { etaText, orderEta } from '../core/sim/eta';
 import { advise, tips, orgLink, pickSide, advisorSpare } from '../core/guide/advisor';
 import { catRoom, housingCap, liveOrgs, resOf } from '../core/org/base';
 import { idlePeople, personById } from '../core/org/people';
@@ -24,6 +25,8 @@ import { orderPhase, orderProgress, orderWaiting } from './spots';
 const ALWAYS: ItemId[] = ['log', 'iron_ore', 'crop'];
 /** 流速回看多少时 */
 const RATE_WINDOW = 12;
+/** 估"还要等多久"回看多少时：比流速的长一倍，料是成批到的 */
+const ETA_WINDOW = 24;
 const SPEEDS: readonly number[] = [1, 2, 3];
 const TABS: { id: TabId; name: string; why: string }[] = [
   { id: 'town', name: '城镇', why: '' },
@@ -110,17 +113,24 @@ export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
     const snap: Record<string, number> = {};
     for (const id of ITEM_IDS) snap[id] = resOf(s, id);
     tr.samples.push({ t: s.hours, res: snap });
-    while (tr.samples.length > RATE_WINDOW + 2) tr.samples.shift();
+    while (tr.samples.length > ETA_WINDOW + 2) tr.samples.shift();
   }
   const resources = ITEM_IDS.filter(id => ALWAYS.includes(id) || tr.seen.has(id)).map(id => {
     const amount = resOf(s, id);
     if (amount > 0.05) tr.seen.add(id);
     const cap = capOf(s, id);
-    const old = tr.samples[0];
+    const old = tr.samples.find(x => s.hours - x.t <= RATE_WINDOW) ?? tr.samples[0];
     const span = old ? s.hours - old.t : 0;
     return { id, name: ITEMS[id].name, amount, rate: old && span > 0.5 ? (amount - (old.res[id] ?? 0)) / span : 0, cap, full: cap !== null && amount >= cap - 0.5 };
   });
   const order = s.buildOrders[0];
+  // 各料每时的库存涨落，回看 ETA_WINDOW：估"还要等多久"时把等料算进去。料是成批到的，窗口短了估计乱跳
+  const base = tr.samples[0];
+  const span = base ? s.hours - base.t : 0;
+  const drift: Partial<Record<ItemId, number>> = {};
+  if (base && span > 0.5) for (const id of ITEM_IDS) drift[id] = (resOf(s, id) - (base.res[id] ?? 0)) / span;
+  // 队头这张单还要等多久（施工浮条上写）
+  const headEta = order ? orderEta(s, o => o === order, drift) : null;
   const warnTips = tips(s).filter(t => t.cls === 'warn').length;
   const tabs: TabChip[] = TABS.map(t => {
     const unlocked = tabUnlocked(s, t.id);
@@ -131,7 +141,7 @@ export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
     pop: { now: Object.keys(s.people).length, cap: housingCap(s), idle: idlePeople(s).length },
     speed: tr.speed,
     speeds: SPEEDS,
-    step: advise(s),
+    step: advise(s, drift),
     tips: tips(s),
     feed: s.feed.slice(-6).reverse(),
     tabs,
@@ -143,6 +153,7 @@ export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
           progress: orderProgress(order),
           waiting: orderWaiting(order),
           queued: s.buildOrders.length - 1,
+          eta: headEta ? etaText(headEta) : '',
         }
       : null,
     clock: { day: Math.floor(s.hours / 24) + 1, hour: (7 + Math.floor(s.hours)) % 24 },

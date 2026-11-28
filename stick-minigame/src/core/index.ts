@@ -31,6 +31,8 @@ export { isMilitaryOrg, staffOnce } from './sim/hr';
 export { intakeOn } from './sim/notify';
 export { tick, advance, TICK_H } from './sim/tick';
 export { buildBlocked, planShell, planFloor, planInterior, planTotal, BUILDABLE } from './sim/plan';
+export { orderEta, etaText, aboutHours } from './sim/eta';
+export type { Eta } from './sim/eta';
 export { decodeGoal, encodeGoal, nextTopic } from './sim/learning';
 export { dispatch } from './api/dispatch';
 export { RECOMMENDED_JOBS, type Job } from './guide/jobs';

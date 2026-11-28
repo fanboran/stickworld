@@ -107,6 +107,7 @@ const mod: DemoModule = {
       state: () => handle.game.s,
       sheet: () => handle.shell.sheet,
       focus: (f: Parameters<typeof handle.shell.bridge.focus>[0]) => handle.shell.bridge.focus(f),
+      command: (cmd: Parameters<typeof handle.shell.bridge.command>[0]) => handle.shell.bridge.command(cmd),
       tap: (id: string) => uiTap(handle, id),
       rectOf: (id: string) => handle.ui.rectOf(id),
       hits: () => handle.ui.ids(),

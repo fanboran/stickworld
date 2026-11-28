@@ -12,6 +12,8 @@ import { KIT } from '@/ui/draw/theme';
 import { sketchBox } from '@/ui/draw/sketch';
 import { vflow, type VFlow } from '@/ui/layout/flow';
 import type { BuildCard, BuildingSheet } from '@/view/contracts';
+import type { ArmyView } from '@/core/sim/army';
+import type { ArmyLast } from '@/core/state/types';
 import type { SheetModel } from '../ports';
 import type { Bridge } from '../shell';
 import { BUILDING_ICON, itemIcon, orgIcon } from './icons';
@@ -244,6 +246,107 @@ function placeholder(ui: Ui, p: Extract<SheetModel, { kind: 'placeholder' }>, br
   return f.cursor;
 }
 
+/** 军备页：编制、编班/配装/复员、出征试炼与各班名单 */
+function armyBody(ui: Ui, a: ArmyView, br: Bridge, body: Rect, paint: boolean): number {
+  const ctx = ui.ctx;
+  const f = vflow({ x: 0, y: 6, w: body.w, h: 1e5 }, 8);
+  const r0 = f.row(30);
+  if (paint) {
+    drawText(ctx, `${a.squads.length} 个班 · ${a.total} 人 · 有兵器 ${a.armed}${a.injured ? ` · 伤 ${a.injured}` : ''}`, 0, r0.y + 15, { size: 15, color: COLOR.text, bold: true }, ui.dpr);
+    if (a.train) drawText(ctx, `训练 Lv.${a.train.lv}`, r0.w, r0.y + 15, { size: 12, color: COLOR.textDim, align: 'right' }, ui.dpr);
+  }
+  if (!a.has) {
+    const rw = f.row(66);
+    if (paint) ui.label(rw, a.why, { size: 13, color: COLOR.warn, maxLines: 3 });
+    return f.cursor;
+  }
+  const rb = f.row(46);
+  if (paint) {
+    const w = (rb.w - 12) / 3;
+    if (ui.button('army.muster', { x: rb.x, y: rb.y, w, h: rb.h }, '编班', { kind: 'accent', glyph: 'plus', size: 14, disabled: !a.canMuster, reason: a.total ? '待业的人都编进去了——从岗位上撤人，或等移民' : '没有待业者——先从岗位上撤人，或等移民' })) br.command({ type: 'army.muster' });
+    if (ui.button('army.equip', { x: rb.x + w + 6, y: rb.y, w, h: rb.h }, '配装', { kind: 'normal', glyph: 'check', size: 14, disabled: !a.canEquip, reason: '仓库里没有剑、矛、弓——先让锻造坊打些' })) br.command({ type: 'army.equip' });
+    if (ui.button('army.release', { x: rb.x + (w + 6) * 2, y: rb.y, w, h: rb.h }, '复员', { kind: 'danger', size: 14, disabled: !a.total, reason: '班里还没有人' })) br.command({ type: 'army.release' });
+  }
+  const re = f.row(58);
+  if (paint) {
+    if (ui.button('army.trial', re, '出征试炼 · 山贼营地（4 人）', { kind: 'primary', glyph: 'flag', size: 15, disabled: !a.canTrial, reason: '没有能上阵的兵——伤员要养好，或先编班' })) br.armyTrial();
+  }
+  const rn = f.row(20);
+  if (paint) ui.label(rn, '山贼：四个拿农具的匪兵；打赢有铁、粮与一把剑', { size: 12, color: COLOR.textDim, maxLines: 1 });
+  for (const q of a.squads) {
+    section(ui, f, q.name, `班长 ${q.leader}`, paint);
+    for (const p of q.soldiers) {
+      const r = f.row(42);
+      if (paint) {
+        const gear = [p.weapon, p.shield ? '盾' : '', p.armor, p.helm ? '盔' : ''].filter(Boolean).join(' · ');
+        ui.row(`army.s.${p.pid}`, r, {
+          title: p.name,
+          sub: gear,
+          value: p.injured ? `伤 ${p.injured} 时` : '',
+          tone: p.injured ? 'warn' : 'dim',
+          static: true,
+        });
+      }
+    }
+  }
+  if (a.last) {
+    section(ui, f, '上次战报', a.last.won ? '打赢了' : '没打下来', paint);
+    const r = f.row(44);
+    if (paint) ui.label(r, `${a.last.title} · ${a.last.ours.filter(o => o.outcome === 'dead').length} 人阵亡 · ${a.last.duration.toFixed(1)} 秒`, { size: 13, color: a.last.won ? COLOR.success : COLOR.danger, maxLines: 2 });
+  }
+  return f.cursor;
+}
+
+/** 战报：一眼看懂输赢、折了谁、带回什么 */
+function battleBody(ui: Ui, rep: ArmyLast, br: Bridge, body: Rect, paint: boolean): number {
+  const ctx = ui.ctx;
+  const f = vflow({ x: 0, y: 6, w: body.w, h: 1e5 }, 8);
+  const r0 = f.row(92);
+  if (paint) {
+    drawText(ctx, rep.won ? '胜' : '败', body.w / 2, r0.y + 38, { size: 46, color: rep.won ? COLOR.success : COLOR.danger, bold: true, align: 'center' }, ui.dpr);
+    drawText(ctx, `${rep.title} · 用了 ${rep.duration.toFixed(1)} 秒`, body.w / 2, r0.y + 76, { size: 13, color: COLOR.textDim, align: 'center' }, ui.dpr);
+  }
+  const dead = rep.ours.filter(o => o.outcome === 'dead');
+  const hurt = rep.ours.filter(o => o.outcome === 'departed');
+  const enemyDead = rep.theirs.filter(o => o.outcome === 'dead');
+  section(ui, f, '我方', `${rep.ours.length - dead.length - hurt.length}/${rep.ours.length} 人还在${rep.commander ? `（含指挥官${rep.commander}）` : ''}`, paint);
+  if (dead.length) {
+    const r = f.row(34);
+    if (paint) ui.label(r, `阵亡：${dead.map(o => o.name).join('、')}`, { size: 13, color: COLOR.danger, maxLines: 2 });
+  }
+  if (hurt.length) {
+    const r = f.row(30);
+    if (paint) ui.label(r, `挂彩离场：${hurt.map(o => o.name).join('、')}`, { size: 12, color: COLOR.warn, maxLines: 2 });
+  }
+  if (!dead.length && !hurt.length) {
+    const r = f.row(28);
+    if (paint) ui.label(r, '一个没折，全须全尾回来了', { size: 13, color: COLOR.success });
+  }
+  const enemyFled = rep.theirs.filter(o => o.outcome !== 'dead').length;
+  section(ui, f, '敌方', `歼敌 ${enemyDead.length} 人${enemyFled ? ` · 逃 ${enemyFled}` : ''}`, paint);
+  if (rep.loot.length) {
+    section(ui, f, '战利品', '已入库', paint);
+    for (const l of rep.loot) {
+      const r = f.row(40);
+      if (paint) {
+        drawIcon(ctx, itemIcon(l.id), { x: r.x, y: r.y + 9, w: 22, h: 22 }, ui.seedOf(`loot.${l.id}`));
+        drawText(ctx, l.name, r.x + 30, r.y + 20, { size: 14, color: COLOR.text }, ui.dpr);
+        drawText(ctx, `+${l.amount}`, r.x + r.w, r.y + 20, { size: 15, color: COLOR.success, bold: true, align: 'right' }, ui.dpr);
+      }
+    }
+  }
+  if (rep.notes.length) {
+    section(ui, f, '战报', '', paint);
+    for (const n of rep.notes) {
+      const r = f.row(30);
+      if (paint) ui.label(r, n, { size: 12, color: COLOR.textDim, maxLines: 2 });
+    }
+  }
+  const rb = f.row(48);
+  if (paint && ui.button('army.back', rb, '继续', { kind: 'primary' })) br.closeSheet();
+  return f.cursor;
+}
+
 /** 画抽屉。组织页与仓库页是整页面板（见 pages.ts），不从这里走 */
 export function drawSheet(ui: Ui, sheet: SheetModel, o: ShellOpts, br: Bridge): void {
   if (sheet.kind === 'buildMenu') shell(ui, o, '建造', '房屋', (body, paint) => buildMenu(ui, sheet.cards, br, body, paint));
@@ -252,4 +355,6 @@ export function drawSheet(ui: Ui, sheet: SheetModel, o: ShellOpts, br: Bridge): 
     const at = sh.key.indexOf('#');
     shell(ui, o, sh.name, at > 0 ? BUILDING_ICON[sh.key.slice(0, at) as BuildingId] : 'plus', (body, paint) => buildingBody(ui, sh, br, body, paint));
   } else if (sheet.kind === 'placeholder') shell(ui, o, sheet.title, '旗帜', (body, paint) => placeholder(ui, sheet, br, body, paint));
+  else if (sheet.kind === 'army') shell(ui, o, '军备', '战鼓', (body, paint) => armyBody(ui, sheet.sheet, br, body, paint));
+  else if (sheet.kind === 'battle') shell(ui, o, '战报', '旗帜', (body, paint) => battleBody(ui, sheet.report, br, body, paint));
 }

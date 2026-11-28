@@ -3,7 +3,7 @@
    把指针事件分家（界面上有控件就归界面，否则当作场景手势）；实现界面回调用的桥（照做、聚焦、切页签、关抽屉、提示）。
    它不认识画布怎么建：场景与界面由各自的适配器创建后作为"端口"交进来；rAF 与 DOM 监听可以注入，测试里无头跑。 */
 
-import { dispatch, personById, tabUnlocked, type Act, type Command, type Focus, type HandOut, type Result, type TabId } from '../core';
+import { armyView, dispatch, personById, runTrial, tabUnlocked, type Act, type Command, type Focus, type HandOut, type Result, type TabId } from '../core';
 import type { Platform } from '../platform/types';
 import { buildHud, buildMenu, buildingSheet, orgCards, warehouseRows } from '../view/hud';
 import { buildTownView } from '../view/townView';
@@ -26,6 +26,8 @@ export interface Bridge {
   command(cmd: Command): Result;
   /** 搭把手：施工浮条上的按钮与街上工地都走这里；成了扬尘、轻震、敲一记，没成把原因弹出来 */
   help(): HandOut & { key: string; vol: number };
+  /** 出征试炼：无头打完，打开战报；没打成弹原因 */
+  armyTrial(): Result;
   /** 打开建造菜单（不动镜头） */
   buildMenu(): void;
   /** 删档重开 */
@@ -54,6 +56,9 @@ const DONE_TEXT: Partial<Record<Command['type'], string>> = {
   'person.pull': '已撤下',
   'train.set': '训练目标已定',
   'research.topic': '研究课题已定',
+  'army.muster': '编进常备军了',
+  'army.equip': '从仓库配了装',
+  'army.release': '兵已复员回城',
 };
 
 /** 页签中文名（锁定提示用） */
@@ -92,7 +97,8 @@ export class Shell {
       },
       tab: id => this.openTab(id),
       closeSheet: () => {
-        this.sheet = null;
+        // 战报关了回军备页：玩家刚打完，下一眼该看编制与下一仗
+        this.sheet = this.sheet?.kind === 'battle' ? { kind: 'army', sheet: armyView(this.parts.game.s) } : null;
       },
       toast: (text, cls) => this.parts.game.toast(text, cls),
       boost: () => this.parts.game.watchBoost(),
@@ -109,6 +115,14 @@ export class Shell {
         const r = this.parts.game.help();
         if (r.ok) this.parts.scene.dust?.(r.key);
         else if (r.why) this.parts.game.toast(r.why, 'bad');
+        return r;
+      },
+      armyTrial: () => {
+        const r = runTrial(this.parts.game.s);
+        if (r.ok && r.report) {
+          this.sheet = { kind: 'battle', report: r.report };
+          this.parts.platform.vibrate(r.report.won ? 40 : 20);
+        } else if (!r.ok) this.parts.game.toast(r.why, 'bad');
         return r;
       },
       reset: () => {
@@ -220,6 +234,8 @@ export class Shell {
       this.sheet = { kind: 'org', orgs: orgCards(s, cur.prefer), prefer: cur.prefer };
     } else if (cur.kind === 'warehouse') {
       this.sheet = { kind: 'warehouse', rows: warehouseRows(s) };
+    } else if (cur.kind === 'army') {
+      this.sheet = { kind: 'army', sheet: armyView(s) };
     }
   }
 
@@ -242,6 +258,7 @@ export class Shell {
     if (id === 'town') this.sheet = null;
     else if (id === 'org') this.sheet = { kind: 'org', orgs: orgCards(s) };
     else if (id === 'warehouse') this.sheet = { kind: 'warehouse', rows: warehouseRows(s) };
+    else if (id === 'army') this.sheet = { kind: 'army', sheet: armyView(s) };
     else this.sheet = { kind: 'placeholder', title: TAB_NAME[id], text: '这一页还在施工队手里，下一版见。' };
   }
 

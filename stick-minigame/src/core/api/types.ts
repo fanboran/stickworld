@@ -27,4 +27,8 @@ export type Command =
   | { type: 'policy.intake'; item: ItemId; on: boolean }
   | { type: 'policy.accepts'; item: ItemId; on: boolean }
   | { type: 'train.set'; org: number; goal: string }
-  | { type: 'research.topic'; org: number; topic: string };
+  | { type: 'research.topic'; org: number; topic: string }
+  | { type: 'army.muster' }
+  | { type: 'army.equip' }
+  | { type: 'army.release' }
+  | { type: 'army.trial' };

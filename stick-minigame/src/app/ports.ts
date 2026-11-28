@@ -3,6 +3,8 @@
 
 import type { BuildingId } from '../core/catalog/buildings';
 import type { BuildCard, BuildingSheet, HudModel, OfflineReport, OrgCard, TownView, WarehouseRow } from '../view/contracts';
+import type { ArmyView } from '../core/sim/army';
+import type { ArmyLast } from '../core/state/types';
 
 /** 城镇场景：只收数据与镜头指令，自己不监听指针 */
 export interface ScenePort {
@@ -36,6 +38,9 @@ export type SheetModel =
   | { kind: 'buildMenu'; cards: BuildCard[]; prefer?: BuildingId }
   | { kind: 'org'; orgs: OrgCard[]; prefer?: number }
   | { kind: 'warehouse'; rows: WarehouseRow[] }
+  | { kind: 'army'; sheet: ArmyView }
+  /** 刚打完的一仗：战报压在所有东西上面 */
+  | { kind: 'battle'; report: ArmyLast }
   | { kind: 'placeholder'; title: string; text: string }
   | { kind: 'offline'; report: OfflineReport };
 

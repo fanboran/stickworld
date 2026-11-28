@@ -136,6 +136,31 @@ export interface FeedItem {
 export interface ArmyState {
   /** 已动员的人员 */
   mobilized: number[];
+  /** 最近一场仗的战报（小游戏当前只有一处试炼）；没打过为 null */
+  last?: ArmyLast | null;
+}
+
+/** 一个兵在这一仗里的去向与战绩 */
+export interface ArmyOutcome {
+  name: string;
+  outcome: 'alive' | 'dead' | 'departed';
+  kills: number;
+}
+
+/** 战后战报——给界面看的一张小卡 */
+export interface ArmyLast {
+  won: boolean;
+  title: string;
+  /** 开打的游戏时 */
+  at: number;
+  /** 打了多少秒（战斗内部时间） */
+  duration: number;
+  /** 带队的指挥官（在编的军事岗；没有为 undefined） */
+  commander?: string;
+  ours: ArmyOutcome[];
+  theirs: ArmyOutcome[];
+  loot: { id: ItemId; name: string; amount: number }[];
+  notes: string[];
 }
 
 /** 世界层（势力版图/节点/远征）自由结构——由 world 模块自己解释 */

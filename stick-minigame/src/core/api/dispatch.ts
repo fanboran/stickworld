@@ -6,6 +6,7 @@ import type { Command } from './types';
 import { orgCmd } from './org';
 import { buildCmd } from './build';
 import { policyCmd } from './policy';
+import { armyCmd } from './army';
 
 export function dispatch(s: GameState, cmd: Command): Result {
   switch (cmd.type) {
@@ -28,6 +29,11 @@ export function dispatch(s: GameState, cmd: Command): Result {
     case 'train.set':
     case 'research.topic':
       return policyCmd(s, cmd);
+    case 'army.muster':
+    case 'army.equip':
+    case 'army.release':
+    case 'army.trial':
+      return armyCmd(s, cmd);
     default:
       return fail(`未知指令：${String((cmd as Command).type)}`);
   }

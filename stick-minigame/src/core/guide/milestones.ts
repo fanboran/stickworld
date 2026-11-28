@@ -79,6 +79,7 @@ export const MILESTONES: readonly Milestone[] = [
   { id: 'sword_5', title: '武装起来', blurb: '锻造坊打出五把铁剑', how: '铁矿和木炭管够，锻造坊就不停锤', done: s => peak(s, 'sword') >= 5, progress: s => peakOf(s, 'sword') / 5 },
   { id: 'second_camp', title: '双林场', blurb: '两座伐木小屋同时出木', how: '木头不够用：再盖一座伐木小屋，在里面再成立一支伐木队', done: s => s.buildings.lumber_camp.length >= 2 },
   { id: 'first_army', title: '常备军成军', blurb: '兵营里有了第一支常备军', how: '攒下五十农作物、备两把铁剑，盖一座兵营，在里面成立常备军', done: s => hasOrgs(s, 'army') },
+  { id: 'first_victory', title: '第一场胜仗', blurb: '带着常备军打下第一处山贼营地', how: '在军备页编班、配装，点「出征试炼」打赢山贼', done: s => !!s.army.last?.won },
   { id: 'pop_40', title: '人丁兴旺', blurb: '人口到了四十', how: MORE_HOUSES, done: s => population(s) >= 40, progress: s => population(s) / 40 },
   { id: 'town_15', title: '两条街', blurb: '城里有了十五座建筑', how: BUILD_MORE, done: s => ownBuildings(s) + 2 >= 15, progress: s => (ownBuildings(s) + 2) / 15 },
   { id: 'wood_shop', title: '木器坊开张', blurb: '长矛、木弓、木盾从这里出来', how: '盖一座木工房，在里面成立木器坊', done: s => hasOrgs(s, 'woodshop') },

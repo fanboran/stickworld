@@ -3,7 +3,7 @@
 
 设计依据：docs/技术/架构/建筑管线/块组合装配器.md §2.4（配方）、
 docs/设计/系统/19-建筑规制与模块化拼接.md §六（等级规则表）。
-本文件是纯数据，不含逻辑；RECIPES 现填有十个功能配方（parts 由 compose.anchor_parts
+本文件是纯数据，不含逻辑；RECIPES 现填有十个功能配方与五个公建配方（parts 由 compose.anchor_parts
 读成部件挂点表）。
 
 等级（`level`）与开间数（`bays`、`ground`）
@@ -202,5 +202,104 @@ RECIPES = {
         ],
         parts=[dict(part="pilasters", on="main"),
                dict(part="flag", on="main")],
+    ),
+    # ── 公建（R4·S4；19 §六「公共」：7~14 开间、柱廊门厅、可用钟楼 / 穹顶；取形见 19 §十四）──
+    # 主块一律 7 开间、正门在第 3 间；翼楼写定值（左右对称），材质跟主块（"main"）。
+    # 市政厅：主体 + 两翼 + front 柱廊门厅 + crown 钟楼（旗 / 钟）+ 大门拱
+    "town_hall": dict(
+        name="town_hall",
+        level="R4",
+        size="S4",
+        opening="door_win",
+        blocks=[
+            dict(material=("stone", "brick"), bays=7, bay_cells=7, storeys=(3, 4), roof=("eave", "gable"),
+                 ground={7: ["win", "win", "win", "door", "win", "win", "win"]}),
+            dict(material="main", role="wing", rel="abut", side="left", bays=3, storeys=2, roof="eave",
+                 ground={3: ["win", "win", "win"]}),
+            dict(material="main", role="wing", rel="abut", side="right", bays=3, storeys=2, roof="eave",
+                 ground={3: ["win", "win", "win"]}),
+            dict(material="wood", role="porch", rel="front", bays=1, storeys=1, roof="shed",
+                 ground={1: ["door"]}, bay=3),
+            dict(material="main", role="tower", rel="crown", bays=1, storeys=(2, 3), roof="eave",
+                 ground={1: ["win"]}),
+        ],
+        parts=[dict(part="pilasters", on="main", count=6),
+               dict(part="flag", on="tower"),
+               dict(part="clock", on="tower"),
+               dict(part="arch", on="main", at="door")],
+    ),
+    # 学院：主体 + 两翼 + front 柱廊门厅 + crown 塔（圆顶）
+    "academy": dict(
+        name="academy",
+        level="R4",
+        size="S4",
+        opening="door_win",
+        blocks=[
+            dict(material=("stone", "brick"), bays=7, bay_cells=7, storeys=3, roof="eave",
+                 ground={7: ["win", "win", "win", "door", "win", "win", "win"]}),
+            dict(material="main", role="wing", rel="abut", side="left", bays=2, storeys=2, roof="eave",
+                 ground={2: ["win", "win"]}),
+            dict(material="main", role="wing", rel="abut", side="right", bays=2, storeys=2, roof="eave",
+                 ground={2: ["win", "win"]}),
+            dict(material="wood", role="porch", rel="front", bays=1, storeys=1, roof="shed",
+                 ground={1: ["door"]}, bay=3),
+            dict(material="main", role="tower", rel="crown", bays=1, storeys=2, roof="eave",
+                 ground={1: ["win"]}),
+        ],
+        parts=[dict(part="pilasters", on="main", count=6),
+               dict(part="dome", on="tower")],
+    ),
+    # 兵营：主体 + 两翼，正中一间车马门，屋脊一面旗
+    "barracks": dict(
+        name="barracks",
+        level="R4",
+        size="S4",
+        opening="gate",
+        blocks=[
+            dict(material=("stone", "brick"), bays=7, bay_cells=7, storeys=3, roof="eave",
+                 ground={7: ["win", "win", "win", "gate", "win", "win", "win"]}),
+            dict(material="main", role="wing", rel="abut", side="left", bays=2, storeys=2, roof="eave",
+                 ground={2: ["win", "win"]}),
+            dict(material="main", role="wing", rel="abut", side="right", bays=2, storeys=2, roof="eave",
+                 ground={2: ["win", "win"]}),
+        ],
+        parts=[dict(part="flag", on="main")],
+    ),
+    # 小教堂（罗曼式，R4 才许用钟楼）：7 开间石造 + 贴在右侧的 4 层钟楼（底层是门）
+    "chapel": dict(
+        name="chapel",
+        level="R4",
+        size="S4",
+        opening="door_win",
+        blocks=[
+            dict(material="stone", bays=7, bay_cells=8, storeys=3, roof="gable",
+                 ground={7: ["win", "win", "win", "door", "win", "win", "win"]}),
+            dict(material="main", role="tower", rel="abut", side="right", bays=1, bay_cells=8, storeys=4,
+                 roof="eave", ground={1: ["door"]}),
+        ],
+        parts=[dict(part="arch", on="main", at="door"),
+               dict(part="bell", on="tower"),
+               dict(part="pilasters", on="main")],
+    ),
+    # 大教堂（R5·S5；「主体 14+」）：17 开间石造中殿 + 西端塔（仪典大门）+ attach 横厅 + crown 交叉塔
+    "cathedral": dict(
+        name="cathedral",
+        level="R5",
+        size="S5",
+        opening="door_win",
+        blocks=[
+            dict(material="stone", bays=17, bay_cells=8, storeys=4, roof="gable",
+                 ground={17: ["win"] * 8 + ["door"] + ["win"] * 8}),
+            dict(material="main", role="tower", rel="abut", side="left", bays=1, bay_cells=8, storeys=4,
+                 roof="eave", ground={1: ["gate"]}),
+            dict(material="main", role="transept", rel="attach", align="center", bays=3, bay_cells=8,
+                 storeys=3, roof="gable", ground={3: ["win", "win", "win"]}),
+            dict(material="main", role="tower", rel="crown", bays=1, bay_cells=8, storeys=2, roof="eave",
+                 ground={1: ["win"]}),
+        ],
+        parts=[dict(part="arch", on="main", at="door"),
+               dict(part="arch", on="tower", at="gate"),
+               dict(part="dome", on="tower"),
+               dict(part="pilasters", on="main", count=8)],
     ),
 }

@@ -33,14 +33,20 @@ static func item_id_for(resource_id: StringName) -> StringName:
 	return &""
 
 
-## 武器类型 → 玩家可用武器 def（对齐 WeaponMount.WeaponType 枚举序 0-5；
-## MERIC=5 祭司专用不开放装备故无映射。死亡遗物生成/兵种武器物品化消费）
+## 武器类型 → 玩家可用武器 def（对齐 WeaponMount.WeaponType 枚举序 0-4 / 7-11；
+## MERIC=5 祭司专用不开放装备、NONE=6 徒手，故无映射。死亡遗物生成/兵种武器
+## 物品化/个体 loadout 回填消费）
 const WEAPON_ITEM_BY_TYPE: Dictionary = {
 	0: &"wpn_sword_001",
 	1: &"wpn_spear_001",
 	2: &"wpn_bow_001",
 	3: &"wpn_pickaxe_001",
 	4: &"wpn_staff_001",
+	7: &"wpn_axe_001",
+	8: &"wpn_hammer_001",
+	9: &"wpn_halberd_001",
+	10: &"wpn_crossbow_001",
+	11: &"wpn_sling_001",
 }
 
 ## 经济产线装备货物 → ItemDef（跨域唯一翻译表）：经济台账按货物 float 记账、
@@ -50,6 +56,14 @@ const GEAR_ITEM_BY_GOODS: Dictionary = {
 	&"iron_sword": &"wpn_sword_001",
 	&"iron_spear": &"wpn_spear_001",
 	&"wood_bow": &"wpn_bow_001",
+	# 战斗线五类新武器（EU-8b 产线货物）：斧/锤/戟出锻造坊，弩/投石索出木器坊。
+	# 货物是经济台账的 float 记账单位，条目是个体实例化的落点；补在这里后
+	# 品质台账（SimGearQuality.is_gear）与库存页自动认新货物。
+	&"iron_axe": &"wpn_axe_001",
+	&"iron_hammer": &"wpn_hammer_001",
+	&"iron_halberd": &"wpn_halberd_001",
+	&"wood_crossbow": &"wpn_crossbow_001",
+	&"rope_sling": &"wpn_sling_001",
 	&"wood_shield": &"shd_wood_001",
 	# 护甲四档（军械坊出品）：货物 → 胸甲条目，材质档经 ItemDef.stats["armor_tier"]
 	# 绑定（1 布/2 皮/3 锁子/4 板），词表见 docs/技术/架构/数据与契约/装备材质与生产链契约.md
@@ -74,6 +88,20 @@ static func goods_id_for_item(def_id: Variant) -> StringName:
 		if String(GEAR_ITEM_BY_GOODS[key]) == String(def_id):
 			return key
 	return &""
+
+
+## 经济货物 id → WeaponMount 武器类型（经 ItemDef.weapon_type 取；该字段是
+## 武器身份的单一真相源，货物侧只翻译不改写）。非武器货物（材料/盾/护甲）、
+## 未登记货物、空 id 一律返回 -1——调用方按各自兜底处理（出库口 = 0 剑/默认档案）。
+## 三处旧硬翻（兵役桥 / 守军投影 / 守城投影）都走这里，新增武器货物不必再改分支。
+static func weapon_type_for_goods(goods_id: Variant) -> int:
+	var def_id: StringName = item_id_for_goods(goods_id)
+	if def_id == &"":
+		return -1
+	var d: ItemDef = ItemDB.get_def(def_id)
+	if d == null or d.category != ItemDef.Category.WEAPON:
+		return -1
+	return int(d.weapon_type)
 
 
 ## 护甲外观材质档（ItemDef.stats["armor_tier"] 的键与语义）：

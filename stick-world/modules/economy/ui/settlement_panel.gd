@@ -23,6 +23,7 @@ const Model := preload("res://modules/economy/ui/settlement_model.gd")
 const Header := preload("res://modules/economy/ui/settlement_header.gd")
 const TabStrip := preload("res://modules/economy/ui/settlement_tab_strip.gd")
 const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
+const Focus := preload("res://modules/economy/ui/settlement_focus.gd")
 ## 页签 id → 页面视图 {script, fill}。各页自带 build(panel, box)；fill = 页面自管滚动
 ## （整页撑满页面区，内部各栏各自滚动——控制台式分栏布局），否则走宿主的纵向滚动。
 const VIEWS := {
@@ -155,6 +156,11 @@ func focus_building(building_type: String, idx: int) -> void:
 	_tab_index = Gate.tab_index("build")
 	_tab_strip.set_current("build")
 	_rebuild("build", true)
+
+
+## 剖视图点设备 → 右栏产线配置滚到该工序行并短促高亮（选中 / 滚动 / 高亮的规则在 settlement_focus.gd）。
+func focus_step(org_id: String, step_id: String) -> void:
+	Focus.focus_step(self, org_id, step_id)
 
 
 # ───────────────────────── 刷新编排 ─────────────────────────

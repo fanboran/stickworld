@@ -86,10 +86,13 @@ func _input(event: InputEvent) -> void:
 
 ## 场景内是否存在应先于「回主页」处理 ESC 的界面
 func _has_local_escape_ui() -> bool:
-	# 可见 StickWindow（ESC 先关窗）
+	# 可见 StickWindow（ESC 先关窗）。按**类**认（is StickWindow），不按基类文件名：
+	# 业务窗口都是 StickWindow 的子类（聚落面板 settlement_panel.gd 等），
+	# 拿 resource_path.ends_with("stick_window.gd") 判会漏掉所有子类，ESC 被本单例
+	# 抢去弹「回主菜单」——O2 带窗出图时查到的「ESC 在进 GUI 前被吞」就是这个（O6a 查清）。
 	for w in get_tree().root.find_children("*", "Control", true, false):
-		var s: Script = w.get_script()
-		if s != null and s.resource_path.ends_with("stick_window.gd") and w.visible:
+		var c := w as Control
+		if c is StickWindow and c.is_visible_in_tree():
 			return true
 	# 模态栈开着（ESC 先逐层退栈）
 	for ms in get_tree().root.find_children("*", "UIModalStack", true, false):

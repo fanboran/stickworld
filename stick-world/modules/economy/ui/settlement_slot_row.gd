@@ -45,6 +45,11 @@ var panel: Control = null
 var org: Dictionary = {}
 var slot_name := ""
 var selected := false
+## 定位高亮强度（1 = 刚被剖视图点中，随时间淡出；只影响行底色，不动布局）
+var flash: float = 0.0:
+	set(value):
+		flash = value
+		queue_redraw()
 ## 工序槽行（产线配置用）：对应 org.steps 下标；-1 = 普通职能槽行
 var step_index := -1
 
@@ -86,6 +91,14 @@ func _sync_size() -> void:
 ## 点行（工装/测试与鼠标同路）：空槽任命，有人展开操作。
 func activate() -> void:
 	row_pressed.emit(String(org.get("id", "")), slot_name)
+
+
+## 短促高亮（剖视图点设备定位到这一行）：先亮住让视线移过来，再淡出；不占布局、不改选中态。
+func focus_flash() -> void:
+	flash = 1.0
+	var tw := create_tween()
+	tw.tween_interval(0.35)
+	tw.tween_property(self, "flash", 0.0, 0.9)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -175,6 +188,9 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(StickTokens.ACCENT, 0.12))
 	elif _hover:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(1.0, 1.0, 1.0, 0.06))
+	if flash > 0.001:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(StickTokens.ACCENT, 0.30 * flash))
+		draw_rect(Rect2(Vector2.ZERO, size), Color(StickTokens.ACCENT, 0.85 * flash), false, 1.5)
 	# ── 首行：类属细条 → ★ → 岗位名 → 在编数 → 状态文案 ──
 	var name_x := float(first["name_x"])
 	draw_rect(Rect2(Vector2(PAD_X, 10.0), Vector2(3.0, H1 - 20.0)),

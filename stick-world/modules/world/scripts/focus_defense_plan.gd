@@ -3,11 +3,14 @@ class_name FocusDefensePlan extends RefCounted
 ##
 ## 只回答「兵从哪来、站哪里、战后谁留谁走」这类可单测的规则：
 ##   - 攻方投影兵力 = 账本 staging garrison 合并后按上限裁剪（复用 core 纯算法）；
-##   - 经济常备军投影的武器 id → WeaponMount 武器枚举（与 GarrisonSpawner 同值表，
-##     world 侧不得反向依赖 units 的枚举，故持本地副本，两处语义同步）；
+##   - 经济常备军投影的武器 id → WeaponMount 武器枚举（货物经 ItemsAPI 翻译成
+##     ItemDef.weapon_type；world 侧不反向依赖 units 的枚举，只收整数）；
 ##   - 出生几何：攻方左缘 / 守方锚点或右缘，双方同深度带（复用出征入口口径）。
 ##
 ## 状态机与场景装配（spawn/开战/结算清理）在 FocusDefenseService 主文件。
+
+## 跨模块只经 api.gd（items 域 L1 的货物↔条目唯一翻译表）
+const ItemsAPI := preload("res://modules/items/api.gd")
 
 ## 攻方投影兵力上限（staging 可能多城合计 48；一屏战场以 20 为上限，
 ## 与观察场「一屏可见」口径一致，防卡顿与超长战斗）
@@ -22,22 +25,17 @@ const ATTACK_EDGE_INSET := 96.0
 ## 守军 fallback 布阵的右缘内缩距离（px；与 ConquestLauncher 同值）
 const DEFENDER_EDGE_INSET := 300.0
 
-## 经济常备军武器 id → WeaponMount.WeaponType（0=剑/1=矛/2=弓；同 GarrisonSpawner）
-const WEAPON_TYPE_BY_ID := {
-	"iron_sword": 0,
-	"iron_spear": 1,
-	"wood_bow": 2,
-}
-
-
 ## 攻方兵力投影（cities 为 WorldState.cities 同口径字典）
 static func attacker_force(cities: Dictionary, staging_ids: Array, cap: int = MAX_ATTACKERS) -> Dictionary:
 	return WorldWarLedgerFocus.compose_attack_force(cities, staging_ids, cap)
 
 
-## 经济人口 weapon 字段 → 武器枚举（未知/空 = 剑，与 settlement_military_service 兜底一致）
+## 经济人口 weapon 字段 → 武器枚举（未知/空/非武器 = 剑 0，与 settlement_military_service
+## 兜底一致）。翻译表归 ItemsAPI.weapon_type_for_goods（ItemDef.weapon_type 单一来源），
+## 新增武器货物只补条目与货物映射，本函数不必再改。
 static func weapon_type_for(weapon_id: String) -> int:
-	return int(WEAPON_TYPE_BY_ID.get(weapon_id, 0))
+	var wt: int = ItemsAPI.weapon_type_for_goods(weapon_id)
+	return wt if wt >= 0 else 0
 
 
 ## 攻方出生原点：左缘内缩、地面带垂直居中

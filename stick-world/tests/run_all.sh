@@ -103,9 +103,11 @@ INTEGRATION_SUITES=(
 	"tests/integration/test_economy_roundtrip.tscn"
 	"tests/integration/test_economy_work_presence.tscn"
 	"tests/integration/test_city_live.tscn"
+	"tests/integration/test_settlement_esc.tscn"
 	"tests/integration/test_anim_finished.tscn"
 	"tests/integration/test_equip_skin.tscn"
 	"tests/integration/test_item_quality.tscn"
+	"tests/integration/test_weapon_items_equip.tscn"
 	"tests/integration/test_settings_apply.tscn"
 	"tests/integration/test_notification_feed.tscn"
 	"tests/integration/test_debug_api.tscn"
@@ -165,6 +167,8 @@ declare -A SUITE_TIMEOUT=(
 	["tests/integration/test_formation_system_assembly.tscn"]=90
 	# 真 GameRoot 开机 + 两级筹建 + 民居落成触发主街重建（实测 38~43s 串行；给 boot 与争用余量）
 	["tests/integration/test_city_live.tscn"]=150
+	# 真 GameRoot 开机 + 筹建生产局 + ESC 逐级退四级 + 接管优先级（实测 ~30s 串行）
+	["tests/integration/test_settlement_esc.tscn"]=150
 	["tests/integration/test_tactical_orders.tscn"]=90
 	["tests/integration/test_debug_api.tscn"]=90
 	# 三次全链 save→load（每次含整图重载），boot 一次约 10s、每次读档换图数秒

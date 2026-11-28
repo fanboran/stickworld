@@ -191,8 +191,31 @@ static func prime() -> void   # 装配 priming：建单例挂存档订阅（boot
 - 玩家操作：`queue_shell/queue_floor/install_equipment/cancel_build/dismantle`
 - 组织：`start_org_task/put_best/put_person/pull_persons/disband_org/set_setting/set_intake`
 - 进程/兵役：`recruit_soldier/demobilize_soldiers/remove_person/found_settlement/apply_conquest_rewards`
+  （常备军出库：按 `SimGearIssue.WEAPON_ISSUE_ORDER` 的「有货武器环」轮转，第 n 个兵取第 n 项，
+  n = 征募前在役士兵数；货物 → 武器类型经 `ItemsAPI.weapon_type_for_goods()`，见 §三-C）
 - 账本支出：`spend_stock(goods_id, amount) -> float`（不足按现有量扣、返回实扣；死亡惩罚等玩家侧扣款出口）
 - 时间驱动：`_process` 读 `WorldState.game_time` 小时差（0.25h 步长，暂停/倍速自动）
+
+---
+
+## 三-C、物品域 `modules/items/api.gd`（L1：条目/容器/转移 + 经济译文表）
+
+> 物品定义（ItemDef/ItemDB）、容器（ItemContainer）、转移（ItemTransfer）是全项目公共底座，
+> 定义与容器的 API 直接用各 `class_name`（纯数据层无装配态）；本文件只放跨域契约。
+> 库存场景（玩家背包 / 区域仓储桥 / 尸体遗物 / 经济出库实例化）都是消费者，不各自造库存结构。
+> 设计真相源 [`../../../设计/系统/14-背包与装备系统.md`](../../../设计/系统/14-背包与装备系统.md)。
+
+```gdscript
+const WEAPON_ITEM_BY_TYPE: Dictionary  # WeaponType(0-4 / 7-11) → 武器条目 def_id；MERIC/NONE 无映射
+const GEAR_ITEM_BY_GOODS: Dictionary   # 经济装备货物 → 条目 def_id（唯一翻译表；含武器/盾/胸甲四档）
+
+static func item_id_for_goods(goods_id: Variant) -> StringName   # 非装备货物返回 &""
+static func goods_id_for_item(def_id: Variant) -> StringName     # 非产线装备返回 &""
+static func weapon_type_for_goods(goods_id: Variant) -> int      # 非武器/未登记/空返回 -1
+# [Q] 武器类型取自 ItemDef.weapon_type（武器身份单一真相源，货物侧只翻译）；
+#     经济出库口（常备军征募 / 守军投影 / 守城投影）统一走它，缺省兜底 0 = 剑。
+#     新增武器货物只需登记条目 + 补 GEAR_ITEM_BY_GOODS，不必改出库分支。
+```
 
 ---
 

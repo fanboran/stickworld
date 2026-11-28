@@ -47,7 +47,10 @@ func setup(game_root: Node) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	# ESC 退出接管（echo 过滤：按住 ESC 键盘重复不连发）
+	# ESC 退出接管（echo 过滤：按住 ESC 键盘重复不连发）。
+	# 本回调在 `_input` 层，早于所有 `_unhandled_input`：接管中 ESC 先退接管，窗口/面板的
+	# ESC 逐级退要再按一次才轮到（真机链路与守卫见 tests/integration/test_settlement_esc，
+	# 派发顺序见 docs/技术/UI/布局规则与AI自检.md §8.3）。
 	if event is InputEventKey and event.pressed and not event.is_echo() and event.keycode == KEY_ESCAPE:
 		if _input_dispatcher != null and _input_dispatcher.has_method("is_mode") and _input_dispatcher.is_mode(PlayerControlAPI.Mode.USER_CONTROL):
 			_release_and_exit()

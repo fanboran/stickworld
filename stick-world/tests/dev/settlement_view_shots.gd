@@ -7,7 +7,9 @@ extends Node
 ## （与 world 的 economy_bootstrap 同路）；本脚本只造状态、切页、拍照，不驱动鼠标。
 ##
 ## 固定跑法（带窗——headless 是哑渲染截不出图；经 tools/dev/shot.sh 起在不可见桌面上，静音、不占屏、不抢焦点）::
-##   bash tools/dev/shot.sh res://tests/dev/settlement_view_shots.tscn -- [--out=<绝对目录>]
+##   bash tools/dev/shot.sh res://tests/dev/settlement_view_shots.tscn -- [--out=<绝对目录>] [--scroll=<px>]
+## `--scroll` 用于长页下半段（生产页锻造坊 10 道工序一屏截不下）：同一视图出顶部与
+## 滚动后各一张，两目录对照看。
 ##
 ## 产物：仓库根 temp/shots_org/<序号_视图>.png（gitignored；在 res:// 之外，不生 .import），
 ## 每张打一行绝对路径。
@@ -38,6 +40,9 @@ const Gate := preload("res://modules/economy/ui/settlement_gate.gd")
 
 var _out_dir := ""
 var _smoke := false
+## 页面纵向滚动位置（px；0 = 顶部）。生产页的工序卡随工序数变长（锻造坊 10 道），
+## 一屏截不下时用 `--scroll=N` 出下半段，验收时上下两张一起看。
+var _scroll_px := 0
 var _api: Node = null
 var _panel: Control = null
 var _fails: Array[String] = []
@@ -85,6 +90,8 @@ func _parse_args() -> void:
 	for a: String in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			_out_dir = a.get_slice("=", 1)
+		elif a.begins_with("--scroll="):
+			_scroll_px = int(a.get_slice("=", 1))
 		elif a == "--smoke":
 			_smoke = true
 	if _out_dir.is_empty():
@@ -114,6 +121,10 @@ func _shoot(tab_id: String, shot_name: String) -> int:
 	if _smoke:
 		print("[SettlementViewShots] 冒烟 %s 页节点 %d" % [tab_id, page.get_child_count()])
 		return 1
+	if _scroll_px > 0:
+		for sc in page.find_children("*", "ScrollContainer", true, false):
+			(sc as ScrollContainer).scroll_vertical = _scroll_px
+		await _settle(0.2)   # 让滚动先落到下一帧再截
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()
 	if img.get_width() != SIZE.x or img.get_height() != SIZE.y:

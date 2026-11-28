@@ -144,6 +144,7 @@ static func _floor(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 	var def: Dictionary = CityModel.DB.get_building(btype)
 	StickKit.separator(box)
 	var head := StickKit.row(box, 6)
+	head.name = "FloorHead"   # 剖视图点未建层滚到这一段（settlement_focus）
 	TypeFace.label(head, "加层", TypeFace.Kind.CARD, Color.TRANSPARENT, "Title")
 	var phases: Array = CityModel.plan_of(api, "floor", btype)
 	var total := CityModel.plan_total(phases)

@@ -75,9 +75,34 @@ func _test_spot_checks() -> void:
 	var char_step := EconomyDBScript.get_step("charcoal_team", 0)
 	_runner.assert_equal(int(char_step.get("in_city", {}).get("timber", 0)), 3, "烧炭 耗木材3")
 	_runner.assert_equal(int(char_step.get("out_city", {}).get("charcoal", 0)), 1, "烧炭 出木炭1")
-	# 锻造坊 6 工序 + 7 设备目录（6 工序设备 + 风箱岗）
-	_runner.assert_equal((EconomyDBScript.get_org("smithy_shop").get("steps", []) as Array).size(), 7, "smithy_shop 7 工序")
+	# 锻造坊 10 工序 + 7 设备目录（铁剑四步链 + 制钉/轧板/制矛 + 斧/锤/戟）
+	_runner.assert_equal((EconomyDBScript.get_org("smithy_shop").get("steps", []) as Array).size(), 10, "smithy_shop 10 工序")
 	_runner.assert_equal((EconomyDBScript.get_building("smithy").get("interior", []) as Array).size(), 7, "锻造坊 7 项软装设备")
+	# 新五类武器的工序配方（产线是出库的上游：配方少了就永远无货可领）
+	var axe := EconomyDBScript.get_step("smithy_shop", 7)
+	_runner.assert_equal(str(axe.get("name", "")), "制斧", "smithy_shop[7] 制斧")
+	_runner.assert_equal(str(axe.get("equip", "")), "铁砧", "制斧设备铁砧")
+	_runner.assert_equal(int(axe.get("in_city", {}).get("iron_ingot", 0)), 1, "制斧 耗铁锭1")
+	_runner.assert_equal(int(axe.get("in_city", {}).get("timber", 0)), 1, "制斧 耗木材1")
+	_runner.assert_equal(int(axe.get("out_city", {}).get("iron_axe", 0)), 1, "制斧 出战斧1")
+	var hammer := EconomyDBScript.get_step("smithy_shop", 8)
+	_runner.assert_equal(int(hammer.get("in_city", {}).get("iron_ingot", 0)), 2, "制锤 耗铁锭2")
+	_runner.assert_equal(int(hammer.get("out_city", {}).get("iron_hammer", 0)), 1, "制锤 出战锤1")
+	var halberd := EconomyDBScript.get_step("smithy_shop", 9)
+	_runner.assert_equal(int(halberd.get("in_city", {}).get("iron_ingot", 0)), 2, "制戟 耗铁锭2")
+	_runner.assert_equal(int(halberd.get("in_city", {}).get("timber", 0)), 2, "制戟 耗木材2")
+	_runner.assert_equal(int(halberd.get("out_city", {}).get("iron_halberd", 0)), 1, "制戟 出长戟1")
+	var crossbow := EconomyDBScript.get_step("woodcraft_shop", 5)
+	_runner.assert_equal(str(crossbow.get("equip", "")), "组装架", "制弩设备组装架")
+	_runner.assert_equal(int(crossbow.get("in_city", {}).get("plank", 0)), 2, "制弩 耗木板2")
+	_runner.assert_equal(int(crossbow.get("in_city", {}).get("iron_ingot", 0)), 1, "制弩 耗铁锭1")
+	_runner.assert_equal(int(crossbow.get("in_city", {}).get("rope", 0)), 1, "制弩 耗绳索1")
+	_runner.assert_equal(int(crossbow.get("out_city", {}).get("wood_crossbow", 0)), 1, "制弩 出手弩1")
+	var sling := EconomyDBScript.get_step("woodcraft_shop", 6)
+	_runner.assert_equal(str(sling.get("equip", "")), "搓绳架", "制投石索设备搓绳架")
+	_runner.assert_equal(int(sling.get("in_city", {}).get("rope", 0)), 2, "制投石索 耗绳索2")
+	_runner.assert_equal(int(sling.get("in_city", {}).get("hide", 0)), 1, "制投石索 耗兽皮1")
+	_runner.assert_equal(int(sling.get("out_city", {}).get("rope_sling", 0)), 1, "制投石索 出投石索1")
 	# 民居有床铺；仓库/市政厅开局预置
 	var house_items: Array = []
 	for it: Dictionary in EconomyDBScript.get_building("house").get("interior", []):

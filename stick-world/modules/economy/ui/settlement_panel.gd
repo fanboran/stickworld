@@ -45,10 +45,10 @@ var selection := {"org": "", "slot": "", "building_type": "", "building_idx": -1
 var header_ops_seen := {}
 ## 两步确认布防表（{key: 到期毫秒}）：撤下作废筹建 / 解散组织，见 Model.two_step
 var armed := {}
-## 页面自有的轻状态（进结构指纹，跨重建存活）：扩建菜单开在哪个扩建位 /
+## 页面自有的轻状态（进结构指纹，跨重建存活）：扩建位点开在哪一翼 /
 ## 悬停中的待建型 / 加层步进条是否展开
 var ui_state := {"city_menu": "", "placing_type": "", "floor_open": false}
-## ESC 的页面优先消费权（如先关扩建菜单再关面板）；返回 true = 已消费
+## ESC 的页面优先消费权（如先收扩建位再关面板）；返回 true = 已消费
 var escape_handler: Callable = Callable()
 ## 上次看情报页时的呈报时刻（情报页签「新N」的起算点；看情报页时逐拍跟上）
 var _intel_seen_t := -INF
@@ -135,7 +135,8 @@ func request_refresh() -> void:
 		_sync(false)
 
 
-## 行内提示（页签条右端）：拒因/警示的面板内落点，自动淡去（拒因＝缺人/缺料，红字）。
+## 行内提示（页签条右端）：拒因 / 警示与成功结果的面板内落点，自动淡去。
+## kind = "ok" 写做成的事（正文色），其余按红字（拒因 = 缺人 / 缺料 / 未解锁）。
 func notify(text: String, kind: String = "warn") -> void:
 	if _notice == null:
 		return
@@ -165,7 +166,7 @@ func focus_step(org_id: String, step_id: String) -> void:
 
 # ───────────────────────── 刷新编排 ─────────────────────────
 
-## ESC 先给页面消费（扩建菜单开着＝先关菜单），没消费才关面板。
+## ESC 先给页面消费（扩建位点开着＝先收它），没消费才关面板。
 func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	var esc := key != null and key.pressed and not key.is_echo() and key.keycode == KEY_ESCAPE

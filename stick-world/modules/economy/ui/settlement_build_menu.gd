@@ -3,10 +3,12 @@ extends RefCounted
 ##
 ## 回答「下一步建什么」：行 = 楼名 ｜ 做什么（新座 / 加层 / 装 某设备）｜ 已满足（绿）/ 缺什么（红）/
 ## 未解锁（淡）｜「建」。现在办得动的行给按钮，接现有筹建流程（queue_shell / queue_floor /
-## install_equipment）；办不动的整行置灰但保留可见——玩家要知道路线：缺的料写在行里，
-## 整句与料单 / 工序链 / 各工种工作量在悬停。
+## install_equipment）；办不动的行保留可见（玩家要知道路线），只把名称与按钮位压暗——
+## 原因文字保持全亮（缺的料写在行里，整句与料单 / 工序链 / 各工种工作量在悬停）。
+## 办不动的行点得过去：缺料 → 运输页看库存与缺口；未解锁 → 组织页选中能筹建它的入口。
 ## 行的算法在 settlement_next_rows.gd（纯读），开工前按当前状态再校一次（行是上一拍算的）。
 ## 行序稳定不随状态重排；状态逐拍回填、节点不重建（悬停不中断、行不跳位）。
+## 开工成功后被点的那一行短促高亮一下，行内提示写做成的事。
 ## 点了扩建位（panel.ui_state.city_menu）时新楼落到那一翼，悬停一行＝街景条出占地预览。
 
 const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
@@ -15,6 +17,7 @@ const Overview := preload("res://modules/economy/ui/settlement_city_overview.gd"
 const NextRows := preload("res://modules/economy/ui/settlement_next_rows.gd")
 const Row := preload("res://modules/economy/ui/settlement_city_row.gd")
 const Chip := preload("res://modules/economy/ui/settlement_chip.gd")
+const Focus := preload("res://modules/economy/ui/settlement_focus.gd")
 
 ## 楼名列最小宽：「伐木小屋」（正文字号 60）
 const NAME_W := 64.0
@@ -106,7 +109,8 @@ static func build(panel, body: Control, strip: Control, armed: String) -> void:
 
 
 ## 一行：楼名 ｜ 做什么 ｜ 状态（语义色，按列宽取最长放得下的一句）｜ 按钮（办不动时收起，状态格吃掉它的宽）。
-## 整行可点：办得动＝开工，办不动＝原因写进行内提示。悬停全文随行（按钮的提示也落到它）。
+## 整行可点：办得动＝开工，办不动＝原因留在行内提示、并把人带到能解决它的页面（commit 分诊）。
+## 悬停全文随行（按钮的提示也落到它）。
 static func _row(panel, strip: Control, side: String, armed: String, data: Dictionary) -> Control:
 	var row := Row.new()
 	row.name = "Next_%s" % String(data["key"])
@@ -151,7 +155,9 @@ static func _tally(ready: Chip, lack: Chip, locked: Chip, t: Dictionary) -> void
 	locked.tone = StickTokens.TEXT if int(t["locked"]) > 0 else StickTokens.TEXT_DIM
 
 
-## 开工（按钮与整行点击同一个入口）：按当前状态再校一次，办不动把原因写进行内提示。
+## 开工（按钮与整行点击同一个入口）：按当前状态再校一次；办不动按拒因分诊——
+## 缺料切到运输页（库存与缺口在那里），未解锁切到组织页并选中能筹建它的入口，
+## 其余拒因留在行内提示。成功则行内提示写做成的事、被点的那一行短促高亮。
 ## 新楼排到指定翼的末端，随后关掉扩建位、把街滚到那一端（新工地进视野）；加层 / 软装不动落点，页面留在清单上。
 static func commit(panel, data: Dictionary, side: String) -> void:
 	var api: Node = panel.api
@@ -169,7 +175,7 @@ static func commit(panel, data: Dictionary, side: String) -> void:
 		_:
 			why = CityModel.blocked(api, "interior", btype, item, idx)
 	if not why.is_empty():
-		panel.notify("%s：%s" % [String(data["name"]), why], "bad")
+		_refuse(panel, data, why)
 		return
 	var ok := false
 	var text := ""
@@ -189,18 +195,34 @@ static func commit(panel, data: Dictionary, side: String) -> void:
 			ok = api.install_equipment(btype, idx, item)
 			text = "开工 %s·装 %s：%d 道工序逐环节扣料" % [where, item,
 					CityModel.plan_of(api, "interior", btype, item).size()]
+	panel.request_refresh()
 	if ok:
 		panel.notify(text, "ok")
-	else:
-		panel.request_refresh()
+		Focus.flash_next(panel, String(data["key"]))
 
 
-## 收起扩建位（开工后 / 右键 / ESC）：回到没点开的状态
+## 办不动的行点下去：把玩家带到能解决它的地方，拒因句原样留在行内提示里。
+## 缺料 → 运输页（库存表 + 产地堆 + 缺口都在那一页）；未解锁 → 组织页选中该门禁的入口
+## （父组织里能筹建它的 host 槽，槽不存在时退到已建成的对应组织卡）；落点不收等其余拒因不切页。
+static func _refuse(panel, data: Dictionary, why: String) -> void:
+	var api: Node = panel.api
+	var btype := String(data["type"])
+	var target := {}
+	if why.begins_with("资源不足："):
+		panel.set_tab("haul")
+	elif why.begins_with("未解锁："):
+		target = NextRows.unlock_target(api, btype)
+		if not target.is_empty():
+			Focus.goto_org_slot(panel, String(target["org"]), String(target["slot"]))
+	panel.notify("%s：%s" % [String(data["name"]), why], "bad")
+
+
 ## 扩建位的展示名（左翼端 / 右翼端 / 卫星区）
 static func side_label(side: String) -> String:
 	return NextRows.side_label(side)
 
 
+## 收起扩建位（开工后 / 右键 / ESC）：回到没点开的状态
 static func close(panel) -> void:
 	panel.ui_state["city_menu"] = ""
 	panel.ui_state["placing_type"] = ""

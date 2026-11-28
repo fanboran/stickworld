@@ -18,6 +18,27 @@ const Chip := preload("res://modules/economy/ui/settlement_chip.gd")
 const Draw := preload("res://modules/economy/ui/settlement_draw.gd")
 const Overview := preload("res://modules/economy/ui/settlement_city_overview.gd")
 const Table := preload("res://modules/economy/ui/settlement_city_table.gd")
+const Focus := preload("res://modules/economy/ui/settlement_focus.gd")
+
+## 软装行：HBoxContainer 骨架 + 成功闪光底。装 / 拆成交后被改的整行琥珀一闪再淡出，
+## 与槽位行 / 右栏清单行的 flash 同观感（同为 1 → 0.35s 停留 → 0.9s 淡出），
+## 只画底色不动布局——详情页正滚着看，行高跳一下会丢视线。
+class SoftRow extends HBoxContainer:
+	var flash: float = 0.0:
+		set(value):
+			flash = value
+			queue_redraw()
+
+	func focus_flash() -> void:
+		flash = 1.0
+		var tw := create_tween()
+		tw.tween_interval(0.35)
+		tw.tween_property(self, "flash", 0.0, 0.9)
+
+	func _draw() -> void:
+		if flash > 0.001:
+			draw_rect(Rect2(Vector2.ZERO, size), Color(StickTokens.ACCENT, 0.30 * flash))
+			draw_rect(Rect2(Vector2.ZERO, size), Color(StickTokens.ACCENT, 0.85 * flash), false, 1.5)
 
 ## 右栏宽：加层题行（「加层」+ 料单 249 + 入口钮 82）与六环节行（最长一句 324，正文档）都要
 ## 单行放下——右栏自带滚动条，去掉滚动条内宽 398 仍够。
@@ -214,9 +235,10 @@ static func _soft(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 		cells.text = "室内格 %d/%d" % [CityModel.interior_used(api, btype, idx), CityModel.interior_cap(api, btype, idx)])
 	TypeFace.note(box, "设备装了就分走在编工人的工时——按需装/拆；拆卸全额返料，拆掉的设备对应工序停摆",
 			Color.TRANSPARENT, "Note")
+	var where := Overview.display_name(api, btype, idx)
 	for entry in (def.get("interior", []) as Array):
 		var item := String((entry as Dictionary).get("item", ""))
-		var row := HBoxContainer.new()
+		var row := SoftRow.new()
 		row.add_theme_constant_override("separation", 6)
 		row.name = "Soft_" + item
 		box.add_child(row)
@@ -236,19 +258,26 @@ static func _soft(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 		btn.custom_minimum_size.x = Draw.text_w(DISMANTLE_CONFIRM, TypeFace.BTN_FS) + (StickTokens.PAD_X + 2.0) * 2.0
 		panel.bind(func() -> void: _sync_soft(api, btype, idx, item, status, btn))
 		btn.pressed.connect(func() -> void:
+			var result := ""
 			if bool(btn.get_meta("installed", false)):
 				if Model.two_step(panel, "dismantle|%s|%d|%s" % [btype, idx, item], func() -> void:
 						if is_instance_valid(btn):
 							btn.text = "拆卸"):
 					api.dismantle(btype, idx, item)
-					panel.request_refresh()
+					result = "已拆下 %s·%s：全额返料，对应工序停摆" % [where, item]
 				else:
 					btn.text = DISMANTLE_CONFIRM
 			elif not String(btn.get_meta("order_id", "")).is_empty():
 				api.cancel_build(String(btn.get_meta("order_id", "")))
 			else:
-				api.install_equipment(btype, idx, item)
-			panel.request_refresh())
+				if api.install_equipment(btype, idx, item):
+					result = "开工 %s·装 %s：%d 道工序逐环节扣料" % [where, item,
+							CityModel.plan_of(api, "interior", btype, item).size()]
+			if not result.is_empty():
+				panel.notify(result, "ok")
+			panel.request_refresh()
+			if not result.is_empty():
+				Focus.flash_soft(panel, item))
 
 
 ## 软装行的活回填：已装 / 安装中 / 未装（可装或拒因），按钮随之换装。

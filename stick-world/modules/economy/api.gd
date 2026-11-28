@@ -24,6 +24,8 @@ const SaveScript := preload("res://modules/economy/scripts/api_save.gd")
 const ActionsScript := preload("res://modules/economy/scripts/api_actions.gd")
 const FollowersScript := preload("res://modules/economy/scripts/api_followers.gd")
 const DefsScript := preload("res://modules/economy/scripts/api_defs.gd")
+## 可建候选排除表：仓库这类预置建筑要能再建（矿井卫星区靠它扩堆容），只有市政厅中枢不开放。
+const UNBUILDABLE := ["town_hall"]
 var state: RefCounted = StateScript.new()
 var followers: RefCounted = FollowersScript.new()
 var _feed_seen: int = 0
@@ -263,7 +265,7 @@ func get_slot_candidates(slot_name: String) -> Array:
 func get_build_candidates() -> Array:
 	var out: Array = []
 	for def in DefsScript.all_building_defs():
-		if not bool(def.get("prebuilt", false)):
+		if not UNBUILDABLE.has(String(def.get("id", ""))):
 			out.append(def)
 	return out
 

@@ -751,8 +751,9 @@ func _test_stall_line() -> void:
 	_runner.assert_true(line.modulate.is_equal_approx(StickTokens.DANGER), "停摆原因应红字（实得 %s）" % str(line.modulate))
 
 
-## ⑫ 下一步清单（右栏）：逐行对行模型——办得动＝按钮在、整行不置灰、状态写「已满足」；
-## 办不动＝按钮收起、整行置灰（CityRow.DIM_A）、行里写明原因（不为空）。新楼候选每种一行，仓库也在。
+## ⑫ 下一步清单（右栏）：逐行对行模型——办得动＝按钮在、不压暗、状态写「已满足」；
+## 办不动＝按钮收起、只压暗名称与按钮位（CityRow.DIM_A）、原因文字保持全亮（读着不费劲）。
+## 新楼候选每种一行，仓库也在。
 func _test_next_rows() -> void:
 	var settled: bool = await _open_city()
 	var area := _panel.find_child("ModeArea", true, false) as Control
@@ -768,6 +769,8 @@ func _test_next_rows() -> void:
 	_runner.assert_true(_panel.find_child("Next_shell_warehouse", true, false) != null,
 			"下一步清单应有仓库一行（卫星区端只收它）")
 	var bad := PackedStringArray()
+	var reason_bad := PackedStringArray()
+	var lack_rows := 0
 	for data_v in list:
 		var data: Dictionary = data_v
 		var key := String(data["key"])
@@ -775,21 +778,41 @@ func _test_next_rows() -> void:
 		if row == null:
 			bad.append("%s 缺行" % key)
 			continue
+		var name_l := row.get_node_or_null("Name") as Label
 		var go := row.get_node_or_null("Go") as Button
 		var status := row.get_node_or_null("Status") as Label
-		if go == null or status == null:
-			bad.append("%s 缺按钮或状态格" % key)
+		if name_l == null or go == null or status == null:
+			bad.append("%s 缺名称 / 按钮 / 状态格" % key)
 			continue
 		var can := bool(data["can"])
 		if go.visible != can:
 			bad.append("%s %s" % [key, "办得动却没给「建」" if can else "办不动却给了「建」"])
-		if absf(row.modulate.a - (1.0 if can else CityRow.DIM_A)) > 0.01:
-			bad.append("%s 整行不透明度 %.2f（应 %s）" % [key, row.modulate.a, "1.00" if can else str(CityRow.DIM_A)])
+		# 行本身不整体压暗：原因文字要全亮（0.5 的一行小暗红字读着吃力）
+		if absf(row.modulate.a - 1.0) > 0.01:
+			bad.append("%s 整行不透明度 %.2f（应 1.00——只暗名称与按钮位）" % [key, row.modulate.a])
+		var name_a := name_l.modulate.a * row.modulate.a
+		if absf(name_a - (1.0 if can else CityRow.DIM_A)) > 0.01:
+			bad.append("%s 名称不透明度 %.2f（应 %s）" % [key, name_a, "1.00" if can else str(CityRow.DIM_A)])
+		if not can:
+			# 原因格的色档是语义（缺料红 / 未解锁淡），行置灰不能再乘一层；
+			# 缺料的红字档要求最终不透明度 = 1——一行小暗红字读着吃力。
+			var tone: Color = data["tone"]
+			var reason_a := status.modulate.a * row.modulate.a
+			var is_lack := String(data["why"]).begins_with("资源不足：")
+			if is_lack:
+				lack_rows += 1
+			if not is_equal_approx(reason_a, tone.a):
+				reason_bad.append("%s 原因被行置灰再压暗（%.2f，色档 %.2f）" % [key, reason_a, tone.a])
+			elif is_lack and absf(reason_a - 1.0) > 0.01:
+				reason_bad.append("%s 缺料原因不透明度 %.2f（应 1.00）" % [key, reason_a])
 		if status.text.is_empty():
 			bad.append("%s 状态格空着" % key)
 		elif can and not status.text.begins_with("已满足"):
 			bad.append("%s 办得动却写「%s」" % [key, status.text])
 	_runner.assert_true(bad.is_empty(), "下一步清单逐行违例 %d 处：%s" % [bad.size(), "；".join(bad)])
+	_runner.assert_true(lack_rows > 0, "夹具：下一步清单里应有缺料行（量「原因文字不透明度 = 1」的对象）")
+	_runner.assert_true(reason_bad.is_empty(), "置灰行的原因文字不透明度 = 1（缺料红字全亮，淡字档不再乘行置灰）：%s"
+			% "；".join(reason_bad))
 
 
 ## 页面区里「有内容」的控件：带字的标签 / 按钮 / 自绘控件（非容器、带脚本、非分隔线）。

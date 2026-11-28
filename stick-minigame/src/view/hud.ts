@@ -5,6 +5,7 @@
 import { BUILDINGS, BUILDING_IDS, type BuildingId } from '../core/catalog/buildings';
 import { ITEMS, ITEM_IDS, type ItemId } from '../core/catalog/items';
 import { ORGS, ORG_TPL_IDS, type OrgTplId } from '../core/catalog/orgs';
+import { TERRAIN } from '../core/catalog/terrain';
 import { planTotal, buildBlocked } from '../core/sim/plan';
 import { etaText, orderEta } from '../core/sim/eta';
 import { handStatus } from '../core/sim/construct';
@@ -98,6 +99,18 @@ const orgCard = (s: GameState, org: Org): OrgCard => ({
     }];
   }),
   stalls: stallInfo(s, org),
+  outputs: (() => {
+    const def = ORGS[org.tpl];
+    const out: ItemId[] = [];
+    for (const st of def.steps ?? []) {
+      for (const id of Object.keys(st.outCity ?? {})) if (!out.includes(id as ItemId)) out.push(id as ItemId);
+    }
+    for (const sl of def.slots) {
+      if (!sl.terrain) continue;
+      for (const id of TERRAIN[sl.terrain].products) if (!out.includes(id)) out.push(id);
+    }
+    return out;
+  })(),
 });
 
 const bill = (s: GameState, cost: Partial<Record<ItemId, number>>) =>
@@ -215,7 +228,7 @@ export function buildingSheet(s: GameState, key: string): BuildingSheet | null {
     foundable,
     interior: def.interior.map(d => {
       const why = buildBlocked(s, 'interior', b, d.id, idx);
-      return { id: d.id, name: d.name, installed: !!inst.interior[d.id], cost: bill(s, d.cost), canInstall: !why, why: why ?? '', effect: d.effect, needFix: missing.has(d.id) };
+      return { id: d.id, name: d.name, installed: !!inst.interior[d.id], cost: bill(s, d.cost), canInstall: !why, why: why ?? '', effect: d.effect, unlock: d.unlock, needFix: missing.has(d.id) };
     }),
     floor: (() => {
       const why = buildBlocked(s, 'floor', b, '', idx);

@@ -7,6 +7,7 @@ import { ITEMS } from '@/core';
 import { COLOR } from '@/render/tokens';
 import type { Ui } from '@/ui/core/ui';
 import { Rect } from '@/ui/core/types';
+import { drawIcon } from '@/ui/draw/icons';
 import { drawText } from '@/ui/draw/text';
 import { KIT, hitRect } from '@/ui/draw/theme';
 import { vflow } from '@/ui/layout/flow';
@@ -98,6 +99,18 @@ export function orgCard(ui: Ui, o: OrgCard, br: Bridge, y: number, w: number, ga
   for (const text of o.stalls) {
     ui.label({ x: 14, y: cy, w: w - 14, h: 22 }, text, { size: 13, color: COLOR.warn, maxLines: 1 });
     cy += 22;
+  }
+  // 产线一句话：这条线产什么，看一眼就知道通向哪
+  if (o.outputs.length) {
+    const r: Rect = { x: 0, y: cy, w, h: 24 };
+    drawText(ui.ctx, '产', r.x, r.y + 12, { size: 12, color: COLOR.textDim, bold: true }, ui.dpr);
+    let x = r.x + 18;
+    for (const id of o.outputs.slice(0, 8)) {
+      drawIcon(ui.ctx, itemIcon(id), { x, y: r.y + 3, w: 18, h: 18 }, ui.seedOf(`oc.${o.id}.${id}`));
+      x += 22;
+    }
+    ui.hit(`org.${o.id}.out`, hitRect(r), { hint: `产：${o.outputs.map(id => ITEMS[id].name).join('、')}` });
+    cy += 28;
   }
   if (!o.slots.length && !o.stalls.length) {
     ui.label({ x: 0, y: cy, w, h: 24 }, '这个组织没有设岗位', { size: 13, color: COLOR.textDim });

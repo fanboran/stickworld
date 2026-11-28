@@ -89,10 +89,10 @@ function buildCard(ui: Ui, c: BuildCard, r: Rect, br: Bridge): void {
   const shown = c.cost.slice(0, 4);
   for (const k of shown) {
     const lack = k.have < k.need;
-    drawIcon(ctx, itemIcon(k.id), { x, y: ly, w: 18, h: 18 }, ui.seedOf(`${id}.${k.id}`), off ? 0.45 : 1);
+    drawIcon(ctx, itemIcon(k.id), { x, y: ly, w: 22, h: 22 }, ui.seedOf(`${id}.${k.id}`), off ? 0.45 : 1);
     const num = String(k.need);
-    drawText(ctx, num, x + 21, ly + 9, { size: 14, color: off ? COLOR.textDisabled : lack ? COLOR.danger : COLOR.text, bold: true }, ui.dpr);
-    x += 26 + measure(ctx, num, 14, true) + 10;
+    drawText(ctx, num, x + 25, ly + 11, { size: 14, color: off ? COLOR.textDisabled : lack ? COLOR.danger : COLOR.text, bold: true }, ui.dpr);
+    x += 30 + measure(ctx, num, 14, true) + 10;
   }
   if (c.cost.length > shown.length) drawText(ctx, '…', x, ly + 9, { size: 14, color: COLOR.textDim }, ui.dpr);
   const status = (c.rec ? '推荐先盖 · ' : '') + (c.queued ? `已排队 ${c.queued}` : off ? c.why : ready ? '点一下开工' : '料不齐，到了料再开工');
@@ -198,7 +198,7 @@ function buildingBody(ui: Ui, sh: BuildingSheet, br: Bridge, body: Rect, paint: 
     section(ui, f, `室内设备 ${sh.interior.filter(i => i.installed).length}/${sh.interior.length}`, '装了设备才解锁对应工序', paint);
     for (const it of sh.interior) {
       const bill = billText(it.cost);
-      const sub = it.installed ? (it.effect ?? '已装好') : it.why || `${bill.text}${it.effect ? `　${it.effect}` : ''}`;
+      const sub = it.installed ? (it.effect ?? it.unlock ?? '已装好') : it.why || `${it.unlock ? `解锁${it.unlock} · ` : ''}${bill.text}${it.effect ? `　${it.effect}` : ''}`;
       const lack = it.needFix && !it.installed;
       const rr = f.row(it.installed ? 46 : 52);
       const clicked =

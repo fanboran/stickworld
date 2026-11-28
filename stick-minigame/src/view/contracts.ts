@@ -203,6 +203,8 @@ export interface OrgCard {
   slots: SlotRow[];
   /** 卡住的原因；空数组＝正常 */
   stalls: string[];
+  /** 这条线产什么（工序的仓产出＋采集岗的地形产出）——组织页上看一眼就知道这条线通向哪 */
+  outputs: ItemId[];
 }
 
 export interface FoundOption {
@@ -221,6 +223,8 @@ export interface InteriorRow {
   canInstall: boolean;
   why: string;
   effect?: string;
+  /** 这件设备解锁的工序（建筑目录里的 unlock 文案） */
+  unlock?: string;
   /** 驻在这座建筑里的组织正缺这件设备：行标红、写"缺" */
   needFix: boolean;
 }

@@ -1,8 +1,8 @@
 <script setup>
-import { computed, ref } from "vue";
+import { computed, ref, onUnmounted } from "vue";
 import { S, BUILDINGS, CITY_W, circ, RES_INFO, cityLayout, buildBlocked, cancelBuild, dismantle,
          queueBuild, crewCounts, resTotal, capTotal, interiorLayout, interiorUsed, interiorCap,
-         planOf, planTotal, hasDesigner } from "../sim.js";
+         planOf, planTotal, hasDesigner, stallInfo, select, feed, ORGS } from "../sim.js";
 import { usePanelSize } from "../panel.js";
 
 /* 建筑页＝城市一排视图（03 §八：聚落沿街一字排开、市政厅居中、向两翼扩建）。
@@ -22,11 +22,13 @@ const isCur = o => S.buildOrders[0] === o;
 /* 扩建流程（03 §七）：点扩建位→就地展开建造菜单→选型开工（side 随扩建位已定） */
 const menuSide = ref("");
 function toggleMenu(side) { menuSide.value = menuSide.value === side ? "" : side; }
-/* 矿井卫星区菜单只放仓库（分布式仓储——唯一可建卫星区的地形是矿洞） */
-const buildables = computed(() => Object.entries(BUILDINGS).filter(([, d]) => d.grade && (menuSide.value !== "矿卫" || d.prebuilt)));
+/* 矿井卫星区菜单只放仓库（分布式仓储——唯一可建卫星区的地形是矿洞）；市政厅是根建筑，不参与扩建 */
+const buildables = computed(() => Object.entries(BUILDINGS).filter(([b, d]) =>
+  d.form && b !== "市政厅" && (menuSide.value !== "矿卫" || b === "仓库")));
 function startBuild(b) { queueBuild("shell", b, null, null, menuSide.value); menuSide.value = ""; }
 const satBlocks = computed(() => S.citySat || []);
 const storeysOf = e => (S.buildings[e.b] || [])[e.inst]?.storeys || 1;
+const floorMax = b => BUILDINGS[b]?.floors || 3;
 
 /* 软装详情：点建筑块→下方面板按类型列出各座（原 BuildSide 分座安装/驻组织逻辑整体迁入）。
    默认选中市政厅——详情面板进门就有内容，不再空悬一块黑 */
@@ -39,27 +41,86 @@ function instQueued(b, item, idx) {
 const lack = (r, n) => S.res[r] < n;
 const installed = (b, inst) => (BUILDINGS[b].interior || []).filter(it => inst.interior[it.item]).length;
 
+/* 座→驻组织 / 停摆（块面与详情共用；停摆原因以 sim.stallInfo 为唯一真相源） */
+const instOrg = (b, idx) => {
+  const oid = (S.buildings[b] || [])[idx]?.org;
+  return oid ? S.orgs[oid] || null : null;
+};
+const orgOf = e => instOrg(e.b, e.inst);
+const instStall = (b, idx) => {
+  const o = instOrg(b, idx);
+  return o ? stallInfo(o) : "";
+};
+const stallOf = e => instStall(e.b, e.inst);
+/* 空置提示按型分口径：有组织依附点的类型教玩家放机构；仓库/民居本就不驻组织，别给假指引 */
+const hostable = b => Object.values(ORGS).some(t => t.bldg === b);
+const emptyHint = b => hostable(b)
+  ? "此座空置——组织构筑后可入驻（组织卡槽位放机构）"
+  : b === "仓库" ? "本型不驻组织——仓库按座叠容量，收货类型见下"
+  : b === "民居" ? "本型不驻组织——民居只提供居住位"
+  : "本型不驻组织";
+
+/* 点块面「驻XX」→ 组织中控台：先选中该组织（OrgConsole 按 S.sel 打开），再点「组织」页签切页——
+   页签状态是 App.vue 的局部 ref，CityPage 不越权改 App，复用现成页签点击是此约束下的最短通道 */
+function openOrg(oid) {
+  if (!oid) return;
+  select(oid);
+  const tab = [...document.querySelectorAll("#tabs button")].find(el => el.textContent.includes("组织"));
+  tab?.click();
+}
+
+/* 仓库收货类型「同型全部应用」：把当前座的选择写到全城每座（含卫星仓），逐座之后仍可单独改 */
+function applyAcceptsAll(v) {
+  const list = S.buildings["仓库"] || [];
+  let n = 0;
+  for (const inst of list) {
+    if ((inst.accepts || "全部") === v) continue;
+    inst.accepts = v; n += 1;
+  }
+  if (n) feed(`全城 ${list.length} 座仓库收货类型统一为「${v}」（改动 ${n} 座）`, "good");
+  else feed(`全城仓库收货类型已是「${v}」——无需改动`);
+}
+const whCount = computed(() => (S.buildings["仓库"] || []).length);
+
 /* 块面状态行：市政厅=现名与人口；仓库=库存/容量（全城一库，按座叠容）；民居=居住位；
-   其余=设备 n/m+驻组织（同型多座逐座独立软装） */
+   其余=设备 n/m（驻组织另起可点小标，块面点到即开中控台） */
 const rootName = computed(() => S.orgs.o01?.name || "聚落");
 /* 仓库近满（≥90%）状态行示警——顶栏已有 lack 红，块面同口径 */
 const whTight = () => capTotal() > 0 && resTotal() / capTotal() >= 0.9;
 function statusLine(b, instIdx) {
   if (b === "市政厅") return `${rootName.value} · 人口 ${S.people.length}`;
   const inst = (S.buildings[b] || [])[instIdx] || { interior: {} };
-  if (b === "仓库") return `库存 ${Math.floor(resTotal())}/${capTotal()}`;
-  if (b === "民居") return `${(inst.storeys || 1) === 2 ? "双层" : "单层"} · 位 ${((4 + (inst.interior["床铺"] ? 4 : 0)) * (inst.storeys || 1))}`;
+  if (b === "仓库") return `库存 ${Math.floor(resTotal())}/${Math.round(capTotal())}`;
+  if (b === "民居") return `${(inst.storeys || 1)}层 · 位 ${((4 + (inst.interior["床铺"] ? 4 : 0)) * (inst.storeys || 1))}`;
   const m = (BUILDINGS[b].interior || []).length;
   const parts = [];
   if (m) parts.push(`设备 ${installed(b, inst)}/${m}`);
-  if (inst.org) parts.push("驻" + (S.orgs[inst.org]?.name || "?"));
-  return parts.join(" · ") || "空置";
+  return parts.join(" · ") || (inst.org ? "" : "空置");
 }
 
 /* 施工队列条：当前单+在跑环节+进度+排队数+施工人力（工序链口径） */
 const cur = computed(() => S.buildOrders[0] || null);
 const pending = computed(() => S.buildOrders.slice(1));
 const crews = computed(() => crewCounts());
+
+/* 清空排队：只撤 index≥1 的单（当前施工单有独立 ✕，不在此列）；两步确认 2.5 秒防误触 */
+const clrArmed = ref(false);
+let clrTimer = null;
+function clearPending() {
+  const n = S.buildOrders.length - 1;
+  if (n <= 0) { clrArmed.value = false; clearTimeout(clrTimer); return; }
+  if (!clrArmed.value) {   // 第一次点击＝上膛，2.5 秒内再点才真撤
+    clrArmed.value = true;
+    clearTimeout(clrTimer);
+    clrTimer = setTimeout(() => { clrArmed.value = false; }, 2500);
+    return;
+  }
+  clearTimeout(clrTimer); clrArmed.value = false;
+  const before = resTotal();
+  for (let i = S.buildOrders.length - 1; i >= 1; i--) cancelBuild(i);   // 从后往前：splice 不动前面的下标
+  feed(`清空排队 ${n} 单，汇总返料 ${Math.round(resTotal() - before)} 件（当前施工单保留）`, "warn");
+}
+onUnmounted(() => clearTimeout(clrTimer));
 const orderLabel = o => o.kind === "shell"
   ? `${o.b}·新座（${o.side === "矿卫" ? "矿井卫星区" : o.side === "左" ? "左" : "右"}翼）`
   : o.kind === "floor" ? `${o.b}${circ(o.idx)}·加层` : o.b + circ(o.idx) + "·" + o.item;
@@ -74,6 +135,10 @@ const phaseStr = p => (Object.keys(p.cost).length
   ? Object.entries(p.cost).map(([r, n]) => RES_INFO[r]?.icon + n + r).join(" ") : "免料")
   + ` · 工作量${p.vol}`;
 const planCost = b => planTotal(planOf("shell", b));
+/* 建造卡缺料清单：按 planTotal 的料单逐项列（红色＝当前库存不足）；悬停看需/存 */
+const costItems = b => Object.entries(planCost(b).cost);
+const costLack = b => costItems(b).filter(([r, n]) => lack(r, n)).length;
+const fmtInt = v => Math.floor(v || 0);   // 库存口径：与顶栏/块面一致取整
 /* 校验单一真相源（sim.js buildBlocked）：按钮禁用态与 queueBuild 同一规则 */
 const shellWhy = b => buildBlocked("shell", b, null, -1);
 const itemWhy = (b, item, idx) => buildBlocked("interior", b, item, idx);
@@ -101,7 +166,7 @@ const { size: detH, onDown: detDown, onDbl: detDbl } = usePanelSize("cityDetail"
   <div id="citypage">
     <!-- 施工队列条：全城一根施工队（一单一个工地，可多单排队） -->
     <div id="ctool">
-      <span class="qhead" title="硬装＝建筑体/窗位 · 软装＝设备/桌椅；施工人力＝工程队「施工」槽在编人数">施工</span>
+      <span class="qhead" title="硬装＝建筑体/窗位 · 软装＝设备/桌椅；施工人力＝工程队木作/泥瓦/小工槽在编（直派匠人或整班入驻）">施工</span>
       <template v-if="cur">
         <b>{{ orderLabel(cur) }}</b>
         <span class="qph" v-for="ph in activePhases(cur)" :key="ph.id"
@@ -113,6 +178,11 @@ const { size: detH, onDown: detDown, onDbl: detDbl } = usePanelSize("cityDetail"
         <i class="qcancel" title="撤单（未开工环节返料，已开工的料已砌进结构、工时沉没）" @click="cancelBuild(0)">✕</i>
         <span class="qchip" v-for="(p2, i) in pending" :key="'q' + i"
               :title="orderLabel(p2) + '——点 ✕ 撤单'">{{ orderLabel(p2).slice(0, 12) }}<i @click="cancelBuild(i + 1)">✕</i></span>
+        <button class="qclr" :class="{ arm: clrArmed && pending.length }" :disabled="!pending.length"
+                :title="!pending.length ? '无排队单——当前施工单用左侧 ✕ 单独撤'
+                        : clrArmed ? '再点一次确认清空排队（2.5 秒内）——只撤排队单，当前施工单保留'
+                        : '清空全部排队单（当前施工单保留，有独立 ✕）；只返未开工环节的料'"
+                @click="clearPending">{{ clrArmed && pending.length ? "确认清空" : "清空排队" }}（{{ pending.length }}）</button>
         <span class="qwarn" v-if="!crews.木匠 && !crews.小工">无匠班——工程队·木作/泥瓦/小工槽放人或放班</span>
         <span class="qsub" title="匠班出力＝在编×属性系数（木匠瓦匠吃灵巧/小工吃力量；班组长与匠人计本工种、配属小工计小工）——时长是工作量÷出力的涌现值">木匠{{ crews.木匠 }}·瓦匠{{ crews.瓦匠 }}·小工{{ crews.小工 }}</span>
       </template>
@@ -139,15 +209,17 @@ const { size: detH, onDown: detDown, onDbl: detDbl } = usePanelSize("cityDetail"
              :style="{ width: e.w * CELL + 'px' }"
              :title="(BUILDINGS[e.b]?.desc || '') + '｜点开下方软装详情'"
              @click="pickBlock(e.b)">
-          <div v-if="storeysOf(e) === 2" class="upper"><span>2F</span></div>
-          <div v-if="floorPending(e.inst)" class="upper con2"><span>+2F…</span></div>   <!-- 加层施工中：块顶虚线层 -->
+          <div v-if="storeysOf(e) > 1" class="upper"><span>{{ storeysOf(e) }}F</span></div>
+          <div v-if="floorPending(e.inst)" class="upper con2"><span>+{{ storeysOf(e) + 1 }}F…</span></div>   <!-- 加层施工中：块顶虚线层 -->
           <div class="bname">{{ e.b }}<i v-if="e.b !== '市政厅'" class="seat">{{ circ(e.inst) }}</i></div>
           <div class="bstat" :class="{ tight: e.b === '仓库' && whTight() }"
                :title="e.b === '仓库' ? '全城库存总占位 / 分类容量合计（近满示警：工程队自动扩建可解）' : ''">{{ statusLine(e.b, e.inst) }}</div>
+          <!-- 块面驻组织小标：点开该组织中控台（click.stop 不触发整块的选中）；停摆加 ⏸ 并悬停示因 -->
+          <span v-if="orgOf(e)" class="borg" title="打开组织中控台" @click.stop="openOrg(orgOf(e).id)"><span class="borgn">驻{{ orgOf(e).name }}</span><i v-if="stallOf(e)" class="bstall" :title="stallOf(e)">⏸</i></span>
           <!-- 二层＝各一层块上的加号（裁决44）：一横排只表示一层，加层把一层当地基在上面加建 -->
-          <button v-if="e.b === '民居' && storeysOf(e) < 2 && !floorPending(e.inst)"
+          <button v-if="e.b === '民居' && storeysOf(e) < floorMax('民居') && !floorPending(e.inst)"
                   class="plus2f" :disabled="!!floorWhy(e.inst)"
-                  :title="floorWhy(e.inst) || '在此座上加建二层（接层立架→上层墙顶）'"
+                  :title="floorWhy(e.inst) || '在此座上加建一层（拆旧顶→接柱→楼板→上层墙→楼梯→新顶）'"
                   @click.stop="queueBuild('floor', '民居', '', e.inst)">＋</button>
         </div>
         <!-- 右翼施工块：按队列正序向右长 -->
@@ -190,7 +262,7 @@ const { size: detH, onDown: detDown, onDbl: detDbl } = usePanelSize("cityDetail"
         <b>{{ menuSide === "矿卫" ? "矿井卫星区" : menuSide + "翼扩建" }}</b>
         <span class="bmsub">{{ menuSide === "矿卫"
           ? "分布式仓储：卫星仓扩矿场堆容（+80/座）、集中短驳"
-          : "选建筑类型——逐环节扣料按工序推进（备料∥场址→柱础→立架→椽望→盖顶∥砌墙∥地面→门窗∥油饰）" }}</span>
+          : "选建筑类型——逐环节扣料按工序推进：备料/场地→地基→立架→铺椽→铺顶→筑墙→门窗→粉刷→夯地（棚省围护，架换梁柱板墙瓦顶）" }}</span>
         <button @click="menuSide = ''">收起</button>
       </div>
       <div class="bmcards">
@@ -201,10 +273,17 @@ const { size: detH, onDown: detDown, onDbl: detDbl } = usePanelSize("cityDetail"
           <span class="bmctop"><b>{{ b }}</b><i class="bmgrade">{{ d.form }}</i>
             <i class="bmw">占{{ CITY_W[b] }}格</i></span>
           <span class="bmcdesc">{{ d.desc }}</span>
-          <span class="bmcmeta">工序链 · 总工作量 {{ planCost(b).vol }}：</span>
-          <span class="bpcost ph" v-for="ph in phasesOf(b)" :key="ph.id"
-                :title="ph.name + '（' + ph.trade + '·工作量' + ph.vol + '）：' + phaseStr(ph)">
-            {{ ph.name }}{{ Object.keys(ph.cost).length ? " " + Object.entries(ph.cost).map(([r, n]) => RES_INFO[r]?.icon + n).join("") : "" }}</span>
+          <!-- 缺料清单：开工料单逐项列（红＝库存不足），一眼看出缺什么；整卡悬停仍给完整禁用原因 -->
+          <span class="bmline" title="开工料单（全环节合计）——红色＝当前库存不足">
+            <span class="fx">{{ costLack(b) ? "缺料清单" : "料单" }}</span>
+            <template v-if="costItems(b).length">
+              <span v-for="[r, n] in costItems(b)" :key="r" class="cost" :class="{ lack: lack(r, n) }"
+                    :title="r + '：需 ' + n + '，库存 ' + fmtInt(S.res[r] || 0)">{{ RES_INFO[r]?.icon }}{{ n }}</span>
+            </template>
+            <span v-else class="fx">免料</span>
+          </span>
+          <span class="bmcmeta" :title="phasesOf(b).map(p => p.name + '·工作量' + p.vol).join(' → ')">
+            工序链 {{ phasesOf(b).length }} 道 · 总工作量 {{ planCost(b).vol }}</span>
         </button>
       </div>
     </div>
@@ -217,7 +296,7 @@ const { size: detH, onDown: detDown, onDbl: detDbl } = usePanelSize("cityDetail"
       <template v-if="selB">
         <div class="cdhead"><b>{{ selB }}</b><span class="cddesc">{{ selType?.desc }}</span></div>
         <!-- 建一座的工序链（环节定额×体量涌现；∥＝依赖关系可并行） -->
-        <div class="bomrow" v-if="selType?.grade">
+        <div class="bomrow" v-if="selType?.form">
           <span class="dim">建一座＝总工作量 {{ planCost(selB).vol }}：</span>
           <span class="bpcost ph" v-for="ph in phasesOf(selB)" :key="ph.id"
                 :title="ph.name + '（' + ph.trade + '·工作量' + ph.vol + '）：' + phaseStr(ph)">{{ ph.name }}</span>
@@ -225,20 +304,31 @@ const { size: detH, onDown: detDown, onDbl: detDbl } = usePanelSize("cityDetail"
         <div v-for="(inst, idx) in (S.buildings[selB] || [])" :key="idx" class="inst">
           <div class="ihead">
             <b>{{ circ(idx) }}</b>
-            <span class="fx" v-if="inst.org">驻 {{ S.orgs[inst.org]?.name }}</span>
+            <!-- 每座状态：空置 / 驻组织（停摆另标 ⏸，悬停示因）——市政厅是根组织所在，不算空置 -->
+            <span class="fx" v-if="selB === '市政厅'">根组织所在</span>
+            <template v-else-if="instOrg(selB, idx)">
+              <span class="fx">驻 {{ instOrg(selB, idx).name }}</span>
+              <span class="fx istall" v-if="instStall(selB, idx)" :title="instStall(selB, idx)">⏸ 停摆</span>
+            </template>
+            <span class="fx" v-else>空置</span>
             <span class="fx" v-if="(selType?.interior || []).length">内构 {{ interiorUsed(selB, idx) }}/{{ interiorCap(selB, inst.storeys || 1) }} 格 · 设备 {{ installed(selB, inst) }}/{{ selType.interior.length }}</span>
             <span class="fx" v-if="selB === '民居'">居住位 {{ (4 + (inst.interior["床铺"] ? 4 : 0)) * (inst.storeys || 1) }}</span>
-            <!-- 加层：对既有民居的加建施工单（木质上限2层由 buildBlocked 钳；层＝结构行为非开工选项） -->
-            <button v-if="selB === '民居' && (inst.storeys || 1) < 2" class="floorup"
-                    :disabled="!!floorWhy(idx)" :title="floorWhy(idx) || '接层立架→上层墙顶 两道工序，逐环节扣料'"
+            <!-- 加层：对既有民居的加建施工单（层数上限由 buildBlocked 按形制钳；层＝结构行为非开工选项） -->
+            <button v-if="selB === '民居' && (inst.storeys || 1) < floorMax('民居')" class="floorup"
+                    :disabled="!!floorWhy(idx)" :title="floorWhy(idx) || '拆旧顶→接柱立架→架楼板→上层墙→楼梯→盖新顶，逐环节扣料'"
                     @click="queueBuild('floor', '民居', '', idx)">＋加层</button>
           </div>
+          <div v-if="selB !== '市政厅' && !instOrg(selB, idx)" class="ihint">{{ emptyHint(selB) }}</div>
           <!-- 仓库分类：逐座限定收货类型（裁决34）——某类容量＝收该类的座数×单座容量，分布式仓地基 -->
           <div v-if="selB === '仓库'" class="wacc">
             <span class="fx">收货类型：</span>
             <select :value="inst.accepts || '全部'" @change="inst.accepts = $event.target.value">
               <option v-for="opt in ['全部', '基础原料', '材料', '制品']" :key="opt" :value="opt">{{ opt }}</option>
             </select>
+            <button class="wapply" :disabled="whCount < 2"
+                    :title="whCount < 2 ? '全城仅此一座仓库——同型应用无可写对象；再扩建仓库后可用'
+                            : '把本座选择的收货类型写到全城 ' + whCount + ' 座仓库（含卫星仓，逐座之后仍可单独改）'"
+                    @click="applyAcceptsAll(inst.accepts || '全部')">同型全部应用</button>
             <span class="fx">该类容量＝收该类的仓库座数 ×{{ S.knobs.cap }}（各类独立）</span>
           </div>
           <!-- 剖视图：逐层内构格（自动布局：从左到右贪心），工序岗的人点在他的设备格上；
@@ -306,6 +396,8 @@ const { size: detH, onDown: detDown, onDbl: detDbl } = usePanelSize("cityDetail"
          padding: 1px 7px; font-size: 10.5px; display: inline-flex; gap: 4px; align-items: center;
          color: var(--dim); }
 .qchip i { font-size: 10px; }
+.qclr { font-size: 10.5px; padding: 1px 8px; flex: none; }
+.qclr.arm { color: var(--bad); border-color: var(--bad); }   /* 两步确认：上膛态标红 */
 .qwarn { color: var(--warn); font-size: 10.5px; }
 .qsub { color: var(--dim); font-size: 10.5px; margin-left: auto; }
 .qdim { color: var(--dim); font-size: 11px; }   /* 空队列提示与「施工」标签拉开主次（曾同灰度像禁用态） */
@@ -329,6 +421,14 @@ const { size: detH, onDown: detDown, onDbl: detDbl } = usePanelSize("cityDetail"
 .bname .seat { font-style: normal; color: var(--dim); font-size: 11px; margin-left: 2px; }
 .bstat { color: var(--dim); font-size: 10px; line-height: 1.35; margin-top: 2px; overflow: hidden; }
 .bstat.tight { color: var(--warn); font-weight: 600; }   /* 仓库近满：块面同顶栏 lack 口径示警 */
+/* 块面驻组织小标：可点开中控台；与块背景同色系，不加装饰。名字可省略，⏸ 恒可见 */
+.borg { position: absolute; right: 4px; bottom: 3px; max-width: calc(100% - 10px);
+        display: inline-flex; align-items: center; gap: 2px;
+        font-size: 9.5px; line-height: 1.35; padding: 0 4px; border: 1px solid var(--line2);
+        border-radius: 6px; background: #1a2233; color: var(--dim); cursor: pointer; }
+.borgn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.borg:hover { color: var(--fg); border-color: var(--acc); }
+.bstall { flex: none; font-style: normal; color: var(--warn); }
 .ctag { color: var(--warn); font-size: 10px; }
 .cbar { margin-top: 3px; }
 .expand { flex: none; width: 64px; border-style: dashed; color: var(--dim);
@@ -360,6 +460,9 @@ const { size: detH, onDown: detDown, onDbl: detDbl } = usePanelSize("cityDetail"
 .floorup { margin-left: auto; font-size: 10.5px; padding: 1px 8px; flex: none; }
 .bmcdesc { color: var(--dim); font-size: 10.5px; line-height: 1.35; }
 .bmcmeta { color: var(--dim); font-size: 10.5px; }
+/* 缺料清单行：料图标+需求数，库存不足项由 .cost.lack 标红 */
+.bmline { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 10.5px; }
+.bmline .fx { color: var(--faint); }
 .bmcard .cost { margin-right: 6px; }
 
 /* 软装详情 */
@@ -369,9 +472,11 @@ const { size: detH, onDown: detDown, onDbl: detDbl } = usePanelSize("cityDetail"
 .cdhead b { font-size: 13px; }
 .cddesc { color: var(--dim); font-size: 11px; }
 .inst { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 4px; }
-.ihead { display: flex; align-items: baseline; gap: 6px; padding: 2px 0; }
+.ihead { display: flex; align-items: baseline; gap: 6px; padding: 2px 0; flex-wrap: wrap; }
 .ihead b { font-size: 12px; }
 .ihead .fx { color: var(--dim); font-size: 10.5px; }
+.ihead .istall { color: var(--warn); }   /* 驻组织停摆：沿用队列 ⚠ 同色系 */
+.ihint { color: var(--faint); font-size: 10.5px; padding: 2px 0 6px; }   /* 空置座：怎么解 */
 .irow { display: flex; align-items: center; gap: 6px; padding: 4px 0; }
 .ileft { display: flex; flex-direction: column; min-width: 0; }
 .ileft .iname { font-size: 11.5px; font-weight: 600; }
@@ -380,8 +485,9 @@ const { size: detH, onDown: detDown, onDbl: detDbl } = usePanelSize("cityDetail"
                font-size: 11px; padding: 2px 7px; }
 .okk { margin-left: auto; color: #b8ecd0; font-size: 10.5px; background: #1f5c3e;
        border-radius: 8px; padding: 1px 7px; }
-.wacc { display: flex; align-items: center; gap: 6px; padding: 2px 0 4px; }
+.wacc { display: flex; align-items: center; gap: 6px; padding: 2px 0 4px; flex-wrap: wrap; }
 .wacc select { font-size: 11px; }
+.wapply { font-size: 10px; padding: 1px 7px; flex: none; }
 .irow .dism { flex: none; font-size: 10px; padding: 1px 7px; color: var(--dim); }
 .irow .dism:hover { color: var(--bad); border-color: var(--bad); }
 /* 剖视图 */

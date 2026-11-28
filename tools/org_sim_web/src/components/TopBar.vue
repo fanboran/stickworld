@@ -1,6 +1,7 @@
 <script setup>
-import { computed } from "vue";
-import { S, BASIC_RES, RES_INFO, resTotal, capTotal, reset, clearSave, housingCap, tabUnlocked } from "../sim.js";
+import { computed, onUnmounted, ref } from "vue";
+import { S, BASIC_RES, RES_INFO, resTotal, capTotal, reset, clearSave, housingCap, tabUnlocked,
+         idle, usePotion } from "../sim.js";
 const props = defineProps({ page: String });
 const emit = defineEmits(["go", "knobs"]);
 const tabs = [
@@ -18,11 +19,32 @@ const LOCK_HINT = {
 const day = computed(() => Math.floor(S.hours / 24) + 1);
 const stateText = computed(() =>
   (S.speed === 0 ? "暂停" : S.speed + "×") + (S.mobilized ? " · 战备" : ""));
-function doReset() { clearSave(); reset(); emit("go", "org"); }   // 重开=清档新局（普通刷新走存档恢复）
+const peopleHint = computed(() =>
+  `人口与居住位：待业 ${idle().length} 人 · 民兵 ${(S.conscript || []).length} 人｜点开组织页看在编分布（民居每座基准 4 位，装床铺翻倍）`);
+const potionCount = computed(() => Math.floor(S.res["药水"] || 0));   // 有库存才出「用药」按钮（药剂坊熬制产出）
+/* 重开＝清档新局：两步确认，2.5 秒内第二下才真删档（与设置面板的 seed 重开同规矩） */
+const confirmReset = ref(false);
+let confirmTimer = null;
+function doReset() {
+  if (!confirmReset.value) {
+    confirmReset.value = true;
+    clearTimeout(confirmTimer);
+    confirmTimer = setTimeout(() => confirmReset.value = false, 2500);
+    return;
+  }
+  clearTimeout(confirmTimer);
+  confirmReset.value = false;
+  clearSave(); reset(); emit("go", "org");
+}
+onUnmounted(() => clearTimeout(confirmTimer));
+/* 键盘提示（由 App.vue 监听）：空格暂停/恢复（恢复上次倍速），1/2/3 切 1×/10×/100×；输入框内不触发 */
+const speedTitle = v => v === 0
+  ? "暂停/恢复（键盘：空格；恢复上次倍速）"
+  : `${v} 倍速（键盘：${v === 1 ? 1 : v === 10 ? 2 : 3}；空格暂停/恢复）`;
 </script>
 
 <template>
-  <!-- 标题栏：品牌 + 基础资源 + 时钟倍速/参数/重开 -->
+  <!-- 标题栏：品牌 + 基础资源 + 时钟倍速/设置/重开 -->
   <div id="top">
     <div class="brand">组织模拟台</div>
     <!-- 顶栏只放基础原料（原木/铁矿/农作物）；材料/制品全在仓库页，来源说明取 RES_INFO 单一真相源 -->
@@ -32,7 +54,7 @@ function doReset() { clearSave(); reset(); emit("go", "org"); }   // 重开=清�
       <span class="rate" v-if="Math.abs(S.rates[r] || 0) >= 0.005">
         净{{ (S.rates[r] > 0 ? "+" : "") + S.rates[r].toFixed(1) }}/时</span>
     </span>
-    <span class="res link" title="人口与居住位（点开组织页看在编/待业；民居每座基准4位，装床铺翻倍）" @click="emit('go', 'org')">
+    <span class="res link" :title="peopleHint" @click="emit('go', 'org')">
       人口<b>{{ S.people.length }}</b><span class="rate">/居{{ housingCap() }}</span>
     </span>
     <span class="res link" title="点开仓库页" @click="emit('go', 'wh')">
@@ -42,11 +64,16 @@ function doReset() { clearSave(); reset(); emit("go", "org"); }   // 重开=清�
     <div id="tright">
       <div id="speeds">
         <button v-for="[v, label] in speeds" :key="v" :class="{ on: S.speed === v }"
-                class="spd" @click="S.speed = v" :title="v === 0 ? '暂停' : v + ' 倍速'">{{ label }}</button>
+                class="spd" @click="S.speed = v" :title="speedTitle(v)">{{ label }}</button>
       </div>
       <span class="clock">{{ S.hours.toFixed(1) }}时 · 第{{ day }}天（{{ stateText }}）</span>
-      <button class="spd" @click="emit('knobs')">参数</button>
-      <button class="spd warn" @click="doReset()">重开</button>
+      <button v-if="potionCount > 0" class="spd"
+              title="分发药水：全城产率+10%，持续12时（药剂坊研磨在编18时）"
+              @click="usePotion()">用药 ×{{ potionCount }}</button>
+      <button class="spd" title="设置：模拟参数与开局（seed 重开 / 载入样板）" @click="emit('knobs')">设置</button>
+      <button class="spd warn"
+              :title="confirmReset ? '再点一次确认：清空存档并开新局（2.5 秒内有效）' : '重开：清档开新局（需二次确认）'"
+              @click="doReset">{{ confirmReset ? "确认重开？" : "重开" }}</button>
     </div>
   </div>
   <!-- 横排：页签独占一排（后续还有更多东西要放这排） -->
@@ -77,7 +104,7 @@ function doReset() { clearSave(); reset(); emit("go", "org"); }   // 重开=清�
 .res b.warn90 { color: var(--warn); }   /* 近满中间档（≥90%）：满为红、近满为琥珀 */
 #tright { margin-left: auto; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
 #tright .spd { padding: 3px 8px; font-size: 11.5px; }
-/* 速度＝分段控件（一组里的互斥选择），与参数/重开等单发按钮区隔 */
+/* 速度＝分段控件（一组里的互斥选择），与设置/重开等单发按钮区隔 */
 #speeds { display: flex; background: var(--panel2); border: 1px solid var(--line);
           border-radius: 8px; overflow: hidden; }
 #speeds .spd { border: 0; border-radius: 0; border-right: 1px solid var(--line);

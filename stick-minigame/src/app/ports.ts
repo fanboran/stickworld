@@ -1,6 +1,7 @@
 /* 外壳的端口——外壳只认这两张结构类型，不认具体实现：场景（渲染层）与界面（UI 层）各一。
    子系统交付后各写一个薄适配器把自己接上来；测试用假端口把外壳整个无头跑一遍。 */
 
+import type { BuildingId } from '../core/catalog/buildings';
 import type { BuildCard, BuildingSheet, HudModel, OfflineReport, OrgCard, TownView, WarehouseRow } from '../view/contracts';
 
 /** 城镇场景：只收数据与镜头指令，自己不监听指针 */
@@ -31,8 +32,9 @@ export interface ScenePort {
 /** 抽屉或整页面板当前展示的内容 */
 export type SheetModel =
   | { kind: 'building'; sheet: BuildingSheet }
-  | { kind: 'buildMenu'; cards: BuildCard[] }
-  | { kind: 'org'; orgs: OrgCard[] }
+  /** prefer＝从停摆提示点进来要扩的那座/那支：排到最前并标推荐 */
+  | { kind: 'buildMenu'; cards: BuildCard[]; prefer?: BuildingId }
+  | { kind: 'org'; orgs: OrgCard[]; prefer?: number }
   | { kind: 'warehouse'; rows: WarehouseRow[] }
   | { kind: 'placeholder'; title: string; text: string }
   | { kind: 'offline'; report: OfflineReport };

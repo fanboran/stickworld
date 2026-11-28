@@ -93,7 +93,7 @@ function buildCard(ui: Ui, c: BuildCard, r: Rect, br: Bridge): void {
     x += 26 + measure(ctx, num, 14, true) + 10;
   }
   if (c.cost.length > shown.length) drawText(ctx, '…', x, ly + 9, { size: 14, color: COLOR.textDim }, ui.dpr);
-  const status = c.queued ? `已排队 ${c.queued}` : off ? c.why : ready ? '点一下开工' : '料不齐，到了料再开工';
+  const status = (c.rec ? '推荐先盖 · ' : '') + (c.queued ? `已排队 ${c.queued}` : off ? c.why : ready ? '点一下开工' : '料不齐，到了料再开工');
   drawText(ctx, status, r.x + p, r.y + r.h - 14, { size: 12, color: c.queued || ready ? COLOR.accent : off ? COLOR.warn : COLOR.textDim, maxWidth: r.w - p * 2 }, ui.dpr);
 }
 
@@ -197,6 +197,7 @@ function buildingBody(ui: Ui, sh: BuildingSheet, br: Bridge, body: Rect, paint: 
     for (const it of sh.interior) {
       const bill = billText(it.cost);
       const sub = it.installed ? (it.effect ?? '已装好') : it.why || `${bill.text}${it.effect ? `　${it.effect}` : ''}`;
+      const lack = it.needFix && !it.installed;
       const rr = f.row(it.installed ? 46 : 52);
       const clicked =
         paint &&
@@ -204,10 +205,10 @@ function buildingBody(ui: Ui, sh: BuildingSheet, br: Bridge, body: Rect, paint: 
           title: it.name,
           glyph: it.installed ? 'check' : 'plus',
           sub,
-          value: it.installed ? '已装' : it.canInstall ? '安装' : '',
-          tone: it.installed ? 'success' : it.canInstall ? 'accent' : it.why ? 'warn' : bill.lacking ? 'warn' : 'dim',
+          value: it.installed ? '已装' : lack ? '缺' : it.canInstall ? '安装' : '',
+          tone: it.installed ? 'success' : lack ? 'warn' : it.canInstall ? 'accent' : it.why ? 'warn' : bill.lacking ? 'warn' : 'dim',
           chevron: !it.installed && it.canInstall,
-          hint: it.installed ? (it.effect ?? '已经装好了') : it.why || `要料：${bill.text}。点一下排进施工队列`,
+          hint: it.installed ? (it.effect ?? '已经装好了') : lack ? `产线缺这件设备：${bill.text}。点一下排进施工队列` : it.why || `要料：${bill.text}。点一下排进施工队列`,
         });
       if (clicked) {
         if (it.installed) ui.toast(it.effect ?? '已经装好了', 'info');

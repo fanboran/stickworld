@@ -16,7 +16,7 @@ import { slotCap } from '../core/org/ops';
 import { milestoneList } from '../core/guide/milestones';
 import { RECOMMENDED_JOBS } from '../core/guide/jobs';
 import { Staffer } from '../core/guide/staffing';
-import { stallInfo, tabUnlocked, type TabId } from '../core/org/queries';
+import { stallFix, stallInfo, tabUnlocked, type TabId } from '../core/org/queries';
 import type { Side } from '../core/api/types';
 import type { AttrKey, GameState, Org } from '../core/state/types';
 import type { BuildingSheet, BuildCard, FoundOption, HudModel, OrgCard, PersonCard, SlotRow, TabChip, WarehouseRow } from './contracts';
@@ -192,6 +192,8 @@ export function buildingSheet(s: GameState, key: string): BuildingSheet | null {
   const order = s.buildOrders.find(o => o.b === b && o.idx === idx);
   const org = inst.org ? s.orgs[inst.org] : undefined;
   const stalls = org ? stallInfo(s, org) : [];
+  const fix = org ? stallFix(s, org) : null;
+  const missing = new Set(fix?.kind === 'equip' ? fix.interior ?? [] : []);
   const status: BuildingSheet['status'] = !org ? 'empty' : stalls.length ? 'stalled' : 'ok';
   const foundable: FoundOption[] = !org
     ? ORG_TPL_IDS.filter(t => ORGS[t].bldg === b).map((t): FoundOption => {
@@ -213,7 +215,7 @@ export function buildingSheet(s: GameState, key: string): BuildingSheet | null {
     foundable,
     interior: def.interior.map(d => {
       const why = buildBlocked(s, 'interior', b, d.id, idx);
-      return { id: d.id, name: d.name, installed: !!inst.interior[d.id], cost: bill(s, d.cost), canInstall: !why, why: why ?? '', effect: d.effect, };
+      return { id: d.id, name: d.name, installed: !!inst.interior[d.id], cost: bill(s, d.cost), canInstall: !why, why: why ?? '', effect: d.effect, needFix: missing.has(d.id) };
     }),
     floor: (() => {
       const why = buildBlocked(s, 'floor', b, '', idx);
@@ -222,9 +224,10 @@ export function buildingSheet(s: GameState, key: string): BuildingSheet | null {
   };
 }
 
-/** 建造菜单：每种建筑一张卡——要什么料、库里有多少、盖好能干什么 */
-export function buildMenu(s: GameState): BuildCard[] {
-  return BUILDING_IDS.filter(b => b !== 'hall').map((b): BuildCard => {
+/** 建造菜单：每种建筑一张卡——要什么料、库里有多少、盖好能干什么。
+    prefer＝从停摆提示点进来要扩的那座：排到第一张，标"推荐" */
+export function buildMenu(s: GameState, prefer?: BuildingId): BuildCard[] {
+  const cards = BUILDING_IDS.filter(b => b !== 'hall').map((b): BuildCard => {
     const def = BUILDINGS[b];
     const why = buildBlocked(s, 'shell', b) ?? '';
     const cost = bill(s, planTotal('shell', b).cost);
@@ -244,13 +247,24 @@ export function buildMenu(s: GameState): BuildCard[] {
       owned: s.buildings[b].length,
       side,
       queued: s.buildOrders.filter(o => o.b === b).length,
+      rec: b === prefer,
     };
   });
+  if (prefer) {
+    const i = cards.findIndex(c => c.b === prefer);
+    if (i > 0) cards.unshift(cards.splice(i, 1)[0]);
+  }
+  return cards;
 }
 
-/** 组织页：所有组织的卡片，挂了机构的槽可以钻取 */
-export function orgCards(s: GameState): OrgCard[] {
-  return liveOrgs(s).map(o => orgCard(s, o));
+/** 组织页：所有组织的卡片，挂了机构的槽可以钻取。first＝从停摆提示点进来，把这支组织排最前 */
+export function orgCards(s: GameState, first?: number): OrgCard[] {
+  const cards = liveOrgs(s).map(o => orgCard(s, o));
+  if (first !== undefined) {
+    const i = cards.findIndex(c => c.id === first);
+    if (i > 0) cards.unshift(cards.splice(i, 1)[0]);
+  }
+  return cards;
 }
 
 /** 仓库页：按类别列出库存与余量 */

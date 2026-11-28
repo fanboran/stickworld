@@ -103,6 +103,10 @@ const mod: DemoModule = {
       snapshot: () => handle.snapshot(),
       /** 这一帧的界面模型（排查浮条、按钮这些派生值用） */
       model: () => handle.ui.model,
+      /** 核心状态与当前抽屉：验收时造停摆、看杆落到哪 */
+      state: () => handle.game.s,
+      sheet: () => handle.shell.sheet,
+      focus: (f: Parameters<typeof handle.shell.bridge.focus>[0]) => handle.shell.bridge.focus(f),
       tap: (id: string) => uiTap(handle, id),
       rectOf: (id: string) => handle.ui.rectOf(id),
       hits: () => handle.ui.ids(),

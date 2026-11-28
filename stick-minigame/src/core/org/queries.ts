@@ -220,6 +220,60 @@ export function stallInfo(s: GameState, org: Org): string[] {
   return out;
 }
 
+/** 停摆的解法：把"为什么停工"翻成该点哪儿——加人 / 补设备 / 扩产 / 换人或培训 */
+export interface StallFix {
+  kind: 'staff' | 'equip' | 'produce' | 'skill';
+  /** produce：缺的是哪样料 */
+  item?: ItemId;
+  /** equip：缺哪几件软装（建筑实例里的 id） */
+  interior?: string[];
+}
+
+export function stallFix(s: GameState, org: Org): StallFix | null {
+  const def = ORGS[org.tpl];
+  const steps = def.steps ?? [];
+  if (!steps.length) return null;
+  const equip = orgEquip(s, org);
+  const on = steps.filter((st, i) => onDuty(s, org, stepSlotId(org, i)).length > 0 || helperCount(s, org, st.id) > 0);
+  if (!on.length) return { kind: 'staff' };
+  if (on.every(st => !equip.has(st.equip))) return { kind: 'equip', interior: [...new Set(on.map(st => st.equip))] };
+  if (!on.some(st => stepReady(s, org, st, equip))) {
+    const noArt = on.filter(st => st.art && !artCovered(s, org, st));
+    if (noArt.length === on.length) return { kind: 'skill' };
+    // 停摆但不缺手艺：找出第一样不够的仓料，告诉玩家该扩哪条产线
+    for (const st of on) {
+      for (const bill of [st.inCity, st.altCity]) {
+        if (!bill) continue;
+        for (const [id, need] of Object.entries(bill)) {
+          if (resOf(s, id as ItemId) + EPS < (need ?? 0)) return { kind: 'produce', item: id as ItemId };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/** 哪座建筑能产这样料（按组织模板的产出工序反查）；采集类原料没有厂房，返回 null */
+const PRODUCER: Partial<Record<ItemId, BuildingId>> = (() => {
+  const m: Partial<Record<ItemId, BuildingId>> = {};
+  for (const def of Object.values(ORGS)) {
+    if (!def.bldg) continue;
+    for (const st of def.steps ?? []) {
+      for (const id of Object.keys(st.outCity ?? {})) {
+        if (!m[id as ItemId]) m[id as ItemId] = def.bldg;
+      }
+    }
+  }
+  return m;
+})();
+export const producerOf = (item: ItemId): BuildingId | undefined => PRODUCER[item];
+
+/** 采集类原料归哪支队伍（没有厂房，靠加人扩产） */
+const RAW_ORG: Partial<Record<ItemId, OrgTplId>> = {
+  log: 'logging_crew', iron_ore: 'mining_crew', crop: 'farming_crew', thatch: 'farming_crew',
+};
+export const rawOrgOf = (item: ItemId): OrgTplId | undefined => RAW_ORG[item];
+
 /* ── 页面解锁 ── */
 
 export type TabId = 'town' | 'org' | 'warehouse' | 'army' | 'map' | 'overview';

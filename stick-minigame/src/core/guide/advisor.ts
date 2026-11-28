@@ -19,16 +19,9 @@ import { QUIET, stallInfo } from '../org/queries';
 import { buildBlocked } from '../sim/plan';
 import { aboutHours, etaText, orderEta } from '../sim/eta';
 import { RECOMMENDED_JOBS } from './jobs';
+import { stallFocus } from './stall';
+import { PARENT } from './chain';
 import { Staffer } from './staffing';
-
-/** 成立一个组织要沿着哪条上级链走：子组织 → 它挂在哪个父组织下（槽位取目录的 host） */
-const PARENT: Partial<Record<OrgTplId, OrgTplId>> = {
-  prod_bureau: 'hall', engineers: 'prod_bureau', mfg_center: 'prod_bureau', gather_center: 'prod_bureau',
-  logging_crew: 'gather_center', mining_crew: 'gather_center', farming_crew: 'gather_center',
-  transport: 'hall', hr: 'hall', intel: 'hall', army: 'hall', research: 'hall', training_camp: 'army',
-  sawmill: 'mfg_center', forge: 'mfg_center', smelter: 'mfg_center', kiln_crew: 'mfg_center',
-  pharmacy: 'mfg_center', woodshop: 'mfg_center', weaver: 'mfg_center',
-};
 
 export type Act =
   | { kind: 'ensureOrg'; tpl: OrgTplId }
@@ -41,8 +34,11 @@ export type Act =
 export type Focus =
   | { kind: 'plot'; side: Side }
   | { kind: 'building'; b: BuildingId; idx: number }
-  | { kind: 'org'; id: number }
-  | { kind: 'hall' };
+  /** first＝进组织页时把这支组织排到最前（从停摆提示点进来的） */
+  | { kind: 'org'; id: number; first?: boolean }
+  | { kind: 'hall' }
+  /** 开建造菜单；给了 b 就把那张卡排到第一张（扩产） */
+  | { kind: 'build'; b?: BuildingId };
 
 export interface Step {
   id: string;
@@ -355,8 +351,7 @@ export function tips(s: GameState): Tip[] {
     // 刚成立还没派人的，交给"一键派工"；没驻建筑的，等它自己的成立步骤
     if (cmd && info.every(i => i === '没人上工')) continue;
     if (info[0] === '未驻建筑') continue;
-    const focus: Focus = org.bldg ? { kind: 'building', ...org.bldg } : { kind: 'org', id: org.id };
-    out.push({ id: `stall:${org.id}`, cls: 'warn', text: `${org.name}：${info.join('，')}`, act: null, focus });
+    out.push({ id: `stall:${org.id}`, cls: 'warn', text: `${org.name}：${info.join('，')}`, act: null, focus: stallFocus(s, org) });
   }
   // 引导走过了收货那一步之后，收货又被关掉：货堆在场地上进不了仓
   const off = INTAKE_ITEMS.filter(item => !s.intake[item]);

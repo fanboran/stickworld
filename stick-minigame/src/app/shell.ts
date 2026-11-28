@@ -215,9 +215,9 @@ export class Shell {
       const key = cur.sheet.key;
       this.sheet = { kind: 'building', sheet: buildingSheet(s, key) ?? { ...cur.sheet, note: '这座建筑已经不在了' } };
     } else if (cur.kind === 'buildMenu') {
-      this.sheet = { kind: 'buildMenu', cards: buildMenu(s) };
+      this.sheet = { kind: 'buildMenu', cards: buildMenu(s, cur.prefer), prefer: cur.prefer };
     } else if (cur.kind === 'org') {
-      this.sheet = { kind: 'org', orgs: orgCards(s) };
+      this.sheet = { kind: 'org', orgs: orgCards(s, cur.prefer), prefer: cur.prefer };
     } else if (cur.kind === 'warehouse') {
       this.sheet = { kind: 'warehouse', rows: warehouseRows(s) };
     }
@@ -258,7 +258,12 @@ export class Shell {
       const org = s.orgs[f.id];
       this.parts.scene.focusOn(org?.bldg ? `${org.bldg.b}#${org.bldg.idx}` : 'hall#0');
       this.tab = 'org';
-      this.sheet = { kind: 'org', orgs: orgCards(s) };
+      // first＝从停摆提示点进来：把该组织排到最前，玩家一眼看到空着的岗
+      const first = f.first ? f.id : undefined;
+      this.sheet = { kind: 'org', orgs: orgCards(s, first), prefer: first };
+    } else if (f.kind === 'build') {
+      // 扩产：建造菜单里把该盖的那座排到第一张；不动镜头
+      this.sheet = { kind: 'buildMenu', cards: buildMenu(s, f.b), prefer: f.b };
     } else {
       this.parts.scene.focusOn('hall#0');
     }

@@ -19,9 +19,9 @@ export {
   stallInfo, RESTING, HELD, QUIET, interiorCap, interiorUsed, interiorLayout, cityCells, stockTargetOf, stepAtTarget, hasInputs,
   reservedOf, heldForConstruction, freeOf,
   stepReady, stepCanRun, artCovered, wipOf, WIP_CAP, tabUnlocked, hasDesigner, hasArmy, collectCrews,
-  intelInterval, staffingByTpl, militaryStaffed, ALL_PILES,
+  intelInterval, staffingByTpl, militaryStaffed, ALL_PILES, stallFix, producerOf, rawOrgOf,
 } from './org/queries';
-export type { TabId, Crews, InteriorCell } from './org/queries';
+export type { TabId, Crews, InteriorCell, StallFix } from './org/queries';
 export { personById, idlePeople, newPerson, addImmigrant, removePerson, reindexPeople } from './org/people';
 export {
   addOrgRaw, addOrgSlot, createOrgAt, createBlocked, startOrgTask, delOrg, seatHomelessOrg, putPerson, putBest,
@@ -40,6 +40,7 @@ export { dispatch } from './api/dispatch';
 export { RECOMMENDED_JOBS, type Job } from './guide/jobs';
 export { Staffer } from './guide/staffing';
 export { advise, tips, applyAct, advisorSpare, chainOf, orgLink, pickSide } from './guide/advisor';
+export { stallFocus } from './guide/stall';
 export type { Act, Focus, Step, Tip } from './guide/advisor';
 export { MILESTONES, GUIDE_LAST, checkMilestones, milestoneList } from './guide/milestones';
 export type { StampInfo } from './guide/milestones';

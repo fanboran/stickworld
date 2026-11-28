@@ -221,6 +221,8 @@ export interface InteriorRow {
   canInstall: boolean;
   why: string;
   effect?: string;
+  /** 驻在这座建筑里的组织正缺这件设备：行标红、写"缺" */
+  needFix: boolean;
 }
 
 export interface BuildingSheet {
@@ -256,6 +258,8 @@ export interface BuildCard {
   side: Side | null;
   /** 施工队列里已经排了几座 */
   queued: number;
+  /** 从停摆提示点进来时，这张卡是推荐先盖的 */
+  rec: boolean;
 }
 
 export interface HudModel {

@@ -309,17 +309,19 @@ func _click(control: Control, local: Vector2 = Vector2(-1.0, -1.0)) -> void:
 	get_viewport().push_input(release)
 
 
-## 键盘 ESC 投给面板的 _unhandled_input（页面先经 escape_handler 逐级消费，没消费完才关窗）。
-## 不走 push_input：带窗出图跑在不可见桌面上，合成的 ESC 按下事件经 push_input /
-## Input.parse_input_event 都在 _input 之后、进 GUI 之前被收走（同一场景 headless 下到得了
-## _unhandled_input；松开事件与别的键正常）——逐级退的逻辑都在 escape_handler 里，从面板入口投进去
-## 量的是同一条链。
+## 键盘 ESC 走真输入管线（Input.parse_input_event → `_input` → GUI → `_unhandled_input`），
+## 与玩家按键同一条链：页面先经 escape_handler 逐级消费，没消费完才关窗。
+## 早先这里直投面板 _unhandled_input，是因为带窗出图下合成的 ESC 按下事件到不了面板——
+## O6a 查明是 DevSceneEscape 单例（autoload）在 `_input` 层抢去弹「回主菜单」：
+## 它的让位判据按基类文件名认窗口（ends_with("stick_window.gd")），漏掉所有子类
+## （聚落面板是 settlement_panel.gd），已改为按 StickWindow 类型认。
 func _press_esc() -> void:
 	var ev := InputEventKey.new()
 	ev.keycode = KEY_ESCAPE
 	ev.physical_keycode = KEY_ESCAPE
 	ev.pressed = true
-	_panel._unhandled_input(ev)
+	Input.parse_input_event(ev)
+	Input.flush_buffered_events()
 
 
 func _hint_text() -> String:

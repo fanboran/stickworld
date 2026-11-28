@@ -21,10 +21,6 @@
   `8eaf2ddf` / `635b52c4`）：七个套件全绿，棘轮与依赖审计 PASS。改后五视图图在 `F:\VSCode\stickworld\.temp\org-civic\temp\shots_org\`，
   改前图在 `…\temp\shots_org_before\`，改前 / 改后对照图在 `…\temp\shots_org_compare\`。回执见
   [五线回执-组织与城建UI](../五线回执-组织与城建UI.md)。
-- **O4 施工与筹建的时间预期已完成并提交**（`0b7752a1`）：施工估算与真推进共用同一单步函数
-  （`sim_construction_eta.gd`），`api.build_eta` 给折合小时（-1 推不动 / -2 排队）；队列条总进度旁、
-  街带工地块、筹建读条的悬停都带预期。第八个套件 `test_settlement_eta` 6 条 23 断言；八个套件全绿、
-  棘轮与依赖审计 PASS。回执见 [五线回执-组织与城建UI](../五线回执-组织与城建UI.md)。
 - 已定口径（创始人）：拼装件留展示位，不出填充入口。
 - **面板现行排印口径**（后续任务照此，`tests/unit/test_settlement_ui_tokens.gd` 逐页守着）：字号阶梯 = 全局 Token 四档
   （面板 1560×880）；清单行取 `ROW_H`、行内成员垂直居中（`settlement_type.gd` 的 `row` / `mid` / `cell`）；放不下写一句话
@@ -106,7 +102,13 @@
 **收尾**：提交 `feat(economy): 聚落面板字号与密度提档——阶梯对齐全局 Token、行与按钮跟着长高、按钮文案统一`；回执追加到
 `docs/项目/交接/五线回执-组织与城建UI.md`（≤15 行：单测原始输出、图的完整绝对路径、每个视图做了什么取舍、没做的）。
 
-### O4【中】施工与筹建的时间预期（O2 之后）
+### O4【中】施工与筹建的时间预期（**已完成**，并入 main `39a03e19`）
+
+**落地事实**（回执核实；提交 `0b7752a1`）：新 `modules/economy/scripts/sim/sim_construction_eta.gd`——单步 `step`（真推进 `pay_now = true` 真扣料 / 估算 `false` 只查付不付得起，出力公式只有一份）、`estimate_hours`（环节深拷贝向前空推）；`sim_construction.gd::advance_construction` 改调它；`api.build_eta(order_id)` 给折合小时（`>0` 小时数、`-1` 现在推不动、`-2` 排队或查无此单）；动员倍率收成单出处 `settlement_state.work_mult()`。界面：施工队列条总进度旁「约 N 时 / 停：<环节> <原因>」、街带工地块底「约 N 时」、筹建读条悬停「筹建还剩 N 时」。估算口径：步长 1 游戏小时、上限 720 时（30 天）、材料只查真库存现在付不付得起、全程在副本上走（真库存 / 进度 / 付款标记不动）。单测 `test_settlement_eta` 6 条 23 断言（先红后绿，三处变异红），合规单测加「建造页·在办施工」一态（断言 234 → 244）。图：`F:/VSCode/stickworld/.temp/org-civic/temp/`（`o4_zoom_queue_bar.png` / `o4_zoom_city_block.png` / `o4_zoom_founding_row.png`）。
+- 与任务书不一致：上限取 30 天不是一年；工地块的预计落在块底信息行（116 像素块面放不下「施工 N% · 约 N 时」）；筹建剩余同时挂进行本身的悬停。
+- 没做的：队列条的「停」只写第一条卡住的环节（逐环节在悬停）；街带工地块脸面不加「停」字标；估算不模拟仓储 / 物流补料。
+
+以下为派单时的任务书原文，留作依据：
 
 **现状（主协调读码核实）**：原任务书写的「主管制 + 筹建读条」绝大多数已经在——
 

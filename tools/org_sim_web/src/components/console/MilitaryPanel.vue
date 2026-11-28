@@ -43,11 +43,11 @@ const quaStaffed = computed(() => dutyOf("军需"));
 const mods = computed(() => orgMods(props.org));
 const dutyPanel = computed(() => (ORG_PANELS["常备军"] || []).find(o => o.key === "兵役制度") || null);
 
-/* 征召集结条件：名册未满 + 有可征的待业村民 */
+/* 征召集结条件：名册未满 + 有可征的待业单位 */
 const conscriptWhy = computed(() => {
   if (militia.value >= militiaMax.value)
     return `民兵已满编 ${militiaMax.value} 人（上限＝10+5×哨卫在编）——增设哨卫才能扩编`;
-  if (!idle().some(p => p.folk)) return "无待业村民可征召——等移民或从别岗撤人";
+  if (!idle().length) return "无待业单位可征召——等移民或从别岗撤人";
   return "";
 });
 const mobTitle = computed(() => {
@@ -71,8 +71,6 @@ const slotRows = computed(() => [
     text: dutyOf("军需") ? "换装领用有人办" : "换装领用没人办" },
   { fn: "哨卫", n: countOf("哨卫"), cap: capOf("哨卫"), on: countOf("哨卫") > 0,
     text: `民兵上限 +5/人（现 ${militiaMax.value}）` },
-  { fn: "训练", n: countOf("训练"), cap: capOf("训练"), on: dutyOf("训练"),
-    text: "可入驻训练营" },
 ]);
 </script>
 
@@ -80,7 +78,7 @@ const slotRows = computed(() => [
   <div class="panel">
     <!-- KPI：兵力/名册/军械实物/磨损/动员态 -->
     <div class="kpis">
-      <div class="kpi" title="在编＝各槽人数合计（军事/军需/哨卫/训练）">
+      <div class="kpi" title="在编＝各槽人数合计（军事/军需/哨卫）">
         <span class="kt">常备军</span>
         <b class="kv">{{ members }}<small> 人</small></b>
       </div>

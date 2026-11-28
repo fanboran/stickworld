@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
 """配方表（recipes.RECIPES 十个功能配方）的单测（纯 Python，标准库 unittest，不依赖 Blender / Godot）。
 
-覆盖任务书 PB-4 验收四条：
+覆盖任务书 PB-4 / PB-4b 验收：
 1. 逐配方跑变体 0..19：合法变体数与面宽范围逐一等于任务书表格，并把该表打印一遍（附米换算）；
 2. size 在体量级表里、opening 是四种开口之一；
 3. parts 每项都有 part / on 两键，on 是本配方某个块的 role（主导块是 main）；
-4. 同配方同变体号两次 compose 结果相等（抽 3 个配方各 1 个合法变体）。
+4. 同配方同变体号两次 compose 结果相等（抽 3 个配方各 1 个合法变体）；
+5. 等级规制（19 §六）：十个配方都点名 level、主块开间数落进等级区间、R2 起主块奇数开间、
+   奇数开间的正门居中；`ground` 按开间数分摆法时覆盖该块的全部开间数取值。
 
 跑法：python -m unittest discover -s tools/blender_buildings/tests
 """
@@ -23,15 +25,15 @@ import recipes
 #: 任务书表格的期望值：配方 → (合法变体数, 面宽最小格, 面宽最大格)
 EXPECTED_TABLE = {
     "cottage": (8, 18, 24),
-    "house": (8, 21, 28),
-    "shop": (10, 21, 28),
-    "tavern": (9, 32, 48),
-    "bakery": (10, 31, 39),
-    "smithy": (15, 32, 47),
-    "warehouse": (16, 35, 48),
-    "barn": (12, 32, 52),
-    "inn": (19, 32, 48),
-    "guildhall": (9, 32, 40),
+    "house": (6, 21, 30),
+    "shop": (7, 21, 30),
+    "tavern": (10, 35, 49),
+    "bakery": (13, 36, 47),
+    "smithy": (9, 31, 47),
+    "warehouse": (13, 35, 40),
+    "barn": (11, 32, 52),
+    "inn": (17, 32, 52),
+    "guildhall": (13, 35, 49),
 }
 
 #: 面宽换算：每格折算的米数（格 × 0.42）
@@ -39,6 +41,13 @@ CELL_METERS = 0.42
 
 #: 开口风格的四种合法取值（验收第 2 条）
 OPENING_KINDS = ("door_win", "door_forge", "open_stall", "gate")
+
+#: 等级 → 主块开间数区间（19 §六 等级表；独立抄一份，配方表写错就报）
+LEVEL_BAYS_DESIGN = {"R0": (1, 2), "R1": (2, 3), "R2": (3, 5),
+                     "R3": (5, 7), "R4": (7, 14), "R5": (14, 99)}
+
+#: 入口开口种类（正门）：奇数开间时只许一处、落在正中（19 §六「偶数与奇数」）
+ENTRANCE_KINDS = ("door", "gate")
 
 
 def _is_legal(recipe, variant):
@@ -63,6 +72,14 @@ def _measure(key):
     return count, min(widths), max(widths)
 
 
+def _layouts(block):
+    """块的 ground 展开成 [(开间数, 摆法)]：按开间数分摆法（dict）逐份列，列表是共用一份。"""
+    ground = block["ground"]
+    if isinstance(ground, dict):
+        return sorted(ground.items())
+    return [(bays, ground) for bays in compose.candidates(block["bays"])]
+
+
 class TestVariantTable(unittest.TestCase):
     """验收第 1 条：变体 0..19 实跑，合法数与面宽逐一等于任务书表格。"""
 
@@ -73,7 +90,7 @@ class TestVariantTable(unittest.TestCase):
         for key in recipes.RECIPES:
             count, lo, hi = _measure(key)
             rows.append((key, count, lo, hi))
-            self.assertGreaterEqual(count, 5, "%s 合法变体应不少于 5 个" % key)
+            self.assertGreaterEqual(count, 6, "%s 合法变体应不少于 6 个" % key)
         # 先打印实测表（配方 / 合法数 / 面宽格 / 面宽米），再逐行断言
         print()
         print("配方         合法变体数(/20)  面宽(格)   面宽(米)")
@@ -113,6 +130,67 @@ class TestRecipeFields(unittest.TestCase):
                 roofs = block["roof"] if isinstance(block["roof"], tuple) else (block["roof"],)
                 for roof in roofs:
                     self.assertIn(roof, recipes.ROOF_NAMES, "%s 的屋顶 %r" % (key, roof))
+
+
+class TestLevels(unittest.TestCase):
+    """验收第 5 条：等级表与十个配方的等级／开间数／正门位置（19 §六）。"""
+
+    # 等级表本身：六档齐全、区间与 19 §六 等级表一致、次序自低到高
+    def test_level_tables(self):
+        self.assertEqual(recipes.LEVEL_BAYS, LEVEL_BAYS_DESIGN)
+        self.assertEqual(tuple(recipes.LEVEL_ORDER), tuple(LEVEL_BAYS_DESIGN))
+        self.assertEqual(recipes.LEVEL_ODD_MIN, "R2", "双开间只许到 R1，R2 起主块奇数")
+
+    # 十个配方都必须点名 level，且 level 在等级表里
+    def test_every_recipe_has_level(self):
+        for key, recipe in recipes.RECIPES.items():
+            self.assertIn("level", recipe, "%s 没写 level" % key)
+            self.assertIn(recipe["level"], recipes.LEVEL_BAYS, key)
+
+    # 主块每个摆法的开间数都落进配方的等级区间；R2 起主块全是奇数开间
+    def test_main_bays_within_level(self):
+        odd_from = tuple(recipes.LEVEL_ORDER)[
+            tuple(recipes.LEVEL_ORDER).index(recipes.LEVEL_ODD_MIN):]
+        for key, recipe in recipes.RECIPES.items():
+            main = next(b for b in recipe["blocks"] if b.get("role", "main") == "main")
+            lo, hi = recipes.LEVEL_BAYS[recipe["level"]]
+            bays_seen = [bays for bays, _ in _layouts(main)]
+            self.assertTrue(bays_seen, "%s 的主块没有摆法" % key)
+            for bays in bays_seen:
+                self.assertTrue(lo <= bays <= hi,
+                                "%s 主块 %d 开间不在 %s 的 [%d, %d] 里"
+                                % (key, bays, recipe["level"], lo, hi))
+                if recipe["level"] in odd_from:
+                    self.assertEqual(bays % 2, 1,
+                                     "%s 是 %s，主块 %d 开间应为奇数"
+                                     % (key, recipe["level"], bays))
+
+    # 主块每个奇数开间的摆法：正门只有一处、落在正中开间 bays // 2；
+    # 双开间摆法（只许 R0~R1）没有正中开间，门落哪一间不限
+    def test_odd_layouts_entrance_centered(self):
+        for key, recipe in recipes.RECIPES.items():
+            main = next(b for b in recipe["blocks"] if b.get("role", "main") == "main")
+            for bays, layout in _layouts(main):
+                if bays % 2 == 0:
+                    continue
+                entrances = [i for i, opening in enumerate(layout)
+                             if opening in ENTRANCE_KINDS]
+                self.assertEqual(entrances, [bays // 2],
+                                 "%s 主块 %d 开间的入口开间 %r 不在正中 %d"
+                                 % (key, bays, entrances, bays // 2))
+
+    # ground 按开间数分摆法（dict）时，键必须与这个块的开间数取值域一致：
+    # 漏一档 → instantiate 取到那一档就抛「没有摆法」；多一档 → 那档根本取不到
+    def test_ground_covers_every_bays(self):
+        for key, recipe in recipes.RECIPES.items():
+            for block in recipe["blocks"]:
+                if not isinstance(block["ground"], dict):
+                    continue
+                self.assertEqual(sorted(block["ground"]),
+                                 sorted(compose.candidates(block["bays"])),
+                                 "%s 的块 %r（bays=%r）的 ground 键 %r 与开间数取值域不符"
+                                 % (key, block.get("role", "main"), block["bays"],
+                                    sorted(block["ground"])))
 
 
 class TestDeterminism(unittest.TestCase):

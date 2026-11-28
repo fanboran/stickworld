@@ -11,6 +11,11 @@ extends Node
 ##      所在省——② 的修复不得做过头；缩略窗等读 api 当前数据的地方不认下钻标记。
 ## 另守 set_data 的三条配套口径：mask 回退层换地区同样撤掉、同地区重复 set_data 不重建、
 ## LUT 颜色变化信号只接一次（换 LUT 对象先断开旧的）。
+## 以及下钻路径上看得到的两处观感缺陷：
+##   ⑦ 非玩家所在省的包里不画「你在这里」——玩家不在那里：蓝光描边不建、位置标记不可见；
+##      会话结束切回玩家所在省后恢复；
+##   ⑧ L2 政权 fill 裁进 context 窗口——生成端的三角网覆盖到窗口外的邻省陆地，不裁会伸出
+##      窗口右缘 / 下缘压在窗口外的空白上。
 ##
 ## 夹具照 tests/dev/world_map_cycle_probe.gd 的装配（= 生产 system_setup_strategic_map 的顺序）：
 ## L1 场景 + Api.initialize → L3 set_data → L2 → set_l2_view / set_l1_view；不经过 world 宿主。
@@ -55,6 +60,10 @@ func _ready() -> void:
 			_test_same_region_keeps_fill, true)
 	_runner.add_test("⑥ LUT 颜色变化信号只接一次；换 LUT 对象先断开旧的",
 			_test_lut_signal_bound_once, true)
+	_runner.add_test("⑦ 下钻到非玩家所在省不画「你在这里」；切回玩家所在省恢复",
+			_test_drill_hides_player_marks, true)
+	_runner.add_test("⑧ 政权 fill 全部三角形落在 context 窗口内（region_001 / region_002）",
+			_test_political_fill_inside_context, true)
 	await _runner.run_async()
 	print("[drill_down] WorldStyle state=%d（%s）" % [WorldStyle.state(), WorldStyle.State.keys()[WorldStyle.state()]])
 	print(_runner.summary())
@@ -135,9 +144,19 @@ func _test_region_switch_rebuilds_fill() -> void:
 	_runner.assert_true(pack_a.tris != pack_b.tris, "前置：两个地区包的三角形数不同，换没换网格分得清")
 	_runner.assert_true(not fills_b.is_empty(), "换地区后政权 fill 非空")
 	_runner.assert_true(_instance_ids(fills_a) != _instance_ids(fills_b), "换地区后政权 fill 不是同一批网格")
-	_runner.assert_equal(sig_b.tris, pack_b.tris, "fill 三角形数 = region_002 的包")
-	_runner.assert_true(_same_verts(sig_b, pack_b), "fill 顶点集合 = region_002 的包（顶点数 %d / 包 %d）"
-			% [sig_b.verts.size(), pack_b.verts.size()])
+	# 换包后 fill = region_002 的三角网**裁到 context 窗口**（生成端的三角网伸到窗口外，见 ⑧）：
+	# 顶点要么是包里就有的点，要么落在窗口边界上（裁剪交点）；三角数不超过包里的三角数
+	var pack_keys: Dictionary = pack_b.verts
+	var win := Rect2(Vector2.ZERO, Vector2(data_b.context_size))
+	var foreign := 0
+	for k in sig_b.verts:
+		if not pack_keys.has(k) and not _on_window_edge(k, win):
+			foreign += 1
+	_runner.assert_equal(foreign, 0, "fill 顶点都来自 region_002 的包或窗口边界（外来 %d 个）" % foreign)
+	_runner.assert_true(sig_b.tris <= pack_b.tris,
+			"fill 三角数不超过包（%d ≤ %d）" % [sig_b.tris, pack_b.tris])
+	_runner.assert_true(sig_b.tris * 2 > pack_b.tris,
+			"fill 三角数在包的一半以上（%d / %d）——不是另一种口径的空网格" % [sig_b.tris, pack_b.tris])
 
 
 ## ②：走 L2 的点击路径（_handle_l1_click，生产里 L2 → L1 只此一条）点一块非玩家所在省的地块
@@ -358,13 +377,12 @@ func _key(x: float, y: float) -> Vector2:
 	return Vector2(roundf(x * 64.0), roundf(y * 64.0))
 
 
-func _same_verts(a: Dictionary, b: Dictionary) -> bool:
-	if a.verts.size() != b.verts.size():
-		return false
-	for k in a.verts:
-		if not b.verts.has(k):
-			return false
-	return true
+## 取整键回到地图单位坐标，判是否贴在 context 窗口的某条边上（裁剪交点；容差 1/32 单位）
+func _on_window_edge(k: Vector2, win: Rect2) -> bool:
+	var p := k / 64.0
+	var tol := 0.03
+	return absf(p.x - win.position.x) <= tol or absf(p.x - win.end.x) <= tol \
+			or absf(p.y - win.position.y) <= tol or absf(p.y - win.end.y) <= tol
 
 
 ## 玩家所在省的邻省里第一个带 L1 数据包的（切省箭头的目标）；没有返回 0
@@ -435,3 +453,73 @@ func _lut_connections(lut: PoliticalLut, renderer: Node) -> int:
 		if (c["callable"] as Callable).get_object() == renderer:
 			n += 1
 	return n
+
+
+## ⑦：下钻到非玩家所在省的 L1——玩家不在那里，不画「你在这里」（蓝光描边不建、位置标记
+## 不可见）。走生产里唯一的 L2 → L1 点击路径；ESC 结束会话切回玩家所在省后两者恢复。
+func _test_drill_hides_player_marks() -> void:
+	var v := _assemble()
+	var api: Node = v.l1.api
+	var renderer: Node = v.l1.map_renderer
+	_runner.assert_true(api.is_initialized(), "前置：出生 L1 初始化成功")
+	# 出生省 = 玩家所在省：默认锚定成立（标记在、描边在）
+	_runner.assert_true(renderer._player_visible, "前置：玩家所在省画玩家位置标记")
+	_runner.assert_true(renderer._glow_outline.size() >= 3, "前置：玩家所在省建了「你在这里」描边")
+	v.l3.open()
+	v.l3.open_region(REGION_A)
+	var player: int = api.get_current_l1_label()
+	var target := _pick_tile(v.l2.data, player, api, v.l2.map_camera)
+	_runner.assert_true(not target.is_empty(), "前置：region_001 里有可下钻的非玩家省地块")
+	if target.is_empty():
+		return
+	_click_drill(v, target)
+	print("[drill_down] ⑦ 下钻到 #%d（玩家所在省 #%d）：玩家标记=%s、描边点 %d"
+			% [int(target.label), player, str(renderer._player_visible), renderer._glow_outline.size()])
+	_runner.assert_equal(api.get_current_l1_label(), int(target.label), "前置：已切到点中的地块")
+	_runner.assert_false(renderer._player_visible, "下钻包（非玩家所在省）不画玩家位置标记")
+	_runner.assert_equal(renderer._glow_outline.size(), 0, "下钻包（非玩家所在省）不建「你在这里」描边")
+	v.l1.handle_escape()
+	_runner.assert_equal(api.get_current_l1_label(), player, "前置：ESC 后当前 L1 回到玩家所在省")
+	print("[drill_down] ⑦ 切回玩家所在省 #%d：玩家标记=%s、描边点 %d"
+			% [player, str(renderer._player_visible), renderer._glow_outline.size()])
+	_runner.assert_true(renderer._player_visible, "切回玩家所在省：玩家位置标记恢复")
+	_runner.assert_true(renderer._glow_outline.size() >= 3, "切回玩家所在省：「你在这里」描边重建")
+
+
+## ⑧：政权 fill 裁进 context 窗口。渲染坐标 = context 坐标、窗口 = [0, context_size]，
+## 三角形全在窗口内 ⇔ 所有角点坐标落在窗口内（矩形是凸的，判角点足够）。
+## 生成端的三角网故意覆盖到窗口外的邻省陆地（region_002 顶点最多到 1738 > 1395），不裁就伸出窗口
+func _test_political_fill_inside_context() -> void:
+	var v := _assemble(false, false)
+	var renderer: Node = v.l2.map_renderer
+	_runner.assert_true(await _style_settled(), "前置：风格化底图加载出结局")
+	for rid in [REGION_A, REGION_B]:
+		renderer.set_data(_load_region(rid))
+		var data: L2WorldData = renderer._data
+		var win := Rect2(Vector2.ZERO, Vector2(data.context_size))
+		var meshes: Array = renderer._political_fill_meshes
+		var tris := 0
+		var worst := 0.0     # 角点越出窗口最远的距离（像素；窗口内为 0）
+		for m in meshes:
+			if m == null or (m as ArrayMesh).get_surface_count() == 0:
+				continue
+			var arrays: Array = (m as ArrayMesh).surface_get_arrays(0)
+			tris += (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+			var raw: Variant = arrays[Mesh.ARRAY_VERTEX]
+			if raw is PackedVector2Array:
+				for p in (raw as PackedVector2Array):
+					worst = maxf(worst, _outside(p, win))
+			else:
+				for p in (raw as PackedVector3Array):
+					worst = maxf(worst, _outside(Vector2(p.x, p.y), win))
+		print("[drill_down] ⑧ %s：%d 块 fill / %d 三角，角点越出 context 窗口最多 %.2f 像素"
+				% [rid, meshes.size(), tris, worst])
+		_runner.assert_true(meshes.size() > 0 and tris > 0, "前置：%s 的政权 fill 已建" % rid)
+		_runner.assert_true(worst <= 0.01, "%s：政权层所有三角形落在 context 窗口内（越界 %.2f 像素）"
+				% [rid, worst])
+
+
+## 点越出矩形多远（在矩形内返回 0）
+func _outside(p: Vector2, r: Rect2) -> float:
+	return maxf(maxf(r.position.x - p.x, p.x - r.end.x),
+			maxf(r.position.y - p.y, p.y - r.end.y))

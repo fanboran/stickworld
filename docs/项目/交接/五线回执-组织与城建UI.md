@@ -29,6 +29,9 @@
 - 与任务书不一致：①「五页各建一遍」实做十六个态（另含选中槽 / 操作条 / 筹建读条 / 扩建菜单 / 加层明细 / 开局聚落 / 锁页蒙版）；②单测给面板挂与游戏内同源的皮肤（不挂时标签走引擎兜底字体，量的尺子不对）；③既有单测两处断言随文案改（`先放人` → `先任命`）；④内核呈报文案（`sim_orgs.gd` 与网页模拟台的「放人」）未动——设计档术语，不在面板 UI 层。
 - 没做的：建造页街景条块宽与下方留白、导览卡整段文字（O2）；组织页五列在默认窗高下放不下全部卡片，列区照旧纵向滚动（右缘有滚动条）；下拉弹出条的行高走全局皮肤（字号已是 `FONT_BODY`，面板不改）。
 
+**主协调验收（O3）**：并 main 后复跑七个套件——`test_settlement_ui_tokens` 7 / 7（断言 208 次）、`test_settlement_panel_view` 15 / 15、`test_settlement_row_state` 6 / 6、`test_economy_feedback` 4 / 4、`test_economy_save` 2 / 2、`test_armor_production` 8 / 8、`test_battle_outcome_sink` 7 / 7，`SCRIPT ERROR` 均 0 行；棘轮与依赖审计 `[PASS]`；五视图改后图与左上角局部原尺寸亲看（正文可读、无裁字相叠；左上角小黑框是出图夹具里空的家庭事务面板，改前即有）。并入 main `ad0b4b31`。
+
+
 ## O2 建造页重做：「现在有什么 → 下一步建什么」
 
 - 改动：`modules/economy/ui/` 建造页——街景条改定宽楼块（`settlement_city_strip.gd` + 画法几何 `settlement_city_block.gd` + 常驻扩建位 `settlement_city_anchor.gd` + 停摆行 `settlement_city_status.gd`）；左栏「现有建筑」表（`settlement_city_table.gd`，可点行 `settlement_city_row.gd`）；右栏「下一步能建」清单（`settlement_build_menu.gd` 重写，行模型 `settlement_next_rows.gd`）；总览视图模型 `settlement_city_overview.gd`；建筑详情加题下状态行；删扩建候选卡 `settlement_build_card.gd` 与「这一页怎么用」导览卡。

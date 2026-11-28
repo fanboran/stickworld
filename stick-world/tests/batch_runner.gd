@@ -146,6 +146,7 @@ const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_settlement_row_state.gd",
 	"res://tests/unit/test_settlement_ui_tokens.gd",
 	"res://tests/unit/test_inventory_ui_tokens.gd",
+	"res://tests/unit/test_scene_script_props.gd",
 	"res://tests/unit/test_public_layer.gd",
 	"res://tests/unit/test_garrison_spawner.gd",
 	"res://tests/unit/test_conquest_launcher.gd",

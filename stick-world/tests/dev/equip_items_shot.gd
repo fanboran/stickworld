@@ -7,10 +7,12 @@ extends Node
 ##   03  容器窗口（左外部容器 / 右玩家背包）
 ##
 ## 点击链自检（真实输入事件经 Viewport.push_input 走 GUI 分发，不碰系统鼠标）：
-##   列表行左键穿上 / 右键指派与取消 / 装备格点卸下 / 关闭钮 / 容器两侧转移。
+##   列表行左键穿上 / 右键指派与取消 / 装备格点卸下 / 关闭钮 / 容器两侧转移，
+##   外加容器窗口三项：有遮罩（铺满视口）/ 两栏栏头（栏名 + 件数）/ 关闭钮关窗。
 ## 任一项不过 → 退出码 1（stdout 有 [FAIL] 行），出图照存方便判读。
-## 取节点一律走 InventoryScreen 的工装入口（find_row / doll_slot / close_button），
-## 不认场景树内部路径。找不到行时报 FAIL 并跳过后续点击，不让自检崩在中途。
+## 取节点一律走屏的工装入口（InventoryScreen：find_row / doll_slot / close_button；
+## ContainerScreen：find_row / column_head / dim / close_button），不认场景树内部路径。
+## 找不到行时报 FAIL 并跳过后续点击，不让自检崩在中途。
 ##
 ## 运行（带窗；经 tools/dev/shot.sh 起在不可见桌面上）：
 ##   bash tools/dev/shot.sh res://tests/dev/equip_items_shot.tscn
@@ -122,23 +124,51 @@ func _ready() -> void:
 	container_screen.setup(null, svc)
 	container_screen.open_with(external, "村口仓库")
 	await _wait_frames(SETTLE_FRAMES)
+
+	# 容器窗口与背包屏同一规格的两项：遮罩铺满视口、两栏栏头有栏名与件数
+	var Col := ContainerScreenScript.Column
+	var dim: Control = container_screen.dim()
+	var dim_rect: Rect2 = dim.get_global_rect()
+	var vp_rect: Rect2 = get_viewport().get_visible_rect()
+	_check("容器窗口有遮罩（遮罩 %.0f×%.0f，视口 %.0f×%.0f）" % [
+			dim_rect.size.x, dim_rect.size.y, vp_rect.size.x, vp_rect.size.y],
+			dim.is_visible_in_tree() and dim_rect.is_equal_approx(vp_rect))
+	var left_head: Array = container_screen.column_head(Col.CONTAINER)
+	var right_head: Array = container_screen.column_head(Col.BAG)
+	_check("两栏标题与件数（左「%s」%s · 右「%s」%s）" % [
+			(left_head[0] as Label).text, (left_head[1] as Label).text,
+			(right_head[0] as Label).text, (right_head[1] as Label).text],
+			_column_head_ok(left_head, "容器") and _column_head_ok(right_head, "背包"))
 	_save(SHOT_CONTAINER)
 
 	var n_band: int = inv.count_of(&"con_bandage")
-	var ext_band: Control = _find_row(container_screen._left_box, &"con_bandage", 1)
+	var ext_band: Control = container_screen.find_row(&"con_bandage", 1, Col.CONTAINER)
 	if ext_band != null:
 		await _click(_center(ext_band))
 	_check("容器左键转 1 件到背包（绷带 %d → %d）" % [n_band, inv.count_of(&"con_bandage")],
 			inv.count_of(&"con_bandage") == n_band + 1 and external.count_of(&"con_bandage") == 3)
 	var n_stone: int = inv.count_of(&"mat_stone")
-	var bag_stone: Control = _find_row(container_screen._right_box, &"mat_stone", 1)
+	var bag_stone: Control = container_screen.find_row(&"mat_stone", 1, Col.BAG)
 	if bag_stone != null:
 		await _reveal(bag_stone)
 		await _click(_center(bag_stone), MOUSE_BUTTON_RIGHT)
 	_check("容器右键整类转完（石料 %d → 0）" % n_stone,
 			inv.count_of(&"mat_stone") == 0 and external.count_of(&"mat_stone") == 10 + n_stone)
+	# 出图前把两栏滚回顶部（看全栏头与分类块）：上一步为了右键石料把背包栏滚下去了
+	for row in [container_screen.find_row(&"wpn_sword_001", 2, Col.CONTAINER),
+			container_screen.find_row(&"wpn_sword_001", 3, Col.BAG)]:
+		if row != null:
+			_scroll_to_top(row)
 	await _wait_frames(SETTLE_FRAMES)
 	_save(SHOT_CONTAINER)
+
+	# 关闭钮（照背包屏那项：合成点击经真实 GUI 分发）；关窗 = 隐藏 + 解绑容器
+	await _click(_center(container_screen.close_button()))
+	_check("容器窗口关闭钮关窗（visible=%s，容器%s）" % [
+			container_screen.visible, "已解绑" if container_screen._external == null else "仍绑着"],
+			not container_screen.visible and container_screen._external == null)
+	# 让关窗的点击音放完再退：声音还在播就退出，引擎收尾时会把 AudioStreamPlayback 记成泄漏噪音
+	await _wait_frames(SETTLE_FRAMES * 2)
 
 	print("EQUIP-SHOT-EXIT checks=%d fails=%d" % [_checks, _fails])
 	get_tree().quit(1 if _fails > 0 else 0)
@@ -221,20 +251,33 @@ func _center(c: Control) -> Vector2:
 ## 把行滚进所在滚动区的可视范围再点：行在折叠线外时中心点落在滚动区之外，
 ## 合成点击会打到别处（玩家真实操作前总会先滚动，自检要照做）
 func _reveal(c: Control) -> void:
-	var p: Node = c.get_parent()
-	while p != null and not p is ScrollContainer:
-		p = p.get_parent()
-	if p != null:
-		(p as ScrollContainer).ensure_control_visible(c)
+	var scroll := _scroll_of(c)
+	if scroll != null:
+		scroll.ensure_control_visible(c)
 	await _wait_frames(2)
 
 
-## 容器窗口某侧列表里 (def_id, qual) 那一行（找不到返回 null）
-func _find_row(box: Container, def_id: StringName, qual: int) -> Control:
-	for child in box.get_children():
-		if "def_id" in child and child.def_id == def_id and int(child.qual) == qual:
-			return child
-	return null
+## 控件所在的滚动区（向上找到的第一个 ScrollContainer；没有返回 null）
+func _scroll_of(c: Control) -> ScrollContainer:
+	var p: Node = c.get_parent()
+	while p != null and not p is ScrollContainer:
+		p = p.get_parent()
+	return p as ScrollContainer
+
+
+## 把控件所在滚动区滚回顶部（出图前用：看全栏头与分类块）
+func _scroll_to_top(c: Control) -> void:
+	var scroll := _scroll_of(c)
+	if scroll != null:
+		scroll.scroll_vertical = 0
+
+
+## 容器窗口一栏的栏头 [栏名 Label, 件数 Label]：栏名可见且是指定的词、件数可见且非空
+func _column_head_ok(head: Array, title: String) -> bool:
+	var name_label: Label = head[0]
+	var count_label: Label = head[1]
+	return name_label.is_visible_in_tree() and name_label.text == title \
+			and count_label.is_visible_in_tree() and not count_label.text.is_empty()
 
 
 func _worn_id(inv: RefCounted, slot: int) -> StringName:

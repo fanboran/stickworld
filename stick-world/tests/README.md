@@ -89,6 +89,10 @@ godot --headless --path <项目根> res://tests/smoke/test_xxx.tscn -- --fresh-s
 
 退出码约定：`0` = 全部通过；`1` = 有失败。
 
+**脚本错误即失败**：`run_all.sh` 把套件输出里的 `SCRIPT ERROR:` 行判为失败（unit 批与单套件同口径，`[FAIL] <套件>（script-error）`）。
+原因：用例跑到一半的脚本错误会把协程掐断，套件却照常打出「N / N 通过」——只是断言数变少、没人看。
+所以套件里不许靠脚本错误走通路径：夹具要照生产顺序装配（缺的子系统就补桩），断言数写进回执时对照得上才算数。
+
 **已知限制**（headless）：
 - `class_name` 全局注册不可靠 → 测试内引用脚本一律显式 `const X := preload(...)`。
 - `FileAccess` 打开新文件用 `WRITE`（`READ_WRITE` 对不存在文件返回 null）。

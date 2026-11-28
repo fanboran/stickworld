@@ -1,6 +1,6 @@
 <script setup>
-import { computed, ref } from "vue";
-import { S, RES, RES_INFO, RES_CATS, TERRAIN, intelInterval } from "../sim.js";
+import { computed, onUnmounted, ref } from "vue";
+import { S, RES, RES_INFO, RES_CATS, TERRAIN, intelInterval, refreshIntel, mineBufCap } from "../sim.js";
 
 /* 一站式总览＝运回市政厅的文书快照：信息量不随情报规模 gate（各组织面板自有数据源），
    情报组织规模只决定更新效率；段落的置顶/挂主菜单是玩家自己的设置 */
@@ -12,9 +12,35 @@ const headText = computed(() => {
   if (iv.value === Infinity) return "停更——无人把文书运回市政厅";
   return `截至 ${snap.value.at.toFixed(1)} 时 · 更新周期 ${iv.value} 时`;
 });
+/* 下次更新倒计时 / 已过期多久：由快照时刻 + 情报周期推，不另存状态 */
+const overdue = computed(() => !!snap.value && iv.value !== Infinity && S.hours - snap.value.at > iv.value);
+const nextText = computed(() => {
+  if (!snap.value) return "";
+  if (iv.value === Infinity) return "下次更新：停更（无人汇总）";
+  const dt = snap.value.at + iv.value - S.hours;
+  return dt >= 0 ? `下次更新：${dt.toFixed(1)} 时后` : `已过期 ${(-dt).toFixed(1)} 时`;
+});
+/* 立即汇总：手动抄一份当下实况（refreshIntel 内部会 feed，经 App 的 toast 即时反馈） */
+const flash = ref(false);
+let flashTimer = null;
+function doRefresh() {
+  if (iv.value === Infinity) return;   // 无汇总链＝没有可用的汇总口径，按钮禁用兜底
+  refreshIntel();
+  flash.value = true;
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(() => flash.value = false, 2000);
+}
+onUnmounted(() => clearTimeout(flashTimer));
 
-const SECTIONS = ["城市", "资产", "施工", "场地堆存", "三线运转", "呈报流"];
-const pins = ref(JSON.parse(localStorage.getItem("ovPins") || '["城市","资产"]'));
+const SECTIONS = ["城市", "资产", "施工", "场地堆存", "各线在编", "呈报流"];
+const LEGACY_SECTION = { "三线运转": "各线在编" };   // 旧置顶设置迁移（改名后旧键不认，置顶会凭空消失）
+function readPins() {
+  try {
+    const raw = JSON.parse(localStorage.getItem("ovPins") || '["城市","资产"]');
+    return [...new Set(raw.map(x => LEGACY_SECTION[x] || x).filter(x => SECTIONS.includes(x)))];
+  } catch { return ["城市", "资产"]; }
+}
+const pins = ref(readPins());
 function togglePin(name) {
   pins.value = pins.value.includes(name)
     ? pins.value.filter(x => x !== name) : [...pins.value, name];
@@ -26,18 +52,22 @@ const inMenu = computed(() => SECTIONS.filter(x => !pins.value.includes(x)));
 const d = computed(() => snap.value || { at: 0, res: {}, rates: {}, buf: {}, queue: [], lines: {}, feed: [], popu: { total: 0, idle: 0 } });
 const resRows = computed(() => RES.filter(r => (d.value.res[r] || 0) > 0.05 || Math.abs(d.value.rates[r] || 0) >= 0.005)
   .map(r => ({ r, icon: RES_INFO[r].icon, cat: RES_INFO[r].cat, v: d.value.res[r] || 0, rate: d.value.rates[r] || 0 })));
+/* 场地堆存：只有矿洞（卫星）有上限（mineBufCap），树林/耕地为主城侧堆场不设上限——
+   与仓库页/组织页同口径，不再给所有产地按 S.knobs.buf 画满格条 */
 const siteRows = computed(() => Object.entries(TERRAIN).flatMap(([site, t]) =>
-  t.products.map(p => ({ site, p, v: d.value.buf[site + "|" + p] || 0 }))));
+  t.products.map(p => ({ site, p, sat: !!t.satellite, v: d.value.buf[site + "|" + p] || 0 }))));
+const mineCap = computed(() => mineBufCap());
 const LINE_GROUPS = [
   { name: "采集", keys: ["伐木队", "采矿队", "农垦队"] },
   { name: "运输", keys: ["运输队", "库务所"] },
   { name: "制造", keys: ["锯木坊", "锻造坊", "药剂坊", "木器坊", "冶炼坊"] },
-  { name: "军政", keys: ["常备军", "科研院", "情报局"] },
+  { name: "军政", keys: ["常备军", "情报局"] },
 ];
 const menuSum = computed(() => ({
   "施工": d.value.queue.length ? `施工中 ${d.value.queue.length} 单` : "队列空",
-  "场地堆存": siteRows.value.some(t => t.v >= S.knobs.buf) ? "有堆满" : `${siteRows.value.filter(t => t.v > 0.5).length} 处有存`,
-  "三线运转": `${d.value.lines["情报局"] ?? 0} 情报在编`,
+  "场地堆存": siteRows.value.some(t => t.sat && t.v >= mineCap.value)
+    ? "有堆满" : `${siteRows.value.filter(t => t.v > 0.5).length} 处有存`,
+  "各线在编": `${d.value.lines["情报局"] ?? 0} 情报在编`,
   "呈报流": `最近 ${d.value.feed.length} 条`,
 }));
 </script>
@@ -46,7 +76,13 @@ const menuSum = computed(() => ({
   <div id="ov">
     <div class="ovhead">
       <span :class="{ stale: stale || iv === Infinity }">{{ headText }}</span>
+      <span class="next" :class="{ stale: overdue }">{{ nextText }}</span>
       <span class="dim">情报规模决定更新效率，不决定信息量——各组织面板自有数据源</span>
+      <span v-if="flash" class="okflash">已汇总</span>
+      <button class="refresh" :disabled="iv === Infinity"
+              :title="iv === Infinity ? '无人汇总：市政厅情报槽需在编（放人或放情报局）'
+                     : '立即汇总：把当下实况抄成一份快照（不等情报周期，feed 里也会留一条）'"
+              @click="doRefresh">立即汇总</button>
     </div>
 
     <template v-for="name in pinned" :key="name">
@@ -80,14 +116,17 @@ const menuSum = computed(() => ({
 
         <template v-if="name === '场地堆存'">
           <div class="srow2" v-for="t in siteRows" :key="t.site + t.p">
-            <span>{{ t.site }}·{{ t.p }}</span>
-            <div class="bar"><i :class="{ mid: t.v / S.knobs.buf >= .8, full: t.v >= S.knobs.buf }"
-                 :style="{ width: Math.min(100, t.v / S.knobs.buf * 100) + '%' }"></i></div>
-            <span class="dim">{{ t.v.toFixed(0) }}/{{ S.knobs.buf }}</span>
+            <span>{{ t.site }}·{{ t.p }}<span v-if="t.sat" class="tagdim">·卫星</span></span>
+            <template v-if="t.sat">
+              <div class="bar"><i :class="{ mid: t.v / mineCap >= .8, full: t.v >= mineCap }"
+                   :style="{ width: Math.min(100, t.v / mineCap * 100) + '%' }"></i></div>
+              <span class="dim">{{ t.v.toFixed(1) }}/{{ mineCap }}</span>
+            </template>
+            <span v-else class="dim nolim">{{ t.v.toFixed(1) }}（堆场无上限）</span>
           </div>
         </template>
 
-        <template v-if="name === '三线运转'">
+        <template v-if="name === '各线在编'">
           <div class="lgroup" v-for="g in LINE_GROUPS" :key="g.name">
             <span class="lname">{{ g.name }}</span>
             <span class="kpi" v-for="k in g.keys" :key="k">{{ k }} <b>{{ d.lines[k] ?? 0 }}</b></span>
@@ -99,6 +138,7 @@ const menuSum = computed(() => ({
             <div v-for="(f, i) in d.feed" :key="i">
               <span class="t">{{ f.t.toFixed(1) }}</span><span :class="f.cls">{{ f.text }}</span>
             </div>
+            <div v-if="!d.feed.length" class="dim">暂无呈报——组织有产出/停摆/施工进展时会记在这里</div>
           </div>
         </template>
       </section>
@@ -119,8 +159,11 @@ const menuSum = computed(() => ({
       display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr));
       gap: 0 26px; align-content: start; }   /* 宽屏双栏：段落各占一栏，右半不再空置；窄屏自动回落单栏 */
 .ovhead { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px;
-          color: var(--dim); font-size: 12px; }
+          color: var(--dim); font-size: 12px; flex-wrap: wrap; }
 .ovhead .stale { color: var(--bad); font-weight: 700; }
+.ovhead .next { font-variant-numeric: tabular-nums; }
+.ovhead .okflash { color: var(--ok); font-weight: 600; font-size: 11px; }
+.ovhead .refresh { margin-left: auto; padding: 2px 10px; font-size: 11px; }
 .dim { color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
 .osec { margin-bottom: 14px; min-width: 0; }   /* min-width:0 防grid子项撑破栏宽 */
 .osec.menu { grid-column: 1 / -1; }
@@ -142,6 +185,8 @@ const menuSum = computed(() => ({
 .rr.up { color: var(--ok); } .rr.down { color: var(--bad); }
 .qrow, .srow2 { display: flex; align-items: center; gap: 8px; padding: 2px 0; font-size: 12px; }
 .qrow .bar, .srow2 .bar { flex: 1; max-width: 220px; }
+.srow2 .tagdim { color: var(--faint); font-size: 10.5px; }
+.srow2 .nolim { margin-left: auto; }
 .feedlist { font-size: 11.5px; max-height: 220px; overflow-y: auto; background: var(--panel2);
             border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
 .feedlist .t { color: #565f72; margin-right: 8px; font-variant-numeric: tabular-nums; }

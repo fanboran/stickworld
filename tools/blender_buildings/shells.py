@@ -10,8 +10,8 @@
 单测）：材质表 `SHELL_MATERIALS` 在 `shell_materials.py`（四族材质的外观识别写在那里），宽度档
 `SHELL_TIERS` 在 `tiers.py`；这里把前者转出，`shells.SHELL_MATERIALS` 的用法不变。
 几何不在这里——`assemble_shell` 把入参拼成「块 spec」交给 `block.build_block`（块生成器，
-首层逐开间开口；单块壳体卡 = 只有一个块的组合，组合器后续在 `build_block` 之上接多块摆放），
-自己只做校验与卡规格。
+首层逐开间开口；单块壳体卡 = 只有一个块的组合），自己只做校验与卡规格（`shell_spec`）。
+多块的组合卡（配方 × 变体）在 `composed.py`，烘卡入口 `blender_proto.py` 的 `BAKE_COMPOSED=1`。
 
 开口变体（模块需求驱动，见设计 §四）：
 * door_win   门 + 窗（住所/行政/科研/酒馆/宗教）
@@ -51,9 +51,10 @@ def _ground_for_opening(opening, bays):
 
     * door_win   门固定 0 号开间，其余开间各一窗；
     * door_forge 门 + 窗，炉口占最后一开间（该间不布窗）；
-    * gate       大门落在正中那一间，其余实墙。偶数开间（w12 / w16 是 2 开间）没有正中
-                 那间——大门是居中的整面宽门，拼出来会被 `block.build_block` 拒；
-    * open_stall 整面敞口。
+    * gate       大门落在正中那一间，其余实墙（单块壳体卡是三开间的档取正中；两开间的
+                 w12 / w16 落到偏右那一间）。首层摆法规则允许大门落任意开间（`ground_rules`），
+                 偏置大门由组合配方用；
+    * open_stall 整面敞口（首层摆法规则里整面与混排都合规，壳体卡这一档取整面）。
     """
     if opening == "door_win":
         return ["door"] + ["win"] * (bays - 1)
@@ -75,7 +76,8 @@ def assemble_shell(material="thatch", width_cells=8, floors=1,
     前墙，上层统一按材质窗型逐层布窗。
 
     几何全在 `block.build_block`：这里校验入参 → 拼块 spec（整面开口改写成首层逐开间
-    列表；石砌上层隔间开窗走 `alternate`）→ 调块生成器 → 按块的实做事实出卡规格。
+    列表；石砌上层隔间开窗走 `alternate`）→ 调块生成器 → 按块的实做事实出卡规格
+    （`shell_spec`）。多块的组合卡走 `composed.build_composition`。
     """
     if material not in SHELL_MATERIALS:
         raise ValueError("未知壳体材质: %s" % material)
@@ -99,19 +101,30 @@ def assemble_shell(material="thatch", width_cells=8, floors=1,
         "ground": _ground_for_opening(opening, t["bays"]),
         # 石砌上层隔一间开窗（窗位疏、与木/砖不同），其余材质每开间一窗
         "upper": "alternate" if m["win_layout"] == "stone" else "per_bay",
-        "roof": "gable",
+        # 檐口朝街：屋脊沿街、临街看到整面前坡（词表 `recipes.ROOF_NAMES` 的 eave）
+        "roof": "eave",
         "role": "main",
     }
     ob, blk = block.build_block(bspec, m, t)
+    return ob, shell_spec(material, width_cells, opening, blk)
 
-    # ---- 规格（烘卡元数据 + 调试）：数值取块的实做事实，不在这里另算一遍
+
+def shell_spec(material, width_cells, opening, blk, card=None, segment=True):
+    """壳体卡规格（烘卡元数据 + 调试）：数值取块的实做事实 `blk`（`block.build_block` 的第二个
+    返回值），不另算一遍。单块壳体卡与组合卡（`composed.build_composition` 取主导块的事实、
+    宽度取总面宽）共用这一份。
+
+    `card` 缺省按单块卡名规则；`segment=False` 的卡不参与竖向拼接，`joint.segment_source`
+    （标准层段的裁段来源）写 None。"""
+    m = SHELL_MATERIALS[material]
+    floors, bays = len(blk["storey_h"]), blk["bays"]
     D, plinth_h, storeys = blk["D"], blk["plinth_h"], blk["storey_h"]
     eave, over, door_w = blk["eave_h"], blk["overhang"], blk["door_w"]
-    jt, bays, ch_x = m["jetty"], t["bays"], blk["chimney_x"]
+    jt, ch_x = m["jetty"], blk["chimney_x"]
     zs, y_face = blk["floor_z"], blk["y_face"]
     spec = B._mk("shell_%s" % material, int(width_cells), {
         "shell": True,
-        "card": shell_name(material, floors, width_cells, opening),
+        "card": card or shell_name(material, floors, width_cells, opening),
         "material": material,
         "floors": floors,
         "width": int(width_cells),
@@ -155,10 +168,10 @@ def assemble_shell(material="thatch", width_cells=8, floors=1,
             "segments": ["base"] + ["storey"] * (floors - 1) + ["top"],
             "segment_source": (shell_name(material, min(3, m["max_floors"]),
                                           width_cells, DEFAULT_OPENING)
-                               if m["max_floors"] > 1 else None),
+                               if m["max_floors"] > 1 and segment else None),
         },
     })
-    return ob, spec
+    return spec
 
 
 # ------------------------------------------------------------------ 烘焙矩阵
@@ -213,8 +226,8 @@ def shell_matrix():
                         continue
                     if op == "gate" and fc > 3:
                         continue
-                    # 大门要落在正中那一间：偶数开间（w12 / w16）没有正中开间，拼不出
-                    # 逐开间列表（见 `_ground_for_opening`）
+                    # 矩阵取法：大门只做三开间（w18 / w20 / w24）的居中卡；两开间的
+                    # w12 / w16 不做（偏置大门由组合配方用，规则本身允许任意开间）
                     if op == "gate" and SHELL_TIERS[wc]["bays"] % 2 == 0:
                         continue
                     out.append(shell_name(mat, fc, wc, op))

@@ -11,8 +11,6 @@
 
 [node name="SquadCard" type="PanelContainer"]
 layout_mode = 2
-tone = 1
-compact = true
 script = ExtResource("1_card")
 
 [node name="Body" type="VBoxContainer" parent="."]
@@ -46,8 +44,8 @@ visible = false
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
-compact = true
 script = ExtResource("2_panel")
+compact = true
 
 [node name="Status" type="Label" parent="Body/Header/StatusChip"]
 layout_mode = 2
@@ -182,9 +180,8 @@ theme_override_constants/separation = 1
 visible = false
 layout_mode = 2
 mouse_filter = 2
-tone = 1
-compact = true
 script = ExtResource("2_panel")
+compact = true
 
 [node name="DefectLabel" type="Label" parent="Body/AuthCompare/DefectHint"]
 layout_mode = 2

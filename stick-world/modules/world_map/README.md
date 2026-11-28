@@ -27,11 +27,13 @@ modules/world_map/
 │   └── political_lut.gd             # PoliticalLut：政权色 256x1 LUT（运行时查表上色，改表即换色零重烘）
 ├── scripts/
 │   ├── strategic_map_controller.gd  # StrategicMapController：L1 主控制器（Tab；单击选中/双击进城/ESC 关）
+│   ├── strategic_map_controller_drill.gd  # L1 下钻会话子域（L2 点地块开图 / ESC 返回 L2 / 会话结束切回玩家所在省）
 │   ├── map_renderer.gd              # MapRenderer：L1 渲染（地形/政治/交通三模式 + hover/选中/建成区 blob）
 │   ├── l3_map_controller.gd         # L3MapController：大世界控制器（M；单击地区下钻 L2，关闭保留视图状态）
 │   ├── l3_map_renderer.gd           # L3MapRenderer：大世界渲染（MODE_L1/MODE_CITY 双显示模式 + 三级界线 + 所在地区流光）
 │   ├── l2_map_controller.gd         # L2MapController：地区详图控制器（ESC 回 L3；点击 L1 地块开 Tab 图）
 │   ├── l2_map_renderer.gd           # L2MapRenderer：地区渲染（恒城市模式纯矢量 + 相邻地区上下文）
+│   ├── l2_map_renderer_political.gd # L2 政治层子域（建层 / 撤层 / LUT 订阅 / 重烘；换地区先撤旧层再建）
 │   ├── map_camera.gd                # MapCamera：拖拽/滚轮缩放/边界约束/视口限位（三视图共用，常驻）
 │   ├── map_mode_manager.gd          # MapModeManager：地图模式全局节点（TERRAIN/POLITICAL/TRAFFIC，跨视图广播）
 │   ├── map_controller_util.gd       # MapControllerUtil：三级控制器共用的组件自探测原语
@@ -95,7 +97,7 @@ modules/world_map/
 
 **疆域染色（C4 全消费端同步）**：政治模式的地块填充按已占地块**逐格**覆盖（占多少染多少，不整国变色）——取色唯一出口 `MapRenderer.tile_fill_color`，玩家疆域色取自 `MapTokens.L1_PLAYER_TERRITORY_COLOR`（纯白，渲染器与政治图例同源）。归属写作入口 = api `set_tile_owner(tile_key, new_owner)`（战斗结算/离屏战争/成政权都汇于此）：情报中枢 `WorldMapIntel.apply_capture` 改写 L1 包数据（当前包+邻包+出生包）、重烘政治 mesh、广播 `EventBus.territory_owner_changed`；L3 城块由 `l3_territory_overlay.gd` 按新主色叠染；邻包懒装载/换包按归属累积表对齐防陈旧快照；读档/新开局 `sync_from_world` 按账面真值批量对账。详见战略图架构 §8.3。
 
-**底面（三视图共用）**：风格化世界底图（`assets/style/`，由 `WorldStyle` 按世界坐标裁切采样）——L3 整图一张、L2 取本地区 context 窗口、L1 取本包 context 窗口（裁成与 context 1:1 的像素图，建成区降档擦除按同一口径回贴）。贴图世界域外有 1 纹素外圈（底图 = 海洋色、浮雕 = 透明）：地区 context 窗口越出世界域的部分（region_004 东缘 / region_009 北缘）沿外圈采样，`WorldStyle.draw_world_tex` 显式分块，不依赖采样器钳位。政治层开时政权 fill 只管陆地，海 / 湖透出底图水面，其上叠浮雕叠层。底图资源缺失或加载失败时各视图回到原有的底面路径（海洋矩形 / 旧地形贴图 / 矢量回退层），不阻塞不报错。加载走 ResourceLoader 导入管线（导出包只带 `.ctex`），导入设置无损 + mipmap。
+**底面（三视图共用）**：风格化世界底图（`assets/style/`，由 `WorldStyle` 按世界坐标裁切采样）——L3 整图一张、L2 取本地区 context 窗口、L1 取本包 context 窗口（裁成与 context 1:1 的像素图，建成区降档擦除按同一口径回贴）。贴图世界域外有 1 纹素外圈（底图 = 海洋色、浮雕 = 透明）：地区 context 窗口越出世界域的部分（region_004 东缘 / region_009 北缘）沿外圈采样，`WorldStyle.draw_world_tex` 显式分块，不依赖采样器钳位。政治层开时政权 fill 只管陆地，海 / 湖透出底图水面，其上叠浮雕叠层。L2 的政治层跟着地区包走：换地区先撤旧层再按新地区建（矢量 fill 优先，包里没有矢量 mesh 时回退 mask 查表层），同一地区重复喂数据不重建（`l2_map_renderer_political.gd`）。底图资源缺失或加载失败时各视图回到原有的底面路径（海洋矩形 / 旧地形贴图 / 矢量回退层），不阻塞不报错。加载走 ResourceLoader 导入管线（导出包只带 `.ctex`），导入设置无损 + mipmap。
 
 **坐标轴序速查**（各视图包的字段轴序不统一，取数前对表；L2 原点的轴序由 `tests/unit/test_map_style_base.gd` 对着装载器校验）：
 
@@ -128,9 +130,9 @@ modules/world_map/
 
 装配方是 `stick-world/modules/world/scripts/setup/system_setup.gd`（L0 依赖方向的例外：world 是唯一 composition root）：按装配步骤表实例化三场景挂 GameRoot，Content 常驻隐藏（instantiate + 数据加载耗时大，借加载屏分帧消化）。
 
-- **L1（Tab，层 100）**：Tab 键在 `stick-world/modules/world/scripts/travel/map_boundary_detector.gd` 监听（发 `open_world_map_requested`），边界自动触发则直接开大图。Tab 三态循环：HIDDEN → TOP_MINIMAPS（顶部双窗：Minimap + L1Thumbnail）→ FULL_L1 大图 → 关。Tab 打开跟随玩家所在 L1（`ensure_player_l1`）。
+- **L1（Tab，层 100）**：Tab 键在 `stick-world/modules/world/scripts/travel/map_boundary_detector.gd` 监听（发 `open_world_map_requested`），边界自动触发则直接开大图。Tab 三态循环：HIDDEN → TOP_MINIMAPS（顶部双窗：Minimap + L1Thumbnail）→ FULL_L1 大图 → 关。Tab 打开跟随玩家所在 L1（`ensure_player_l1`；箭头切省后关图重开也靠它切回），L2 下钻会话内例外（见下）。
 - **L3（M，层 101）**：M 键由 SystemSetup `_unhandled_input` 全局监听。单击地区下钻 L2；关闭时保留 `_l2_active`，重开直接恢复 L2 视图。
-- **L2（下钻，层 102）**：L3 单击地区进入（地区视图包懒加载）；点击 L1 地块经 `api.open_l1` 打开对应老 L1 的 Tab 视图；ESC 逐级 `back_requested` 返回（L2→L3、L1→L2）。
+- **L2（下钻，层 102）**：L3 单击地区进入（地区视图包懒加载）；点击 L1 地块经 `api.open_l1` 打开对应老 L1 的 Tab 视图；ESC 逐级 `back_requested` 返回（L2→L3、L1→L2）。下钻打开的老 L1 停在点中的地块（会话逻辑在 `strategic_map_controller_drill.gd`）；下钻会话结束（ESC 返回 L2 / 关图）即把 api 当前数据切回玩家所在省——L1 缩略窗、HUD「地区 L2」反查读的是它。
 - **M/Tab 互斥**（SystemSetup 裁决）：M 打开 L3 前先关 L1 大图；L3 会话激活期间（L3 可见或 L2 下钻中，`_is_l3_session_active`）Tab/边界触发直接忽略——避免 L1 在 L3 海洋层下被盖住打开、M 一关又意外弹出。
 - **相机状态保持**：三视图相机常驻不重建；首次打开做一次初始视角（L1 = 整图适配且记为 100%；L3 = 整图 + 上下 `OCEAN_MARGIN` 海洋带，锁定 min_zoom 并设视口限位），之后保留用户位置/缩放；L3↔L2 下钻往返、M 关重开均不重置。
 - **13 地区分块与 hover**：L3 = 13 个 L2 地区分块（`L3WorldData`）；hover/下钻走索引图像素查询（label 直编，P 社 provinces.bmp 机制）——L3 hover 恒命中老 L1 索引图、点击下钻按 L2 索引图；L2 地区常驻描边，玩家所在地区叠加蓝光流动描边（FlowOutline，出生地区 = region_013，含老 L1 #69）。

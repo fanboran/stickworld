@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from "vue";
-import { S, TERRAIN, idle, mineBufCap, toggleMobilized } from "../sim.js";
+import { S, TERRAIN, idle, mineBufCap, militiaCap, toggleMobilized } from "../sim.js";
 import { usePanelSize } from "../panel.js";
 import OrgCols from "./OrgCols.vue";
 import OrgPanel from "./OrgPanel.vue";
@@ -14,12 +14,13 @@ const terrainRows = computed(() => Object.entries(TERRAIN).map(([site, t]) => {
   const fill = sat ? Math.max(...parts.map(x => x.v / cap)) : 0;
   return { site, parts, fill, sat, cap };
 }));
-const staffed = computed(() => S.people.length - idle().length);
+const staffed = computed(() => S.people.filter(p => p.org).length);
 /* 耕战一体：动员官在编才能动员；战备=全体产率减半 */
 const milStaffed = computed(() => Object.values(S.orgs).some(o =>
   o.template === "常备军" ? o.slots["军事"].persons.length > 0 : false) ||
   (S.orgs.o01 && S.orgs.o01.slots["军事"].persons.length > 0));
-const militia = computed(() => S.mobilized ? S.people.filter(p => p.folk).length : 0);
+const militia = computed(() => (S.conscript || []).length);
+const milCap = computed(() => militiaCap());
 /* 动员令＝sim 单一入口（页头快捷入口与槽详情里的动员官命令同源） */
 const toggleMob = toggleMobilized;
 /* 右侧栏（指令面板）VSCode 式拖拽调宽：左缘手柄，双击复位（解构成顶层 ref——模板自动解包只对顶层生效） */
@@ -35,7 +36,8 @@ const { size: rightW, onDown: rpDown, onDbl: rpDbl } = usePanelSize("orgRight", 
                     : '主城侧产地：产出进场堆待运（堆不设上限），搬运工城内短驳'">
           <span class="nm">{{ t.site }}·{{ t.sat ? "卫星" : "城内" }}</span>
           <span class="piles">
-            <span v-for="x in t.parts" :key="x.p" class="pile">
+            <span v-for="x in t.parts" :key="x.p" class="pile" :class="{ stop: S.intake[x.p] === false }"
+                  :title="S.intake[x.p] === false ? '收货已停——产出继续堆在产地（仓库页可开收）' : '收货中——搬运工往回运'">
               待运 {{ x.v.toFixed(0) }}{{ t.sat ? "/" + t.cap : "" }}</span>
           </span>
           <div v-if="t.sat" class="bar tb"><i :class="{ mid: t.fill >= .8, full: t.fill >= 1 }"
@@ -48,9 +50,9 @@ const { size: rightW, onDown: rpDown, onDbl: rpDbl } = usePanelSize("orgRight", 
           <i class="lg p-semi" /><span>半必须</span>
           <i class="lg p-gain" /><span>增益</span>
         </span>
-        <span class="popu" title="在编=挂在各组织槽上；待业=可派">在编 {{ staffed }} · 待业 {{ idle().length }}</span>
+        <span class="popu" title="在编=挂在各组织槽上；待业=可派；民兵=征召名册（上限 10+5×哨卫在编）">在编 {{ staffed }} · 待业 {{ idle().length }}{{ militia ? " · 民兵 " + militia + "/" + milCap : "" }}</span>
         <button class="mob" :class="{ war: S.mobilized }" :disabled="!milStaffed"
-                :title="milStaffed ? '耕战一体：平时生产、战时皆兵（战备产率减半）' : '需动员官在编（市政厅军事槽或常备军军事槽）'"
+                :title="milStaffed ? '耕战一体：平时生产、战时皆兵（战备产率减半；民兵上限 ' + milCap + ' 人）' : '需动员官在编（市政厅军事槽或常备军军事槽）'"
                 @click="toggleMob">
           {{ S.mobilized ? `战备中·民兵${militia}，解除` : "动员" }}
         </button>
@@ -77,6 +79,7 @@ const { size: rightW, onDown: rpDown, onDbl: rpDbl } = usePanelSize("orgRight", 
          border-radius: 8px; padding: 4px 8px; font-size: 11px; }   /* min-height：卫星有进度条、城内没有，统一高度不参差 */
 .tchip .nm { color: var(--dim); margin-right: 4px; }
 .tchip .pile { color: var(--fg); margin-right: 6px; font-variant-numeric: tabular-nums; }
+.tchip .pile.stop { color: var(--warn); }   /* 停收：产出继续堆产地，一眼可见 */
 .tchip .tb { margin-top: 3px; }
 .tchip.full { border-color: var(--bad); }
 .oright { display: flex; align-items: center; gap: 10px; margin-left: auto; }

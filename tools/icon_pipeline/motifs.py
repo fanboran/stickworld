@@ -1580,6 +1580,8 @@ def _m_beam():
 def _m_shingle():
     # 木瓦：五片梯形薄瓦以下缘为轴扇形错开（上宽下窄的瓦片＝与平铺成垛的木板、
     # 方木分开；薄板平铺压叠会被墨线抹成一整块板）
+    # 备选版"两列三行错缝叠瓦"试过方瓦与梯形瓦两种：20px 都读成与木材/木板相近的阶梯块，
+    # 与同族撞形；扇形虽会被读成扇子，但剪影在木料六枚里独一，故保留扇形
     for i in range(5):
         t = math.radians(-30 + i * 15)
         A = (math.sin(t), 0.0, math.cos(t))
@@ -1622,10 +1624,15 @@ def _m_charcoal():
             rot=(math.radians(6), math.radians(-14), math.radians(-10)), pid=7)
     frustum(0.36, 0.32, 0.22, 0.20, 0.34, (0.02, 0.06, 0.46),
             rot=(math.radians(-4), math.radians(18), math.radians(14)), pid=7)
-    # 反光块面（中灰薄片骑在炭块棱上＝炭的亮棱）
-    box((0.20, 0.10, 0.05), (-0.19, -0.12, 0.30), rot=(math.radians(-8), math.radians(12), math.radians(6)), pid=1)
-    box((0.16, 0.09, 0.045), (0.24, -0.15, 0.24), rot=(math.radians(6), math.radians(-14), math.radians(-10)), pid=1)
-    box((0.15, 0.09, 0.045), (0.06, -0.06, 0.60), rot=(math.radians(-4), math.radians(18), math.radians(14)), pid=1)
+    # 反光块面（最亮一档灰的薄片骑在炭块棱上＝炭的亮棱；在近黑底上靠这几道光立住）
+    box((0.26, 0.12, 0.055), (-0.19, -0.12, 0.31),
+        rot=(math.radians(-8), math.radians(12), math.radians(6)), pid=0)
+    box((0.21, 0.11, 0.050), (0.25, -0.15, 0.25),
+        rot=(math.radians(6), math.radians(-14), math.radians(-10)), pid=0)
+    box((0.20, 0.11, 0.050), (0.06, -0.05, 0.62),
+        rot=(math.radians(-4), math.radians(18), math.radians(14)), pid=0)
+    box((0.13, 0.09, 0.045), (-0.02, -0.16, 0.10),
+        rot=(0, math.radians(-6), math.radians(22)), pid=0)
 
 
 @motif("ingot", "铁锭")
@@ -1647,30 +1654,31 @@ def _m_nail():
     ln = 1.08
     cz = 0.62
     cap(0.105, ln, (0.0, 0, cz), rot=(0, math.radians(t), 0), pid=1)            # 杆
-    cyl(0.285, 0.10, (-A[0] * ln * 0.5, 0, cz + A[2] * ln * 0.5),
+    cyl(0.285, 0.10, (A[0] * ln * 0.5, 0, cz + A[2] * ln * 0.5),
         rot=(0, math.radians(t), 0), pid=1)                                     # 大平头
-    tor(0.285, 0.05, (-A[0] * ln * 0.5, 0, cz + A[2] * ln * 0.5),
+    tor(0.285, 0.05, (A[0] * ln * 0.5, 0, cz + A[2] * ln * 0.5),
         rot=(0, math.radians(t), 0), pid=1)                                     # 头沿一圈加厚
-    blade(0.13, 0.34, (A[0] * ln * 0.5, 0, cz - A[2] * ln * 0.5),
+    blade(0.13, 0.34, (-A[0] * ln * 0.5, 0, cz - A[2] * ln * 0.5),
           rot=(math.radians(180), math.radians(t), 0), flat=1.0, pid=1)         # 钉尖
 
 
 @motif("iron_plate", "铁板")
 def _m_iron_plate():
-    # 铁板：一块薄钢板几乎正对镜头（板得看得见面，侧着只剩一条缝）＋下缘一道卷边＋
-    # 一角向上折起——卷边和翘角是"板"与"锭"分开的记号
+    # 铁板：三块薄板像扑克牌一样错开叠放——"薄"与"多块"全靠叠出来的薄边说，主体亮灰
+    # （一块正对镜头的板在 20px 只是一格空占位；要跟石料的灰方块堆、铁锭的梯形条垛分开）
     from mathutils import Euler, Matrix, Vector
-    rot = Euler((math.radians(58), 0, math.radians(32)), 'XYZ')
-    M = rot.to_matrix()
+    base = Euler((math.radians(60), 0, math.radians(30)), 'XYZ')
+    M = base.to_matrix()
 
     def W(u, v, w=0.0):
         p = M @ Vector((u, v, w))
         return (p.x, p.y, p.z)
 
-    box((1.04, 0.86, 0.055), W(0, 0), rot=tuple(rot), bev=0.010, pid=2)
-    tube([W(-0.50, -0.42, 0.0), W(0.50, -0.42, 0.0)], 0.058, pid=2, chaikin=0)   # 下缘卷边
-    fold = (M @ Matrix.Rotation(math.radians(-64), 3, 'X')).to_euler('XYZ')
-    box((0.46, 0.34, 0.050), W(0.36, -0.30, 0.10), rot=tuple(fold), bev=0.010, pid=2)
+    for du, dv, dw, spin in ((0.00, 0.00, 0.00, 0.0),
+                             (0.16, -0.10, 0.075, 6.0),
+                             (-0.14, 0.12, 0.150, -8.0)):
+        R = M @ Matrix.Rotation(math.radians(spin), 3, 'Z') @ Matrix.Rotation(math.radians(spin * 0.8), 3, 'X')
+        box((1.04, 0.82, 0.055), W(du, dv, dw), rot=tuple(R.to_euler('XYZ')), bev=0.010, pid=2)
 
 
 @motif("spearhead", "铁矛头")

@@ -12,6 +12,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import compose
+import ground_rules
 import recipes
 
 
@@ -266,8 +267,8 @@ def blk(index, role="wing", rel="abut", material="wood", bays=3, bay_cells=6, st
     return b
 
 
-RECIPE = {"name": "tavern", "size": "S3", "blocks": [
-    dict(material="brick", bays=4, bay_cells=6, storeys=3, ground=["door", "win", "win", "win"]),
+RECIPE = {"name": "tavern", "level": "R2", "size": "S3", "blocks": [
+    dict(material="brick", bays=3, bay_cells=8, storeys=3, ground=["win", "door", "win"]),
     dict(material="brick", role="wing", rel="abut", side="right", bays=2, bay_cells=6, storeys=2, ground=["win", "win"]),
     dict(material="wood", role="annex", rel="attach", bays=1, bay_cells=6, storeys=1, ground=["win"]),
 ]}
@@ -314,7 +315,7 @@ class ValidateTests(unittest.TestCase):
     def test_legal_front_porch(self):
         compose.validate(compose.place([
             blk(0, role="main", storeys=2),
-            blk(1, role="porch", rel="front", ground=["blank"]),
+            blk(1, role="porch", rel="front", bays=1, ground=["blank"]),
         ]))
 
     # ── 违例用例（assertRaises(CompositionError)，信息含条名与 index=N）────────
@@ -335,7 +336,7 @@ class ValidateTests(unittest.TestCase):
         with self.assertRaises(compose.CompositionError) as cm:
             compose.validate(compose.place([
                 blk(0, role="main", storeys=2),
-                blk(1, role="porch", rel="front", storeys=2, ground=["blank"]),
+                blk(1, role="porch", rel="front", bays=1, storeys=2, ground=["blank"]),
             ]))
         self.assertIn("违反承重", str(cm.exception))
         self.assertIn("index=1", str(cm.exception))
@@ -397,17 +398,17 @@ class ValidateTests(unittest.TestCase):
     #          无开口；实际两翼都贴着有门的主导块，合法
     def test_passage_ignores_roof_blocks(self):
         compose.validate(compose.place([
-            blk(1, side="left", ground=["win", "win"]),
+            blk(1, side="left", bays=2, ground=["win", "win"]),
             blk(0, role="main", storeys=3, material="brick"),
-            blk(2, side="right", ground=["win", "win"]),
+            blk(2, side="right", bays=2, ground=["win", "win"]),
             blk(3, role="tower", rel="crown", bays=1, storeys=2, material="stone", ground=["win"]),
         ]))
         # 没有屋顶块时同一条真违例照报：两翼之间没有主导块（都是窗），连续两块无开口
         with self.assertRaises(compose.CompositionError) as cm:
             compose.validate(compose.place([
-                blk(1, side="left", ground=["win", "win"]),
+                blk(1, side="left", bays=2, ground=["win", "win"]),
                 blk(0, role="main", storeys=3, ground=["win", "win", "win"]),
-                blk(2, side="right", ground=["win", "win"]),
+                blk(2, side="right", bays=2, ground=["win", "win"]),
             ]))
         self.assertIn("违反连通", str(cm.exception))
 
@@ -524,6 +525,94 @@ class ValidateTests(unittest.TestCase):
         with self.assertRaises(compose.CompositionError) as cm:
             compose.compose(no_size, 0)
         self.assertIn("违反体量级", str(cm.exception))
+
+
+# ---------------------------------------------------------------------------
+# 等级规制（19 §六）：主导块开间数按等级、R2 起奇数开间、奇数开间的正门居中。
+# 三条各有一个「只被本条约住」的探针：R3 主块 3 开间只过不了等级区间、R2 主块 4 开间只
+# 过不了奇偶、R2 主块 3 开间门偏置只过不了居中——去掉任一条，都有专门的用例报红。
+# ---------------------------------------------------------------------------
+
+
+def _level_recipe(level, bays, ground, size, bay_cells=6, storeys=2, material="brick"):
+    """只含一个主块的探针配方：体量级与面宽先配好，让等级规制是唯一可能报的一条。"""
+    return dict(name="probe", level=level, size=size, opening="door_win",
+                blocks=[dict(material=material, bays=bays, bay_cells=bay_cells,
+                             storeys=storeys, roof="eave", ground=list(ground))])
+
+
+class LevelRegulationTests(unittest.TestCase):
+    """compose 的等级规制三条：两个控制例 + 五例反例 + 不带配方时跳过。"""
+
+    # 控制例 1：R2 主块 5 开间、正门在正中一间——过（30 格落进 S2）
+    def test_legal_odd_centered(self):
+        out = compose.compose(_level_recipe("R2", 5, ["win", "win", "door", "win", "win"],
+                                           "S2"), 0)
+        self.assertEqual(out["frontage"], 30)
+
+    # 控制例 2：R1 可以双开间、门在偏侧（19 §六：双开间只用于附属体与 R0~R1）——
+    # 2 开间主块 + 1 开间附属，总面宽 24 落进 S1
+    def test_legal_r1_double_bays(self):
+        recipe = dict(name="probe", level="R1", size="S1", opening="door_win", blocks=[
+            dict(material="thatch", bays=2, bay_cells=8, storeys=1, roof="eave",
+                 ground=["door", "win"]),
+            dict(material="thatch", role="annex", rel="abut", bays=1, bay_cells=8,
+                 storeys=1, roof="shed", ground=["win"]),
+        ])
+        self.assertEqual(compose.compose(recipe, 0)["frontage"], 24)
+
+    # 反例 1：主块开间数出等级区间——R3（5~7）只有 3 开间、R2（3~5）有 7 开间；
+    # 两例都是奇数开间、门也在正中，只违等级开间数这一条
+    def test_bays_out_of_level(self):
+        for level, bays, cells, size, ground in (
+                ("R3", 3, 7, "S2", ["win", "door", "win"]),
+                ("R2", 7, 6, "S3", ["win", "win", "win", "door", "win", "win", "win"])):
+            with self.assertRaises(compose.CompositionError) as cm:
+                compose.compose(_level_recipe(level, bays, ground, size, bay_cells=cells), 0)
+            self.assertIn("违反规制", str(cm.exception))
+            self.assertIn("开间数 %d 不在等级 %s" % (bays, level), str(cm.exception))
+
+    # 反例 2：R2 主块 4 开间（偶数）——在等级区间里、也没有正中一间，只违奇偶
+    def test_even_bays_main(self):
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.compose(_level_recipe("R2", 4, ["door", "win", "win", "win"], "S2"), 0)
+        self.assertIn("违反规制", str(cm.exception))
+        self.assertIn("偶数", str(cm.exception))
+        self.assertIn("index=0", str(cm.exception))
+
+    # 反例 3：R3 主块 4 开间——行会堂那处系统性偏离（等级 5~7 却出 4 开间）
+    def test_r3_four_bays(self):
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.compose(_level_recipe("R3", 4, ["win", "door", "win", "win"], "S2",
+                                          storeys=3), 0)
+        self.assertIn("违反规制", str(cm.exception))
+        self.assertIn("开间数 4 不在等级 R3", str(cm.exception))
+
+    # 反例 4：R2 主块 3 开间（奇数）但门在偏侧——只违「正门落在中间开间」
+    def test_odd_bays_door_off_center(self):
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.compose(_level_recipe("R2", 3, ["door", "win", "win"], "S2",
+                                          bay_cells=7), 0)
+        self.assertIn("违反规制", str(cm.exception))
+        self.assertIn("正中开间 1", str(cm.exception))
+        self.assertIn("[0]", str(cm.exception))
+
+    # 反例 5：配方没写 level——直接报（十个配方都必须写，不许静默放行）
+    def test_missing_level(self):
+        recipe = _level_recipe("R2", 5, ["win", "win", "door", "win", "win"], "S3")
+        del recipe["level"]
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.compose(recipe, 0)
+        self.assertIn("等级", str(cm.exception))
+
+    # 直接对摆放表调 validate（不带配方）不查等级三条：等级在配方上、摆放表里没有
+    def test_validate_without_recipe_skips_levels(self):
+        placement = compose.place([
+            blk(0, role="main", bays=4, storeys=2, ground=["door", "win", "win", "win"]),
+        ])
+        compose.validate(placement)                       # 不带配方：只过六条
+        with self.assertRaises(compose.CompositionError):  # 带配方：R2 主块 4 开间报偶数
+            compose.validate(placement, dict(name="probe", level="R2"))
 
 
 # ---------------------------------------------------------------------------
@@ -654,8 +743,8 @@ class AnchorTests(unittest.TestCase):
             self.assertIn("违反规制", str(cm.exception), part)
             self.assertIn(needle, str(cm.exception), part)
 
-    # 11. 顶层 compose 带出挂点表：输出序跟配方 parts 的书写序（主导块 24 宽 x0=0、
-    #     右翼 12 宽 x0=24、后厢 6 宽居中 x0=9）；确定性覆盖 parts
+    # 顶层 compose 带出挂点表：输出序跟配方 parts 的书写序（主导块 3 开间 24 宽 x0=0、
+    # 右翼 12 宽 x0=24、后厢 6 宽居中 x0=9）；确定性覆盖 parts
     def test_compose_parts(self):
         recipe = dict(RECIPE, parts=[
             dict(part="porch", on="main", at="door"),
@@ -664,7 +753,7 @@ class AnchorTests(unittest.TestCase):
         ])
         out = compose.compose(recipe, 0)
         self.assertEqual(_xys(out["parts"]), [
-            ("porch", 0, 0, 3.0),
+            ("porch", 0, 1, 12.0),
             ("flag", 1, 1, 33.0),
             ("pilasters", 2, 0, 9.0), ("pilasters", 2, 1, 15.0)])
         self.assertEqual(out["parts"], compose.compose(recipe, 0)["parts"])
@@ -700,7 +789,47 @@ class AnchorTests(unittest.TestCase):
                         key, v, out["frontage"],
                         ", ".join("%s@%d.%d(%.1f)" % (a["part"], a["block"], a["bay"], a["x"])
                                   for a in out["parts"]) or "-"))
-        self.assertGreater(checked, 100)
+        self.assertGreater(checked, 250, "真实配方表（107 个合法变体）应放出两百多个挂点")
+
+
+    # 13. 真实配方全量：组合器放行的每个变体、每个块，首层摆法都要合 `ground_rules` 的规。
+    #     组合器原先不查摆法、块生成器只认「整面敞口 + 居中大门」——116 个合法变体里有 30 个
+    #     （店面 10 / 谷仓 12 / 仓库 8）过得了组合器、建不出来。这条用例卡的是那个缺口：
+    #     放行 = 建得出来。
+    def test_real_recipes_ground_rules(self):
+        composed, bad = 0, []
+        for key, recipe in recipes.RECIPES.items():
+            for v in range(20):
+                try:
+                    out = compose.compose(recipe, v)
+                except compose.CompositionError:
+                    continue
+                composed += 1
+                for p in out["blocks"]:
+                    blk = p["block"]
+                    why = ground_rules.violation(
+                        blk["ground"], blk["bays"], blk["bay_cells"] * ground_rules.CELL_PX)
+                    if why:
+                        bad.append("%s v%d 块%d bays=%d ground=%s：%s"
+                                   % (key, v, blk["index"], blk["bays"],
+                                      "/".join(blk["ground"]), why))
+        print("\n真实配方：组合器放行 %d 个变体，首层摆法不合规 %d 处" % (composed, len(bad)))
+        for line in bad:
+            print("  " + line)
+        self.assertGreater(composed, 100, "真实配方表应放出上百个合法变体（配方表被改空？）")
+        self.assertEqual(bad, [], "组合器放行了建不出来的变体")
+
+    # 14. 变异验证：把店面的首层摆法改成两座大门，组合器必须在规制条拦下（同一份规则，
+    #     块生成器侧也拦）——不放行到 Blender 才炸
+    def test_real_recipe_two_gates_rejected(self):
+        shop = recipes.RECIPES["shop"]
+        spec = dict(shop["blocks"][0], ground=["gate", "win", "gate", "win"])
+        recipe = dict(shop, blocks=[spec])
+        for v in range(20):
+            with self.assertRaises(compose.CompositionError) as cm:
+                compose.compose(recipe, v)
+            self.assertIn("首层摆法", str(cm.exception), v)
+            self.assertIn("至多一座", str(cm.exception), v)
 
 
 if __name__ == "__main__":

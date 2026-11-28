@@ -171,7 +171,7 @@ static func idle_count(api) -> int:
 	return api.state.idle_people().size()
 
 
-## 两步确认布防时长（毫秒）：撤岗作废筹建 / 解散组织等毁损操作，首点布防、再点执行
+## 两步确认布防时长（毫秒）：撤下作废筹建 / 解散组织等毁损操作，首点布防、再点执行
 const ARM_MS := 2500
 
 
@@ -219,7 +219,7 @@ static func task_on(api, org_id: String, slot_name: String) -> Dictionary:
 # ───────────────────────── 构筑候选 ─────────────────────────
 
 ## 候选的拒因（空 = 可筹建）。与 SimOrgs.start_org_task / create_org_at 同序：
-## 先放人后构筑 → 明面前提 → 实物资费 → 重复在办。
+## 先任命后构筑（设计档「先放人后构筑」）→ 明面前提 → 实物资费 → 重复在办。
 static func candidate_blocked(api, org: Dictionary, slot_name: String, tpl: Dictionary) -> String:
 	var slot: Dictionary = (org.get("slots", {}) as Dictionary).get(slot_name, {})
 	if slot.is_empty():
@@ -227,7 +227,7 @@ static func candidate_blocked(api, org: Dictionary, slot_name: String, tpl: Dict
 	if not String(slot.get("institution", "")).is_empty():
 		return "此槽已入驻机构"
 	if (slot.get("persons", []) as Array).is_empty():
-		return "先放人：在编首位者筹建后转任新组织主管"
+		return "先任命：在编首位者筹建后转任新组织主管"
 	var cost: Dictionary = tpl.get("cost", {})
 	var prereq := String(cost.get("prereq_skill", ""))
 	if not prereq.is_empty() and not _faction_knows(api, prereq):

@@ -13,8 +13,17 @@ const Gate := preload("res://modules/economy/ui/settlement_gate.gd")
 const Cutaway := preload("res://modules/economy/ui/settlement_cutaway.gd")
 const LineRows := preload("res://modules/economy/ui/settlement_line_rows.gd")
 const Chip := preload("res://modules/economy/ui/settlement_chip.gd")
+const Draw := preload("res://modules/economy/ui/settlement_draw.gd")
 
+## 右栏宽：加层题行（「加层」+ 料单 249 + 入口钮 82）与六环节行（最长一句 324，正文档）都要
+## 单行放下——右栏自带滚动条，去掉滚动条内宽 398 仍够。
 const SIDE_W := 410.0
+## 软装行状态芯片最小宽：最长的「安装中 100%」（正文字号）+ 左右内衬——各行状态列对齐
+const STATUS_W := 96.0
+## 软装行名称列最小宽：设备 / 陈设名最长四个字（正文字号 56）
+const NAME_W := 60.0
+## 软装行两步确认文案（拆卸是毁损动作：点两次确认，后果写在悬停）
+const DISMANTLE_CONFIRM := "再点确认拆卸"
 
 
 static func build(panel, area: VBoxContainer, btype: String, idx: int) -> void:
@@ -23,10 +32,12 @@ static func build(panel, area: VBoxContainer, btype: String, idx: int) -> void:
 	if inst.is_empty():
 		return
 	var body := HBoxContainer.new()
+	body.name = "DetailBody"
 	body.add_theme_constant_override("separation", 10)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	area.add_child(body)
 	var left := VBoxContainer.new()
+	left.name = "DetailMain"
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(left)
@@ -42,10 +53,12 @@ static func build(panel, area: VBoxContainer, btype: String, idx: int) -> void:
 	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(right)
 	var scroll := ScrollContainer.new()
+	scroll.name = "DetailScroll"
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(scroll)
 	var box := VBoxContainer.new()
+	box.name = "DetailBox"
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 6)
 	scroll.add_child(box)
@@ -55,7 +68,7 @@ static func build(panel, area: VBoxContainer, btype: String, idx: int) -> void:
 	_line(panel, box, btype, idx)
 
 
-## 剖视图锁卡的去处：有工程队＝组织页选中它并展开「大匠」槽（空槽点一下即放人）；
+## 剖视图锁卡的去处：有工程队＝组织页选中它并展开「大匠」槽（空槽点一下即自动任命）；
 ## 没有工程队＝组织页选中根组织，「生产」槽那条线往下筹建。
 static func _on_unlock(panel) -> void:
 	var crew := Gate.first_crew(panel.api)
@@ -70,25 +83,25 @@ static func _on_unlock(panel) -> void:
 static func _title(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 	var api: Node = panel.api
 	var def: Dictionary = CityModel.DB.get_building(btype)
-	var list: Array = api.state.buildings_of_type(btype)
 	var no := idx + 1
 	var head := StickKit.row(box, 8)
-	TypeFace.label(head, "%s 第 %d 座" % [String(def.get("name_zh", btype)), no], TypeFace.Kind.CARD)
+	head.name = "TitleRow"
+	TypeFace.label(head, "%s 第 %d 座" % [String(def.get("name_zh", btype)), no], TypeFace.Kind.CARD,
+			Color.TRANSPARENT, "Title")
 	var mat := Chip.new(CityModel.material_name(def), CityModel.material_color(def))
+	mat.name = "Mat"
 	mat.tooltip_text = "材质定层：茅草棚 1 / 木板房 3 / 石头房 4 / 砖瓦房 5——本座上限 %d 层" % CityModel.floor_cap(def)
 	head.add_child(mat)
 	var storeys := Chip.new("", StickTokens.TEXT)
+	storeys.name = "Storeys"
 	head.add_child(storeys)
 	panel.bind(func() -> void:
 		var inst: Dictionary = api.state.building(btype, idx)
 		storeys.text = "%d / %d 层" % [int(inst.get("storeys", 1)), CityModel.floor_cap(def)])
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(spacer)
 	TypeFace.button(head, "收起", func() -> void:
 		panel.selection = {"org": "", "slot": "", "building_type": "", "building_idx": -1}
 		panel.ui_state["floor_open"] = false
-		panel.request_refresh(), StickKit.ButtonKind.NORMAL)
+		panel.request_refresh(), StickKit.ButtonKind.NORMAL).name = "Close"
 
 
 ## 加层：入口钮 + 六环节步进条（展开或在办时显示）。
@@ -97,11 +110,13 @@ static func _floor(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 	var def: Dictionary = CityModel.DB.get_building(btype)
 	StickKit.separator(box)
 	var head := StickKit.row(box, 6)
-	TypeFace.label(head, "加层", TypeFace.Kind.CARD)
+	TypeFace.label(head, "加层", TypeFace.Kind.CARD, Color.TRANSPARENT, "Title")
 	var phases: Array = CityModel.plan_of(api, "floor", btype)
 	var total := CityModel.plan_total(phases)
-	TypeFace.label(head, "六环节 · 料 %s · 工作量 %d" % [Model.cost_text(total["cost"]), int(float(total["vol"]))],
-			TypeFace.Kind.AUX).tooltip_text = "拆顶期房屋无顶；时长＝工作量÷作队出力（涌现值）"
+	var bill := TypeFace.label(head, "六环节 · 料 %s · 工作量 %d" % [Model.cost_text(total["cost"]), int(float(total["vol"]))],
+			TypeFace.Kind.AUX, Color.TRANSPARENT, "Bill")
+	bill.tooltip_text = "拆顶期房屋无顶；时长＝工作量÷作队出力（涌现值）"
+	bill.size_flags_horizontal = Control.SIZE_EXPAND_FILL   # 入口钮靠右
 	var order := CityModel.floor_order_on(api, btype, idx)
 	var blocked := CityModel.blocked(api, "floor", btype, "", idx)
 	var open: bool = bool(panel.ui_state.get("floor_open", false)) or not order.is_empty()
@@ -116,9 +131,10 @@ static func _floor(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 		return
 	for i in phases.size():
 		var ph: Dictionary = phases[i]
-		var label := Label.new()
-		label.add_theme_font_size_override("font_size", StickTokens.FONT_HINT)
-		box.add_child(label)
+		# 六环节清单行：只读的清单行取行高下限 ROW_H（与组织页槽位行同口径），字在行内垂直居中
+		var label := TypeFace.label(box, "", TypeFace.Kind.BODY, Color.TRANSPARENT, "Phase_" + String(ph.get("name", "")))
+		label.custom_minimum_size.y = StickTokens.ROW_H
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		panel.bind(func() -> void:
 			var code := CityModel.phase_state(api, order, phases, ph) if not order.is_empty() else "queue"
 			label.text = "%s  %s · %s · 工作量 %d · 料 %s" % [String(CityModel.PHASE_STATE[code]["label"]),
@@ -127,6 +143,7 @@ static func _floor(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 			label.modulate = CityModel.state_color(String(CityModel.PHASE_STATE[code]["color"]))
 			label.tooltip_text = "前置：%s" % ("、".join(ph.get("deps", [])) if not (ph.get("deps", []) as Array).is_empty() else "无"))
 	var actions := StickKit.row(box, 6)
+	actions.name = "FloorActions"
 	if order.is_empty():
 		var go := TypeFace.button(actions, "开工（逐环节扣料）", func() -> void:
 			panel.api.queue_floor(btype, idx)
@@ -136,13 +153,16 @@ static func _floor(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 		go.tooltip_text = blocked
 	else:
 		var pct := Chip.new("", StickTokens.ACCENT)
+		pct.name = "FloorPct"
 		actions.add_child(pct)
 		panel.bind(func() -> void:
 			pct.text = "加层 %d%%" % int(100.0 * float(order.get("done", 0.0)) / maxf(1.0, float(order.get("vol", 1.0)))))
-		TypeFace.button(actions, "撤单", func() -> void:
+		var cancel := TypeFace.button(actions, "撤单", func() -> void:
 			panel.api.cancel_build(String(order.get("id", "")))
 			panel.ui_state["floor_open"] = false
-			panel.request_refresh(), StickKit.ButtonKind.NORMAL).tooltip_text = "未开工环节全额返料；已开工的料已砌进结构不返"
+			panel.request_refresh(), StickKit.ButtonKind.NORMAL)
+		cancel.name = "FloorCancel"
+		cancel.tooltip_text = "未开工环节全额返料；已开工的料已砌进结构不返"
 
 
 ## 软装设施槽：逐座装/拆（状态：已装 / 安装中 / 未装）。
@@ -151,13 +171,14 @@ static func _soft(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 	var def: Dictionary = CityModel.DB.get_building(btype)
 	StickKit.separator(box)
 	var head := StickKit.row(box, 6)
-	TypeFace.label(head, "软装 · 设备与陈设", TypeFace.Kind.CARD)
+	TypeFace.label(head, "软装 · 设备与陈设", TypeFace.Kind.CARD, Color.TRANSPARENT, "Title")
 	var cells := Chip.new("", StickTokens.TEXT)
+	cells.name = "Cells"
 	head.add_child(cells)
 	panel.bind(func() -> void:
 		cells.text = "室内格 %d/%d" % [CityModel.interior_used(api, btype, idx), CityModel.interior_cap(api, btype, idx)])
-	TypeFace.label(box, "设备装了就分走在编工人的工时——按需装/拆；拆卸全额返料，拆掉的设备对应工序停摆",
-			TypeFace.Kind.AUX).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	TypeFace.note(box, "设备装了就分走在编工人的工时——按需装/拆；拆卸全额返料，拆掉的设备对应工序停摆",
+			Color.TRANSPARENT, "Note")
 	for entry in (def.get("interior", []) as Array):
 		var item := String((entry as Dictionary).get("item", ""))
 		var row := HBoxContainer.new()
@@ -165,25 +186,29 @@ static func _soft(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 		row.name = "Soft_" + item
 		box.add_child(row)
 		var status := Chip.new("", StickTokens.TEXT)
-		status.custom_minimum_size.x = 78.0
+		status.name = "Status"
+		status.min_w = STATUS_W
 		row.add_child(status)
-		var name_l := TypeFace.label(row, item, TypeFace.Kind.BODY)
-		name_l.custom_minimum_size = Vector2(84, 0)
+		var name_l := TypeFace.label(row, item, TypeFace.Kind.BODY, Color.TRANSPARENT, "Name")
+		name_l.custom_minimum_size = Vector2(NAME_W, 0)
 		var meta := TypeFace.label(row, "占%d格 · %s" % [int((entry as Dictionary).get("w", 1)),
-				Model.cost_text((entry as Dictionary).get("cost", {}))], TypeFace.Kind.AUX)
+				Model.cost_text((entry as Dictionary).get("cost", {}))], TypeFace.Kind.AUX, Color.TRANSPARENT, "Meta")
 		meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.tooltip_text = String((entry as Dictionary).get("unlock", (entry as Dictionary).get("effect", "")))
 		var btn := TypeFace.button(row, "", Callable(), StickKit.ButtonKind.NORMAL)
+		btn.name = "Act"
+		# 按钮宽按它最长的那句文案定：两步确认换字时按钮不跳宽，名称列 / 料单列不跟着挪
+		btn.custom_minimum_size.x = Draw.text_w(DISMANTLE_CONFIRM, TypeFace.BTN_FS) + (StickTokens.PAD_X + 2.0) * 2.0
 		panel.bind(func() -> void: _sync_soft(api, btype, idx, item, status, btn))
 		btn.pressed.connect(func() -> void:
 			if bool(btn.get_meta("installed", false)):
 				if Model.two_step(panel, "dismantle|%s|%d|%s" % [btype, idx, item], func() -> void:
-					if is_instance_valid(btn):
-						btn.text = "拆卸"):
+						if is_instance_valid(btn):
+							btn.text = "拆卸"):
 					api.dismantle(btype, idx, item)
 					panel.request_refresh()
 				else:
-					btn.text = "再点确认拆（工序停摆）"
+					btn.text = DISMANTLE_CONFIRM
 			elif not String(btn.get_meta("order_id", "")).is_empty():
 				api.cancel_build(String(btn.get_meta("order_id", "")))
 			else:
@@ -226,15 +251,15 @@ static func _line(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 	var api: Node = panel.api
 	var inst: Dictionary = api.state.building(btype, idx)
 	StickKit.separator(box)
-	TypeFace.label(box, "产线配置", TypeFace.Kind.CARD)
+	TypeFace.label(box, "产线配置", TypeFace.Kind.CARD, Color.TRANSPARENT, "Title")
 	var org: Dictionary = api.get_org(String(inst.get("org_id", "")))
 	if org.is_empty() or (org.get("steps", []) as Array).is_empty():
 		var need := ""
 		for tpl_v in CityModel.DB.all_orgs():
 			if String((tpl_v as Dictionary).get("bldg", "")) == btype and not ((tpl_v as Dictionary).get("steps", []) as Array).is_empty():
 				need = String((tpl_v as Dictionary).get("name_zh", ""))
-		TypeFace.label(box, "本座暂无产线：%s" % ("同类组织落成或筹建后自动进驻，再逐道工序派人" % need if not need.is_empty()
-				else "这一型不设工序（居住/办公/屯驻），软装照上面配"), TypeFace.Kind.AUX).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		TypeFace.note(box, "本座暂无产线：%s" % ("同类组织落成或筹建后自动进驻，再逐道工序派人" % need if not need.is_empty()
+				else "这一型不设工序（居住/办公/屯驻），软装照上面配"), Color.TRANSPARENT, "Note")
 		return
 	var card := SketchPanel.new()
 	card.compact = true

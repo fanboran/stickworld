@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from "vue";
-import { S, ORG_PANELS, staffed, lineStats, slotCap, person } from "../../sim.js";
+import { S, ORG_PANELS, staffed, lineStats, slotCap } from "../../sim.js";
 
 /* 运输队业务面板：搬运能力/载具/调度/三线分配一眼看全，运行设置就地切换。
    设置写 org.settings（与工厂底部运行设定同一交互）；收货开关归仓库页，不在这里做。 */
@@ -38,14 +38,8 @@ const carts = computed(() => {
   return { stock: Math.floor(S.res["手推车"] || 0), teams, mine };
 });
 
-/* 运力估算：K.haul × 搬运人数 × 力气系数 × 载具系数（不精确到 tick，KPI 标「估」）。
-   力气系数与 sim 的 attrMult 同式（均值 5＝1.0）；只用于面板读数，tick 仍以 sim 为准 */
-const avgStr = computed(() => {
-  const ps = (haulSlot.value?.persons || []).map(person).filter(Boolean);
-  return ps.length ? ps.reduce((a, p) => a + (p.attr?.str ?? 5), 0) / ps.length : 5;
-});
-const attrM = computed(() => 0.7 + 0.06 * avgStr.value);
-const speed = computed(() => S.knobs.haul * haulN.value * attrM.value * (carts.value.mine ? 1.5 : 1));
+/* 运力：K.haul × 搬运人数 × 载具系数（单位无属性差异；tick 同式） */
+const speed = computed(() => S.knobs.haul * haulN.value * (carts.value.mine ? 1.5 : 1));
 
 /* 三条线：堆量/收货/偏重/预计分配。偏重只认「运输计划命中该线 且 调度在编」，
    与 advance 的 wOf 同判据；预计分配按堆量×偏重权重占开收线的比例粗估。 */
@@ -112,8 +106,8 @@ const wearCls = computed(() => wear.value >= 240 ? "full" : wear.value >= 180 ? 
         <b class="kv">{{ carts.stock }}<small> 辆</small></b>
         <small class="sub">在编 {{ carts.teams }} 队{{ carts.mine ? "·本队占车" : "" }}</small>
       </div>
-      <div class="kpi" :title="`估：K.haul ${S.knobs.haul} × 搬运 ${haulN} 人 × 力气系数 ${attrM.toFixed(2)} × 载具系数 ${carts.mine ? 1.5 : 1} = ${speed.toFixed(2)}/时`">
-        <span class="kt">运力·估</span>
+      <div class="kpi" :title="`K.haul ${S.knobs.haul} × 搬运 ${haulN} 人 × 载具系数 ${carts.mine ? 1.5 : 1} = ${speed.toFixed(2)}/时`">
+        <span class="kt">运力</span>
         <b class="kv">{{ speed.toFixed(1) }}<small> /时</small></b>
       </div>
       <div class="kpi" :title="'未通报的场地搬运按此折扣结算（信息岗在编或堆量未过线即全速）'">

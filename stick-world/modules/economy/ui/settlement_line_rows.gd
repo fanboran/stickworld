@@ -4,7 +4,7 @@ extends RefCounted
 ## 工序行（settlement_slot_row.gd 工序态）一行说清一道工序：设备在不在、配方（投入→产出）、
 ## 谁在编、厂内半成品堆位、这道是在转还是停在哪。生产页（settlement_view_production.gd）
 ## 与建筑详情的产线配置（settlement_building_detail.gd）共用——同一张卡两处摆。
-## 点行与组织页同路：空槽＝自动放人；有人＝展开派人/撤岗。
+## 点行与组织页同路：空槽＝自动任命；有人＝展开操作条（点名任命 / 撤下）。
 
 const Row := preload("res://modules/economy/ui/settlement_slot_row.gd")
 const Head := preload("res://modules/economy/ui/settlement_org_head.gd")

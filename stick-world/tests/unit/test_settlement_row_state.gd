@@ -51,7 +51,7 @@ func _test_state_line() -> void:
 	var api := _api_new()
 	var root: Dictionary = api.get_org("o001")
 	var state := RowState.state(api, root, "生产", -1)
-	_runner.assert_true(String(state["text"]).begins_with("先放人 → 可构筑 生产局"), "空槽状态＝先放人后构筑提示")
+	_runner.assert_true(String(state["text"]).begins_with("先任命 → 可筹建 生产局"), "空槽状态＝先任命后构筑提示")
 	# 宽列：整句上首行，空槽单行
 	var wide := RowState.first_line(api, root, "生产", 320.0)
 	_runner.assert_true(RowState.state_first(state, wide), "宽列：整句上首行")

@@ -51,9 +51,10 @@ def _ground_for_opening(opening, bays):
 
     * door_win   门固定 0 号开间，其余开间各一窗；
     * door_forge 门 + 窗，炉口占最后一开间（该间不布窗）；
-    * gate       大门落在正中那一间，其余实墙。偶数开间（w12 / w16 是 2 开间）没有正中
-                 那间——大门是居中的整面宽门，拼出来会被 `block.build_block` 拒；
-    * open_stall 整面敞口。
+    * gate       大门落在正中那一间，其余实墙（单块壳体卡是三开间的档取正中；两开间的
+                 w12 / w16 落到偏右那一间）。首层摆法规则允许大门落任意开间（`ground_rules`），
+                 偏置大门由组合配方用；
+    * open_stall 整面敞口（首层摆法规则里整面与混排都合规，壳体卡这一档取整面）。
     """
     if opening == "door_win":
         return ["door"] + ["win"] * (bays - 1)
@@ -225,8 +226,8 @@ def shell_matrix():
                         continue
                     if op == "gate" and fc > 3:
                         continue
-                    # 大门要落在正中那一间：偶数开间（w12 / w16）没有正中开间，拼不出
-                    # 逐开间列表（见 `_ground_for_opening`）
+                    # 矩阵取法：大门只做三开间（w18 / w20 / w24）的居中卡；两开间的
+                    # w12 / w16 不做（偏置大门由组合配方用，规则本身允许任意开间）
                     if op == "gate" and SHELL_TIERS[wc]["bays"] % 2 == 0:
                         continue
                     out.append(shell_name(mat, fc, wc, op))

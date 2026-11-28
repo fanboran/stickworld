@@ -33,7 +33,6 @@ static func build(panel, body: Control, strip: Control, street: ScrollContainer)
 	card.tone = SketchPanel.Tone.LIGHT
 	card.compact = true
 	card.custom_minimum_size.x = CARD_W
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(card)
 	var box := VBoxContainer.new()

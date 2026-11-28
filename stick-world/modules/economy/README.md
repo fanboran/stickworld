@@ -80,7 +80,7 @@ ui/
 ├── settlement_line_rows.gd      # 产线工序行组（厂卡：卡头 + 逐道工序行 + 操作条）
 │
 │  # 建造页
-├── settlement_view_city.gd      # 页面骨架：顶部一行提示 / 状态行 / 街景条行 / 下半区（现有建筑表 / 扩建菜单 / 建筑详情）
+├── settlement_view_city.gd      # 页面骨架：顶部一行提示 / 状态行 / 街景条行 / 下半区（现有建筑表 + 下一步能建清单 / 建筑详情）
 ├── settlement_city_model.gd     # 建造视图模型：材质定层 / 街带布局 / 落位锚点 / 环节态 / 工序态 / 剖视布局
 ├── settlement_city_overview.gd # 总览视图模型：楼的展示名 / 街序楼表 / 停摆的楼 / 现有建筑表行 / 街景条滚动位置
 ├── settlement_city_strip.gd     # 城市街景条（横向滚动内容，整条自绘）：排布 / 命中 / 悬停 / 落位预览的位
@@ -89,7 +89,8 @@ ui/
 ├── settlement_city_status.gd    # 状态行的停摆段：停摆的楼逐栋写原因
 ├── settlement_city_row.gd       # 可点清单行（两栏共用）：手绘悬停底 / 整行置灰 / 说明文字按列宽取句
 ├── settlement_city_table.gd     # 左栏「现有建筑」表：楼名 / 为什么有 / 现状 / 可扩建，点行开详情
-├── settlement_build_card.gd     # 扩建候选卡：名 / 壳体（占宽·形制·材质·层数上限）/ 料单 / 工序链 / 拒因
+├── settlement_build_menu.gd     # 右栏「下一步能建」清单：楼名 / 做什么 / 已满足或缺什么 /「建」；办不动的置灰保留，接 queue_shell / queue_floor / install_equipment
+├── settlement_next_rows.gd      # 下一步清单的行模型（纯读）：新楼候选 / 加层（并成一行）/ 软装，拒因一律走 CityModel.blocked
 ├── settlement_queue_bar.gd      # 施工队列条：队首逐环节态 + 进度 + 排队数 + 各工种在岗
 ├── settlement_building_detail.gd # 建筑详情：加层六环节步进条 / 软装设施槽 / 产线配置
 ├── settlement_cutaway.gd        # 剖视图：逐层内构格 + 设备块 + 工位人点（设计岗门控，否则锁卡）

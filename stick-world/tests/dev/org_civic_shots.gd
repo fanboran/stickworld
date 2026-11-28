@@ -101,12 +101,14 @@ func _part_demo() -> void:
 	# 扩建位是滚动区两侧的常驻控件（Anchor_左 / Anchor_右）：点开＝选定这一翼
 	_click(_find("Anchor_右"))
 	await _frames(6)
-	var card := _find("Card_house")
-	await _hover(card)
+	# 悬停右栏「下一步能建」里民居那一行＝街景条在右翼端出占地虚影（提示同时弹出）
+	var next_house := _find("Next_shell_house")
+	if next_house != null:
+		await _hover(next_house)
 	await _shot("08a_city_place_menu")
-	# 点卡片＝落到这一端（两步开工）；鼠标先挪开，出图不带悬停态
-	if card != null:
-		_click(card)
+	# 点行尾的「建」＝落到这一端；鼠标先挪开，出图不带悬停态
+	if next_house != null:
+		_click(next_house.get_node("Go") as Control)
 	await _park()
 	await _stable()
 	await _shot("08c_city_placed")
@@ -169,10 +171,10 @@ func _frames(n: int) -> void:
 		await get_tree().process_frame
 
 
-## 让面板落定：强制刷新 + 等几帧布局。
+## 让面板落定：强制刷新 + 等布局 + 等页面的淡入走完（T_PANEL × 1.5，否则出图带着半透明的旧页快照）。
 func _stable() -> void:
 	_panel.request_refresh()
-	await _frames(3)
+	await _frames(20)
 
 
 func _find(node_name: String) -> Control:

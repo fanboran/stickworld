@@ -3,8 +3,10 @@ extends RefCounted
 ## → 下半区（模式区）。
 ##
 ## 城市一排（03 §八）：市政厅居中，向两翼扩建；卫星区单列。街景条每栋楼一块定宽的块
-## （楼名 / 层数 / 材质可读、点得中），楼多过一屏横向滚动。下半区：点开扩建位＝扩建菜单；
-## 否则选中建筑＝详情（剖视图 / 软装 / 加层六环节 / 产线配置），未选＝左栏「现有建筑」表。
+## （楼名 / 层数 / 材质可读、点得中），楼多过一屏横向滚动。
+## 下半区回答两件事：左栏「现有建筑」表＝现在有什么，右栏「下一步能建」清单＝下一步建什么
+## （已满足的给「建」，缺什么的置灰写原因）；点街上的楼或表里的一行＝下半区换成那座楼的详情
+## （剖视图 / 软装 / 加层六环节 / 产线配置）。点扩建位＝选定落点：清单里的「建」落到那一翼。
 ## 街景条的滚动位置记在面板 meta 上（不进结构指纹）：页面重建不跳回，首开滚到市政厅居中。
 
 const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
@@ -17,8 +19,9 @@ const BuildMenu := preload("res://modules/economy/ui/settlement_build_menu.gd")
 const Detail := preload("res://modules/economy/ui/settlement_building_detail.gd")
 const Table := preload("res://modules/economy/ui/settlement_city_table.gd")
 
-## 顶部一行提示（整段「这一页怎么用」换成它）
-const HINT := "点街上的楼或表里的一行＝看内部结构与加层 · 点两端扩建位再选楼＝落到那一翼（卫星区只收仓库）"
+## 顶部一行提示（整段「这一页怎么用」换成它）：平时 / 点开扩建位时各一句
+const HINT := "点街上的楼或表里的一行＝看内部结构与加层 · 右栏点「建」直接开工，新楼落到右翼端 · 想落到左翼端先点左边的扩建位"
+const HINT_ARMED := "已选%s：右栏点「建」落到这里，悬停一行出占地预览 · 再点扩建位 / 右键 / ESC 取消"
 
 
 static func build(panel, parent: VBoxContainer) -> void:
@@ -28,7 +31,11 @@ static func build(panel, parent: VBoxContainer) -> void:
 	box.add_theme_constant_override("separation", 8)
 	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	parent.add_child(box)
-	TypeFace.label(box, HINT, TypeFace.Kind.AUX, Color.TRANSPARENT, "Hint")
+	var armed := String(panel.ui_state.get("city_menu", ""))
+	var hint := HINT
+	if not armed.is_empty():
+		hint = HINT_ARMED % BuildMenu.side_label(armed)
+	TypeFace.label(box, hint, TypeFace.Kind.AUX, Color.TRANSPARENT, "Hint")
 	# 状态行：在办的施工（队列条）+ 停摆的楼
 	var status := StickKit.row(box, 12)
 	status.name = "StatusRow"
@@ -57,7 +64,6 @@ static func build(panel, parent: VBoxContainer) -> void:
 	var sel_i := int(panel.selection["building_idx"])
 	strip.selected_type = sel_b
 	strip.selected_idx = sel_i
-	var armed := String(panel.ui_state.get("city_menu", ""))
 	strip.armed_side = armed
 	strip.block_clicked.connect(func(t: String, i: int) -> void: Table.open_building(panel, strip, scroll, t, i))
 	strip.anchor_clicked.connect(func(side: String) -> void: _on_anchor(panel, side))
@@ -77,16 +83,15 @@ static func build(panel, parent: VBoxContainer) -> void:
 	area.add_theme_constant_override("separation", 10)
 	area.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(area)
-	if not armed.is_empty():
-		strip.set_placing(String(panel.ui_state.get("placing_type", "")), armed)
-		BuildMenu.build(panel, _fill_box(area, "MenuBox"), armed, strip)
-	elif not sel_b.is_empty() and not api.state.building(sel_b, sel_i).is_empty():
+	if not sel_b.is_empty() and not api.state.building(sel_b, sel_i).is_empty():
 		Detail.build(panel, _fill_box(area, "DetailBox"), sel_b, sel_i)
 	else:
+		# 总览：左栏现在有什么、右栏下一步建什么（点了扩建位时两栏照旧，只是右栏的「建」落到那一翼）
 		Table.build(panel, area, strip, scroll)
+		BuildMenu.build(panel, area, strip, armed)
 
 
-## 模式区里撑满的一竖列（扩建菜单 / 建筑详情要竖排容器）
+## 模式区里撑满的一竖列（建筑详情要竖排容器）
 static func _fill_box(area: Control, node_name: String) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.name = node_name
@@ -104,7 +109,7 @@ static func _anchor(panel, side: String) -> Control:
 	return a
 
 
-## 点扩建位：选定这一翼（再点一次取消）。选定时右栏 / 扩建菜单里的楼落到这一端。
+## 点扩建位：选定这一翼（再点一次取消）。选定时右栏清单里的新楼落到这一端；选中建筑详情收起。
 static func _on_anchor(panel, side: String) -> void:
 	if String(panel.ui_state.get("city_menu", "")) == side:
 		BuildMenu.close(panel)

@@ -4,7 +4,7 @@ signal test_done(code: int)
 ## 单元测试：聚落管理面板的字号与密度合规（设计语言 §1.3 / §1.5 / §三 落到可跑断言）。
 ##
 ## 对一个开着完全体样板经济（EconomyAPI.load_demo）的 SettlementPanel，五个页签连同各页的
-## 展开态（选中槽的操作条 / 右栏控制面板 / 筹建在办 / 建筑详情 / 扩建菜单 / 加层明细）各建一遍，
+## 展开态（选中槽的操作条 / 右栏控制面板 / 筹建在办 / 建筑详情 / 选定扩建位 / 加层明细）各建一遍，
 ## 逐态检查，每条把违例的节点路径与数字列进失败信息：
 ##   ① 字号下限——可见 Label 与自绘文字一律 ≥ FONT_HINT（面板内不出 TINY 档）
 ##   ② 正文类字号——节点名末段 Title / Name / Value 的可见 Label ≥ FONT_BODY，卡片题走伪粗；
@@ -62,11 +62,11 @@ const RULES := [
 	["row_h", "⑦ 行高低于 ROW_H"],
 ]
 ## 清单行的节点名前缀（行高须 ≥ ROW_H）：槽位行 / 工序行 / 卡头 / 待业行 / 施工队列条 / 加层六环节行 /
-## 采集行 / 运输页读数行（分类容量 / 库存 / 场地堆 / 半成品 / 载具磨损）/ 情报页题行与读数行
-## （呈报流是消息行，按正文字号行高 24，不在此列）
+## 采集行 / 运输页读数行（分类容量 / 库存 / 场地堆 / 半成品 / 载具磨损）/ 情报页题行与读数行 /
+## 建造页左栏「现有建筑」行与右栏「下一步能建」行（呈报流是消息行，按正文字号行高 24，不在此列）
 const ROW_NAMES: Array[String] = ["Slot_", "Step_", "Head_", "LineHead_", "Idle_", "QueueBar", "Phase_",
 	"Gather_", "Cat_", "Good_", "Buf_", "Wip_", "Intakes", "Wear", "Chain", "Population", "Skills",
-	"Candidate", "Snap_", "Order_"]
+	"Candidate", "Snap_", "Order_", "Bld_", "Next_"]
 ## 矩形比较的容差（亚像素布局）
 const EPS := 0.5
 const NO_SELECTION := {"org": "", "slot": "", "building_type": "", "building_idx": -1}
@@ -134,7 +134,7 @@ func _scenarios() -> Array:
 					back.call()
 					_panel.selection = {"org": "", "slot": "", "building_type": "sawmill", "building_idx": 0}
 					_panel.request_refresh()},
-				{"label": "建造页·扩建菜单", "do": func() -> void:
+				{"label": "建造页·选定扩建位（右栏的新楼落到这一翼）", "do": func() -> void:
 					back.call()
 					_panel.ui_state["city_menu"] = "右"
 					_panel.request_refresh()},

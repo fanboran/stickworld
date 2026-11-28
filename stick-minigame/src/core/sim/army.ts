@@ -47,6 +47,8 @@ export interface ArmyView {
   /** 训练营进度（挂在常备军训练槽里的那支） */
   train: { lv: number; prog: number } | null;
   last: ArmyLast | null;
+  /** 还要休整多少游戏时；0＝随时能出征 */
+  rest: number;
   canMuster: boolean;
   canEquip: boolean;
   canTrial: boolean;
@@ -112,9 +114,10 @@ export function armyView(s: GameState): ArmyView {
     injured: all.filter(p => p.injured > 0).length,
     train: trainOrg ? { lv: trainOrg.trainLv, prog: trainOrg.trainProg } : null,
     last: s.army.last ?? null,
+    rest: Math.max(0, Math.ceil((s.army.readyAt ?? 0) - s.hours)),
     canMuster: !!army && idlePeople(s).length > 0 && soldierRoom,
     canEquip: (['sword', 'spear', 'bow'] as ItemId[]).some(id => (s.res[id] ?? 0) >= 1),
-    canTrial: all.some(p => p.injured <= 0),
+    canTrial: all.some(p => p.injured <= 0) && (s.army.readyAt ?? 0) <= s.hours,
   };
 }
 
@@ -257,6 +260,8 @@ export type TrialOutcome = Result & { report?: ArmyLast };
 
 /** 出征试炼：无头打完，把伤亡、装备损耗与战利品落回城里，返回战报 */
 export function runTrial(s: GameState): TrialOutcome {
+  const rest = (s.army.readyAt ?? 0) - s.hours;
+  if (rest > 0.5) return fail(`队伍在休整——还要约 ${Math.ceil(rest)} 时`);
   const ours = sideOf(s);
   if (!ours) return fail('没有能上阵的兵——先编班');
   const seed = (Math.floor(s.hours * 131) + s.seed * 17) | 0;
@@ -289,6 +294,7 @@ export function runTrial(s: GameState): TrialOutcome {
   const notes = result.log.filter(e => e.kind !== 'start' && e.kind !== 'order').slice(-6).map(e => e.text);
   const last: ArmyLast = { won, title: '山贼营地', at: s.hours, duration: result.duration, commander: ours.side.commander?.name, ours: mine, theirs, loot, notes };
   s.army.last = last;
+  s.army.readyAt = s.hours + 12;
   const lost = mine.filter(o => o.outcome === 'dead').length;
   report(s, won ? `打赢了山贼营地：歼敌 ${theirs.filter(o => o.outcome === 'dead').length} 人${lost ? `，折了 ${lost} 人` : '，没折人'}` : `山贼营地没打下来${lost ? `，折了 ${lost} 人` : ''}`, won ? 'good' : 'bad');
   return { ok: true, report: last };

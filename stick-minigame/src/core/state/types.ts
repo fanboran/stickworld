@@ -138,6 +138,8 @@ export interface ArmyState {
   mobilized: number[];
   /** 最近一场仗的战报（小游戏当前只有一处试炼）；没打过为 null */
   last?: ArmyLast | null;
+  /** 队伍休整到哪个游戏时才能再出征（防止无成本刷战利品） */
+  readyAt?: number;
 }
 
 /** 一个兵在这一仗里的去向与战绩 */

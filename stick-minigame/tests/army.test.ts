@@ -71,6 +71,19 @@ describe('军备', () => {
     }
   });
 
+  it('打完要休整：连点出征被挡，歇够再来', () => {
+    const s = armyTown();
+    muster(s);
+    s.res.sword = 10;
+    equipArmy(s);
+    expect(runTrial(s).ok).toBe(true);
+    const again = runTrial(s);
+    expect(again.ok).toBe(false);
+    if (!again.ok) expect(again.why).toContain('休整');
+    s.hours += 13;
+    expect(runTrial(s).ok).toBe(true);
+  });
+
   it('没有兵就出不了征', () => {
     const s = newGame(9);
     addOrgRaw(s, 'army');

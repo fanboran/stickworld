@@ -252,7 +252,7 @@ function armyBody(ui: Ui, a: ArmyView, br: Bridge, body: Rect, paint: boolean): 
   const f = vflow({ x: 0, y: 6, w: body.w, h: 1e5 }, 8);
   const r0 = f.row(30);
   if (paint) {
-    drawText(ctx, `${a.squads.length} 个班 · ${a.total} 人 · 有兵器 ${a.armed}${a.injured ? ` · 伤 ${a.injured}` : ''}`, 0, r0.y + 15, { size: 15, color: COLOR.text, bold: true }, ui.dpr);
+    drawText(ctx, `${a.squads.length} 个班 · ${a.total} 人 · 有兵器 ${a.armed}${a.injured ? ` · 伤 ${a.injured}` : ''}${a.rest ? ` · 休整 ${a.rest} 时` : ''}`, 0, r0.y + 15, { size: 15, color: COLOR.text, bold: true }, ui.dpr);
     if (a.train) drawText(ctx, `训练 Lv.${a.train.lv}`, r0.w, r0.y + 15, { size: 12, color: COLOR.textDim, align: 'right' }, ui.dpr);
   }
   if (!a.has) {
@@ -269,7 +269,7 @@ function armyBody(ui: Ui, a: ArmyView, br: Bridge, body: Rect, paint: boolean): 
   }
   const re = f.row(58);
   if (paint) {
-    if (ui.button('army.trial', re, '出征试炼 · 山贼营地（4 人）', { kind: 'primary', glyph: 'flag', size: 15, disabled: !a.canTrial, reason: '没有能上阵的兵——伤员要养好，或先编班' })) br.armyTrial();
+    if (ui.button('army.trial', re, '出征试炼 · 山贼营地（4 人）', { kind: 'primary', glyph: 'flag', size: 15, disabled: !a.canTrial, reason: a.rest > 0 ? `队伍在休整，还要约 ${a.rest} 时` : '没有能上阵的兵——伤员要养好，或先编班' })) br.armyTrial();
   }
   const rn = f.row(20);
   if (paint) ui.label(rn, '山贼：四个拿农具的匪兵；打赢有铁、粮与一把剑', { size: 12, color: COLOR.textDim, maxLines: 1 });

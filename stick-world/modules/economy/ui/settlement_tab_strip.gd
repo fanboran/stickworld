@@ -14,14 +14,17 @@ signal locked_pressed(tab_id: String)
 const Gate := preload("res://modules/economy/ui/settlement_gate.gd")
 const Draw := preload("res://modules/economy/ui/settlement_draw.gd")
 
+## 页签高：与 BTN_H_LG 同档（44）——大按钮高 / 大图标按钮的标准高度；页签名走卡片标题档
+## （FONT_HUD 伪粗，行高 18）配 22 的母题图标，上下各留约 11。
 const TAB_H := 44.0
+## 页签宽：五个页签常驻一行（名 2 字 + 图标 22 + 角标「建N·缺料」放得下），锁页只压暗不消失
 const TAB_W := 176.0
 ## 解锁收敛速率（指数收敛系数/秒；≈0.3s 走完 95%）；上锁慢一拍，读得清变化
 const BLEND_UNLOCK := 10.0
 const BLEND_LOCK := 5.0
 ## 解锁扫光衰减（每秒）
 const FLASH_DECAY := 1.6
-const ICON_SIZE := 20.0
+const ICON_SIZE := 22.0
 
 var _states: Array = []
 var _badges: Array = []
@@ -143,7 +146,7 @@ func _get_tooltip(at_position: Vector2) -> String:
 		lines.append("未解锁：%s" % String(s.get("reason", "")))
 		if not String(s.get("who", "")).is_empty():
 			lines.append("现：%s" % String(s.get("who", "")))
-		lines.append("去组织页点该空槽放人即解锁")
+		lines.append("去组织页点该空槽（自动任命）即解锁")
 	for note in (_notes[i] as PackedStringArray):
 		lines.append(String(note))
 	return "\n".join(lines)
@@ -206,7 +209,8 @@ func _draw_badge(i: int, r: Rect2) -> void:
 			Draw.text_r(self, x, r.position.y, shown, Draw.FS_AUX, color, r.size.y)
 			x -= w + 3.0
 		else:
-			var cr := Rect2(Vector2(x - w - 5.0, r.get_center().y - 10.0), Vector2(w + 10.0, 20.0))
+			# 角标小签高 22：辅助字号（行高 13）上下各留 4.5
+			var cr := Rect2(Vector2(x - w - 5.0, r.get_center().y - 11.0), Vector2(w + 10.0, 22.0))
 			Draw.chip(self, cr, _boil.phase + i * 29, color, 0.16, 0.6)
 			Draw.text_r(self, x - 5.0, cr.position.y, part, Draw.FS_AUX, color, cr.size.y)
 			x = cr.position.x - 3.0

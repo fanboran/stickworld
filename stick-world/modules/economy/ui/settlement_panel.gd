@@ -42,7 +42,7 @@ var api: Node = null
 var selection := {"org": "", "slot": "", "building_type": "", "building_idx": -1}
 ## 顶部操作位首见登记（id → true）：跨重建存活，新出现的操作位才播淡入
 var header_ops_seen := {}
-## 两步确认布防表（{key: 到期毫秒}）：撤岗作废筹建 / 解散组织，见 Model.two_step
+## 两步确认布防表（{key: 到期毫秒}）：撤下作废筹建 / 解散组织，见 Model.two_step
 var armed := {}
 ## 页面自有的轻状态（进结构指纹，跨重建存活）：扩建菜单开在哪个扩建位 /
 ## 悬停中的待建型 / 加层步进条是否展开
@@ -73,12 +73,14 @@ var _page_gen := 0
 func setup(_game_root: Node) -> void:
 	add_to_group("settlement_panel")
 	api = get_tree().get_first_node_in_group("economy_api")
-	window_size = Vector2(1500, 880)
+	# 宽 1560：组织页五列（列宽下限 216 × 5 + 列间 18 × 4 = 1172）加右栏 336 刚好不横向滚动；
+	# 高 880：安全矩形（扣掉顶部 HUD 104 / 底部 88）上限 888，留 4 余量。
+	window_size = Vector2(1560, 880)
 	window_title = "聚落管理"
 	behavior = StickWindow.Behavior.FLOATING
 	_build_window()
-	# 面板标题落面板字号阶梯（窗口骨架按全游戏口径取 FONT_TITLE）
-	_title_label.add_theme_font_size_override("font_size", TypeFace.SIZES[TypeFace.Kind.TITLE])
+	# 面板标题走全局 FONT_TITLE（窗口骨架的默认口径）；排印口径见 settlement_type.gd
+	_title_label.name = "Title"
 	var bold: Font = SketchFonts.bold()
 	if bold != null:
 		_title_label.add_theme_font_override("font", bold)
@@ -294,7 +296,7 @@ func _update_veil(states: Array) -> void:
 	if locked:
 		var label := String(Gate.TABS[idx]["label"])
 		_veil_title.text = "「%s」页已上锁" % label
-		_veil_reason.text = "%s\n在编即解锁：去组织页点该空槽放人。" % String(states[idx].get("reason", ""))
+		_veil_reason.text = "%s\n在编即解锁：去组织页点该空槽（自动任命）。" % String(states[idx].get("reason", ""))
 	if locked == _veil.visible:
 		return
 	if locked:
@@ -319,11 +321,16 @@ static func _clear_now(node: Node) -> void:
 # ───────────────────────── 骨架 ─────────────────────────
 
 ## 内容装配（StickWindow 已建无遮罩骨架）：顶部操作区 → 页签条 → 页面 → 页脚。
+## 骨架节点点名（Window / Body / Header / TabRow / PageHost / Page），合规单测的失败信息靠它们读得懂。
 func _build_content() -> void:
+	_panel.name = "Window"
+	_body.name = "Body"
 	_header = VBoxContainer.new()
+	_header.name = "Header"
 	_header.add_theme_constant_override("separation", 4)
 	_body.add_child(_header)
 	var strip_row := HBoxContainer.new()
+	strip_row.name = "TabRow"
 	strip_row.add_theme_constant_override("separation", 10)
 	_body.add_child(strip_row)
 	_tab_strip = UIKit.widget(TabStrip, "TabStrip")
@@ -333,7 +340,7 @@ func _build_content() -> void:
 		notify("「%s」页未解锁：%s" % [String(Gate.tab_def(tab_id).get("label", tab_id)),
 				String(state["reason"])], "warn"))
 	strip_row.add_child(_tab_strip)
-	_notice = TypeFace.label(strip_row, "", TypeFace.Kind.AUX, StickTokens.DANGER)
+	_notice = TypeFace.label(strip_row, "", TypeFace.Kind.AUX, StickTokens.DANGER, "Notice")
 	_notice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	# 页面区：裁剪容器 + 滚动页；蒙版（锁页卡）盖其上
@@ -344,6 +351,7 @@ func _build_content() -> void:
 	_page_host.clip_contents = true
 	_body.add_child(_page_host)
 	_scroll = ScrollContainer.new()
+	_scroll.name = "PageScroll"
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_page_host.add_child(_scroll)
 	_page = VBoxContainer.new()
@@ -353,7 +361,8 @@ func _build_content() -> void:
 	_scroll.add_child(_page)
 	_veil = _build_veil()
 	_page_host.add_child(_veil)
-	TypeFace.label(_body, "B / ESC 关闭 · 点空槽＝自动放人 · 悬停看详情 · 锁页页签悬停示因", TypeFace.Kind.AUX)
+	TypeFace.label(_body, "B / ESC 关闭 · 点空槽＝自动任命 · 悬停看详情 · 锁页页签悬停示因",
+			TypeFace.Kind.AUX, Color.TRANSPARENT, "Footer")
 
 
 ## 锁页蒙版：当前页被上锁（在编被撤走）时不强行跳页，盖一张锁卡说明缺谁，页面压暗留在原位。
@@ -372,10 +381,10 @@ func _build_veil() -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	card.add_child(box)
-	_veil_title = TypeFace.label(box, "", TypeFace.Kind.CARD, StickTokens.DANGER)
-	_veil_reason = TypeFace.label(box, "")
+	_veil_title = TypeFace.label(box, "", TypeFace.Kind.CARD, StickTokens.DANGER, "Title")
+	_veil_reason = TypeFace.label(box, "", TypeFace.Kind.BODY, Color.TRANSPARENT, "Reason")
 	_veil_reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_veil_reason.custom_minimum_size = Vector2(380, 0)
+	_veil_reason.custom_minimum_size = Vector2(440, 0)
 	var btn := TypeFace.button(box, "回到组织页", func() -> void: set_tab("org"),
 			StickKit.ButtonKind.ACCENT, TypeFace.BTN_H)
 	btn.mouse_filter = Control.MOUSE_FILTER_STOP

@@ -21,6 +21,7 @@ static func build(panel, parent: VBoxContainer) -> void:
 	queue.name = "QueueBar"
 	parent.add_child(queue)
 	var strip_scroll := ScrollContainer.new()
+	strip_scroll.name = "StripScroll"
 	strip_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	strip_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	parent.add_child(strip_scroll)
@@ -72,24 +73,27 @@ static func build(panel, parent: VBoxContainer) -> void:
 
 
 ## 导览卡（未选建筑时）：怎么用这一页 + 材质定层口径 + 当前施工人力。
+## 三句用法各占一行（辅助字号，放不下就换行——不截字）。
 static func _guide(panel, area: VBoxContainer) -> void:
 	var api: Node = panel.api
 	var card := SketchPanel.new()
+	card.name = "GuideCard"
 	card.tone = SketchPanel.Tone.LIGHT
 	card.compact = true
 	area.add_child(card)
 	var box := VBoxContainer.new()
+	box.name = "GuideBox"
 	box.add_theme_constant_override("separation", 6)
 	card.add_child(box)
-	TypeFace.label(box, "这一页怎么用", TypeFace.Kind.CARD)
+	TypeFace.label(box, "这一页怎么用", TypeFace.Kind.CARD, Color.TRANSPARENT, "Title")
 	for line in [
 		"点街带两端的扩建位 → 选建筑 → 落到这一翼（卫星区只收仓库）",
 		"点街带上的建筑块 → 内部结构预览（需工程队大匠在编）/ 软装设备 / 加层 / 产线配置",
 		"加层＝对既有座的施工单：拆旧顶→接柱立架→架楼板→上层墙→楼梯→盖新顶，层数上限由材质定",
 	]:
-		var l := TypeFace.label(box, "· " + line, TypeFace.Kind.AUX)
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		TypeFace.note(box, "· " + line)
 	var mats := StickKit.row(box, 8)
+	mats.name = "Materials"
 	TypeFace.label(mats, "材质定层", TypeFace.Kind.AUX)
 	for key in ["thatch", "wood", "stone", "brick"]:
 		var m: Dictionary = CityModel.MATERIALS[key]
@@ -101,6 +105,5 @@ static func _guide(panel, area: VBoxContainer) -> void:
 	var parts := PackedStringArray()
 	for trade in ["木匠", "瓦匠", "小工"]:
 		parts.append("%s %d" % [trade, (crews.get(trade, []) as Array).size()])
-	var crew_l := TypeFace.label(box, "施工人力：" + " / ".join(parts) + "（工程队与入驻匠班的在编；对应工种无人＝该环节停摆）",
-			TypeFace.Kind.AUX)
-	crew_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	TypeFace.note(box, "施工人力：" + " / ".join(parts) + "（工程队与入驻匠班的在编；对应工种无人＝该环节停摆）",
+			Color.TRANSPARENT, "Crew")

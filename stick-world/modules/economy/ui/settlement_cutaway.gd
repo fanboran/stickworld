@@ -5,6 +5,8 @@ extends Control
 ## 未在编时本控件画锁卡，说明缺谁并给去处，不白送内部结构。
 ## 布局取 03 §4.3 默认自动布局（逐层从左到右贪心，settlement_city_model.cutaway_layout）：
 ## 工序岗的人 ● 站在他的设备格上，非工序岗 ○ 散在底层空格。
+## 排字：标题 / 层名 / 设备名 / 图例全取辅助档（这是图，字是注记）；设备名放不进设备块就不画
+## （悬停见名与效果），不裁字。
 
 signal unlock_requested
 
@@ -12,12 +14,19 @@ const CityModel := preload("res://modules/economy/ui/settlement_city_model.gd")
 const Gate := preload("res://modules/economy/ui/settlement_gate.gd")
 const Draw := preload("res://modules/economy/ui/settlement_draw.gd")
 
-const CELL_H := 15.0
+## 内构格高（一层两排）：辅助字号设备名（行高 13）在两格高的设备块里居中，上下各留 1.5
+const CELL_H := 16.0
 const FLOOR_GAP := 9.0
-const LABEL_W := 40.0
+## 层名列宽：「地面层」三字 34 + 右隙
+const LABEL_W := 48.0
 const PAD := 8.0
-const HEAD_H := 40.0
-const LOCK_H := 150.0
+## 标题行高：辅助字号一行（22）+ 下方留白 10
+const HEAD_H := 32.0
+## 锁卡高：上下内衬各 24 + 正文题一行（24）+ 辅助三行（各 20）
+const LOCK_H := 152.0
+## 锁卡正文题行高 / 辅助行高
+const LOCK_TITLE_H := 24.0
+const LOCK_LINE_H := 20.0
 
 var panel: Control = null
 var btype := ""
@@ -92,20 +101,25 @@ func _draw() -> void:
 	var title := "内部结构 · %s第%d座 · %s %d/%d层 · 室内格 %d/%d" % [String(def.get("name_zh", btype)), no,
 			CityModel.material_name(def), storeys, CityModel.floor_cap(def),
 			CityModel.interior_used(api, btype, idx), CityModel.interior_cap(api, btype, idx)]
-	Draw.text(self, Vector2(PAD, 0.0), title, StickTokens.FONT_HINT, StickTokens.TEXT, 18.0)
+	Draw.text(self, Vector2(PAD, 0.0), title, Draw.FS_AUX, StickTokens.TEXT, 22.0)
 	if not Gate.has_designer(api):
 		_draw_lock()
 		return
-	# 图例
+	# 图例（右对齐；窄到压到标题就不画——图例是注记，标题是这句的题）
 	var lx := size.x - PAD
+	var limit := PAD + Draw.text_w(title, Draw.FS_AUX) + 16.0
 	var legend: Array = [[false, "非工序岗"], [true, "工序岗（站在设备前）"]]
 	for item in legend:
-		Draw.text_r(self, lx, 0.0, String(item[1]), StickTokens.FONT_TINY, StickTokens.TEXT_DIM, 18.0)
-		lx -= Draw.text_w(String(item[1]), StickTokens.FONT_TINY) + 12.0
-		Draw.glyph_dot(self, Vector2(lx, 9.0), 3.4, StickTokens.TEXT, bool(item[0]))
+		var item_text := String(item[1])
+		if lx - Draw.text_w(item_text, Draw.FS_AUX) < limit:
+			break
+		Draw.text_r(self, lx, 0.0, item_text, Draw.FS_AUX, StickTokens.TEXT_DIM, 22.0)
+		lx -= Draw.text_w(item_text, Draw.FS_AUX) + 12.0
+		Draw.glyph_dot(self, Vector2(lx, 11.0), 3.4, StickTokens.TEXT, bool(item[0]))
 		lx -= 14.0
-	Draw.text_r(self, lx, 0.0, "虚框＝安装中", StickTokens.FONT_TINY, StickTokens.TEXT_DIM, 18.0)
-	lx -= Draw.text_w("虚框＝安装中", StickTokens.FONT_TINY) + 14.0
+	if lx - Draw.text_w("虚框＝安装中", Draw.FS_AUX) >= limit:
+		Draw.text_r(self, lx, 0.0, "虚框＝安装中", Draw.FS_AUX, StickTokens.TEXT_DIM, 22.0)
+		lx -= Draw.text_w("虚框＝安装中", Draw.FS_AUX) + 14.0
 	# 楼层：顶层在上
 	var layout: Array = CityModel.cutaway_layout(api, btype, idx)
 	var dots: Array = CityModel.work_dots(api, btype, idx, layout)
@@ -118,7 +132,7 @@ func _draw() -> void:
 		var y := HEAD_H + float(row) * (CELL_H * 2.0 + FLOOR_GAP)
 		var pending_floor := f >= storeys
 		var label := "加层中" if pending_floor else ("%d层" % (f + 1) if f > 0 else "地面层")
-		Draw.text(self, Vector2(PAD, y), label, StickTokens.FONT_TINY,
+		Draw.text(self, Vector2(PAD, y), label, Draw.FS_AUX,
 				StickTokens.ACCENT if pending_floor else StickTokens.TEXT_DIM, CELL_H * 2.0)
 		var x0 := LABEL_W + PAD
 		var slab := Rect2(Vector2(x0 - 2.0, y), Vector2(cell_w * float(per_floor) + 4.0, CELL_H * 2.0 + 3.0))
@@ -145,8 +159,11 @@ func _draw() -> void:
 						ratio, _boil.phase, StickTokens.ACCENT, StickTokens.GROOVE_BG)
 			else:
 				Draw.chip(self, r, _boil.phase + int(r.position.x), tone, 0.3, 0.7)
-			Draw.text_c(self, r.get_center().x, r.position.y, Draw.fit(String(e["item"]), r.size.x - 6.0,
-					StickTokens.FONT_TINY), StickTokens.FONT_TINY, StickTokens.TEXT, r.size.y - 4.0)
+			# 设备名放得进设备块才画（两侧各留 3）；放不进的在悬停里（名 / 占格 / 安装中 / 效果）
+			var item_name := String(e["item"])
+			if Draw.fits(item_name, r.size.x - 6.0, Draw.FS_AUX):
+				Draw.text_c(self, r.get_center().x, r.position.y + 2.0, item_name, Draw.FS_AUX, StickTokens.TEXT,
+						r.size.y - 4.0)
 			var tip := "%s｜占 %d 格%s" % [String(e["item"]), int(e["w"]),
 					"｜安装中" if bool(e.get("pending", false)) else ""]
 			if not String(entry.get("unlock", "")).is_empty():
@@ -189,15 +206,25 @@ func _draw_lock() -> void:
 	var c := r.get_center()
 	Draw.glyph_lock(self, Vector2(r.position.x + 34.0, c.y), 13.0, Color(StickTokens.TEXT, 0.75))
 	var x := r.position.x + 66.0
+	var max_w := r.end.x - x - PAD
+	var y := r.position.y + 24.0
+	Draw.text(self, Vector2(x, y), "内部结构预览未解锁", Draw.FS_BODY, StickTokens.WARN, LOCK_TITLE_H)
+	y += LOCK_TITLE_H
 	var crew := Gate.first_crew(api)
-	Draw.text(self, Vector2(x, c.y - 44.0), "内部结构预览未解锁", StickTokens.FONT_BODY, StickTokens.WARN, 20.0)
 	var why := "工程队已筹建，但「大匠」槽空置" if not crew.is_empty() else "尚未筹建工程队"
-	Draw.text(self, Vector2(x, c.y - 20.0), "%s——掌墨师即设计师：放线派工验活一身兼，墨线即图纸" % why,
-			StickTokens.FONT_HINT, StickTokens.TEXT_DIM, 18.0)
-	Draw.text(self, Vector2(x, c.y + 2.0), "在编才看得到各座的内部结构；外壳（层数/材质/占地）不受限",
-			StickTokens.FONT_HINT, StickTokens.TEXT_DIM, 18.0)
-	Draw.text(self, Vector2(x, c.y + 26.0), "点此去组织页给大匠放人 →" if not crew.is_empty() else "点此去组织页筹建工程队 →",
-			StickTokens.FONT_HINT, StickTokens.ACCENT, 18.0)
+	_lock_line(Vector2(x, y), "%s——掌墨师即设计师：放线派工验活一身兼，墨线即图纸" % why, max_w, StickTokens.TEXT_DIM)
+	y += LOCK_LINE_H
+	_lock_line(Vector2(x, y), "在编才看得到各座的内部结构；外壳（层数/材质/占地）不受限", max_w, StickTokens.TEXT_DIM)
+	y += LOCK_LINE_H
+	_lock_line(Vector2(x, y), "点此去组织页任命大匠 →" if not crew.is_empty() else "点此去组织页筹建工程队 →",
+			max_w, StickTokens.ACCENT)
+
+
+## 锁卡的一行：放得下写整句，放不下写要点（第一个分句号之前），要点也放不下就不画。
+func _lock_line(pos: Vector2, text: String, max_w: float, color: Color) -> void:
+	var s := text if Draw.fits(text, max_w, Draw.FS_AUX) else Draw.gist(text)
+	if Draw.fits(s, max_w, Draw.FS_AUX):
+		Draw.text(self, pos, s, Draw.FS_AUX, color, LOCK_LINE_H)
 
 
 static func _interior_entry(def: Dictionary, item: String) -> Dictionary:

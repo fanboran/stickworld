@@ -8,8 +8,11 @@ extends Control
 const DB := preload("res://modules/economy/scripts/economy_db.gd")
 const Draw := preload("res://modules/economy/ui/settlement_draw.gd")
 
-const H := 20.0
-const GAP := 18.0
+## 行高：辅助字号（FONT_HINT，行高 13）上下各留 4.5——一行不可点的提示小字，不是清单行，
+## 不占 ROW_H；与 30 高的操作位按钮同排时在行内居中。
+const H := 22.0
+## 项间距（间距系统 4 / 6 / 8 / 12 / 16 五档之外的单项留白：小字行要靠它分组）
+const GAP := 20.0
 ## 顶栏常显的货物：原料 + 自举主力材料 + 铜币（全量在运输页）
 const KEYS: Array[String] = ["log", "iron_ore", "crops", "thatch", "timber", "plank", "iron_ingot", "coin"]
 
@@ -19,6 +22,7 @@ var _zones: Array = []   # [{rect, tip}]
 
 func _init(p: Control) -> void:
 	panel = p
+	name = "StockLine"
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size = Vector2(0, H)
 
@@ -50,12 +54,12 @@ func _draw() -> void:
 		# 进出小箭头：中性色，只提示「这项有流量，悬停看数」
 		if absf(rate) > 0.01:
 			var up := rate > 0.0
-			var c := Vector2(end + 5.5, H * 0.5 + (0.4 if up else -0.4))
+			var c := Vector2(end + 6.5, H * 0.5 + (0.4 if up else -0.4))
 			var tip_y := -3.2 if up else 3.2
 			var base_y := 2.6 if up else -2.6
 			draw_colored_polygon(PackedVector2Array([c + Vector2(0.0, tip_y), c + Vector2(-2.8, base_y),
 					c + Vector2(2.8, base_y)]), StickTokens.TEXT_FAINT)
-			end += 10.0
+			end += 12.0
 		var desc := String(DB.get_goods(gid).get("desc", ""))
 		_zones.append({"rect": Rect2(Vector2(x - 3.0, 0.0), Vector2(end - x + 6.0, H)),
 				"tip": "%s %d｜净流量 %+.1f/时%s" % [DB.goods_name(gid), int(amount), rate,

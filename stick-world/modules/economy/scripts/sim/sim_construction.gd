@@ -5,8 +5,15 @@ extends RefCounted
 ##
 ## 规则真相源 tools/org_sim_web/src/sim.js planOf/buildBlocked/advance ⑤
 ## （裁决 37/39/40/41/42/44/52）。
+## 单步公式与工期估算在 sim_construction_eta.gd（真推进与估算共用一份），本件管计划、
+## 开工校验、队首推进的收尾（总进度 / 落成）与撤单返料。
 
 const DB := preload("res://modules/economy/scripts/economy_db.gd")
+const Eta := preload("res://modules/economy/scripts/sim/sim_construction_eta.gd")
+
+## 估算结果的两个哨兵值（UI 判「停」还是「不显示」用；定义在 Eta）
+const ETA_BLOCKED := Eta.ETA_BLOCKED
+const ETA_QUEUED := Eta.ETA_QUEUED
 
 
 # ─────────────────────────── 计划 ────────────────────────────
@@ -227,59 +234,17 @@ static func advance_construction(state, dt: float, mult: float) -> void:
 		return
 	var order_data: Dictionary = state.build_orders[0]
 	var phases: Array = order_data.get("phases", [])
-
-	# 环节开工：料不齐 = 等料（不阻塞其他环节）
-	var active: Array = []
-	for ph in phases:
-		if float(ph.get("done", 0.0)) >= float(ph.get("vol", 0.0)):
-			continue
-		var deps_done := true
-		for dep in (ph.get("deps", []) as Array):
-			if not _phase_done(phases, String(dep)):
-				deps_done = false
-				break
-		if not deps_done:
-			continue
-		if not bool(ph.get("paid", false)):
-			if not state.can_pay(ph.get("cost", {})):
-				ph["waiting"] = true
-				continue
-			state.pay(ph.get("cost", {}))
-			ph["paid"] = true
-			ph["waiting"] = false
-		active.append(ph)
-
-	# 按工种并行出力（木匠/瓦匠 cft、小工 str；对应工种无人 = 环节干瞪眼）
-	var by_trade := {"木匠": [], "瓦匠": [], "小工": []}
-	for ph in active:
-		by_trade[String(ph.get("trade", "小工"))].append(ph)
-	for trade in ["木匠", "瓦匠", "小工"]:
-		var list: Array = by_trade[trade]
-		var crew: Array = crews[trade]
-		for ph in list:
-			ph["nostaff"] = crew.is_empty()
-		if list.is_empty() or crew.is_empty():
-			continue
-		var attr_key := "str" if trade == "小工" else "cft"
-		var out := float(crew.size()) * SimProduction.attr_mult(state, crew, attr_key) * mult * dt / float(list.size())
-		for ph in list:
-			ph["done"] = float(ph.get("done", 0.0)) + out
-	order_data["done"] = 0.0
-	var all_done := true
-	for ph in phases:
-		order_data["done"] = float(order_data["done"]) + minf(float(ph.get("done", 0.0)), float(ph.get("vol", 0.0)))
-		if float(ph.get("done", 0.0)) < float(ph.get("vol", 0.0)):
-			all_done = false
-	if all_done:
+	# 一拍：定活跃环节并真扣料 → 按工种并行出力（与估算同一份公式，见 sim_construction_eta）
+	Eta.step(state, order_data, crews, dt, mult, true)
+	order_data["done"] = Eta.done_sum(phases)
+	if Eta.all_done(phases):
 		_complete_order(state, order_data)
 		state.build_orders.pop_front()
 
 
-static func _phase_done(phases: Array, phase_id: String) -> bool:
-	for ph in phases:
-		if String(ph.get("id", "")) == phase_id:
-			return float(ph.get("done", 0.0)) >= float(ph.get("vol", 0.0))
-	return true
+## 队首施工单的工期估算（-1 = 现在推不动，-2 = 排队中）：公式与真推进同源，见 Eta。
+static func estimate_hours(state, order: Dictionary) -> float:
+	return Eta.estimate_hours(state, order)
 
 
 static func _complete_order(state, order_data: Dictionary) -> void:

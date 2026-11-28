@@ -203,6 +203,18 @@ func get_build_orders() -> Array:
 	return state.build_orders
 
 
+## 施工单预计还要多少游戏小时：队首按环节副本空推到完工（与真推进同一公式，
+## 见 scripts/sim/sim_construction_eta.gd）。-1 = 现在推不动（缺工种 / 等料），
+## -2 = 排队中或查不到这一单（同时只推进队首一单）——判定用 SimConstruction.ETA_*。
+func build_eta(order_id: String) -> float:
+	var order: Dictionary = {}
+	for o in state.build_orders:
+		if String((o as Dictionary).get("id", "")) == order_id:
+			order = o
+			break
+	return SimConstruction.estimate_hours(state, order)
+
+
 func get_snapshot() -> Dictionary:
 	return state.snapshot
 

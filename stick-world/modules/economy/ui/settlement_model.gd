@@ -10,6 +10,8 @@ const SimOrgsScript := preload("res://modules/economy/scripts/sim/sim_orgs.gd")
 ## （槽位行首那根细条），不占语义色位（红＝缺、琥珀＝选中、绿＝在编另有其义）
 const POS_LABEL := {"must": "必须", "semi": "半必须", "gain": "增益"}
 const POS_COLOR := {"must": &"blood_earth", "semi": &"sand", "gain": &"sky_blue"}
+## 一天的小时数：世界时钟的 game_time 是 0~24 的小时环（core/autoload/world_state.gd）
+const DAY_HOURS := 24.0
 
 
 static func pos_color(pos: String) -> Color:
@@ -214,6 +216,20 @@ static func task_on(api, org_id: String, slot_name: String) -> Dictionary:
 		if String(task.get("container_id", "")) == org_id and String(task.get("slot", "")) == slot_name:
 			return task
 	return {}
+
+
+## 筹建还剩多少游戏小时：读条每拍按 dt 推进（SimOrgs.tick_org_tasks），进度与需要量都是小时，
+## 所以剩余直接相减（视图模型直算，不走 api——这是读条的显示换算，不是模拟规则）。
+static func task_remaining(task: Dictionary) -> float:
+	return maxf(0.0, float(task.get("need", 0.0)) - float(task.get("progress", 0.0)))
+
+
+## 时长文案（施工预计与筹建剩余共用）：向上取整——读条按 0.25 时步进，向下取整会让
+## 玩家等到超时；超过两天（48 时）改写成天，免得「约 63 时」这种读不出量级的数。
+static func hours_label(hours: float) -> String:
+	if hours > DAY_HOURS * 2.0:
+		return "%d 天" % ceili(hours / DAY_HOURS)
+	return "%d 时" % maxi(1, ceili(hours))
 
 
 # ───────────────────────── 构筑候选 ─────────────────────────

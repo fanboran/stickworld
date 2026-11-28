@@ -76,7 +76,7 @@ static func draw(c: CanvasItem, api, x: float, entry: Dictionary, hot: bool, fh:
 	var btype := String(entry.get("type", ""))
 	var def: Dictionary = CityModel.DB.get_building(btype)
 	if String(entry.get("kind", "")) == "pending":
-		return _draw_pending(c, x, entry, def, fh, int(view.get("phase", 0)))
+		return _draw_pending(c, api, x, entry, def, fh, int(view.get("phase", 0)))
 	var idx := int(entry.get("idx", 0))
 	var inst: Dictionary = api.state.building(btype, idx)
 	if inst.is_empty():
@@ -162,8 +162,10 @@ static func draw(c: CanvasItem, api, x: float, entry: Dictionary, hot: bool, fh:
 
 
 ## 在途的新座（工地）：一层高的虚线框，楼名写在框里 + 施工百分比（琥珀），框底一道进度；
-## 块底材质 +「新座」。
-static func _draw_pending(c: CanvasItem, x: float, entry: Dictionary, def: Dictionary, fh: float, phase: int) -> Dictionary:
+## 块底材质 +「新座」。预计时长（队列条同源，sim 空推出来的）接在百分比后面，放不下就落到
+## 块底信息行（「新座」让位）——块窄，两处都放不下时只留百分比，整句在悬停里。
+static func _draw_pending(c: CanvasItem, api, x: float, entry: Dictionary, def: Dictionary, fh: float,
+		phase: int) -> Dictionary:
 	var texts: Array = []
 	var left := x + BLOCK_PAD
 	var right := x + BLOCK_W - BLOCK_PAD
@@ -172,18 +174,33 @@ static func _draw_pending(c: CanvasItem, x: float, entry: Dictionary, def: Dicti
 	var ratio := float(order.get("done", 0.0)) / maxf(1.0, float(order.get("vol", 1.0)))
 	var name := String(def.get("name_zh", String(entry.get("type", ""))))
 	var pct := "施工 %d%%" % int(ratio * 100.0)
+	var eta_text := CityModel.order_eta_text(api, order)
+	var name_w := Draw.text_w(name, Draw.FS_BODY)
+	var room := right - FACE_PAD - (left + FACE_PAD) - name_w - 4.0
+	var label := pct
+	var eta_beside := not eta_text.is_empty() and eta_text.begins_with("约") \
+			and Draw.fits("%s·%s" % [pct, eta_text], room, Draw.FS_AUX)
+	if eta_beside:
+		label = "%s·%s" % [pct, eta_text]
 	Draw.text(c, Vector2(left + FACE_PAD, GROUND_Y - fh), name, Draw.FS_BODY, StickTokens.TEXT, fh)
 	texts.append([name, Draw.FS_BODY])
-	if Draw.fits(pct, right - FACE_PAD - left - FACE_PAD - Draw.text_w(name, Draw.FS_BODY) - 4.0, Draw.FS_AUX):
-		Draw.text_r(c, right - FACE_PAD, GROUND_Y - fh, pct, Draw.FS_AUX, StickTokens.ACCENT, fh)
-		texts.append([pct, Draw.FS_AUX])
+	if Draw.fits(label, room, Draw.FS_AUX):
+		Draw.text_r(c, right - FACE_PAD, GROUND_Y - fh, label, Draw.FS_AUX, StickTokens.ACCENT, fh)
+		texts.append([label, Draw.FS_AUX])
 	c.draw_rect(Rect2(Vector2(left, GROUND_Y - fh), Vector2(iw, fh)), Color(StickTokens.ACCENT, 0.08))
 	Draw.dashed_rect(c, Rect2(Vector2(left, GROUND_Y - fh), Vector2(iw, fh)), Color(StickTokens.ACCENT, 0.7), 4.0, 3.0)
 	SketchDraw.draw_progress(c, Rect2(Vector2(left + 2.0, GROUND_Y - 5.0), Vector2(iw - 4.0, 3.0)), ratio, phase,
 			StickTokens.ACCENT, StickTokens.GROOVE_BG)
-	Draw.text(c, Vector2(left, GROUND_Y + 2.0), CityModel.material_name(def), Draw.FS_AUX,
-			CityModel.material_color(def), INFO_H)
-	Draw.text_r(c, right, GROUND_Y + 2.0, "新座", Draw.FS_AUX, StickTokens.TEXT_DIM, INFO_H)
+	# 块底信息行：材质 + 「新座」；百分比后面没放下的预计落到这里（「新座」让位给时长）
+	var mat := CityModel.material_name(def)
+	var tag := "新座"
+	if not eta_beside and eta_text.begins_with("约"):
+		tag = eta_text
+	var tag_color := StickTokens.ACCENT if tag == eta_text else StickTokens.TEXT_DIM
+	if Draw.text_w(mat, Draw.FS_AUX) + INFO_GAP + Draw.text_w(tag, Draw.FS_AUX) <= iw:
+		Draw.text(c, Vector2(left, GROUND_Y + 2.0), mat, Draw.FS_AUX, CityModel.material_color(def), INFO_H)
+	if Draw.fits(tag, iw, Draw.FS_AUX):
+		Draw.text_r(c, right, GROUND_Y + 2.0, tag, Draw.FS_AUX, tag_color, INFO_H)
 	return {"rect": Rect2(Vector2(x, TOP_PAD), Vector2(BLOCK_W, GROUND_Y - TOP_PAD + INFO_H)), "texts": texts}
 
 

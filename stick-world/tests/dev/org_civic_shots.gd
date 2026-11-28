@@ -77,6 +77,10 @@ func _part_start() -> void:
 	_api.advance(1.6)
 	await _stable()
 	await _shot("03a_founding_bar")
+	# 筹建读条的时间预期在行悬停里（还剩 N 时）：悬停同一行出提示，判读读条的口径
+	await _hover(_row("o001", "生产"))
+	await _shot("03a2_founding_hover")
+	await _park()
 	_api.advance(1.6)
 	_panel.select_org("o002")
 	await _stable()

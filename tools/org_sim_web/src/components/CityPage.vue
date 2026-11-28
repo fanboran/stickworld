@@ -184,7 +184,7 @@ const { size: detH, onDown: detDown, onDbl: detDbl } = usePanelSize("cityDetail"
                         : '清空全部排队单（当前施工单保留，有独立 ✕）；只返未开工环节的料'"
                 @click="clearPending">{{ clrArmed && pending.length ? "确认清空" : "清空排队" }}（{{ pending.length }}）</button>
         <span class="qwarn" v-if="!crews.木匠 && !crews.小工">无匠班——工程队·木作/泥瓦/小工槽放人或放班</span>
-        <span class="qsub" title="匠班出力＝在编×属性系数（木匠瓦匠吃灵巧/小工吃力量；班组长与匠人计本工种、配属小工计小工）——时长是工作量÷出力的涌现值">木匠{{ crews.木匠 }}·瓦匠{{ crews.瓦匠 }}·小工{{ crews.小工 }}</span>
+        <span class="qsub" title="匠班出力＝在编人数（单位无属性差异；班组长与匠人计本工种、配属小工计小工）——时长是工作量÷出力的涌现值">木匠{{ crews.木匠 }}·瓦匠{{ crews.瓦匠 }}·小工{{ crews.小工 }}</span>
       </template>
       <span v-else class="qdim">无施工单——点一排两端的扩建位开工</span>
     </div>

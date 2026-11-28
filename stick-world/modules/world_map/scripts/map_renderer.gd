@@ -340,6 +340,9 @@ func set_data(data: L1WorldData) -> void:
 	_city_erases = {}
 	_overlay_queue.clear()
 	_current_tile_id = ""
+	# 玩家标记随包作废，只有本包是玩家所在省才重新锚定（锚定口径见 map_renderer_layers.gd
+	# anchor_player：下钻到别的省不画「你在这里」——玩家不在那里）
+	_player_visible = false
 	# 包几何（三档环顶点 + 烘焙档）同步装载——单包几十 KB 解压 + parse，毫秒级；
 	# 生效档初值 = 烘焙档（贴图画的就是它，reconcile 后修正为运行时判档）
 	_city_tier = {}
@@ -347,18 +350,7 @@ func set_data(data: L1WorldData) -> void:
 		var pack := _BlobLayer.load_pack(_data)
 		_geo = pack["geo"]
 		_city_tier = pack["tiers"]
-	# 当前所在地块默认 = 出生聚落所在块（玩家跨城移动后由 set_current_tile 切换）
-	if _data != null and not _data.spawn_settlement_id.is_empty():
-		for tile in _data.tiles:
-			if tile.settlement != null \
-					and tile.settlement.settlement_id == _data.spawn_settlement_id:
-				_current_tile_id = tile.tile_id
-				# 玩家位置标记默认锚出生聚落（api.set_player_map 动态更新）；
-				# 色取所在地块政权色（内容语义，R2 裁决：非琥珀）
-				_player_pos = tile.settlement.position
-				_player_visible = true
-				_player_state_color = _data.get_state_color(tile.owner_state_id)
-				break
+	_Layers.anchor_player(self)
 	_build_glow_outline()
 	# 邻省完整渲染（需求 7）：清旧邻包（数据/几何/贴图随引用释放）并按本包 neighbors
 	# 重建分帧装载队列；装载完成前既有兜底（地形透出 + 主导政权色暗一阶）原样不动

@@ -16,11 +16,13 @@ extends Node2D
 ##   - 缩放显隐阈值（r = zoom / 视图适配 zoom，OSM carto z3/z5/z6 思路按三级视图定标）：
 ##       L3 国名 r≤6 / 都城标记恒显；L2 地区名 r≤6 / 重镇名 r≥1.2 / 首都恒显；
 ##       L1 城市名 r≥0.55 / 首都恒显
-##   - 防压盖：同屏候选按优先级（首都 > 国名 > 地区 > 重镇/城市）贪心避让——
+##   - 防压盖：同屏候选按优先级（王国旗 / 名牌 > 首都 > 国名 > 地区 > 重镇/城市）贪心避让——
 ##     get_string_size 碰撞盒 + 锚点四向候选（右>上>下>左，Axis Maps 简化版），
-##     全碰撞时首都兜底右锚强显、其余丢弃
+##     全碰撞时首都兜底右锚强显、其余丢弃。王国层（L3 的 KingdomLayer）的旗 + 名牌矩形
+##     由它自己的 screen_reserve_rects 交出，先占位（两个标注层都不可压盖，政权名降级）
 ##   - 都城标记（C20）：同心环 + 中心实点（浅底衬环 + 墨环 + 墨点），恒定屏幕
-##     尺寸、恒显；取代原「金色五星」（小尺寸下糊成一团、彩色底上像贴纸）
+##     尺寸、恒显；取代原「金色五星」（小尺寸下糊成一团、彩色底上像贴纸）。
+##     落在王国旗 / 名牌矩形内的不画（王国标注层级更高，实心墨底上只余一圈噪点）
 ##
 ## 数据源：L3 = l3_city.json（176 国 name/capital + 1036 城块 centroid/area）；
 ## L2 = l2_world.json（region_id + cities[level] + states.capital）；L1 = 包内
@@ -32,6 +34,9 @@ extends Node2D
 const FIT_HINT_L3 := 0.88   # (视口高 − 上下海洋边距) / 地图高 ≈ 0.88
 const FIT_HINT_L2 := 0.72   # l2 控制器 target_h = 视口高 × 0.72
 const FIT_HINT_L1 := 0.85   # l1 控制器 target_h = 视口高 × 0.85
+
+## 上层标注让位子域（王国旗 / 名牌的占位与都城标记剔除）
+const _Reserve := preload("res://modules/world_map/scripts/map_label_reserve.gd")
 
 enum Tier { COUNTRY, REGION, CAPITAL, TOWN, CITY }
 
@@ -280,15 +285,13 @@ func _draw() -> void:
 	# 可视域（地图坐标）：S = offset + M×zoom → M = (S − offset)/zoom
 	var view := Rect2(-off / z, vp_size / z).grow(_map_extent * 0.05)
 	var occupied: Array[Rect2] = []
-	# 1. 都城标记占位进碰撞集（屏幕域）
+	# 0. 更上一层的标注先占位：王国旗帜 / 名牌（几何与让位规则见 map_label_reserve.gd）。
+	# L1/L2 宿主没有这一层，返回空表 = 老行为。
+	var reserved: Array[Rect2] = _Reserve.collect(self, z, off)
+	occupied.append_array(reserved)
+	# 1. 都城标记占位进碰撞集（屏幕域）；压在上层标注上的不画
 	var star_r := float(MapTokens.LABEL_CAPITAL_RADIUS)
-	for st in _stars:
-		var sp: Vector2 = st["pos"]
-		if not view.has_point(sp):
-			continue
-		var ss := sp * z + off   # 地图 → 屏幕
-		var sr := star_r + float(MapTokens.LABEL_COLLIDE_PAD)
-		occupied.append(Rect2(ss - Vector2(sr, sr), Vector2(sr, sr) * 2.0))
+	var drawn_stars := _Reserve.stars_visible(_stars, reserved, view, z, off, star_r, occupied)
 	# 2. 标注候选：阈值过滤 + 视口裁剪 + 优先级排序（sort 小者先落位）
 	var cands: Array[Dictionary] = []
 	var ratio := _zoom_ratio(z, vp_size)
@@ -302,11 +305,8 @@ func _draw() -> void:
 	for item in cands:
 		_draw_label(item, z, off, occupied)
 	# 3. 都城标记最后画（压在文字之上，任何情况下都是清晰完整的符号）
-	for st in _stars:
-		var sp: Vector2 = st["pos"]
-		if not view.has_point(sp):
-			continue
-		_draw_capital_marker(sp * z + off, star_r)
+	for st in drawn_stars:
+		_draw_capital_marker(st["pos"] * z + off, star_r)
 
 
 ## 显隐阈值表（r = zoom / 视图适配 zoom；MapTokens.LABEL_ZOOM_*）：

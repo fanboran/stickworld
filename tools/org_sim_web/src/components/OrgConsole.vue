@@ -1,12 +1,11 @@
 <script setup>
 import { computed, onMounted, onBeforeUnmount } from "vue";
-import { S, ORG_PANELS, ARTS, person, membersOf, idle, slotProduct, slotCap, housingCap, mineBufCap,
+import { S, ORG_PANELS, membersOf, idle, slotProduct, slotCap, housingCap, mineBufCap,
          militiaCap, toggleMobilized, select, stallInfo, wipOf, orgEquip, targetHit, targetOf, targetResOf,
          stepBlock, orgMods, conscriptFolk, disbandMilitia, inviteImmigrant, refreshIntel } from "../sim.js";
 import GatherPanel from "./console/GatherPanel.vue";
 import LogisticsPanel from "./console/LogisticsPanel.vue";
 import MilitaryPanel from "./console/MilitaryPanel.vue";
-import TrainingPanel from "./console/TrainingPanel.vue";
 import BuildPanel from "./console/BuildPanel.vue";
 import OfficePanel from "./console/OfficePanel.vue";
 import AggregatePanel from "./console/AggregatePanel.vue";
@@ -30,14 +29,13 @@ const family = computed(() => {
   if (["伐木队", "采矿队", "农垦队"].includes(o.template)) return "gather";
   if (o.template === "运输队") return "logistics";
   if (o.template === "常备军") return "military";
-  if (o.template === "训练营") return "training";
   if (["工程队", "木作班", "泥瓦班"].includes(o.template)) return "build";
   if (["生产局", "采集中心", "制造中心"].includes(o.template)) return "aggregate";
   if (/总坊|总队/.test(o.template)) return "aggregate";
   if (["林务所", "矿务所", "农务所", "库务所", "人事局", "情报局"].includes(o.template)) return "office";
   return "misc";
 });
-const custom = computed(() => ["gather", "logistics", "military", "training", "build", "aggregate", "office"].includes(family.value));
+const custom = computed(() => ["gather", "logistics", "military", "build", "aggregate", "office"].includes(family.value));
 const P = computed(() => S.personnel || { auto: "开", adjust: "开" });
 function toggleP(key) {
   if (!S.personnel) S.personnel = { auto: "开", adjust: "开" };
@@ -72,26 +70,6 @@ function choose(o, opt, choice) { o.settings[opt.key] = choice; }
 const lacks = c => c[2]?.need && S.res[c[2].need] < 1;
 const instOrgOf = sl => sl.institution ? S.orgs[sl.institution] || null : null;
 const instPanel = sub => (sub ? (panelsOf(sub)[0] || null) : null);
-
-/* 训练营 */
-const traineeId = computed({
-  get: () => org.value?.settings["受训组织"] || "",
-  set: v => { if (org.value) org.value.settings["受训组织"] = v; },
-});
-const traineeOrg = computed(() => {
-  const id = org.value?.settings["受训组织"];
-  return id && S.orgs[id] ? S.orgs[id] : null;
-});
-const goal = computed({
-  get: () => org.value?.settings["训练目标"] || "属性·cft",
-  set: v => { if (org.value) { org.value.settings["训练目标"] = v; org.value.trainProg = 0; } },
-});
-const goalOk = computed(() => {
-  const g = goal.value;
-  if (!g.startsWith("技能·")) return true;
-  const camp = org.value;
-  return (camp?.slots["教官"].persons || []).some(pid => person(pid)?.skills.includes(g.slice(3)));
-});
 
 /* ── 工厂产线：工序按半成品依赖分段（无 wipIn＝来料段），段内保留工序序 ── */
 const ROMAN = ["Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ", "Ⅵ", "Ⅶ", "Ⅷ"];
@@ -223,7 +201,7 @@ const hallCards = computed(() => {
   return HALL_FNS.map(fn => ({ key: fn, fn, sl: o.slots[fn] || null })).filter(c => c.sl);
 });
 
-/* 其余组织：采集/信息/机构/设置/训练 卡（工厂走产线，不在此列） */
+/* 其余组织：采集/信息/机构/设置 卡（工厂走产线，不在此列） */
 const orgCards = computed(() => {
   const o = org.value; if (!o) return [];
   const out = [];
@@ -233,7 +211,6 @@ const orgCards = computed(() => {
     else if (/信息/.test(fn)) out.push({ key: fn, kind: "info", fn, sl });
   }
   for (const opt of panelsOf(o)) out.push({ key: "set:" + opt.key, kind: "set", opt });
-  if (o.template === "训练营") out.push({ key: "train", kind: "train" });
   return out;
 });
 const cards = computed(() => isHall.value ? hallCards.value : orgCards.value);
@@ -279,7 +256,7 @@ const infoOn = sl => sl.persons.length > 0 ||
                       :title="!militia ? '民兵名册为空' : '遣散全部民兵，回待业'"
                       @click="disbandMilitia()">遣散</button>
               <button class="mini" :class="{ on: S.mobilized }" :disabled="!milStaffed"
-                      :title="milStaffed ? '耕战一体：动员后产率减半（常备兵役职业兵不减产）' : '需动员官在编（市政厅军事槽或常备军军事槽）'"
+                      :title="milStaffed ? '耕战一体：动员后产率减半（常备兵役职业兵不减产）' : '需军事岗在编（市政厅军事槽或常备军军事槽）'"
                       @click="toggleMobilized()">{{ S.mobilized ? "解除" : "动员" }}</button>
             </div>
             <template v-if="instOrgOf(c.sl)">
@@ -433,11 +410,10 @@ const infoOn = sl => sl.persons.length > 0 ||
         </div>
       </template>
 
-      <!-- 家族业务面板：采集 / 运输 / 军政 / 训练 / 施工 / 所务 / 统筹 -->
+      <!-- 家族业务面板：采集 / 运输 / 军政 / 施工 / 所务 / 统筹 -->
       <GatherPanel v-else-if="family === 'gather'" :org="org" />
       <LogisticsPanel v-else-if="family === 'logistics'" :org="org" />
       <MilitaryPanel v-else-if="family === 'military'" :org="org" />
-      <TrainingPanel v-else-if="family === 'training'" :org="org" />
       <BuildPanel v-else-if="family === 'build'" :org="org" />
       <OfficePanel v-else-if="family === 'office'" :org="org" />
       <AggregatePanel v-else-if="family === 'aggregate'" :org="org" />
@@ -469,27 +445,6 @@ const infoOn = sl => sl.persons.length > 0 ||
                       :class="{ on: org.settings[c.opt.key] === ch[0] }"
                       :disabled="lacks(ch)" :title="ch[1]"
                       @click="choose(org, c.opt, ch[0])">{{ ch[0] }}</button>
-            </div>
-          </template>
-          <template v-else-if="c.kind === 'train'">
-            <div class="ct"><i class="led on"></i>受训</div>
-            <select v-model="traineeId" class="tsel">
-              <option value="">受训组织…</option>
-              <option v-for="x in S.order.filter(y => y !== org.id && S.orgs[y] && S.orgs[y].kind !== 'hall' && S.orgs[y].template !== '训练营')"
-                      :key="x" :value="x">{{ S.orgs[x].name }}</option>
-            </select>
-            <select v-model="goal" class="tsel">
-              <optgroup label="属性 +1">
-                <option v-for="[k, n] of [['str','力量'],['int','智力'],['agi','敏捷'],['cft','灵巧'],['cmd','组织']]" :key="k" :value="'属性·' + k">{{ n }} +1</option>
-              </optgroup>
-              <optgroup label="技能">
-                <option v-for="a of ARTS" :key="a" :value="'技能·' + a">{{ a }}</option>
-              </optgroup>
-            </select>
-            <div class="st" :class="{ bad: !goalOk }">{{ goalOk ? "目标可行" : "教官无人会该技能" }}</div>
-            <div v-if="traineeOrg" class="trainrow">
-              <div class="bar"><i :style="{ width: traineeOrg.trainProg + '%' }"></i></div>
-              <span class="st">{{ Math.floor(traineeOrg.trainProg) }}%</span>
             </div>
           </template>
         </div>
@@ -562,8 +517,6 @@ const infoOn = sl => sl.persons.length > 0 ||
 .st.bad, .bad { color: var(--bad); }
 .ctl { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
 .tsel { width: 100%; font-size: 10px; margin-top: 3px; }
-.trainrow { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
-.trainrow .bar { flex: 1; margin-top: 0; }
 
 /* ── 工厂产线 ── */
 .pipe { display: flex; align-items: stretch; gap: 6px; padding: 8px 10px 6px;

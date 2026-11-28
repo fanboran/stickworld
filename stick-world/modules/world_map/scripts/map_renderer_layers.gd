@@ -4,9 +4,41 @@ extends RefCounted
 ## 宿主 _draw 按层序号逐层调用，本文件只读宿主状态、不写。
 ##
 ## 子域：快速旅行路由高亮（1.6 层）/ 邻居空心轮廓（4.5 层）/ 城市中心点（6.5 层）/
-## 资源点标记（7 层）/ F3 城市编号（8 层）/ 玩家位置标记（9 层）。
+## 资源点标记（7 层）/ F3 城市编号（8 层）/ 玩家位置标记（9 层）/ 换包时的玩家标记锚定。
 ## 线宽/色 token 真相源在宿主 MapTokens 别名层（经 h 取用），
 ## 本文件零新增色值字面量（与拆分前逐行等价）。
+
+
+## 玩家标记按包重定（宿主 set_data 换包时调，此前宿主已把 _player_visible 置假）：
+## 只有本包是玩家所在省才默认锚出生聚落，并在该地块上画「你在这里」描边（由宿主随后
+## 按 _current_tile_id 重建）。下钻到别的省时包里也有自己的出生聚落，锚上去就会在玩家
+## 不在的地方画描边与位置标记——这时标记保持不可见，跨省后由 api.set_player_map /
+## set_current_tile 重新打开。
+static func anchor_player(h) -> void:
+	var data = h._data
+	if data == null or data.spawn_settlement_id.is_empty() or not is_player_pack(h, data):
+		return
+	for tile in data.tiles:
+		if tile.settlement != null and tile.settlement.settlement_id == data.spawn_settlement_id:
+			h._current_tile_id = tile.tile_id
+			h._player_pos = tile.settlement.position
+			h._player_visible = true
+			# 色取所在地块政权色（内容语义，R2 裁决：非琥珀）
+			h._player_state_color = data.get_state_color(tile.owner_state_id)
+			return
+
+
+## 本包是不是玩家所在省：宿主的宿主控制器持玩家所在省标签 _player_l1_label（L1 控制器
+## set_player_l1 维护），本包 parent_l1_label 与它相同才是。宿主没挂控制器 / 没有这个
+## 字段（裸装配的测试与探针直接 new 渲染器）按「是」处理，保持老行为。
+static func is_player_pack(h, data) -> bool:
+	var host: Node = h.get_parent()
+	if host == null:
+		return true
+	var label: Variant = host.get("_player_l1_label")
+	if label == null:
+		return true
+	return data.parent_l1_label == int(label)
 
 
 ## 快速旅行路由高亮（P6）：途经道路琥珀虚线加粗 + 节点空心圆（全模式——

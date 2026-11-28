@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/dev/world_map_drill_shots.gd" id="1_drill"]
+
+[node name="WorldMapDrillShots" type="Node"]
+script = ExtResource("1_drill")

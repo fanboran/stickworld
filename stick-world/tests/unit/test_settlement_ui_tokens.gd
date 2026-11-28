@@ -4,7 +4,7 @@ signal test_done(code: int)
 ## 单元测试：聚落管理面板的字号与密度合规（设计语言 §1.3 / §1.5 / §三 落到可跑断言）。
 ##
 ## 对一个开着完全体样板经济（EconomyAPI.load_demo）的 SettlementPanel，五个页签连同各页的
-## 展开态（选中槽的操作条 / 右栏控制面板 / 筹建在办 / 建筑详情 / 扩建菜单 / 加层明细）各建一遍，
+## 展开态（选中槽的操作条 / 右栏控制面板 / 筹建在办 / 建筑详情 / 选定扩建位 / 加层明细）各建一遍，
 ## 逐态检查，每条把违例的节点路径与数字列进失败信息：
 ##   ① 字号下限——可见 Label 与自绘文字一律 ≥ FONT_HINT（面板内不出 TINY 档）
 ##   ② 正文类字号——节点名末段 Title / Name / Value 的可见 Label ≥ FONT_BODY，卡片题走伪粗；
@@ -22,6 +22,12 @@ signal test_done(code: int)
 ## 自绘文字（槽位行 / 卡头 / 芯片 / 页签 / 街带 / 剖视图）不是 Label，量不到字号——经
 ## settlement_draw 的审计钩子登记（Draw.audit，只有本单测打开）：每画一笔文字登记它的行盒、
 ## 字号与文案，进 ①③⑤ 同一套检查。headless 下 _draw 照常执行，所以不出图也量得到。
+## 建造页另有两条版式红线与两条行为红线（各自成一条用例，开同一个样板面板切到建造页量）：
+##   ⑨ 街景条每栋楼块宽 ≥ 110 且名行放得进块面——块宽按占格数缩时民居只有三十几像素，
+##      楼名放不下、鼠标点不中；
+##   ⑩ 页面区底部留白不超过页面高的 8%——下半页只摆一张导览卡时整页四成是空的；
+##   ⑪ 停摆楼的详情：题下状态行写整句停摆原因（红字）——点开红框的楼第一眼看到它为什么停；
+##   ⑫ 下一步清单：办得动的行给「建」且不置灰，办不动的整行置灰、不给按钮、行里写明缺什么。
 ## 类引用一律显式 preload（tests/README 禁区：不依赖 class_name 全局注册）。
 
 const TestRunner := preload("res://tests/core/test_runner.gd")
@@ -38,6 +44,11 @@ const Draw := preload("res://modules/economy/ui/settlement_draw.gd")
 const Model := preload("res://modules/economy/ui/settlement_model.gd")
 const Gate := preload("res://modules/economy/ui/settlement_gate.gd")
 const OrgView := preload("res://modules/economy/ui/settlement_view_org.gd")
+const CityModel := preload("res://modules/economy/ui/settlement_city_model.gd")
+const CityOverview := preload("res://modules/economy/ui/settlement_city_overview.gd")
+const CityRow := preload("res://modules/economy/ui/settlement_city_row.gd")
+const NextRows := preload("res://modules/economy/ui/settlement_next_rows.gd")
+const SketchSep := preload("res://modules/ui_global/scripts/sketch/sketch_separator.gd")
 const ApiScript := preload("res://modules/economy/api.gd")
 const UI_DIR := "res://modules/economy/ui/"
 
@@ -56,15 +67,21 @@ const RULES := [
 	["row_h", "⑦ 行高低于 ROW_H"],
 ]
 ## 清单行的节点名前缀（行高须 ≥ ROW_H）：槽位行 / 工序行 / 卡头 / 待业行 / 施工队列条 / 加层六环节行 /
-## 采集行 / 运输页读数行（分类容量 / 库存 / 场地堆 / 半成品 / 载具磨损）/ 情报页题行与读数行
-## （呈报流是消息行，按正文字号行高 24，不在此列）
+## 采集行 / 运输页读数行（分类容量 / 库存 / 场地堆 / 半成品 / 载具磨损）/ 情报页题行与读数行 /
+## 建造页左栏「现有建筑」行与右栏「下一步能建」行（呈报流是消息行，按正文字号行高 24，不在此列）
 const ROW_NAMES: Array[String] = ["Slot_", "Step_", "Head_", "LineHead_", "Idle_", "QueueBar", "Phase_",
 	"Gather_", "Cat_", "Good_", "Buf_", "Wip_", "Intakes", "Wear", "Chain", "Population", "Skills",
-	"Candidate", "Snap_", "Order_"]
+	"Candidate", "Snap_", "Order_", "Bld_", "Next_"]
 ## 矩形比较的容差（亚像素布局）
 const EPS := 0.5
 const NO_SELECTION := {"org": "", "slot": "", "building_type": "", "building_idx": -1}
 const NO_UI_STATE := {"city_menu": "", "placing_type": "", "floor_open": false}
+## ⑨ 街景条楼块宽度下限（像素）：楼名（正文字号）+ 层数放得进块面、鼠标点得中的一栋楼
+const CITY_BLOCK_MIN_W := 110.0
+## ⑨ 楼块左右内衬合计（块面里字的可用宽 = 块宽 − 它）：街景条块面的描边与留边
+const CITY_BLOCK_PAD_X := 6.0
+## ⑩ 页面区底部留白上限（占页面区高的比例）
+const CITY_BLANK_MAX := 0.08
 
 var _runner: TestRunner
 var _api: Node = null
@@ -83,6 +100,11 @@ func _ready() -> void:
 	for sc in _scenarios():
 		var scenario: Dictionary = sc
 		_runner.add_test(String(scenario["name"]), _run_scenario.bind(scenario), true)
+	_runner.add_test("建造页版式: 街景条每栋楼块宽 ≥ 110，名行（楼名 / 座次 / 层数）放得进块面",
+			_test_city_blocks, true)
+	_runner.add_test("建造页版式: 总览态页面区底部留白不超过页面高的 8%", _test_city_blank, true)
+	_runner.add_test("建造页行为: 停摆楼的详情在题下写整句停摆原因", _test_stall_line, true)
+	_runner.add_test("建造页行为: 下一步清单——办得动的给「建」，办不动的整行置灰并写明缺什么", _test_next_rows, true)
 	await _runner.run_async()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
@@ -112,14 +134,23 @@ func _scenarios() -> Array:
 				{"label": "生产页·默认", "do": _go("prod")},
 				{"label": "生产页·选中工序行", "do": func() -> void: _panel.select_org(_first_of("sawmill_shop"), "制梁")},
 			]},
-		{"name": "样板·建造页: 字号 / 按钮 / 文字不出框不相叠 / 控件不出界 / 行高（四个态）", "fixture": "demo",
+		{"name": "样板·建造页: 字号 / 按钮 / 文字不出框不相叠 / 控件不出界 / 行高（五个态）", "fixture": "demo",
 			"steps": [
 				{"label": "建造页·导览", "do": _go("build")},
 				{"label": "建造页·建筑详情（剖视图 / 软装 / 产线配置）", "do": func() -> void:
 					back.call()
 					_panel.selection = {"org": "", "slot": "", "building_type": "sawmill", "building_idx": 0}
 					_panel.request_refresh()},
-				{"label": "建造页·扩建菜单", "do": func() -> void:
+				{"label": "建造页·停摆楼的详情（题下状态行）", "do": func() -> void:
+					var stalled: Array = CityOverview.stalled_buildings(_api)
+					_runner.assert_false(stalled.is_empty(), "夹具：样板里应有停摆的楼")
+					if stalled.is_empty():
+						return
+					back.call()
+					_panel.selection = {"org": "", "slot": "", "building_type": String(stalled[0]["type"]),
+						"building_idx": int(stalled[0]["idx"])}
+					_panel.request_refresh()},
+				{"label": "建造页·选定扩建位（右栏的新楼落到这一翼）", "do": func() -> void:
 					back.call()
 					_panel.ui_state["city_menu"] = "右"
 					_panel.request_refresh()},
@@ -642,3 +673,155 @@ func _test_ladder() -> void:
 		if src.contains("FONT_TINY"):
 			offenders.append(f)
 	_runner.assert_true(offenders.is_empty(), "modules/economy/ui/ 里不得再写 FONT_TINY：%s" % ", ".join(offenders))
+
+# ───────────────────────── ⑨⑩ 建造页版式 ─────────────────────────
+
+## 开一个样板经济的面板并切到建造页的干净总览态（无选中、无扩建位在选）；返回布局是否落定。
+func _open_city() -> bool:
+	_open_demo()
+	_panel.selection = NO_SELECTION.duplicate()
+	_panel.ui_state = NO_UI_STATE.duplicate()
+	_panel.set_tab("build")
+	return await _settle()
+
+
+## ⑨ 街景条：逐块量 `CityStrip._geo.hits`（街景条每次重画登记的命中区 {rect, entry, texts}）。
+## texts = 该块名行实际画出的 [文字, 字号] 列表——按手写体量宽，整行放不进块面内宽＝读不出或压到邻块。
+func _test_city_blocks() -> void:
+	var settled: bool = await _open_city()
+	var strip := _panel.find_child("CityStrip", true, false) as Control
+	_runner.assert_true(settled and strip != null, "建造页应建出街景条（CityStrip）且布局落定")
+	if strip == null:
+		return
+	var hits: Array = strip._geo.get("hits", [])
+	_runner.assert_true(hits.size() >= 2, "街景条上应量得到楼块（实得 %d 块）" % hits.size())
+	var narrow := PackedStringArray()
+	var unnamed := PackedStringArray()
+	var spilling := PackedStringArray()
+	for h_v in hits:
+		var h: Dictionary = h_v
+		var entry: Dictionary = h.get("entry", {})
+		var r: Rect2 = h.get("rect", Rect2())
+		var who := "%s·%s 第 %d 座" % [String(entry.get("kind", "")), String(entry.get("type", "")),
+				int(entry.get("idx", -1)) + 1]
+		if r.size.x < CITY_BLOCK_MIN_W - EPS:
+			narrow.append("%s 宽 %.0f" % [who, r.size.x])
+		var texts: Array = h.get("texts", [])
+		if String(entry.get("kind", "")) != "pending" and texts.is_empty():
+			unnamed.append(who)
+		var need := 0.0
+		for t_v in texts:
+			var t: Array = t_v
+			need += Draw.text_w(String(t[0]), int(t[1])) + 4.0
+		if not texts.is_empty() and need - 4.0 > r.size.x - CITY_BLOCK_PAD_X + EPS:
+			spilling.append("%s 名行要 %.0f，块面内宽 %.0f" % [who, need - 4.0, r.size.x - CITY_BLOCK_PAD_X])
+	_runner.assert_true(narrow.is_empty(), "街景条每栋楼块宽应 ≥ %.0f：违例 %d 块——%s" % [CITY_BLOCK_MIN_W,
+			narrow.size(), "；".join(narrow)])
+	_runner.assert_true(unnamed.is_empty(), "街景条每栋已落成的楼都应画出楼名：缺名 %d 块——%s" % [unnamed.size(),
+			"；".join(unnamed)])
+	_runner.assert_true(spilling.is_empty(), "街景条楼块的名行应放得进块面：溢出 %d 块——%s" % [spilling.size(),
+			"；".join(spilling)])
+
+
+## ⑪ 停摆楼的详情：题下状态行（StateLine）可见、写整句停摆原因、红字。
+## 原因取 api.get_stall_info（所驻组织报的那句）——面板不另编一套。
+func _test_stall_line() -> void:
+	var settled: bool = await _open_city()
+	var stalled: Array = CityOverview.stalled_buildings(_api)
+	_runner.assert_true(settled and not stalled.is_empty(), "夹具：样板里应有停摆的楼（实得 %d 栋）" % stalled.size())
+	if stalled.is_empty():
+		return
+	var b: Dictionary = stalled[0]
+	_panel.selection = {"org": "", "slot": "", "building_type": String(b["type"]), "building_idx": int(b["idx"])}
+	_panel.request_refresh()
+	await _settle()
+	var line := _panel.find_child("StateLine", true, false) as Label
+	_runner.assert_true(line != null and line.is_visible_in_tree(), "停摆楼（%s）的详情应有可见的题下状态行（StateLine）" % [
+			String(b["name"])])
+	if line == null:
+		return
+	_runner.assert_true(line.text.contains(String(b["why"])), "停摆楼的状态行应写整句停摆原因「%s」，实得「%s」" % [
+			String(b["why"]), line.text])
+	_runner.assert_true(line.modulate.is_equal_approx(StickTokens.DANGER), "停摆原因应红字（实得 %s）" % str(line.modulate))
+
+
+## ⑫ 下一步清单（右栏）：逐行对行模型——办得动＝按钮在、整行不置灰、状态写「已满足」；
+## 办不动＝按钮收起、整行置灰（CityRow.DIM_A）、行里写明原因（不为空）。新楼候选每种一行，仓库也在。
+func _test_next_rows() -> void:
+	var settled: bool = await _open_city()
+	var area := _panel.find_child("ModeArea", true, false) as Control
+	_runner.assert_true(settled and area != null, "建造页总览态应有下半区（ModeArea）且布局落定")
+	if area == null:
+		return
+	var list: Array = NextRows.rows(_api)
+	var missing := PackedStringArray()
+	for def_v in _api.get_build_candidates():
+		if _panel.find_child("Next_shell_%s" % String((def_v as Dictionary).get("id", "")), true, false) == null:
+			missing.append(String((def_v as Dictionary).get("id", "")))
+	_runner.assert_true(missing.is_empty(), "下一步清单应给每种候选新楼一行：缺 %s" % "、".join(missing))
+	_runner.assert_true(_panel.find_child("Next_shell_warehouse", true, false) != null,
+			"下一步清单应有仓库一行（卫星区端只收它）")
+	var bad := PackedStringArray()
+	for data_v in list:
+		var data: Dictionary = data_v
+		var key := String(data["key"])
+		var row := _panel.find_child("Next_%s" % key, true, false) as Control
+		if row == null:
+			bad.append("%s 缺行" % key)
+			continue
+		var go := row.get_node_or_null("Go") as Button
+		var status := row.get_node_or_null("Status") as Label
+		if go == null or status == null:
+			bad.append("%s 缺按钮或状态格" % key)
+			continue
+		var can := bool(data["can"])
+		if go.visible != can:
+			bad.append("%s %s" % [key, "办得动却没给「建」" if can else "办不动却给了「建」"])
+		if absf(row.modulate.a - (1.0 if can else CityRow.DIM_A)) > 0.01:
+			bad.append("%s 整行不透明度 %.2f（应 %s）" % [key, row.modulate.a, "1.00" if can else str(CityRow.DIM_A)])
+		if status.text.is_empty():
+			bad.append("%s 状态格空着" % key)
+		elif can and not status.text.begins_with("已满足"):
+			bad.append("%s 办得动却写「%s」" % [key, status.text])
+	_runner.assert_true(bad.is_empty(), "下一步清单逐行违例 %d 处：%s" % [bad.size(), "；".join(bad)])
+
+
+## 页面区里「有内容」的控件：带字的标签 / 按钮 / 自绘控件（非容器、带脚本、非分隔线）。
+## 容器与卡片（PanelContainer）只算骨架不算内容——一张导览卡撑在下半页、里面没有字，不算填满。
+func _is_ink(n: Node) -> bool:
+	if not (n is Control) or not (n as Control).is_visible_in_tree():
+		return false
+	if n is Label:
+		return not (n as Label).text.is_empty()
+	if n is Button:
+		return true
+	if n is Container or n is SketchSep:
+		return false
+	return n.get_script() != null
+
+
+## ⑩ 建造页总览态（未选建筑、未点扩建位）：页面区里最低的一段内容到页面区底边的距离。
+func _test_city_blank() -> void:
+	var settled: bool = await _open_city()
+	var page := _panel.find_child("Page", true, false) as Control
+	_runner.assert_true(settled and page != null, "建造页应建出页面区（Page）且布局落定")
+	if page == null:
+		return
+	var pr := page.get_global_rect()
+	var all: Array = []
+	_collect(page, all)
+	var bottom := -INF
+	var lowest := ""
+	for n in all:
+		if not _is_ink(n):
+			continue
+		var r := (n as Control).get_global_rect()
+		if r.size.x < 0.5 or r.size.y < 0.5:
+			continue
+		if r.end.y > bottom:
+			bottom = r.end.y
+			lowest = _path(n)
+	var blank := pr.end.y - bottom
+	_runner.assert_true(not lowest.is_empty(), "建造页总览态页面区里应量得到内容")
+	_runner.assert_true(blank <= pr.size.y * CITY_BLANK_MAX + EPS, "建造页总览态页面区底部留白 %.0fpx，超过页面高 %.0f 的 8%%（%.0fpx）——最低的内容是 %s（底边 %.0f，页面区底边 %.0f）" % [
+			blank, pr.size.y, pr.size.y * CITY_BLANK_MAX, lowest, bottom, pr.end.y])

@@ -2,23 +2,29 @@
 """composed.py —— Blender 侧组合施工：把块组合器的摆放表落成一栋楼，`build_composition(comp)`。
 
 设计依据：docs/技术/架构/建筑管线/块组合装配器.md §三末段（Blender 侧）、§五（命名与元数据）。
-本批只接临街排——摆放表里出现 row != 0 或 rel != "abut" 的块直接抛 NotImplementedError
-（attach / front / crown / recess 由公建批次接）。
+五种关系（abut / attach / front / crown / recess）全部照摆放表施工，位置一律由纯函数
+`placement.placement_of` 换算（格 → 像素、关系 → dx / dy / dz），本文件自己不算位置。
 
 施工步骤
-    1. 逐块 `block.build_block(spec, m, tier_for(宽, 开间), chimney=False)`——组合块不自动给
-       烟囱，烟囱由配方的挂点表决定（部件挂载批次按表挂）；
-    2. 按摆放表平移：x = (x0 + w/2) × CELL；临街面齐平——各块进深随宽度档而异，一律把前墙外皮
-       对齐到主导块的前墙外皮，y 方向平移 −(D_main − D_i) / 2；
-    3. 部件（`attach.attach_parts`）用独立 `Builder` 画成另一个对象（坐标已是组合坐标，不再平移）；
-    4. 各块对象与部件对象用 `bpy.ops.object.join` 合成一个对象，材质槽去重并核对无重复。
+    1. 按 `placement.construction_order` 逐块施工——宿主先于依赖块（主导块左边的 abut 翼楼在
+       摆放表里排在主导块之前，照表序直接建会先碰到「宿主还没落位」）；
+    2. 逐块 `block.build_block(spec, m, tier_for(摆放表 w, 开间数), chimney=False)`——组合块不
+       自动给烟囱，烟囱由配方的挂点表决定（部件挂载批次按表挂）；role="porch" 的柱廊门厅走
+       `porch.build_porch`（密列柱 + 檐部 + 单坡屋面，不现实墙）。块宽一律取摆放表的 `w`
+       （`front` 块的宽是宿主一个开间宽，配方块自己的 width 不参与）；
+    3. 平移走 `placement_of` 的 (dx, dy, dz)：临街面齐平——abut / crown / recess 的前墙外皮对到
+       宿主前墙外皮；front 背面贴宿主前脸；attach 前脸贴宿主后脸；crown / recess 抬到宿主墙顶；
+    4. 部件（`attach.attach_parts`）用独立 `Builder` 画成另一个对象（坐标已是组合坐标，不再平移）；
+    5. 各块对象与部件对象用 `bpy.ops.object.join` 合成一个对象，材质槽去重并核对无重复。
 返回 (object, spec)：spec = `shells.shell_spec`（主导块的实做事实，宽度取总面宽）+ 组合字段
-（recipe / variant / blocks / built / parts）。
+（recipe / variant / blocks / built / parts）。`built` 逐块带 `{index, spec, dx, dy, dz, closed,
+shed_side, x0, w}`（dz 供挂在 crown 上的部件抬到塔顶）。
 
 摆放事实怎么传给块生成器
     块生成器只认单块，邻块带来的三件事由这里按摆放表算好、写进块 spec：
       closed      贴建侧：那一侧与邻块共用墙——屋面的山墙端收檐（`block_roofs.eave` 头注），
-                   勒脚 / 腰线 / 隅石在那一侧不外扩（`block_trim` 头注）；
+                   勒脚 / 腰线 / 隅石在那一侧不外扩（`block_trim` 头注）；只判**同排同层**
+                   （row 与 z_base 都相同）的零缝相接，叠在屋顶上的 crown 不与地面邻块算贴建；
       shed_side   单坡低侧朝离主导块远的一端（主导块自己单坡时朝没有邻块的一端，都有或都没有则朝右）；
       shed_cap    单坡高压边不高于贴建邻块的墙顶（`block.eave_height`）——再高就穿邻块屋面。
 """
@@ -29,6 +35,8 @@ from mathutils import Matrix
 import attach
 import block
 import buildings as B
+import placement
+import porch
 import shells as S
 from shell_materials import SHELL_MATERIALS
 from tiers import tier_for
@@ -41,18 +49,12 @@ def card_name(material, recipe, variant, width_cells, opening):
     return "shell_%s_c_%s_v%d_w%d_%s" % (material, recipe, int(variant), int(width_cells), opening)
 
 
-def _street_rows(comp):
-    """摆放表的临街排列（x0 升序）；出现临街排以外或 abut 以外的块就抛 NotImplementedError。"""
+def _placement_rows(comp):
+    """摆放表的全部行（原位；施工次序另由 `placement.construction_order` 排）。"""
     rows = list(comp["blocks"])
     if not rows:
         raise ValueError("build_composition：摆放表是空的")
-    for row in rows:
-        if row.get("row", 0) != 0 or row.get("rel") != "abut":
-            raise NotImplementedError(
-                "build_composition 目前只接临街排的 abut 块：块 index=%s row=%s rel=%s"
-                "（attach / front / crown / recess 由公建批次接）"
-                % (row["block"]["index"], row.get("row"), row.get("rel")))
-    return sorted(rows, key=lambda r: r["x0"])
+    return rows
 
 
 def _placement_facts(rows):
@@ -62,10 +64,10 @@ def _placement_facts(rows):
         raise ValueError("build_composition：摆放表里没有 role=='main' 的主导块")
     facts = dict((r["block"]["index"], {"closed": [], "shed_side": None, "shed_cap": None})
                  for r in rows)
-    # 贴建：相邻两块零缝相接时，缝的两侧各记一个贴建侧
-    for a, b in zip(rows, rows[1:]):
-        if a["x0"] + a["w"] != b["x0"]:
-            continue
+    # 贴建：同排同层、x 零缝相接的两块互为贴建侧。分组与配对走 `placement.zero_seam_pairs`
+    # ——crown 块随宿主落在 row 0、x0 在宿主内部，直接拿摆放表的输出序取相邻项会把宿主与
+    # 右侧 abut 翼楼这对真正的共墙隔开。
+    for a, b in placement.zero_seam_pairs(rows):
         facts[a["block"]["index"]]["closed"].append("right")
         facts[b["block"]["index"]]["closed"].append("left")
     for r in rows:
@@ -145,7 +147,7 @@ def build_composition(comp, recipe=None, variant=0):
     `comp` = `compose.compose(recipe, variant)` 的返回值 `{blocks, frontage, parts}`；组合器的返回值
     不带配方名与变体号，卡名要用，所以经 `recipe`（配方 dict 或配方名）、`variant` 传进来。
     开口后缀取配方的 `opening`，没给按 door_win。"""
-    rows = _street_rows(comp)
+    rows = _placement_rows(comp)
     facts = _placement_facts(rows)
     main = next(r for r in rows if r["block"].get("role") == "main")
     if isinstance(recipe, dict):
@@ -155,39 +157,47 @@ def build_composition(comp, recipe=None, variant=0):
     mat = main["block"]["material"]
     frontage = int(comp["frontage"])
     card = card_name(mat, name, variant, frontage, opening)
-    D_main = tier_for(main["block"]["width"], main["block"]["bays"])["D"]
 
-    objs, built = [], []
+    objs, by_index = [], {}
     try:
-        for r in rows:
+        # 宿主先行：左翼楼在摆放表里排在主导块之前，但它的宿主是主导块
+        for r in placement.construction_order(rows):
             blk = r["block"]
             m = SHELL_MATERIALS[blk["material"]]
             fact = facts[blk["index"]]
+            role = blk.get("role", "main")
             spec = {
                 "name": "%s_b%d" % (card, blk["index"]),
                 "material": blk["material"],
-                "width_cells": int(blk["width"]), "bays": int(blk["bays"]),
+                # 块宽取摆放表的 w（front 块 = 宿主一个开间宽），不取配方块自己的 width
+                "width_cells": int(r["w"]), "bays": int(blk["bays"]),
                 "storeys": int(blk["storeys"]), "ground": list(blk["ground"]),
                 "upper": blk.get("upper") or ("alternate" if m["win_layout"] == "stone"
                                               else "per_bay"),
-                "roof": blk.get("roof", "eave"), "role": blk.get("role", "main"),
+                "roof": blk.get("roof", "eave"), "role": role,
                 "closed": tuple(fact["closed"]),
             }
             if fact["shed_side"] is not None:
                 spec["shed_side"] = fact["shed_side"]
                 spec["shed_cap"] = fact["shed_cap"]
-            ob, bs = block.build_block(spec, m, tier_for(blk["width"], blk["bays"]),
-                                       chimney=False)
-            dx = (r["x0"] + r["w"] / 2.0) * CELL
-            dy = -(D_main - bs["D"]) / 2.0      # 前墙外皮对齐到主导块的前墙外皮
-            ob.data.transform(Matrix.Translation((dx, dy, 0.0)))
+            # 先按摆放表算出本块的平移量（宿主已在上文落位），再出几何——换算抛错时不留孤儿对象
+            dx, dy, dz = placement.placement_of(r, by_index)
+            tier = tier_for(r["w"], blk["bays"])
+            if role == "porch":
+                ob, bs = porch.build_porch(spec, m, tier)   # 柱廊门厅：不现实墙
+            else:
+                ob, bs = block.build_block(spec, m, tier, chimney=False)
+            ob.data.transform(Matrix.Translation((dx, dy, dz)))
             objs.append(ob)
-            built.append({"index": blk["index"], "spec": bs, "dx": dx, "dy": dy,
-                          "closed": tuple(fact["closed"]), "shed_side": fact["shed_side"],
-                          "x0": r["x0"], "w": r["w"]})   # shed_side：部件挂单坡屋顶算坡面用
+            by_index[blk["index"]] = {
+                "index": blk["index"], "spec": bs, "dx": dx, "dy": dy, "dz": dz,
+                "closed": tuple(fact["closed"]), "shed_side": fact["shed_side"],
+                "x0": r["x0"], "w": r["w"],
+            }   # shed_side：部件挂单坡屋顶算坡面用；dz：挂在 crown 上的部件抬到塔顶
     except Exception:
         _drop(objs)                            # 施工失败：已经出了的块对象清掉，不留半栋
         raise
+    built = [by_index[r["block"]["index"]] for r in rows]   # 输出序 = 摆放表序（spec / cards.json 读）
 
     # 部件：独立 Builder 出成一个对象，坐标已是组合坐标（不再平移），随 _join 并进本栋
     parts = []
@@ -217,7 +227,7 @@ def build_composition(comp, recipe=None, variant=0):
         "blocks": [{"material": r["block"]["material"], "floors": int(r["block"]["storeys"]),
                     "bays": int(r["block"]["bays"]), "x0": r["x0"], "w": r["w"], "rel": r["rel"]}
                    for r in rows],
-        # 逐块的实做事实与平移量：部件挂载按挂点表施工时用（坐标 = 块内坐标 + dx / dy）
+        # 逐块的实做事实与平移量：部件挂载按挂点表施工时用（坐标 = 块内坐标 + dx / dy / dz）
         "built": built,
         # 部件实做表（挂点表原样 + 每项实做后的坐标 / 没画的原因，见 `attach.plan`）
         "parts": parts,

@@ -71,7 +71,7 @@ export class TownScene implements ScenePort {
   /** 名字牌的不透明度：收起与放出来都走约 0.15 秒的淡变，不闪 */
   private labelAlpha = 1;
 
-  constructor(container: HTMLElement, w: number, h: number) {
+  constructor(container: HTMLElement | null, w: number, h: number) {
     this.surface = createSurface(container, w, h);
     this.cam = new TownCamera(w, h);
     this.painter = {

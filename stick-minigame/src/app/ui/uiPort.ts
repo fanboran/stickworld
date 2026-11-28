@@ -7,7 +7,8 @@ import type { UiPort, SheetModel } from '../ports';
 import type { EventSurface } from '../shell';
 import type { Bridge } from '../shell';
 import type { HudModel, OfflineReport } from '@/view/contracts';
-import { mountUi, type Ui, type SafeInsets } from '@/ui/index';
+import { mountUi, Ui, type SafeInsets } from '@/ui/index';
+import { setIconCanvasFactory, setIconLoader, type IconCanvasFactory, type IconLoader } from '@/ui/draw/icons';
 import { drawBanner, drawOffline, drawSettings, type Banner } from './overlays';
 import { drawOrgPage, drawWarehousePage } from './pages';
 import { drawSheet } from './sheets';
@@ -40,6 +41,9 @@ export class TownUi implements UiPort {
   readonly events: EventSurface;
   bridge: Bridge | null = null;
 
+  /** 每帧自己清屏。小游戏端与场景共用一块画布，场景先清过了，置 false */
+  private clearFrame = true;
+
   private time = 0;
   private tab: TabId = 'town';
   /** 还在画着的抽屉（关掉的动画走完才丢）与它此刻开没开 */
@@ -62,6 +66,31 @@ export class TownUi implements UiPort {
     this.ui = view.ui;
     this.state.hintUntil = HINT_SECONDS;
     this.events = this.localSurface(view.canvas);
+  }
+
+  /** 小游戏端装配：给一块现成的画布（与场景共用），不接 DOM 事件——触点由外壳的 touch() 喂进来。
+      图标加载器与离屏画布工厂由平台注入（wx.createImage / wx.createCanvas）。 */
+  static mountCanvas(
+    canvas: HTMLCanvasElement,
+    o: { w: number; h: number; dpr: number; safe: SafeInsets; makeCanvas: IconCanvasFactory; loadImage: IconLoader },
+  ): TownUi {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('拿不到 2D 画布上下文');
+    ctx.imageSmoothingQuality = 'high';
+    const ui = new Ui({
+      ctx,
+      w: o.w,
+      h: o.h,
+      dpr: o.dpr,
+      safe: o.safe,
+      makeCanvas: (w, h) => o.makeCanvas(w, h)?.ctx ?? null,
+    });
+    setIconCanvasFactory(o.makeCanvas);
+    setIconLoader(o.loadImage);
+    const view: UiView = { canvas, ui, dispose: () => {} };
+    const t = new TownUi(view);
+    t.clearFrame = false;
+    return t;
   }
 
   /** 浏览器里建：界面画布浮在场景画布之上（两块都绝对定位叠在舞台里） */
@@ -100,6 +129,23 @@ export class TownUi implements UiPort {
     return this.ui.debugHitsAt(x, y).some(id => !id.endsWith('/lp'));
   }
 
+  /** 小游戏端的触点：外壳判定归界面后喂到控件库 */
+  pointerDown(id: number, x: number, y: number): void {
+    this.ui.pointerDown(id, x, y, 'touch');
+  }
+
+  pointerMove(id: number, x: number, y: number): void {
+    this.ui.pointerMove(id, x, y);
+  }
+
+  pointerUp(id: number, x: number, y: number): void {
+    this.ui.pointerUp(id, x, y);
+  }
+
+  pointerCancel(id: number): void {
+    this.ui.pointerCancel(id);
+  }
+
   celebrate(title: string, blurb: string): void {
     this.banners.push({ title, blurb, at: this.time });
   }
@@ -112,7 +158,7 @@ export class TownUi implements UiPort {
     const c = this.view.canvas;
     const ctx = ui.ctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, c.width, c.height);
+    if (this.clearFrame) ctx.clearRect(0, 0, c.width, c.height);
     ui.begin(this.time);
     // 开合记账：外壳给了面板就开；外壳收走后还得画到滑下去的动画走完
     if (sheet?.kind === 'offline') {

@@ -6,6 +6,7 @@ import { BUILDING_IDS, ITEM_IDS, resOf, type TabId } from '@/core';
 import type { Platform } from '@/platform/types';
 import { webPlatform } from '@/platform/web';
 import type { SafeInsets } from '@/ui/core/frame';
+import type { IconCanvasFactory, IconLoader } from '@/ui/draw/icons';
 import { Game } from './game';
 import type { Frames } from './ports';
 import { Shell, browserFrames } from './shell';
@@ -21,6 +22,13 @@ export interface BootOpts {
   frames?: Frames | null;
   /** 平台层：缺省浏览器（存档在 localStorage）。演示与测试传自己的 */
   platform?: Platform;
+  /** 小游戏端：主画布由平台给，场景与界面共用这一块（不建 DOM 画布） */
+  canvas?: HTMLCanvasElement;
+  /** 小游戏端：后台缓冲像素比（缺省由画布底座读 window） */
+  dpr?: number;
+  /** 小游戏端：图标离屏画布与图片加载器（wx.createCanvas / wx.createImage） */
+  makeCanvas?: IconCanvasFactory;
+  loadImage?: IconLoader;
 }
 
 /** 现状一眼：自动化验收与演示钩子读它，不碰内部结构 */
@@ -69,11 +77,20 @@ export interface GameHandle {
 const round1 = (v: number): number => Math.round(v * 10) / 10;
 
 /** 装配并启动。存档读得出来就接着上回的局，离线补算的报告先摆成开场面板 */
-export function bootGame(root: HTMLElement, o: BootOpts): GameHandle {
+export function bootGame(root: HTMLElement | null, o: BootOpts): GameHandle {
   const platform = o.platform ?? webPlatform();
   const { game, offline } = Game.load(platform);
-  const scene = new TownScene(root, o.w, o.h);
-  const ui = TownUi.mount(root, o.w, o.h, o.safe);
+  const scene = new TownScene(o.canvas ? null : root, o.w, o.h);
+  const ui = o.canvas && o.dpr && o.makeCanvas && o.loadImage
+    ? TownUi.mountCanvas(o.canvas, {
+      w: o.w,
+      h: o.h,
+      dpr: o.dpr,
+      safe: o.safe ?? { top: 0, right: 0, bottom: 0, left: 0 },
+      makeCanvas: o.makeCanvas,
+      loadImage: o.loadImage,
+    })
+    : TownUi.mount(root as HTMLElement, o.w, o.h, o.safe);
   const frames = o.frames === undefined ? browserFrames : o.frames;
   const shell = new Shell({ platform, game, scene, ui }, ui.events, offline ? { kind: 'offline', report: offline } : null, frames);
   ui.bind(shell.bridge);

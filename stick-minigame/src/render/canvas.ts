@@ -6,6 +6,14 @@
 
 export const MINIGAME_MAX_DPR = 2;
 
+/** 平台注入的屏幕像素比：小游戏端没有 window，在启动前由平台层给 */
+let deviceDpr = 0;
+export function setDeviceDpr(d: number): void {
+  deviceDpr = Number.isFinite(d) && d > 0 ? d : 0;
+}
+/** 实际用的像素比：平台给的优先，否则读浏览器的；封顶 2（低端机与内存） */
+const dprOf = (): number => Math.min(MINIGAME_MAX_DPR, deviceDpr || (typeof window === "undefined" ? 1 : window.devicePixelRatio || 1));
+
 /** 上层看到的一块画布：尺寸恒为逻辑像素 */
 export interface Surface {
   canvas: HTMLCanvasElement;
@@ -49,7 +57,7 @@ export function setCanvasFactory(f: CanvasFactory | null): void {
 }
 
 /** 离屏画布的像素比：缓存图不必追到 3 倍，封顶 2——内存与重绘成本都省一半 */
-export const offscreenDpr = (): number => Math.min(MINIGAME_MAX_DPR, typeof window === "undefined" ? 1 : window.devicePixelRatio || 1);
+export const offscreenDpr = (): number => dprOf();
 
 export interface Offscreen {
   canvas: HTMLCanvasElement;
@@ -82,10 +90,11 @@ export function clearOffscreen(o: Offscreen): void {
   o.ctx.setTransform(o.canvas.width / o.w, 0, 0, o.canvas.height / o.h, 0, 0);
 }
 
-/** 在 container 里建主画布并返回 Surface。resize 时改后备缓冲尺寸，上层只管逻辑尺寸 */
-export function createSurface(container: HTMLElement, w: number, h: number): Surface {
-  const dpr = Math.min(MINIGAME_MAX_DPR, typeof window === "undefined" ? 1 : window.devicePixelRatio || 1);
-  const canvas = factory.main(container, w, h, dpr);
+/** 在 container 里建主画布并返回 Surface。resize 时改后备缓冲尺寸，上层只管逻辑尺寸。
+    小游戏端的主画布由平台给，container 传 null 即可（工厂不看它） */
+export function createSurface(container: HTMLElement | null, w: number, h: number): Surface {
+  const dpr = dprOf();
+  const canvas = factory.main(container as HTMLElement, w, h, dpr);
   const s: Surface = { canvas, ctx: canvas.getContext("2d")!, w, h, dpr };
   applySize(s, w, h);
   return s;

@@ -69,6 +69,8 @@ export class Shell {
   private last = 0;
   private running = false;
   private bound: { type: string; fn: (e: never) => void; capture: boolean }[] = [];
+  /** 每根触点按下时归谁：true＝界面，false＝场景。小游戏端没有 DOM，用这张表续上 move/up */
+  private touchOn = new Map<number, boolean>();
   /** 最近一帧的城镇视图（点产地时查它） */
   private lastView: TownView | null = null;
 
@@ -125,6 +127,33 @@ export class Shell {
   resize(w: number, h: number): void {
     this.parts.scene.resize(w, h);
     this.parts.ui.resize(w, h);
+  }
+
+  /** 平台直接喂触点（小游戏没有 DOM）：按下时按界面的命中表分家，之后这根手指一直跟着原来的归属 */
+  touch(kind: 'down' | 'move' | 'up' | 'cancel', id: number, x: number, y: number, t = 0): void {
+    const ui = this.parts.ui;
+    if (kind === 'down') {
+      const onUi = ui.hitTest(x, y);
+      this.touchOn.set(id, onUi);
+      if (onUi) ui.pointerDown?.(id, x, y);
+      else this.gestures.down(id, x, y, t);
+      return;
+    }
+    const onUi = this.touchOn.get(id) ?? false;
+    if (kind === 'move') {
+      if (onUi) ui.pointerMove?.(id, x, y);
+      else if (this.gestures.has(id)) this.gestures.move(id, x, y);
+      return;
+    }
+    if (kind === 'up') {
+      if (onUi) ui.pointerUp?.(id, x, y);
+      else if (this.gestures.has(id)) this.gestures.up(id, x, y, t);
+      this.touchOn.delete(id);
+      return;
+    }
+    if (onUi) ui.pointerCancel?.(id);
+    else if (this.gestures.has(id)) this.gestures.cancel(id);
+    this.touchOn.delete(id);
   }
 
   /** 启动：每帧一拍 */

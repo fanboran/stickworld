@@ -11,7 +11,7 @@
 
 核心经营模拟层（`src/core/`）已实装并有测试守着：十个人的落脚点，只靠玩家指令，能自举到第一把铁剑，之后挂机数千时账目与结构不坏。
 
-表现层已落位，Web 端可玩：`npm run dev` 开页面即进游戏——城镇街景、主界面、建筑/建造/组织/仓库/设置各面板；照着"下一步"点，从落脚点到第一把铁剑约七分钟（×1 速），之后"下一枚图章"接着指路。小游戏平台入口、军备与出征、地图、音频未接；图标已换成 Q 版新成品（小游戏用到的母题；其余母题由 3D 建模子代理在做）。进度见交接档。
+表现层已落位，Web 端可玩：`npm run dev` 开页面即进游戏——城镇街景、主界面、建筑/建造/组织/仓库/设置各面板；照着"下一步"点，从落脚点到第一把铁剑约七分钟（×1 速），之后"下一枚图章"接着指路。微信小游戏入口与打包链已接（`npm run build:wx` 出 `dist-wx/`，微信开发者工具直接导入）；军备与出征、地图、音乐未接。图标是 Q 版重置版（创始人逐枚取舍过）。进度见交接档。
 
 ## 常用命令
 
@@ -22,8 +22,10 @@ npm test              # vitest run（核心层纯 Node 环境）
 npm run test:watch
 npm run test:dev      # 开发工装（tests/dev/，不进正式测试集）：战斗对照实验、节奏追踪
 npm run dev           # vite 开发服务器（Web 端调试）；?demo=<名> 开演示页，不带参数进正式游戏
-npm run build         # 类型检查 + vite build
+npm run build         # 类型检查 + vite build（Web）
+npm run build:wx      # 打微信小游戏包 → dist-wx/（AppID 读 wx.config.json；见 wx.config.example.json）
 node scripts/probe.mjs --demo app/game --file scripts/probes/tour.js --out temp/shots/tour   # 核心循环巡检：整组截图 + 时间线
+node scripts/probe.mjs --demo wx --file temp/dbg/wx.js --out temp/dbg/wx                  # 小游戏装配验收（wx 假体、单画布、胶囊让位、触点分家）
 ```
 
 ## 目录
@@ -43,11 +45,12 @@ src/render/        Canvas 渲染底座、火柴人骨架、手绘线条
 src/ui/            自绘控件库：core 内核 → draw → widgets → layout
 src/view/          视图模型：由核心状态派生的只读模型（城镇视图、界面模型、各面板模型）
 src/app/           游戏控制器、外壳、场景适配器（scene/）、界面适配器（ui/）、启动装配、演示页
-src/platform/      平台层：存储、震动、广告、时钟（现只有 Web 实现）
+src/platform/      平台层：存储、震动、音效、广告、时钟（Web 与微信小游戏两份实现）
+src/wx/            微信小游戏入口：装配（start.ts）、全局入口（main.ts）、浏览器假体（shim.ts）
 tests/             测试（node 环境）
   helpers/           脚本机器人、黄金路径脚本、假画布、假平台
   dev/               开发工装：战斗对照实验、节奏追踪
-scripts/          开发工装：截图工位、页内探针、控件库自检、巡检脚本（probes/）
+scripts/          开发工装：截图工位、页内探针、控件库自检、巡检脚本（probes/）、小游戏打包（build-wx.mjs）
 temp/             渲染产物/实验输出（gitignored）
 ```
 
@@ -65,6 +68,7 @@ temp/             渲染产物/实验输出（gitignored）
 - `tests/bootstrap.test.ts`——**黄金路径**：自举到第一把铁剑。失败时输出场地快照与里程碑时间线。
 - `tests/guide.test.ts` / `tests/construction.test.ts`——开局引导可玩性、施工优先与两条节奏下界。
 - `tests/ui.test.ts` / `tests/scene.test.ts` / `tests/townCamera.test.ts`——无头界面与场景：假画布上点真实控件走通开局；点选、跟人、缩放锚点；镜头规则。
+- `tests/help.test.ts`——搭把手：一下 3%、每单上限三成、缺料/没人帮不上、旧档补零。
 - `tests/soak.test.ts`——自举后挂机数千时，逐段验不变量。
 - `tests/dev/pacingTrace.test.ts`——节奏追踪：每一时花在什么上、最长的空等（`npm run test:dev`）。
 - `tests/helpers/bot.ts`——脚本机器人：只会发玩家指令。岗位表一条＝一个座位，表序即优先级。

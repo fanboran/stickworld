@@ -53,5 +53,10 @@ export interface UiPort {
   setTab(id: HudModel['tabs'][number]['id']): void;
   /** 里程碑横幅 */
   celebrate(title: string, blurb: string): void;
+  /** 平台直接喂触点（小游戏没有 DOM）：外壳的 touch() 判定归界面后调这里 */
+  pointerDown?(id: number, x: number, y: number): void;
+  pointerMove?(id: number, x: number, y: number): void;
+  pointerUp?(id: number, x: number, y: number): void;
+  pointerCancel?(id: number): void;
   dispose(): void;
 }

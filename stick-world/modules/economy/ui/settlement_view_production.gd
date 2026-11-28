@@ -49,31 +49,33 @@ static func _gather(panel, parent: VBoxContainer) -> void:
 	card.add_child(box)
 	var head := StickKit.row(box, 12)
 	TypeFace.label(head, "采集三线", TypeFace.Kind.CARD, Color.TRANSPARENT, "Title")
-	TypeFace.label(head, "产出进场地堆待运——仓库收货政策开着才回运（拉动制）", TypeFace.Kind.AUX)
+	TypeFace.note(head, "产出进场地堆待运——仓库收货政策开着才回运（拉动制）", Color.TRANSPARENT, "Note")
+	var lines := VBoxContainer.new()
+	lines.name = "GatherLines"
+	box.add_child(lines)
 	for line in TERRAIN_LINES:
 		var terrain := String(line[0])
 		var gid := String(line[1])
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		row.name = "Gather_" + terrain
-		box.add_child(row)
+		# 采集行：一条线一行，行高取清单行下限 ROW_H；芯片（24）与收货钮（30）在行内居中
+		var row := TypeFace.row(lines, "Gather_" + terrain)
 		var tag := Chip.new("%s线 · %s" % [terrain, CityModel.DB.goods_name(gid)], StickTokens.TEXT)
 		tag.custom_minimum_size.x = TAG_W
-		row.add_child(tag)
+		row.add_child(TypeFace.mid(tag))
 		var heap := Chip.new("", StickTokens.TEXT)
 		heap.name = "Heap"
 		heap.tooltip_text = "场地堆：三线产出先堆在产地，搬运工按收货政策拉回仓库" \
 				if terrain != "矿洞" else "矿洞是卫星城，堆容有限（40 + 80×卫星仓 + 20×支护 + 10×排水）；堆满停采"
-		row.add_child(heap)
+		row.add_child(TypeFace.mid(heap))
 		var staff := Chip.new("", StickTokens.TEXT)
 		staff.name = "Staff"
-		row.add_child(staff)
+		row.add_child(TypeFace.mid(staff))
 		var opened := bool(api.get_intake().get(gid, false))
 		var toggle := TypeFace.button(row, "收货：开" if opened else "收货：不收", func() -> void:
 			api.set_intake(gid, not bool(api.get_intake().get(gid, false)))
 			panel.request_refresh(), StickKit.ButtonKind.ACCENT if opened else StickKit.ButtonKind.NORMAL)
 		toggle.name = "Intake_" + terrain
 		toggle.custom_minimum_size.x = TOGGLE_W
+		TypeFace.mid(toggle)
 		toggle.tooltip_text = "开＝搬运工把这条线的场地堆拉回仓库；关＝继续堆产地（树林/耕地无上限）"
 		panel.bind(func() -> void:
 			var amount := float(api.get_buffers().get("%s|%s" % [terrain, gid], 0.0))

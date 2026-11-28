@@ -648,10 +648,11 @@ def layout_composed():
                     "build_materials": spec["build_materials"],
                     "max_floors": spec["max_floors"],
                     "joint": spec["joint"],
-                    # 组合卡多带的（装配器设计 §五）：配方 / 变体号 / 逐块摆放
+                    # 组合卡多带的（装配器设计 §五）：配方 / 变体号 / 逐块摆放 / 部件实做表
                     "recipe": spec["recipe"],
                     "variant": spec["variant"],
                     "blocks": spec["blocks"],
+                    "parts": spec["parts"],
                 },
                 "origin": Vector((bx, 0.0, 0.0)),
             })

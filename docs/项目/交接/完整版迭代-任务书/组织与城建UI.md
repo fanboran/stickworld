@@ -21,8 +21,6 @@
   `8eaf2ddf` / `635b52c4`）：七个套件全绿，棘轮与依赖审计 PASS。改后五视图图在 `F:\VSCode\stickworld\.temp\org-civic\temp\shots_org\`，
   改前图在 `…\temp\shots_org_before\`，改前 / 改后对照图在 `…\temp\shots_org_compare\`。回执见
   [五线回执-组织与城建UI](../五线回执-组织与城建UI.md)。
-- 观感遗留：建造页的街景条上每栋楼只有几十像素宽、点不中，面板下方约四成留白，「这一页怎么用」是整段文字；
-  没有「现有建筑为什么有 / 下一步能建什么」的清单。
 - **O4 施工与筹建的时间预期已完成并提交**（`0b7752a1`）：施工估算与真推进共用同一单步函数
   （`sim_construction_eta.gd`），`api.build_eta` 给折合小时（-1 推不动 / -2 排队）；队列条总进度旁、
   街带工地块、筹建读条的悬停都带预期。第八个套件 `test_settlement_eta` 6 条 23 断言；八个套件全绿、
@@ -31,11 +29,23 @@
 - **面板现行排印口径**（后续任务照此，`tests/unit/test_settlement_ui_tokens.gd` 逐页守着）：字号阶梯 = 全局 Token 四档
   （面板 1560×880）；清单行取 `ROW_H`、行内成员垂直居中（`settlement_type.gd` 的 `row` / `mid` / `cell`）；放不下写一句话
   要点、整句在悬停，面板内不裁字不出省略号；按钮文案任命 / 撤下（在编槽行内操作位写「调配」）；
-  `tests/dev/org_civic_shots.gd` 按节点名驱动（`Card_house` / `CityStrip` / `FloorOpen` / `FloorGo` 等），改名要同步。
+  `tests/dev/org_civic_shots.gd` 按节点名驱动（楼行 `Bld_<类型>_<座次>`、清单行 `Next_<动作>_<类型>`、扩建位 `Anchor_左` / `Anchor_右`、`CityStrip` / `FloorOpen` / `FloorGo` 等），改名要同步。
 
 ## 任务
 
-### O2【强】建造页重做成「现在有什么 → 下一步建什么」
+### O2【强】建造页重做成「现在有什么 → 下一步建什么」（**已完成**，并入 main `c43b3936`）
+
+**落地事实**（回执核实）：四块各自成笔——`2a608530` 街景条、`1f82d71d` 左栏、`482da910` 右栏、`7bd40900` 收尾，另有 `7b588d15` 表文案、`2c365ff4` 文档。
+
+- 街景条：定宽楼块 116 像素（名行放得进块面），楼名写在顶层匾位，材质与层数在块下；停摆的楼红名并写原因，歇线是淡字；两端常驻扩建位；楼多放不下走横向滚动（滚轮横滚、滚动位置记在面板 meta、首开滚到市政厅居中）。文件 `settlement_city_strip.gd` / `settlement_city_block.gd` / `settlement_city_anchor.gd` / `settlement_city_status.gd`。
+- 左栏「现有建筑」表（`settlement_city_table.gd` + `settlement_city_row.gd`）：楼名 / 为什么有（所驻组织的设施、村民居住、聚落公产、空置）/ 现状 / 可扩建，行序＝街序，点行开详情。「谁建的」经济状态里没有记录，留空不编。
+- 右栏「下一步能建」（`settlement_build_menu.gd` 重写 + 行模型 `settlement_next_rows.gd`）：行序固定；新楼按建筑表序；加层并成一行（按钮落到街序上第一座办得动的楼）；软装一型一行。办得动给「建 / 装」，办不动的整行置灰并在行里写缺什么，料单与工序链进悬停。候选卡 `settlement_build_card.gd` 与「这一页怎么用」导览卡删除。
+- 建筑详情题下一行状态（停摆写整句原因）；ESC 逐级退：收扩建位 → 收加层明细 → 收建筑详情 → 关面板。
+- 合规单测 `test_settlement_ui_tokens` 加到 11 条 234 断言（楼块宽 ≥ 110、底部留白 ≤ 8%、停摆楼详情题下原因、下一步清单的置灰与按钮）；点击链在 `tests/dev/org_civic_shots.tscn`，14 条。
+- 图：`F:/VSCode/stickworld/.temp/org-civic/temp/shots_org/`（五视图、改前改后对照、街景条 / 左栏 / 右栏三张局部放大）；改前基线在同目录的 `shots_org_before_o2/`。
+- 留给后面的：真机键盘 ESC 未验证（O6a）；预置类型的候选该进 API 候选表（面板自己补了仓库一行，O6b）；置灰行的红字原因跟着变暗（O6b）。
+
+以下为派单时的任务书原文，留作依据：
 
 目标结构（自上而下）：
 
@@ -126,20 +136,87 @@
 **收尾**：提交 `feat(economy): 施工与筹建的时间预期`；回执追加 `docs/项目/交接/五线回执-组织与城建UI.md`；
 [聚落经济内核](../../../技术/架构/数据与契约/聚落经济内核.md)补估算函数一段。
 
-### O5【中】室内产线视图 → O6【中】操作反馈（**范围待 O3 定稿出图后按图定**）
+### O5【中】剖视图：设备态、未建层虚影、点设备直达工序（O4 之后；组织工位）
 
-读码核实的现状：这两项的主体也已经在——
+**现状（主协调按 O2 定稿图与代码核实）**：建筑详情（`settlement_building_detail.gd`）的剖视图是 `settlement_cutaway.gd` 单控件自绘——逐层内构格 +
+软装设备块 + 工位人点；布局与工序态都在视图模型 `settlement_city_model.gd`（`cutaway_layout` / `work_dots` / `step_state` / `step_state_color`：
+running / no_worker / no_input / target …）。定稿图 `F:/VSCode/stickworld/.temp/org-civic/stick-world/temp/org-civic/08d_stalled_detail.png` 上两处问题：
 
-- 室内产线：街带上点建筑块 → 建筑详情（`settlement_building_detail.gd`）= 剖视图 + 软装逐座装拆 + 加层六环节 + 产线配置（所驻组织的
-  逐道工序行，与生产页同一张厂卡 `settlement_line_rows.gd`，每道工序带「运转中 / 缺原料 / 槽位空置…」的态）；剖视图里工序岗的人点
-  站到他的设备格上（`settlement_city_model.gd::work_dots`）。
-- 操作反馈：`settlement_panel.gd::notify(text, kind)` 在页签条右端出一条自动淡去的行内提示（全模块 8 处调用，**全是拒因 / 警示**）；
-  页签角标报各页要紧数（停摆 / 堵 / 缺料缺工红、新呈报琥珀、在办施工中性）；api 有 `organization_ready / building_completed /
-  production_stalled` 等差分信号。
+1. 停摆的楼（锻造坊缺原料）点开详情，剖视图里的熔炉 / 铁砧 / 水槽 与正常运转的楼画得一模一样——哪台设备停了，要往下滚到「产线配置」逐行看才知道。
+2. 只建了 1 / 3 层的楼，剖视图只画地面层一行，下面约 500 像素是空的——这栋楼还能长几层，图上没说。
 
-所以剩下的是打磨而不是新建：O5 = 剖视图上哪台设备停了一眼看不出、点设备格能不能跳到那道工序（以 O3 定稿图为准）；
-O6 = **成功**反馈（被改的那一行闪一下 + 一句结果）与提示里的直达入口（失败时点提示直接跳到能解决的地方）。
-O3 并入后主协调看五视图原尺寸图，把这两项按图改到文件级再派。
+**做什么**：
+
+1. **设备态上色**：`settlement_cutaway.gd::_draw` 里每个设备块按它所辖工序的态取色——运转＝现状；停（`no_worker / no_input / no_equip / no_art / wip_full`）
+   ＝设备块描红边、填充压暗；歇线（`target`）＝压暗不描红（是决策不是故障）。态与色只取 `settlement_city_model.step_state / step_state_color`，不另写判据。
+   悬停（`_get_tooltip`）在设备名与效果后面接一句态的文案。
+2. **点设备直达工序**：`_gui_input` 点中设备块 → 面板滚到右栏「产线配置」里这道工序的行并短促高亮（`settlement_panel.gd` 加 `focus_step(org_id, step_id)`，
+   与既有 `focus_building` 同一种做法：选中 + 滚动 + 高亮）。多台设备对应多道工序时按点中的设备归并，找得到几道就滚到第一道。
+3. **未建层虚影**：`_sync_size` 的行数取「已建层数」与「层数上限（`settlement_city_model.floor_cap`）」里较大的那个，已建之上的每层画成虚线空层，
+   层名列写「N 层 · 未建」；该座加层在办时这一层画成施工态（读 `settlement_city_model.floor_order_on`，写「加层施工 N%」）。
+   点虚影层＝滚到右栏「加层」那一段（`_floor`）。层数上限已满的楼不出虚影。
+
+**验收**：出图三张原尺寸（停摆楼的剖视图局部、1 / 3 层楼的详情整页、点设备后右栏滚到工序行并高亮的那一帧），回执贴完整 Windows 绝对路径；
+`tests/dev/org_civic_shots.tscn` 点击链加两条——「点停摆设备 → 产线配置滚到对应工序行并高亮」「点未建层虚影 → 右栏滚到加层」；
+单测 `tests/unit/test_settlement_cutaway.gd`（登记 batch_runner）：停摆设备的态色 = `step_state_color` 对应色、运转设备不描红；
+虚影层数 = 层数上限 − 已建层数，上限已满时 0 层。先红后绿 + 变异验证（把上色去掉必须红）。`ORG-CIVIC-EXIT` 行保持 `fails=0`；
+`python tools/file_size_ratchet.py` `[PASS]`。
+
+**收尾**：提交 `feat(economy): 剖视图设备态、未建层虚影、点设备直达工序`；回执追加 `docs/项目/交接/五线回执-组织与城建UI.md`；
+[聚落经济内核](../../../技术/架构/数据与契约/聚落经济内核.md)的建筑详情一段同步。
+
+### O6a【中】ESC 逐级退的真机验证（O4 之后；组织工位）
+
+**为什么要单独做**：O2 做了 ESC 逐级退（收扩建位 → 收加层明细 → 收建筑详情 → 关面板），但只在工装里把合成的 ESC 事件**直接投给面板的
+`_unhandled_input`** 验证过——带窗出图下正常投到视口的 ESC 事件在 `_input` 之后、进 GUI 之前就被收走了，谁收的没查明。
+真游戏里 ESC 会不会绕过逐级退直接关面板（或先关掉别的东西），现在是未知数。
+
+**已核实的落点**：基类 `modules/ui_global/scripts/stick_window.gd::_unhandled_input` 在可见时吃 ESC 并 `close()`；
+`settlement_panel.gd::_unhandled_input` 先调 `escape_handler`（建造页在 `settlement_view_city.gd` 里赋值），没消费才走基类；
+`modules/player_control/scripts/user_control_interface.gd::_input` 在「接管模式」下吃 ESC 退出接管（比 `_unhandled_input` 早）。
+
+**做什么**：
+
+1. 查明：起真 `GameRoot` 的场景里，ESC 从 `Input.parse_input_event` 进来后一路经过哪些节点、谁先消费（在候选节点临时加 `push_warning` 追踪，查完删掉）。
+   O2 工装里收走 ESC 的那个节点也查出来（`tests/dev/org_civic_shots.tscn` 用的 `ui_root.tscn` 一路）。
+2. 新集成套件 `tests/integration/test_settlement_esc.tscn`（照 `tests/integration/test_city_live.tscn` 起真 `GameRoot`，跑法带 `-- --fresh-start`）：
+   打开聚落面板 → 进建造页 → 开扩建位 / 开加层明细 / 开建筑详情，用 `Input.parse_input_event` 投 ESC，逐级断言面板的态
+   （先收扩建位、再收加层明细、再收建筑详情、最后关面板），并断言此前没有别的界面被关。
+3. 结论落码：若真游戏里 ESC 被更早的节点误收 → 修到逐级退成立（例如把建造页的逐级退前移到面板的 `_input` 并在消费后 `set_input_as_handled()`，
+   但必须守住「面板不可见时不吞 ESC」——`stick_window.gd` 头注写了这条：隐藏时吞 ESC 会把 GameRoot 暂停菜单的 ESC 吃掉）；
+   若接管模式的 ESC 优先退接管是正当优先级 → 写进注释与套件（接管中按 ESC 先退接管、再按才轮到面板）。
+
+**验收**：集成套件先红后绿原始输出 + 一处变异（把逐级退的某一级摘掉必须红）；`ORG-CIVIC-EXIT` 行不变；
+`bash tests/run_all.sh -Filter integration` 不新增失败、无 `SCRIPT ERROR:`；回执写明「ESC 在真游戏里经过哪几个节点、谁消费」。
+
+**收尾**：提交 `test(economy): ESC 逐级退的真机集成套件`（有修复则另起一笔 `fix`）；回执追加 `docs/项目/交接/五线回执-组织与城建UI.md`。
+
+### O6b【中】操作反馈：成功也说话、拒因能点过去（O5 之后；组织工位）
+
+**现状（主协调按 O2 定稿图与代码核实）**：
+
+- `settlement_panel.gd::notify(text, kind)` 的行内提示在页签条右端自动淡去；O2 之后「建」成功已提示一句（`settlement_build_menu.gd` 的 `"ok"`），
+  但任命 / 撤下 / 装 / 拆 / 开工成功都没有反馈，被改的那一行也不变样。
+- 右栏「下一步能建」里办不动的行整行置灰（不透明度 0.5），缺料的红字跟着变暗，一行小暗红字读着吃力
+  （定稿图 `F:/VSCode/stickworld/.temp/org-civic/temp/shots_org/o2_zoom_right_list.png`）。
+- `modules/economy/api.gd` 的 `get_build_candidates()` 不含预置类型，卫星区端只收仓库而候选表里没有它——面板自己补了一行。
+
+**做什么**：
+
+1. **成功反馈**：新子域助手 `settlement_flash.gd`（短促高亮：约 0.4 秒内一行底色从琥珀淡回原色，`Tween` 或 `_process` 自计时，不建新节点树）；
+   任命 / 撤下（`settlement_slot_row.gd`、`settlement_org_head.gd`）、装 / 拆（`settlement_building_detail.gd::_soft`）、开工
+   （`settlement_build_menu.gd`）成功后，被改的那一行闪一下，并 `panel.notify(一句结果, "ok")`（写做成的事，如「已任命 1 名木匠」）。失败路径的提示不变。
+2. **拒因能点过去**：右栏清单里置灰行的红字原因保持全亮（只暗名称与按钮位，不暗原因）；点带「缺 …」的行＝切到「物资」页
+   （`settlement_view_stock.gd`，缺什么在那里看库存与缺口）；点「未解锁：X」的行＝切到「组织」页并选中 X 对应的入口。
+3. **收尾小项**：`modules/economy/api.gd` 的 `get_build_candidates()` 补上预置类型（卫星区端只收仓库那张）；
+   `settlement_panel.gd` 里「扩建菜单」的过时注释改成现状。
+
+**验收**：出图三张原尺寸（任命成功那一行的闪光帧、置灰行红字全亮的右栏、点拒因跳到物资页），回执贴完整 Windows 绝对路径；
+`tests/unit/test_settlement_ui_tokens.gd` 加「置灰行的原因文字不透明度 = 1」一条（先红后绿）；点击链加「点缺料的行 → 切到物资页」；
+`ORG-CIVIC-EXIT` 行 `fails=0`；`python tools/file_size_ratchet.py` `[PASS]`；`python tools/audit_deps.py` 零环。
+
+**收尾**：提交 `feat(economy): 操作反馈——成功闪光与结果提示、拒因直达、候选表补预置类型`；回执追加
+`docs/项目/交接/五线回执-组织与城建UI.md`；[UI](../../../技术/架构/场景与战斗/UI.md) 的聚落面板一段同步。
 
 顺带一处皮肤合规：班组卡 `modules/formation/ui/squad_card.tscn` 的根节点是裸 `PanelContainer`（`squad_card.gd` 直接继承 `PanelContainer`），
 不是手绘面板——手绘控件族是全局唯一皮肤。做法：`squad_card.gd` 改为继承 `ui_global/scripts/sketch/sketch_panel.gd`，`_ready` 里先调

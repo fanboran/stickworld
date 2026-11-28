@@ -15,7 +15,8 @@ class_name L2MapRenderer
 ## 性能：全部几何加载时一次性三角剖分合并为 ArrayMesh，每帧零 CPU 剖分。
 ## 底面 = 风格化世界底图按世界坐标裁切出本地区 context 窗口（WorldStyle，三视图同一张）；
 ## 政治层开时政权 fill 只管陆地，海 / 湖透出底图水面，其上叠浮雕叠层——底面层编排在
-## map_style_base.gd。资源缺失时走本文件原有的海洋 / 旧底图 / 矢量回退链。
+## map_style_base.gd，政治层的建 / 撤 / LUT 订阅 / 重烘在 l2_map_renderer_political.gd。
+## 资源缺失时走本文件原有的海洋 / 旧底图 / 矢量回退链。
 
 enum DisplayMode { MODE_L1, MODE_CITY }
 
@@ -25,6 +26,9 @@ var _camera: MapCamera = null
 ## 底面层绘制件：风格化底图（按世界坐标裁切本地区 context 窗口）→ [政治层] 政权 fill →
 ## 浮雕叠层的次序编排，以及资源缺失时原有的底面链（map_style_base.gd）
 const _StyleBase := preload("res://modules/world_map/scripts/style/map_style_base.gd")
+
+## 政治层子域助手：建层 / 撤层 / LUT 订阅 / 重烘（static，第一参传宿主）
+const _Political := preload("res://modules/world_map/scripts/l2_map_renderer_political.gd")
 
 ## 政治层开关（读 MapModeManager 静态表；控制器在 layer_toggled 时调 set_layer_on 刷新）。
 ## 政治层开 = 政权着色路线（矢量 fill 优先 / mask 回退）；政治层关 = 地形底图路线。
@@ -79,7 +83,8 @@ var _neighbor_border_segs: Array = []    # 相邻地区分界线段（烘焙，�
 
 ## 政治模式着色层（R7/R9 mask 路线：政权 ID mask + PoliticalLut 查表 shader；
 ## 边界超分 S3 起为**回退路线**。mask 含海洋/湖泊/邻区底色保留码，垫底后本节点
-## 跳过 1/2/3 层，界线/河流/hover 照常画）
+## 跳过 1/2/3 层，界线/河流/hover 照常画）。建层 / 撤层 / LUT 订阅 / 重烘在
+## l2_map_renderer_political.gd，状态字段留在这里
 var _political_layer: Sprite2D = null
 
 ## 政治矢量 fill（边界超分 S3 主路线：共享弧拓扑 earcut 三角网，顶点色直烘
@@ -87,6 +92,10 @@ var _political_layer: Sprite2D = null
 ## （draw_mesh，先画=垫底；渲染怪癖记录见 L3 渲染器与 MapMeshBuilder 注）。
 ## LUT 改色走信号重烘顶点色。空数组 = mask 回退
 var _political_fill_meshes: Array = []
+
+## 矢量 fill 订阅的 LUT：顶点色直烘的是它的 RGB，改色靠它的 state_color_changed 重烘。
+## 持强引用（RefCounted 单例，随本渲染器存亡）
+var _political_lut: PoliticalLut = null
 
 ## 政治模式界线三级缓存：矢量路线（S3，弧源同源）= 国界 casing/主线 + 地区界长虚线
 ## + 自由城邦界短虚线，与 L3 同一语言同一几何源；mask 回退路线维持旧两级
@@ -104,11 +113,19 @@ var _political_borders_built := false
 var _label_layer: MapLabelLayer = null
 
 
+## 喂数据。换地区：先撤掉旧地区的政治层再按新地区重建——政治层跟着包走，否则进过
+## region_001 再进 region_002，画面上的政权色块还是 region_001 的（建层见旧层非空会早退）。
+## 同一地区再喂数据（同 region_id 的新数据对象）：静态几何与政治层不变，不重建；
+## 政治层不在位时才补建
 func set_data(data: L2WorldData) -> void:
+	var same_region: bool = _data != null and data != null \
+			and not data.region_id.is_empty() and _data.region_id == data.region_id
 	_data = data
-	_build_static_mesh()
-	_ensure_political_layer()
+	if not same_region:
+		_Political.teardown(self)
+		_build_static_mesh()
 	_political_borders_built = false
+	_Political.ensure(self)
 	_ensure_label_layer()
 	WorldStyle.ensure(_StyleBase.on_style_state.bind(self))
 	queue_redraw()
@@ -134,65 +151,9 @@ func set_camera(camera: MapCamera) -> void:
 	_camera = camera
 
 
-## 政治模式着色层（R7/R9）：贴图随包同步加载，LUT 全游戏共享一份
-## （PoliticalLut.shared_from_states 首调构建）——改 LUT 即 L2/L3/图例全换色。
-## 边界超分 S3：political_mesh 存在时优先矢量 fill（_draw 内 draw_mesh 直绘），
-## mask 降级为回退（数据缺失/低端机）。
-## ⚠️ fill 不用子节点（MeshInstance2D z=-1/show_behind_parent 在真实场景树实测
-## 均不渲染——canvas 排序怪癖）；draw_mesh 走本节点 _draw 管线，先画即垫底。
-func _ensure_political_layer() -> void:
-	if not _political_fill_meshes.is_empty() or _political_layer != null or _data == null:
-		return
-	var lut := PoliticalLut.shared_from_states(_data.states)
-	if lut == null:
-		return
-	var parts := _build_political_fill_parts(lut)
-	if not parts.is_empty():
-		_political_fill_meshes = parts
-		if not lut.state_color_changed.is_connected(_on_lut_color_changed):
-			lut.state_color_changed.connect(_on_lut_color_changed)
-		queue_redraw()
-		return
-	# mask 回退路线（S3 前的主路线，数据兼容保留）
-	if _data.political_id_texture == null:
-		return
-	var mat := ShaderMaterial.new()
-	mat.shader = PoliticalLut.COLORIZE_SHADER
-	mat.set_shader_parameter("id_mask", _data.political_id_texture)
-	mat.set_shader_parameter("lut", lut.texture)
-	_political_layer = Sprite2D.new()
-	_political_layer.texture = _data.political_id_texture
-	_political_layer.centered = false
-	_political_layer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_political_layer.material = mat
-	# z=-1（相对）：垫在本节点 _draw 的界线/河流/hover 之下
-	_political_layer.z_index = -1
-	_political_layer.visible = _political_on()
-	add_child(_political_layer)
-
-
-## 矢量 fill 三角网 → ArrayMesh（顶点色 R = lut code/255，运行时零几何计算：
-## 三角剖分已在生成端 earcut 完成；MapMeshBuilder 分块规避 canvas 65535 顶点限制）
-func _build_political_fill_parts(lut: PoliticalLut) -> Array:
-	var pm: Dictionary = _data.political_mesh
-	var verts: PackedVector2Array = pm.get("verts", PackedVector2Array())
-	var codes: PackedInt32Array = pm.get("code", PackedInt32Array())
-	var idx: PackedInt32Array = pm.get("idx", PackedInt32Array())
-	if verts.is_empty() or idx.is_empty() or codes.size() < verts.size():
-		return []
-	return MapMeshBuilder.build_political_fill_parts(verts, codes, idx, lut,
-			MapMeshBuilder.active_see_through_codes())
-
-
-## LUT 改色（PoliticalLut.set_state_color）→ 重烘 fill 顶点色（调试低频操作）
+## LUT 改色的信号落点（连接须挂在对象方法上）：重烘在 l2_map_renderer_political.gd
 func _on_lut_color_changed(_sid: String, _col: Color) -> void:
-	if _political_fill_meshes.is_empty() or _data == null:
-		return
-	var lut := PoliticalLut.shared_from_states(_data.states)
-	if lut == null:
-		return
-	MapMeshBuilder.rebake_colors(_political_fill_meshes, lut, MapMeshBuilder.active_see_through_codes())
-	queue_redraw()
+	_Political.rebake(self)
 
 
 ## 层开关变更（控制器在 layer_toggled / open() 时调用）：本渲染器只认政治层，
@@ -200,7 +161,7 @@ func _on_lut_color_changed(_sid: String, _col: Color) -> void:
 func set_layer_on(layer: int, on: bool) -> void:
 	if layer != MapModeManager.Layer.POLITICAL:
 		return
-	_ensure_political_layer()
+	_Political.ensure(self)
 	if _political_layer != null:
 		_political_layer.visible = on
 	queue_redraw()

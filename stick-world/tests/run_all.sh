@@ -74,6 +74,7 @@ INTEGRATION_SUITES=(
 	"tests/integration/test_strategic_map_p0.tscn"
 	"tests/integration/test_l3_strategic_map.tscn"
 	"tests/integration/test_l2_strategic_map.tscn"
+	"tests/integration/test_map_drill_down.tscn"
 	"tests/integration/test_strategic_map_ui.tscn"
 	"tests/integration/test_squad_travel.tscn"
 	"tests/integration/test_melee_combat.tscn"
@@ -213,6 +214,7 @@ affected_suites() {
 				picked["tests/integration/test_strategic_map_p0.tscn"]=1
 				picked["tests/integration/test_l2_strategic_map.tscn"]=1
 				picked["tests/integration/test_l3_strategic_map.tscn"]=1
+				picked["tests/integration/test_map_drill_down.tscn"]=1
 				picked["tests/integration/test_strategic_map_ui.tscn"]=1
 				picked["tests/integration/test_capture_pipeline.tscn"]=1
 				picked["tests/integration/test_occupation_sync.tscn"]=1 ;;

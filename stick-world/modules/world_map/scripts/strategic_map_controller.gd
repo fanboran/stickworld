@@ -90,7 +90,11 @@ var _mode_manager: MapModeManager = null
 ## 首次打开时设置初始视角（之后保留用户位置/缩放）
 var _view_initialized: bool = false
 
-## 是否从 L2 下钻进入（ESC 时返回 L2 而非关闭）
+## 下钻会话子域助手（开图 / ESC 返回 / 会话结束；static，第一参传宿主）
+const _Drill := preload("res://modules/world_map/scripts/strategic_map_controller_drill.gd")
+
+## 是否从 L2 下钻进入（下钻会话标记：open_l1 置真；ESC 返回 L2 或 close 关图时清假）。
+## 会话内 open() 不切回玩家所在省、ESC 发 back_requested 回 L2
 var _drill_from_l2: bool = false
 
 ## 玩家当前所在 L1 全局 label（默认出生；游戏内跨 L1 移动逻辑移动到其他 L1 时
@@ -236,15 +240,9 @@ func handle_escape() -> bool:
 	if _detail_panel != null and _detail_panel.is_open():
 		_detail_panel.close()
 		return true
-	if _drill_from_l2:
-		_drill_from_l2 = false
-		visible = false
-		if _hud != null:
-			_hud.visible = false
-		_set_overlay_visible(false)
-		back_requested.emit()
-	else:
-		close()
+	if _Drill.handle_escape(self):
+		return true
+	close()
 	return true
 
 
@@ -523,17 +521,9 @@ func _route_nodes(path: Array) -> PackedVector2Array:
 	return nodes
 
 
-## 打开指定老 L1 地图（L2 点击 L1 下钻）：加载数据 + 重置视角适配新 context。
-## 返回是否成功打开。
+## 打开指定老 L1 地图（L2 点击 L1 地块下钻）：逻辑在 strategic_map_controller_drill.gd
 func open_l1(l1_label: int) -> bool:
-	if api == null or not api.has_method("open_l1"):
-		return false
-	if not api.open_l1(l1_label):
-		return false
-	_drill_from_l2 = true
-	_view_initialized = false
-	open()
-	return true
+	return _Drill.open(self, l1_label)
 
 
 ## 游戏内移动逻辑：玩家移动到其他 L1 地块时调用，Tab 打开跟随显示该 L1
@@ -545,9 +535,10 @@ func set_player_l1(l1_label: int) -> void:
 ## 打开战略图（由接线方调用）
 ## 透明背景悬浮：地图内容显示在屏幕中央（场景图保持可见作背景）
 func open() -> void:
-	# Tab 打开跟随玩家当前所在 L1：下钻后数据可能是其他 L1，这里切回玩家所在 L1
-	# （已是则不动；切换了则重置视角适配新 context）
-	if api != null and api.has_method("ensure_player_l1"):
+	# Tab 打开跟随玩家当前所在 L1（箭头切省后关图重开也靠这里切回；已是则不动，切换了则
+	# 重置视角适配新 context）。下钻会话内例外——看的就是点中的那块地，切回就成了请求
+	# 地块 #5 打开的是 #69（会话结束处的切回见 strategic_map_controller_drill.gd）
+	if not _drill_from_l2 and api != null and api.has_method("ensure_player_l1"):
 		if api.ensure_player_l1(_player_l1_label):
 			_view_initialized = false
 	visible = true
@@ -732,6 +723,9 @@ func _on_layer_toggled(layer: int, on: bool) -> void:
 
 ## 关闭战略图（恢复场景图输入，由接线方/ESC 调用）
 func close() -> void:
+	# 关图即结束下钻会话（箭头切省后关图重开不经过这里，仍由 open() 切回）；须先于
+	# strategic_map_closed——关图回调会拿 api 当前数据喂缩略窗
+	_Drill.end_session(self)
 	visible = false
 	if _travel_dialog != null and _travel_dialog.is_open():
 		_travel_dialog.close()

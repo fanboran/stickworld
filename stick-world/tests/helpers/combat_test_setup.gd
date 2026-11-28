@@ -46,13 +46,17 @@ func start(host: Node) -> void:
 	# 战斗测试需要空旷初始图（启动直连后默认开局图是 HD-2D 主街布景）
 	game_root.set("boot_map_id_override", "battlefield")  # HD-2D 城郊战场开机（旧 2D 演练场已随旧 2D 图清退删除）
 	host.add_child(game_root)
-	# 等 boot 完成（_boot_world_phase 翻 false＝地图就绪、加载覆盖已淡出）再跑断言：
-	# 载入屏在模态栈语义下是强模态（屏蔽 ESC/不接管时间），boot 未完就断言会被吞。
-	# 条件等待 + 10s 超时防挂（headless 下 bake 已短路，正常数十帧内就绪）；
-	# 超时不在此断言——各套件对 map/系统引用的 assert_not_null 会兜住红。
+	# 等 boot 完成再跑断言：载入屏在模态栈语义下是强模态（屏蔽 ESC/不接管时间），boot 未完断言会被吞。
+	# `_boot_world_phase` 初值就是 false，窗口化启动时装配跨帧进行——只看它会在一开始（还没开装）
+	# 就误判「已就绪」（验收台曾因此报 SquadCard 未装配）；连同 `_initial_map_loaded` 一起等，
+	# 后者只有第一张图真加载过才置位。headless 下装配同步完成，两个条件同时为真，语义不变。
+	# 条件等待 + 90s 超时防挂：headless 下 bake 已短路、数十帧内就绪；窗口化出图场景要真加载
+	# 首图（地形烘焙/贴图），慢机器上 10s 不够——超时只告警，各套件对 map/系统引用的
+	# assert_not_null 会兜住红。
 	await TestHelpers.await_condition(
-			func() -> bool: return game_root.get("_boot_world_phase") == false,
-			10.0, "GameRoot boot 完成（地图就绪/载入屏淡出）")
+			func() -> bool: return game_root.get("_boot_world_phase") == false \
+					and bool(game_root.get("_initial_map_loaded")),
+			90.0, "GameRoot boot 完成（地图就绪/载入屏淡出）")
 	# 固定 settle：boot 翻 false 后仍有个位数帧的实体/装饰延迟 spawn，无单一可用
 	# 就绪条件可轮询（spawn 完成无信号），保留有界 8 帧缓冲。
 	for i in 8:

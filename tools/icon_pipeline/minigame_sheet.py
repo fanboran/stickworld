@@ -88,8 +88,14 @@ for dp, dn, fns in os.walk(SRC):
         rel = os.path.relpath(os.path.join(dp, f), SRC).replace("\\", "/")
         if rel.startswith("core/catalog"):
             continue
-        for ic in re.findall(r"icon:\s*'([^']+)'", io.open(os.path.join(dp, f), encoding="utf-8").read()):
+        text = io.open(os.path.join(dp, f), encoding="utf-8").read()
+        for ic in re.findall(r"icon:\s*'([^']+)'", text):
             add(ic, "界面", os.path.splitext(f)[0])
+        # 纯图标钮的面孔与面板标题的图标也是按母题名取图：iconButton(id, {…}, '母题')、shell(ui, {…}, '标题', '母题')
+        for ic in re.findall(r"iconButton\(\s*[^,]+,\s*\{[^}]*\},\s*'([^']+)'", text):
+            add(ic, "图标钮", os.path.splitext(f)[0])
+        for ic in re.findall(r"shell\(\s*\w+,\s*\{[^}]*\},\s*'[^']*',\s*'([^']+)'", text):
+            add(ic, "面板标题", os.path.splitext(f)[0])
 
 
 def status(name):
@@ -98,8 +104,8 @@ def status(name):
     return "vector" if name in vectors else "placeholder"
 
 
-# 顺序：物品（目录序）→ 建筑 → 组织 → 产地 → 页签 → 其余界面
-rank = {"物品": 0, "建筑": 1, "组织": 2, "产地": 3, "页签": 4, "界面": 5}
+# 顺序：物品（目录序）→ 建筑 → 组织 → 产地 → 页签 → 图标钮与面板标题 → 其余界面
+rank = {"物品": 0, "建筑": 1, "组织": 2, "产地": 3, "页签": 4, "图标钮": 5, "面板标题": 5, "界面": 6}
 wanted = sys.argv[1:]
 
 

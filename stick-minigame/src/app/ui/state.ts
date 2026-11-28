@@ -19,11 +19,15 @@ export interface UiState {
   helpAt: number;
   helpGain: number;
   helpVol: number;
+  /** 顶栏资源上一回显示的整数（进账跳字用） */
+  resWas: Record<string, number>;
+  /** 最近一笔进账：哪样料、多少、什么时刻（顶栏那格的副行闪一下 +N） */
+  resPop: Record<string, { n: number; at: number }>;
 }
 
 export function newUiState(): UiState {
   return {
     settings: false, showStamps: false, music: true, sfx: true, haptic: true,
-    resetArmedUntil: -1, hintUntil: 0, flash: 0, helpAt: 0, helpGain: 0, helpVol: 0,
+    resetArmedUntil: -1, hintUntil: 0, flash: 0, helpAt: 0, helpGain: 0, helpVol: 0, resWas: {}, resPop: {},
   };
 }

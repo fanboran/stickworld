@@ -38,6 +38,8 @@ interface Cell {
   id: string;
   icon: string;
   main: string;
+  /** 这一格的库存整数（进账跳字用；人口格为 0） */
+  amount: number;
   /** 图标右上角的角标（待业人数）；0＝不画 */
   badge: number;
   sub: string;
@@ -61,6 +63,7 @@ function topBar(ui: Ui, m: HudModel, st: UiState): void {
       id: 'pop',
       icon: '人口',
       main: `${m.pop.now}/${m.pop.cap}`,
+      amount: 0,
       // 有空岗位才亮红灯：点了就能派。岗位都满时闲着几个人是常事，亮红灯却不给杆，玩家只会学会无视它
       badge: m.canStaff ? m.pop.idle : 0,
       sub: m.pop.idle ? (m.canStaff ? `${m.pop.idle} 人待业` : `${m.pop.idle} 人闲着`) : '都有活干',
@@ -73,6 +76,7 @@ function topBar(ui: Ui, m: HudModel, st: UiState): void {
       id: `res.${c.id}`,
       icon: c.icon,
       main: `${Math.floor(c.amount)}${c.full && c.cap !== null ? `/${c.cap}` : ''}`,
+      amount: c.amount,
       badge: 0,
       sub: Math.abs(c.rate) < 0.05 ? '持平' : `${c.rate > 0 ? '+' : ''}${c.rate.toFixed(1)}${unit ? '/时' : ''}`,
       tone: c.full ? COLOR.warn : c.rate > 0.05 ? COLOR.success : c.rate < -0.05 ? COLOR.danger : COLOR.textDim,
@@ -102,10 +106,27 @@ function topBar(ui: Ui, m: HudModel, st: UiState): void {
     const box: Rect = { x, y: cy - icon / 2, w: icon, h: icon };
     drawIcon(ctx, c.icon, box, ui.seedOf(c.id));
     drawText(ctx, c.main, x + icon + 5, cy - 8, { size, color: COLOR.text, bold: true, maxWidth: w - icon - 7 }, ui.dpr);
-    drawText(ctx, c.sub, x + icon + 5, cy + 10, { size: 11, color: c.tone, maxWidth: w - icon - 7 }, ui.dpr);
+    const id = c.id.startsWith('res.') ? c.id.slice(4) : '';
+    const pop = id ? st.resPop[id] : undefined;
+    const age = pop ? (ui.time - pop.at) / 0.9 : 2;
+    if (pop && age < 1) {
+      ctx.globalAlpha = 1 - age;
+      drawText(ctx, `+${pop.n}`, x + icon + 5, cy + 10 - age * 4, { size: 12, color: COLOR.success, bold: true, maxWidth: w - icon - 7 }, ui.dpr);
+      ctx.globalAlpha = 1;
+    } else {
+      drawText(ctx, c.sub, x + icon + 5, cy + 10, { size: 11, color: c.tone, maxWidth: w - icon - 7 }, ui.dpr);
+    }
     if (c.badge > 0) ui.badge(box, c.badge);
     const anchor: Rect = { x, y: r.y, w, h: r.h };
     ui.hit(c.id, hitRect({ x, y: r.y + 2, w, h: r.h - 4 }), { hint: c.hint, onTap: () => ui.toggleBubble(c.id, c.hint, anchor) });
+    // 顶上进账跳字：整数涨了就飘一个 +N（盖房子/买料跌了只更新底账，不飘负字）
+    if (c.id.startsWith('res.')) {
+      const id = c.id.slice(4);
+      const now = Math.floor(c.amount);
+      const prev = st.resWas[id];
+      if (prev !== undefined && now > prev) st.resPop[id] = { n: now - prev, at: ui.time };
+      st.resWas[id] = now;
+    }
     x += w + gap;
   }
 }

@@ -424,6 +424,11 @@ if [ "$run_unit" -eq 1 ]; then
 		echo "[WARN] unit 批量退出期段错误（exit 139，汇总全绿，按通过处理）"
 		unit_rc=0
 	fi
+	# 脚本错误门：用例跑到一半的 SCRIPT ERROR 会把协程掐断，而套件照常记通过（只是断言数
+	# 变少、没人看）。输出里出现脚本错误行一律判失败——基线 0 行（2026-11-28 实测）。
+	if [ "$unit_rc" -eq 0 ] && grep -aqE '^SCRIPT ERROR:' "$TMP_DIR/unit.out" "$TMP_DIR/unit.err"; then
+		unit_rc=1
+	fi
 	if [ "$unit_rc" -eq 0 ]; then
 		t1=$(date +%s%3N)
 		total_pass=$((total_pass + 1))
@@ -437,7 +442,7 @@ if [ "$run_unit" -eq 1 ]; then
 		unit_secs=$(awk "BEGIN{printf \"%.1f\", ($t1-$t0)/1000}")
 		echo "[FAIL] unit 批量 [${unit_secs}s]"
 		report_entries+=("{\"suite\":\"unit(batch)\",\"result\":\"fail\",\"seconds\":$unit_secs}")
-		grep -aE "测试汇总|BATCH-FAIL|SCRIPT ERROR" "$TMP_DIR/unit.out" | tail -6 | sed 's/^/    /'
+		grep -aE "测试汇总|BATCH-FAIL|SCRIPT ERROR" "$TMP_DIR/unit.out" "$TMP_DIR/unit.err" | tail -6 | sed 's/^/    /'
 	fi
 fi
 
@@ -473,6 +478,11 @@ if [ ${#pool[@]} -gt 0 ]; then
 		wait "$pid" 2>/dev/null; code=$?
 		kill "$killer" 2>/dev/null; wait "$killer" 2>/dev/null
 		t1=$(date +%s%3N); ms=$((t1 - t0))
+		# 脚本错误门（与 unit 批同口径）：套件输出里有 SCRIPT ERROR 行即失败，先于退出码判定——
+		# 断言汇总全绿也可能有用例被脚本错误掐断在半途。
+		if grep -aqE '^SCRIPT ERROR:' "$out" "$err"; then
+			echo "FAIL $ms script-error" >"$res"; return 0
+		fi
 		# Windows headless 已知退出期段错误（exit 139）：断言汇总全绿且无 [FAIL]
 		# 时按通过处理（与 unit 批量同口径，根因登记测试假失败档）——139 也是
 		# >=137，必须先于 TIMEOUT 分支判定。
@@ -522,9 +532,9 @@ if [ ${#pool[@]} -gt 0 ]; then
 				report_entries+=("{\"suite\":\"$scene\",\"result\":\"timeout\",\"seconds\":$secs}") ;;
 			*)
 				total_fail=$((total_fail + 1)); failures+=("$scene")
-				echo "[FAIL] $scene [${secs}s]"
+				echo "[FAIL] $scene [${secs}s]${extra:+（$extra）}"
 				report_entries+=("{\"suite\":\"$scene\",\"result\":\"fail\",\"seconds\":$secs}")
-				grep -aE "测试汇总|\[FAIL\]" "$TMP_DIR/$base.out" 2>/dev/null | tail -4 | sed 's/^/    /' ;;
+				grep -aE "测试汇总|\[FAIL\]|SCRIPT ERROR" "$TMP_DIR/$base.out" "$TMP_DIR/$base.err" 2>/dev/null | tail -6 | sed 's/^/    /' ;;
 		esac
 	done
 fi

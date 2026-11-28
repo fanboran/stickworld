@@ -14,12 +14,12 @@ const terrainRows = computed(() => Object.entries(TERRAIN).map(([site, t]) => {
   const fill = sat ? Math.max(...parts.map(x => x.v / cap)) : 0;
   return { site, parts, fill, sat, cap };
 }));
-const staffed = computed(() => S.people.length - idle().length);
+const staffed = computed(() => S.people.filter(p => p.org).length);
 /* 耕战一体：动员官在编才能动员；战备=全体产率减半 */
 const milStaffed = computed(() => Object.values(S.orgs).some(o =>
   o.template === "常备军" ? o.slots["军事"].persons.length > 0 : false) ||
   (S.orgs.o01 && S.orgs.o01.slots["军事"].persons.length > 0));
-const militia = computed(() => S.mobilized ? S.people.filter(p => p.folk).length : 0);
+const militia = computed(() => S.mobilized ? (S.conscript || []).length : 0);
 /* 动员令＝sim 单一入口（页头快捷入口与槽详情里的动员官命令同源） */
 const toggleMob = toggleMobilized;
 /* 右侧栏（指令面板）VSCode 式拖拽调宽：左缘手柄，双击复位（解构成顶层 ref——模板自动解包只对顶层生效） */
@@ -48,7 +48,7 @@ const { size: rightW, onDown: rpDown, onDbl: rpDbl } = usePanelSize("orgRight", 
           <i class="lg p-semi" /><span>半必须</span>
           <i class="lg p-gain" /><span>增益</span>
         </span>
-        <span class="popu" title="在编=挂在各组织槽上；待业=可派">在编 {{ staffed }} · 待业 {{ idle().length }}</span>
+        <span class="popu" title="在编=挂在各组织槽上；待业=可派；民兵=征召名册">在编 {{ staffed }} · 待业 {{ idle().length }}{{ (S.conscript || []).length ? " · 民兵 " + S.conscript.length : "" }}</span>
         <button class="mob" :class="{ war: S.mobilized }" :disabled="!milStaffed"
                 :title="milStaffed ? '耕战一体：平时生产、战时皆兵（战备产率减半）' : '需动员官在编（市政厅军事槽或常备军军事槽）'"
                 @click="toggleMob">

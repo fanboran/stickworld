@@ -80,12 +80,20 @@ func _test_engagement_signal() -> void:
 	_reset_ambience_state()
 	var bi: Node = BattleInstanceScript.new()
 	bi.name = "TestBattleInstance"
+	# 照生产顺序（BattleDirector.start_battle_at）：先 setup 再入树。setup 建掩体系统与出生朝向表——
+	# 不 setup 就 add_unit，朝向表是空指针，每个单位报一次脚本错误，而套件照常记通过。
+	var map := Node2D.new()
+	map.name = "FakeMap"
+	add_child(map)
+	bi.setup(map)
 	add_child(bi)
-	# 普通 Node 即可当花名册成员（add_unit 鸭子协议：无方法则跳过接线，只入列）
-	for i in 3:
-		bi.add_unit(Node.new(), 1)   # FACTION_ATTACKER
-	for i in 2:
-		bi.add_unit(Node.new(), 2)   # FACTION_DEFENDER
+	# 裸 Node2D 当花名册成员（add_unit 鸭子协议：无方法则跳过接线，只入列；模拟器登记要读 global_position）；
+	# 不入树，用完手动释放
+	var stubs: Array[Node] = []
+	for i in 5:
+		var stub := Node2D.new()
+		stubs.append(stub)
+		bi.add_unit(stub, 1 if i < 3 else 2)   # 前 3 个 FACTION_ATTACKER，后 2 个 FACTION_DEFENDER
 	_captured.clear()
 	EventBus.battle_engagement_changed.connect(_on_engagement_captured)
 	bi.start()
@@ -108,6 +116,9 @@ func _test_engagement_signal() -> void:
 	# 收尾：退场信号让氛围层与战斗情境归位，实例即弃（测试不走完整结算）
 	EventBus.battle_ended.emit(bi.get_battle_id(), true)
 	bi.queue_free()
+	for stub in stubs:
+		stub.free()
+	map.queue_free()
 
 
 # ─────────────────────────────── 氛围层 ────────────────────────────────

@@ -76,8 +76,8 @@ const CAM_W := 74.0                      # 初始视宽（格）；游戏内由 
 const DESIGN_HEIGHT := 1080.0
 const CAM_CY := 11.0                     # 相机视线轴的世界高度
 const CAM_DIST := 40.0
-## 底沿锚线地面的最小视深（格，近平面退避目标）：0.75/1.0 档天然 ≥18.9、
-## 退避量为 0；更远档才把相机沿视轴后移到此深度（见 set_cam_zoom）
+## 底沿锚线地面的最小视深（格，近平面退避目标）。视深 = 相机高度项 + z 间距项，拉远时后者收缩快：
+## 进图档 0.75 已不足此值（进图即沿视轴后移）、更远档继续退避；退过之后放大不再追加（见 set_cam_zoom）
 const CAM_NEAR_SAFE := 16.0
 
 ## 背景层（创始人 2026-09-14 定案；2026-09-15 补缝口径——"后两排的职责=遮挡地平线"）：
@@ -103,10 +103,9 @@ const BG_LAYER_GAP := 3.5
 ## bg1 选卡的画面高上限（格）：排除塔楼/教堂/宫殿等"太抬高"卡
 ## （创始人 2026-09-15：第二排尽量别出现太抬高的建筑；过滤后无卡可用则放开）
 const BG1_MAX_H := 14.0
-## 远焦模糊起点：天际线基线向镜头前移的格数（世界线，经 set_cam_zoom 随缩放换算、
-## 不随缩放漂移）——前排零模糊口径不变，第二排从这里开始吃半档模糊
-## （创始人 2026-09-15：第二排景深太不明显，根因=起点原钉在天际线上、第二排恰好吃不到）
-const DOF_FAR_START_AHEAD := 0.0   # 回到初始渐变（创始人 2026-09-15：前移+强过渡让渐变糊成一档）
+## 远焦起点余量（格，沿视轴量）：远焦起点 = 天际线基线点真实视深 + 本值（负 = 起点在天际线之前），钉在
+## 世界线上、不随缩放漂移（dof_far_start）；数值 = 进图默认倍率 1 下调试定下的旧起点 − 该点视深（探针实测）
+const DOF_FAR_SLACK := -5.486996
 ## 背景层距离染色（空气透视：越远越淡越冷）
 const BG_TINTS: Array = [
 	Color(0.80, 0.84, 0.93), Color(0.85, 0.885, 0.945), Color(0.90, 0.925, 0.96),
@@ -633,13 +632,14 @@ func _apply_cam_framing(size_units: float, cam: Camera3D) -> void:
 	var depth_bottom: float = cam.position.y * sin(t) - cos(t) * (z_bottom - cam.position.z)
 	var back: float = maxf(0.0, CAM_NEAR_SAFE - depth_bottom)
 	cam.position += Vector3(0.0, sin(t), cos(t)) * back
-	# 景深与缩放解耦：far blur 起点钉在**世界线**上——天际线基线向镜头前移
-	# DOF_FAR_START_AHEAD 格（第二排从这条线起吃半档模糊；创始人：第二排景深要明显）。
-	# dof_blur_far_distance 是相机本地距离，缩放移动相机后若不同步换算，
-	# 模糊带会跟着缩放漂移（创始人：景深不应受镜头缩放影响）；上面的退避
-	# 抬高 P.z，下式同量吸收（世界线的本地深度随之 +back，锚定关系不变）
 	if cam == _cam and _cam_attrs != null:
-		_cam_attrs.dof_blur_far_distance = (cam.position.z - SKYLINE_Z - DOF_FAR_START_AHEAD) / cos(t)
+		_cam_attrs.dof_blur_far_distance = dof_far_start(cam)
+
+
+## 远焦模糊起点（相机本地距离，沿视轴量）的单一出口，缩放（上一个函数）与光照域档位应用共用：天际线基线点
+## (cam.x, 0, SKYLINE_Z) 的真实视深 + DOF_FAR_SLACK。按深度定义点乘算——视深含相机高度项，只看 cam.z 会随倍率漂移。
+func dof_far_start(cam: Camera3D) -> float:
+	return (Vector3(cam.position.x, 0.0, SKYLINE_Z) - cam.position).dot(-cam.basis.z) + DOF_FAR_SLACK
 
 
 ## 3D 视图对地面纵深的屏幕压缩率（俯角前缩）：3D 与 2D 逐像素 1:1 后，

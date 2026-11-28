@@ -24,7 +24,7 @@ const attrStr = p => ATTRS.map(([k, n]) => n + p.attr[k]).join(" ");
     </div>
     <div v-if="!roster.length" class="pnote dim">无待业者</div>
     <div v-if="idle().length > roster.length" class="pnote dim">…另有 {{ idle().length - roster.length }} 人</div>
-    <div class="pnote dim">在编 {{ S.people.length - idle().length }} · 待业 {{ idle().length }}</div>
+    <div class="pnote dim">在编 {{ S.people.filter(p => p.org).length }} · 待业 {{ idle().length }}{{ (S.conscript || []).length ? " · 民兵 " + S.conscript.length : "" }}</div>
   </div>
 </template>
 

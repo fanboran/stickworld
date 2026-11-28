@@ -19,8 +19,10 @@ extends Node
 ## 无窗模式另核对「逐档重建出来的场景树 = 全新世界直接吃该档 plan」（逐节点比对）。
 ## 自检不过退出码 1。
 ##
-## 不做「缩到整条街入画」的机位：玩家倍率下限 0.45 之下相机要沿视轴退避，退避后前景会
-## 糊进远景景深（hd2d_world._apply_cam_framing 的既有缺陷，不在本工装修）；长街改用多机位。
+## 机位沿街取、每个看进图默认倍率下的一个视宽，长街用多机位拼；拉远不改变景深——远焦起点钉在
+## 天际线世界线上（任意倍率下临街一排锐利，数值见 tests/dev/hd2d_dof_probe.tscn）。
+## 出图可复现：冻结两处随真实时间走的画面因素（胶片颗粒种子、云牌漂移），`--freeze=0` 关——
+## 跨进程逐像素对照（改前 / 改后）靠它。
 ##
 ## 清单是按经济口径手写的（条目 {type, instance_id, storeys}，下标 0 离街心最近；行政厅
 ## 单列）——出图只验街景与重建，不驱动经济推进；端到端（排壳→完工→主街重建）见
@@ -41,6 +43,7 @@ var _out_dir := ""
 var _check_only := false      # --check：无窗自检（不出图）
 var _zoom := 1.0              # --zoom=N：机位倍率（同 city_tier_shots；默认进图档）
 var _seed := 0                # --seed=N：换 plan 种子（0 = 与主街宿主同种子）
+var _freeze := true           # --freeze=0：不冻结颗粒种子与云牌漂移（见 _freeze_time_noise）
 var _fails: Array = []        # 自检失败项
 var _next_id := 2             # 座号游标（b001 厅 / b002 开局仓库已占）
 
@@ -84,7 +87,11 @@ func _ready() -> void:
 			w = HD2D_WORLD.instantiate()
 			w.set("layout_data", plan)
 			add_child(w)
+			if _freeze:
+				_freeze_time_noise(w)   # 入树即冻：云牌第一帧就按 delta 漂
 			await _settle(SETTLE_BUILD)
+			if _freeze:
+				_freeze_time_noise(w)   # 屏幕后处理层此刻才齐；幂等
 		else:
 			w.relayout(plan)
 			await _settle(SETTLE_CAM)
@@ -140,6 +147,21 @@ func _parse_args() -> void:
 			_seed = int(a.get_slice("=", 1))
 		elif a.begins_with("--zoom="):
 			_zoom = float(a.get_slice("=", 1))
+		elif a.begins_with("--freeze="):
+			_freeze = a.get_slice("=", 1) != "0"
+
+
+## 冻结两处随真实时间走的画面因素，出图跨进程可复现（逐像素对照的前提）：屏幕后处理的
+## 胶片颗粒种子（environment 的 post_process_layer 逐帧按累计时间换种子）与云牌风驱漂移
+## （hd2d_clouds 逐帧按 delta 推）。不冻结时同一份代码前后两次出图逐像素就对不上。
+## 幂等：世界入树后立即调（冻云）、稳定等待后再调（冻结种子时后处理层已建好）。
+func _freeze_time_noise(w: Node3D) -> void:
+	var layer: Node = get_tree().get_first_node_in_group("post_process_layer")
+	if layer != null:
+		layer.set_process(false)
+		layer._mat.set_shader_parameter("time_seed", 0.0)
+	if w._cloud_root != null:
+		w._cloud_root.set_process(false)
 
 
 func _expect(ok: bool, what: String) -> void:

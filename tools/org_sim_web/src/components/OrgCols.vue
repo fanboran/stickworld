@@ -1,7 +1,8 @@
 <script setup>
 import { computed, ref } from "vue";
 import { S, BUILDINGS, circ, person, membersOf, wipOf, orgEquip, stepDesc, slotProduct,
-         idle, select, delOrg, feed, slotCap, stallInfo, putBest,
+         idle, select, delOrg, feed, slotCap, stallInfo, putBest, slotCandidates,
+         createBlocked, startOrgTask,
          commonArts, orgLeader, orgLeadSlot } from "../sim.js";
 
 const host = computed(() => {
@@ -99,6 +100,10 @@ function clickSlot(o, fn, slot) {
   select(o.id, fn);
 }
 const taskOf = (oid, fn) => S.orgTasks.find(t => t.c === oid && t.fn === fn);
+/* 组织结构操作（建子组织）留在组织卡上：槽行的小＋展开候选，不放进业务面板 */
+const buildOpen = ref("");
+const buildCands = (o, fn) => slotCandidates(fn).filter(nm => nm !== o.template);
+const buildKey = (o, fn) => o.id + "|" + fn;
 const POS_NAME = { must: "必须：至少一人该组织才能开工", semi: "半必须：需人运行，可移调顶岗", gain: "增益：无人也行，只是缺该功能" };
 /* 卡头悬停＝所驻建筑与设备明细（如「驻锻造坊①：熔炉/铁砧/水槽/磨石/风箱」）；缺址则示缺 */
 function bldgTitle(o) {
@@ -175,6 +180,17 @@ function askDel(id) {
               <template v-else-if="slot.def.step !== undefined && o.steps[slot.def.step]">{{ stepDesc(o.steps[slot.def.step]) }}</template>
               <template v-else-if="slot.def.role">{{ slot.def.role.slice(0, 14) }}</template>
             </span>
+            <button v-if="!slot.institution && buildCands(o, fn).length" class="mk"
+                    title="构筑本槽的子组织（结构操作——业务面板不承担）"
+                    @click.stop="buildOpen = buildOpen === buildKey(o, fn) ? '' : buildKey(o, fn)">＋</button>
+          </div>
+          <!-- 筹建候选（组织卡上的结构操作，不在业务面板里） -->
+          <div v-if="buildOpen === buildKey(o, fn)" class="bpop" @click.stop>
+            <span class="bt">构筑{{ slot.persons.length ? "（经办人读条 3 时）" : "：槽内先放人" }}</span>
+            <button v-for="nm in buildCands(o, fn)" :key="nm"
+                    :disabled="!slot.persons.length || !!createBlocked(nm)"
+                    :title="createBlocked(nm) || (slot.persons.length ? nm + '——读条 3 时建成，经办人转任主管' : '槽内先放人')"
+                    @click="startOrgTask(o.id, fn, nm); buildOpen = ''">＋{{ nm }}</button>
           </div>
         </div>
       </div>
@@ -219,4 +235,13 @@ function askDel(id) {
              text-overflow: ellipsis; }
 .srow .need { color: var(--bad); font-size: 10.5px; }
 .srow .wip { color: var(--flow); font-size: 10.5px; }
+/* 结构操作：槽行小＋与候选popover（业务面板不承担建组织） */
+.srow .mk { flex: none; padding: 0 4px; font-size: 10px; border-radius: 4px; opacity: .45; }
+.srow:hover .mk { opacity: 1; }
+.slotwrap { position: relative; }
+.bpop { position: absolute; right: 8px; top: 26px; z-index: 6; display: flex; flex-wrap: wrap; gap: 4px;
+        background: #202838; border: 1px solid var(--line2); border-radius: 6px; padding: 4px 6px;
+        box-shadow: 0 6px 18px #0009; }
+.bpop .bt { width: 100%; color: var(--dim); font-size: 9.5px; }
+.bpop button { padding: 1px 7px; font-size: 10.5px; }
 </style>

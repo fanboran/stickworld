@@ -11,7 +11,8 @@
     2. 逐块 `block.build_block(spec, m, tier_for(摆放表 w, 开间数), chimney=False)`——组合块不
        自动给烟囱，烟囱由配方的挂点表决定（部件挂载批次按表挂）；role="porch" 的柱廊门厅走
        `porch.build_porch`（密列柱 + 檐部 + 单坡屋面，不现实墙）。块宽一律取摆放表的 `w`
-       （`front` 块的宽是宿主一个开间宽，配方块自己的 width 不参与）；
+       （`front` 块的宽是宿主一个开间宽，配方块自己的 width 不参与）。逐层混材的块把
+       `materials` 原样带进块 spec（逐层取法在 `block.py` / `layer_materials.py`）；
     3. 平移走 `placement_of` 的 (dx, dy, dz)：临街面齐平——abut / crown / recess 的前墙外皮对到
        宿主前墙外皮；front 背面贴宿主前脸；attach 前脸贴宿主后脸；crown / recess 抬到宿主墙顶；
     4. 部件（`attach.attach_parts`）用独立 `Builder` 画成另一个对象（坐标已是组合坐标，不再平移）；
@@ -35,18 +36,15 @@ from mathutils import Matrix
 import attach
 import block
 import buildings as B
+import layer_materials as LM
 import placement
 import porch
 import shells as S
+from compose import card_name
 from shell_materials import SHELL_MATERIALS
 from tiers import tier_for
 
 CELL = block.CELL      # 1 格 = 32 px；摆放表的 x0 / w 单位是格
-
-
-def card_name(material, recipe, variant, width_cells, opening):
-    """组合卡名：`shell_<主材质>_c_<配方名>_v<变体号>_w<总面宽格>_<开口>`（装配器设计 §五）。"""
-    return "shell_%s_c_%s_v%d_w%d_%s" % (material, recipe, int(variant), int(width_cells), opening)
 
 
 def _placement_rows(comp):
@@ -141,6 +139,19 @@ def _join(objs, name):
     return ob
 
 
+def _block_record(row):
+    """cards.json 的逐块条目：材质 / 层数 / 开间 / 落位（§五 的 `blocks`）。
+
+    混材块多带 `materials`（逐层材质，自下而上）——经济侧按层建房间、城市侧查料都读它；
+    单料块不出这个键，既有卡元数据保持原样。"""
+    blk = row["block"]
+    out = {"material": blk["material"], "floors": int(blk["storeys"]),
+           "bays": int(blk["bays"]), "x0": row["x0"], "w": row["w"], "rel": row["rel"]}
+    if blk.get("materials"):
+        out["materials"] = list(blk["materials"])
+    return out
+
+
 def build_composition(comp, recipe=None, variant=0):
     """摆放表 → (object, spec)。
 
@@ -154,7 +165,9 @@ def build_composition(comp, recipe=None, variant=0):
         name, opening = recipe.get("name", ""), recipe.get("opening", S.DEFAULT_OPENING)
     else:
         name, opening = (recipe or ""), S.DEFAULT_OPENING
-    mat = main["block"]["material"]
+    # 材质段取主块的：混材块是 `<底料>-<顶料>`（如 stone-wood），单料块就是材质名——
+    # 既有组合卡名一个字不变（`layer_materials.card_material_segment`）。
+    mat = LM.card_material_segment(main["block"])
     frontage = int(comp["frontage"])
     card = card_name(mat, name, variant, frontage, opening)
 
@@ -177,6 +190,9 @@ def build_composition(comp, recipe=None, variant=0):
                 "roof": blk.get("roof", "eave"), "role": role,
                 "closed": tuple(fact["closed"]),
             }
+            if blk.get("materials"):
+                # 逐层材质原样传给块生成器（逐层取法在 block / layer_materials）
+                spec["materials"] = list(blk["materials"])
             if fact["shed_side"] is not None:
                 spec["shed_side"] = fact["shed_side"]
                 spec["shed_cap"] = fact["shed_cap"]
@@ -224,9 +240,7 @@ def build_composition(comp, recipe=None, variant=0):
         "composed": True,
         "recipe": name,
         "variant": int(variant),
-        "blocks": [{"material": r["block"]["material"], "floors": int(r["block"]["storeys"]),
-                    "bays": int(r["block"]["bays"]), "x0": r["x0"], "w": r["w"], "rel": r["rel"]}
-                   for r in rows],
+        "blocks": [_block_record(r) for r in rows],
         # 逐块的实做事实与平移量：部件挂载按挂点表施工时用（坐标 = 块内坐标 + dx / dy / dz）
         "built": built,
         # 部件实做表（挂点表原样 + 每项实做后的坐标 / 没画的原因，见 `attach.plan`）

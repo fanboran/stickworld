@@ -9,7 +9,13 @@
   开间、奇数开间的正门在正中一间）；
 - anchor_parts(recipe, placement, variant, name)：算法第 5 步——部件挂点表（哪个部件挂在哪
   一块的第几个开间；细则见该函数 docstring）；
-- compose(recipe, variant, name)：顶层组装，返回 {blocks, frontage, parts}。
+- compose(recipe, variant, name)：顶层组装，返回 {blocks, frontage, parts}；
+- card_name(material, recipe, variant, width_cells, opening)：组合卡名（§五），材质段由
+  `layer_materials.card_material_segment` 给（混材块 `<底料>-<顶料>`）。
+
+按层混材：块的 `material` 候选取到 **list** ＝ 该块的逐层材质（自下而上），实例化时按
+`storeys` 展开（末层重复到顶）、全层同料归一成 `material`；`validate` 的规制条对混材块查
+`layer_materials.violation`（逐层上轻下重 / 木上只压木 / 层数范围并集），单料块的老查法一字不改。
 
 确定性是硬要求：同一配方、同一名字、同一变体号，输出逐字段相同；不同变体号有差异。
 实现方式：每个块、每个字段各用一个独立随机源（种子 = 名字|块序号|字段名|变体号）；部件的
@@ -36,6 +42,7 @@ import random
 # 屋顶与部件词表（规制条 / 部件挂点表查拼写）、候选集类型（OneOf）、首层摆法规则（规制条，
 # 与块生成器同一份）、配方等级规制（规制条，只查主导块）
 import ground_rules
+import layer_materials
 import level_rules
 from recipes import OneOf, PART_NAMES, ROOF_NAMES, SIZE_CLASS_CELLS
 from shell_materials import MATERIAL_WEIGHT, SHELL_MATERIALS
@@ -84,6 +91,16 @@ def _resolve_scalar(value, rng: random.Random):
     if len(cands) == 1:
         return cands[0]
     return rng.choice(cands)
+
+
+def card_name(material, recipe, variant, width_cells, opening):
+    """组合卡名：`shell_<材质段>_c_<配方名>_v<变体号>_w<总面宽格>_<开口>`（装配器设计 §五）。
+
+    `material` 是材质段：单料块就是材质名，混材块是 `<底料>-<顶料>`（如 stone-wood，见
+    `layer_materials.card_material_segment`）。放在组合器这一侧（而不是要 bpy 的
+    `composed.py`）：卡名是纯字符串拼装，组合器单测要能直接打。"""
+    return "shell_%s_c_%s_v%d_w%d_%s" % (material, recipe, int(variant),
+                                         int(width_cells), opening)
 
 
 def _resolve_ground(block_index: int, value, bays: int, name: str, variant: int) -> list:
@@ -141,6 +158,14 @@ def instantiate(recipe: dict, variant: int, name: str = "") -> list[dict]:
                 # chance 只管去留，不是块的属性；ground 依赖 bays，见下
                 continue
             out[field] = _resolve_scalar(value, _rng(name, block_index, field, variant))
+        # 逐层材质：候选取到 list ＝ 该块的逐层材质（自下而上），按 `storeys` 展开——层数多于
+        # 候选长度时末层重复到顶。全层同料归一成 `material`（不进卡名、走单料路径）。
+        mat = out.get("material")
+        if isinstance(mat, list):
+            mats = layer_materials.expand(mat, out["storeys"])
+            out["material"] = mats[0]
+            if any(m_name != mats[0] for m_name in mats):
+                out["materials"] = mats
         if "ground" in spec:
             out["ground"] = _resolve_ground(block_index, spec["ground"], out["bays"], name, variant)
         if "bay_cells" not in out:
@@ -152,10 +177,21 @@ def instantiate(recipe: dict, variant: int, name: str = "") -> list[dict]:
         blocks.append(out)
     # 材质写 "main" 的块跟主导块同材质：公建的配楼 / 钟楼要与主楼同料，各块独立取值会把
     # 一栋楼配成一边石一边砖。主导块自己写 "main" 不改（规制条会报材质不在材质表里）。
-    main_material = next((b.get("material") for b in blocks if b.get("role") == "main"), None)
+    # 主导块是混材时，配楼沿用同一份逐层材质、按自己的层数展开（同底料起铺、末层重复到顶）。
+    main_block = next((b for b in blocks if b.get("role") == "main"), None)
+    main_material = main_block.get("material") if main_block else None
+    main_mats = main_block.get("materials") if main_block else None
     for out in blocks:
-        if out.get("material") == "main" and main_material not in (None, "main"):
-            out["material"] = main_material
+        if out.get("material") != "main" or main_material in (None, "main"):
+            continue
+        out["material"] = main_material
+        if main_mats:
+            mats = layer_materials.expand(main_mats, out["storeys"])
+            if all(m_name == mats[0] for m_name in mats):
+                out["material"] = mats[0]
+                out.pop("materials", None)
+            else:
+                out["materials"] = mats
     return blocks
 
 
@@ -328,6 +364,23 @@ def _out_of_host(item: dict, host: dict) -> str:
                host["block"]["index"], host["x0"], host["x0"] + host["w"]))
 
 
+def _bottom_weight(block: dict):
+    """块的底料（权重, 料名）：混材块取 `materials` 第一项，单料块就是 `material`。"""
+    mats = block.get("materials")
+    name = mats[0] if mats else block.get("material")
+    return MATERIAL_WEIGHT.get(name), name
+
+
+def _top_weight(block: dict):
+    """块的顶料（权重, 料名）：混材块取 `materials` 最后一项，单料块就是 `material`。
+
+    crown / recess 落在宿主顶面上，接触面是宿主的**顶料**——宿主底料是石、顶料是木时，
+    石塔压上去照样头重脚轻（混材块的上轻下重逐层规则只管块内，块与块之间看这一对）。"""
+    mats = block.get("materials")
+    name = mats[-1] if mats else block.get("material")
+    return MATERIAL_WEIGHT.get(name), name
+
+
 def validate(placement: list[dict], recipe: dict = None) -> None:
     """按装配器设计 §四逐条校验摆放表；第一处违例抛 CompositionError，全过正常返回。
 
@@ -377,14 +430,14 @@ def validate(placement: list[dict], recipe: dict = None) -> None:
         if item["rel"] not in ("crown", "recess"):
             continue
         host = _host_of(item, placement)
-        w_self = MATERIAL_WEIGHT.get(item["block"].get("material"))
-        w_host = MATERIAL_WEIGHT.get(host["block"].get("material"))
+        w_self, name_self = _bottom_weight(item["block"])
+        w_host, name_host = _top_weight(host["block"])
         if w_self is None or w_host is None or w_self > w_host:
             raise CompositionError(
                 "违反上轻下重：块 index=%s 材质 %r（权重 %r）不得重于宿主 index=%s "
                 "材质 %r（权重 %r）"
-                % (item["block"]["index"], item["block"].get("material"), w_self,
-                   host["block"]["index"], host["block"].get("material"), w_host))
+                % (item["block"]["index"], name_self, w_self,
+                   host["block"]["index"], name_host, w_host))
 
     # ── 连通：可通行开口＝首层 door / gate / stall 任一。先查每个依赖块
     #    （attach/front/crown/recess）的宿主首层必须可通行；再查地面上的临街排
@@ -464,7 +517,8 @@ def validate(placement: list[dict], recipe: dict = None) -> None:
     for item in placement:
         block = item["block"]
         material = block.get("material")
-        if material not in SHELL_MATERIALS:
+        materials = block.get("materials")
+        if not isinstance(material, str) or material not in SHELL_MATERIALS:
             raise CompositionError(
                 "违反规制：块 index=%s 的材质 %r 不在材质表里" % (block["index"], material))
         if block.get("roof", "eave") not in ROOF_NAMES:
@@ -484,12 +538,22 @@ def validate(placement: list[dict], recipe: dict = None) -> None:
                 "违反规制：块 index=%s 的首层摆法不合规——%s" % (block["index"], why))
         row_m = SHELL_MATERIALS[material]
         storeys = block.get("storeys")
-        if not isinstance(storeys, int) or isinstance(storeys, bool) \
-                or not (row_m["min_floors"] <= storeys <= row_m["max_floors"]):
-            raise CompositionError(
-                "违反规制：块 index=%s 的层数 %r 不在材质 %s 的 [%d, %d] 里"
-                % (block["index"], storeys, material,
-                   row_m["min_floors"], row_m["max_floors"]))
+        if materials is None:
+            # 单料块：查法一字不改（层数落在该材质自己的层数范围里）
+            if not isinstance(storeys, int) or isinstance(storeys, bool) \
+                    or not (row_m["min_floors"] <= storeys <= row_m["max_floors"]):
+                raise CompositionError(
+                    "违反规制：块 index=%s 的层数 %r 不在材质 %s 的 [%d, %d] 里"
+                    % (block["index"], storeys, material,
+                       row_m["min_floors"], row_m["max_floors"]))
+        else:
+            # 混材块：逐层材质（每项在表里、长度 = 层数、上轻下重、木上只压木、总层数落在
+            # 各层材质层数范围的并集）——规则单一出处 `layer_materials.violation`，
+            # 块生成器调同一份。混材块不要求某一种料单独凑够它的最少层数。
+            why = layer_materials.violation(materials, storeys, material)
+            if why:
+                raise CompositionError(
+                    "违反规制：块 index=%s 的逐层材质不合规——%s" % (block["index"], why))
         if block.get("role") != "porch":
             has_win = "win" in block.get("ground", ())
             upper_win = storeys >= 2 and block.get("upper", "per_bay") != "none"

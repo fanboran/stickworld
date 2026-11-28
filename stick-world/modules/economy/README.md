@@ -93,7 +93,9 @@ ui/
 ├── settlement_next_rows.gd      # 下一步清单的行模型（纯读）：新楼候选 / 加层（并成一行）/ 软装，拒因一律走 CityModel.blocked
 ├── settlement_queue_bar.gd      # 施工队列条：队首逐环节态 + 进度 + 排队数 + 各工种在岗
 ├── settlement_building_detail.gd # 建筑详情：题下状态行（停摆原因 / 运转几道）/ 加层六环节步进条 / 软装设施槽 / 产线配置
-├── settlement_cutaway.gd        # 剖视图：逐层内构格 + 设备块 + 工位人点（设计岗门控，否则锁卡）
+├── settlement_cutaway.gd        # 剖视图：逐层内构格 + 设备块（按工序态上色）+ 工位人点 + 未建层虚影（设计岗门控，否则锁卡）
+├── settlement_cutaway_ghosts.gd # 剖视的态与虚影（纯读）：设备块工序态取色（停摆红边 / 歇线压暗）、未建层行模型与命中几何
+├── settlement_focus.gd          # 剖视图 → 右栏定位：点设备滚到工序行、点未建层滚到加层段（选中 + 短促高亮）
 │
 │  # 其余页
 ├── settlement_view_production.gd # 生产页：三线采集条 + 厂房线卡阵
@@ -107,6 +109,7 @@ ui/
 - `tests/unit/test_economy_db.gd`：四表装载/完整性/映射。
 - `tests/unit/test_armor_production.gd`：护甲四档配方/停摆/工位/设备手艺门槛/采集副产/出库实例化。
 - `tests/unit/test_settlement_panel_view.gd` / `test_settlement_row_state.gd`：面板装配与槽位行行情。
+- `tests/unit/test_settlement_cutaway.gd`：剖视设备态取色（停摆红边 / 运转不描红 / 歇线压暗）与未建层虚影行模型。
 - `tests/unit/test_settlement_ui_tokens.gd`：面板排印合规——五页与开局的各态（以 `_scenarios()` 为准）逐条查字号阶梯 / 按钮 /
   文字不出框不相叠 / 控件不出界 / 行高（自绘文字经 `settlement_draw` 的审计钩子登记，仅单测打开）；
   另有建造页四条红线——街景条每栋楼块宽 ≥ 110 且名行放得进块面、总览态页面区底部留白不超过页面高的 8%、

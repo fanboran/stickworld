@@ -107,7 +107,7 @@ ui/
 - `tests/unit/test_economy_db.gd`：四表装载/完整性/映射。
 - `tests/unit/test_armor_production.gd`：护甲四档配方/停摆/工位/设备手艺门槛/采集副产/出库实例化。
 - `tests/unit/test_settlement_panel_view.gd` / `test_settlement_row_state.gd`：面板装配与槽位行行情。
-- `tests/unit/test_settlement_ui_tokens.gd`：面板排印合规——五页与开局共十六个态逐条查字号阶梯 / 按钮 /
+- `tests/unit/test_settlement_ui_tokens.gd`：面板排印合规——五页与开局的各态（以 `_scenarios()` 为准）逐条查字号阶梯 / 按钮 /
   文字不出框不相叠 / 控件不出界 / 行高（自绘文字经 `settlement_draw` 的审计钩子登记，仅单测打开）；
   另有建造页四条红线——街景条每栋楼块宽 ≥ 110 且名行放得进块面、总览态页面区底部留白不超过页面高的 8%、
   停摆楼的详情在题下写整句停摆原因、下一步清单办得动的给「建」而办不动的整行置灰并写明缺什么。

@@ -74,6 +74,7 @@ INTEGRATION_SUITES=(
 	"tests/integration/test_strategic_map_p0.tscn"
 	"tests/integration/test_l3_strategic_map.tscn"
 	"tests/integration/test_l2_strategic_map.tscn"
+	"tests/integration/test_map_drill_down.tscn"
 	"tests/integration/test_strategic_map_ui.tscn"
 	"tests/integration/test_squad_travel.tscn"
 	"tests/integration/test_melee_combat.tscn"
@@ -82,6 +83,7 @@ INTEGRATION_SUITES=(
 	"tests/integration/test_combat_control.tscn"
 	"tests/integration/test_menu_navigation.tscn"
 	"tests/integration/test_modal_stack.tscn"
+	"tests/integration/test_container_modal_stack.tscn"
 	"tests/integration/test_empire_panels.tscn"
 	"tests/integration/test_esc_key_input.tscn"
 	"tests/integration/test_ui_layout.tscn"
@@ -152,6 +154,8 @@ declare -A SUITE_TIMEOUT=(
 	["tests/integration/test_combat_control.tscn"]=90
 	["tests/integration/test_menu_navigation.tscn"]=95
 	["tests/integration/test_modal_stack.tscn"]=95
+	# 裸夹具（假 UIRoot + 真栈），无 GameRoot boot，秒级
+	["tests/integration/test_container_modal_stack.tscn"]=90
 	# 真 GameRoot boot + 三面板打开/关闭（~10s，给 boot 余量）
 	["tests/integration/test_empire_panels.tscn"]=120
 	["tests/integration/test_esc_key_input.tscn"]=150
@@ -213,6 +217,7 @@ affected_suites() {
 				picked["tests/integration/test_strategic_map_p0.tscn"]=1
 				picked["tests/integration/test_l2_strategic_map.tscn"]=1
 				picked["tests/integration/test_l3_strategic_map.tscn"]=1
+				picked["tests/integration/test_map_drill_down.tscn"]=1
 				picked["tests/integration/test_strategic_map_ui.tscn"]=1
 				picked["tests/integration/test_capture_pipeline.tscn"]=1
 				picked["tests/integration/test_occupation_sync.tscn"]=1 ;;

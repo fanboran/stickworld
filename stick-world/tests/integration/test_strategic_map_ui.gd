@@ -142,18 +142,19 @@ func _test_l1_indicator_drill() -> void:
 	_runner.assert_true(opened, "controller.open_l1 成功")
 	var subtitle: Label = _l1_indicator._subtitle_label
 	var hint: Label = _l1_indicator._hint_label
-	# 状态一致性：open() 内 Tab 跟随语义会把数据切回玩家所在 L1（ensure_player_l1(69)），
-	# 指示器如实显示实际加载的 label，不显示"以为在看的"41
-	_runner.assert_true(subtitle.text == "#69", "指示器如实显示实际加载的 L1（实测 %s）" % subtitle.text)
+	# 下钻看的就是点中的那块地：drill 状态下 open() 不切回玩家所在 L1，指示器显示下钻的地块号
+	_runner.assert_true(subtitle.text == "#41", "下钻后指示器显示点中的 L1（实测 %s）" % subtitle.text)
 	_runner.assert_true(hint.text.contains("ESC 返回地区视图"), "下钻提示 ESC 返回地区视图（实测 %s）" % hint.text)
 	# 提示与 ESC 实际行为一致：drill 状态下 ESC 走 back 分支（返回 L2）而非关闭
 	var back_count := {"n": 0}
 	_l1_content.back_requested.connect(func() -> void: back_count.n += 1)
 	_l1_content._input(_esc_event())
 	_runner.assert_true(back_count.n == 1, "drill 状态 ESC 应发 back_requested（实测 %d）" % back_count.n)
-	# ESC back 分支已消费 drill 标志：Tab 关闭重开后恢复直开语义，提示与 ESC 行为保持一致
+	# ESC back 分支已消费 drill 标志：重开走 Tab 跟随语义（回玩家所在 L1），提示与 ESC 行为保持一致
 	_l1_content.call("close")
 	_l1_content.call("open")
+	_runner.assert_true(_l1_indicator._subtitle_label.text == "#69",
+		"重开后回到玩家所在 L1（实测 %s）" % _l1_indicator._subtitle_label.text)
 	_runner.assert_true(_l1_indicator._hint_label.text.contains("Tab/ESC 关闭"),
 		"重开后恢复直开提示（实测 %s）" % _l1_indicator._hint_label.text)
 	_l1_content._input(_esc_event())

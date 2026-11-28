@@ -17,12 +17,39 @@ const shownGroups = computed(() => {
   if (tab.value === "all") return all;
   return all.filter(g => g.cat === tab.value);   // 按 cat id 比对（曾误用 label 比 id——分类标签点了全空）
 });
+/* 资源列表排序（名称/库存/净产）与「只看有货/有净产」筛选：只作用于当前资源列表，
+   场地堆存/厂内半成品两个标签的数据不受影响 */
+const sortBy = ref("name");
+const onlyActive = ref(false);
+const SORTS = [["name", "名称"], ["stock", "库存"], ["rate", "净产"]];
+const orderedGroups = computed(() => {
+  const byName = (a, b) => a.localeCompare(b, "zh");
+  const cmp = sortBy.value === "stock" ? (a, b) => (S.res[b] || 0) - (S.res[a] || 0) || byName(a, b)
+            : sortBy.value === "rate" ? (a, b) => (S.rates[b] || 0) - (S.rates[a] || 0) || byName(a, b)
+            : byName;
+  return shownGroups.value.map(g => ({
+    ...g,
+    items: [...g.items]
+      .filter(r => !onlyActive.value || (S.res[r] || 0) > 0.05 || Math.abs(S.rates[r] || 0) >= 0.005)
+      .sort(cmp),
+  }));
+});
 const siteRows = computed(() => Object.entries(TERRAIN)
   .flatMap(([site, t]) => t.products.map(p => ({ site, p, v: S.buf[site + "|" + p] || 0, sat: !!t.satellite }))));
 const mineCap = computed(() => mineBufCap());
 const wipRows = computed(() => wipList());
 const INTAKE_RES = ["原木", "铁矿", "农作物"];
 function barCls(r) { return r >= 1 ? "full" : r >= .8 ? "mid" : ""; }
+function setAllIntake(v) { for (const r of INTAKE_RES) S.intake[r] = v; }   // 全收/全停：三条基础线一起设（不动各仓库的逐座收货类型）
+/* 分类容量提示：单座容量取 S.knobs.cap（曾写死 ×600，改参数后提示与实际脱节） */
+function capHint(lab) {
+  return lab + "类容量＝收该类仓库座数×" + S.knobs.cap
+    + "（至少按 1 座计；各类独立，满一类不堵别的）——建筑页可逐座设收货类型";
+}
+/* 负净产＝仓耗等消耗压过产出：title 里点名口径，数字本身不另造 */
+function tileHint(r) {
+  return RES_INFO[r].src + ((S.rates[r] || 0) < 0 ? "｜净产含仓耗（守仓可降损耗）" : "");
+}
 </script>
 
 <template>
@@ -40,10 +67,21 @@ function barCls(r) { return r >= 1 ? "full" : r >= .8 ? "mid" : ""; }
       <span class="ilbl" title="产出默认堆在产地空地（树林/耕地无上限、矿洞有堆容）；开收的线才回运入库">收货政策</span>
       <button v-for="r in INTAKE_RES" :key="r" class="ibtn" :class="{ on: S.intake[r] }"
               @click="S.intake[r] = !S.intake[r]">{{ RES_INFO[r].icon }}{{ r }}{{ S.intake[r] ? "·收" : "·停" }}</button>
+      <button class="ibtn" title="原木/铁矿/农作物一起开收——搬运工才不空跑" @click="setAllIntake(true)">全收</button>
+      <button class="ibtn" title="三条线一起停收——产出继续堆产地空地（矿洞堆满会停采）" @click="setAllIntake(false)">全停</button>
       <span class="catcap" v-for="[c, lab] of RES_CATS" :key="c"
             :class="{ tight: catTotal(c) >= capOfCat(c) }"
-            :title="lab + '类容量＝收该类的仓库座数×600（各类独立，满一类不堵别的）——建筑页可逐座设收货类型'">
+            :title="capHint(lab)">
         {{ lab }} {{ Math.floor(catTotal(c)) }}/{{ capOfCat(c) }}</span>
+    </div>
+    <!-- 资源列表工具栏：排序/筛选只影响下方资源列表 -->
+    <div id="whctl" v-if="tab !== 'site' && tab !== 'wip'">
+      <span class="clbl">资源列表</span>
+      <span class="clbl">排序</span>
+      <select v-model="sortBy" title="排序只影响当前列表的显示顺序，不改库存与产量">
+        <option v-for="[id, label] in SORTS" :key="id" :value="id">{{ label }}</option>
+      </select>
+      <label title="隐藏零库存且无净产的名目；显示名目不丢信息，随时可关"><input type="checkbox" v-model="onlyActive">只看有货/有净产</label>
     </div>
     <div id="whbody">
       <template v-if="tab === 'site'">
@@ -61,18 +99,19 @@ function barCls(r) { return r >= 1 ? "full" : r >= .8 ? "mid" : ""; }
       </template>
       <template v-else-if="tab === 'wip'">
         <div class="lbl">厂内半成品不出厂（铁水/毛坯/淬火件/净药材/车料），随工序在厂内流转</div>
-        <div v-if="!wipRows.length" class="empty">厂内暂无半成品——向制造组织派工后在此可见</div>
+        <div v-if="!wipRows.length" class="empty">厂内没有半成品——工厂开工后在此可见</div>
         <div v-for="r in wipRows" :key="r.org + r.item" class="wiprow">
           <span class="org">{{ r.org }}</span><span class="item">▸ {{ r.item }}</span>
           <b>{{ r.qty.toFixed(1) }}</b>
         </div>
       </template>
       <template v-else>
-        <section v-for="g in shownGroups" :key="g.label">
+        <section v-for="g in orderedGroups" :key="g.label">
           <div class="ghead">{{ g.label }}</div>
+          <div v-if="!g.items.length" class="empty">当前筛选下没有可显示的名目——关掉「只看有货/有净产」可看全部</div>
           <div class="tilegrid">
             <div v-for="r in g.items" :key="r" class="tile" :class="{ zero: !S.res[r] }"
-                 :title="RES_INFO[r].src">
+                 :title="tileHint(r)">
               <div class="tico">{{ RES_INFO[r].icon }}</div>
               <div class="tnm">{{ r }}</div>
               <div class="tqty"><span class="tunit">库存</span>{{ Math.floor(S.res[r]) }}</div>
@@ -102,6 +141,13 @@ function barCls(r) { return r >= 1 ? "full" : r >= .8 ? "mid" : ""; }
 #intake .ibtn { font-size: 11px; padding: 4px 10px; }   /* 热区加大：这是拉动制物流的主开关 */
 #intake .catcap { color: var(--faint); font-size: 10.5px; margin-left: 8px; font-variant-numeric: tabular-nums; }
 #intake .catcap.tight { color: var(--warn); font-weight: 600; }   /* 满类警示：数字够一眼看出堵了哪类 */
+#whctl { display: flex; align-items: center; gap: 8px; padding: 5px 16px;
+         border-bottom: 1px solid var(--line); background: #131826;
+         font-size: 11px; color: var(--dim); }
+#whctl .clbl { font-size: 11px; }
+#whctl select { padding: 2px 6px; font-size: 11px; }
+#whctl label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+#whctl input { accent-color: var(--acc); margin: 0; }
 #whbody { flex: 1; overflow-y: auto; padding: 12px 16px 20px; }
 .ghead { color: var(--dim); font-size: 12px; font-weight: 600; margin: 8px 0 6px; }
 .tilegrid { display: flex; gap: 8px; flex-wrap: wrap; }

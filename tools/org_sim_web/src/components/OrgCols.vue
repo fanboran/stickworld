@@ -201,8 +201,6 @@ function askDel(id) {
             <span v-if="slot.def.step !== undefined && o.steps[slot.def.step]?.wip" class="wip">
               {{ o.steps[slot.def.step].wip }} {{ (wipOf(o)[o.steps[slot.def.step].wip] || 0).toFixed(1) }}
             </span>
-            <span v-if="slot.persons.length" class="spin"
-                  :class="{ paused: borrowsOf(o.id).filter(x => x.from === fn).length >= slot.persons.length }"></span>
             <span v-if="taskOf(o.id, fn)" class="wip" :title="'筹建中——经办人读条，完成转任主管（裁决47/48）'">
               筹建{{ taskOf(o.id, fn).name }} {{ Math.floor(100 * taskOf(o.id, fn).prog / taskOf(o.id, fn).need) }}%</span>
             <span v-if="isLocked(o, slot)" class="need">{{ lockText(slot) }}</span>

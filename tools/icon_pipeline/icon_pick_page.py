@@ -129,6 +129,10 @@ PAGE = """<!doctype html>
   .tag { color: #7d8493; font-size: 12px; font-family: Consolas, monospace; }
   .chip { font-size: 12px; color: #1a140a; background: #f2ad40; border-radius: 6px; padding: 0 6px; }
   .chip.dim { color: #c9ced8; background: #2a2d35; }
+  .chip.note { color: #eaf2fb; background: #3b6ea5; }
+  textarea.note { width: 100%; box-sizing: border-box; resize: vertical; min-height: 38px; background: #0e0f12; color: #edf0f5;
+    border: 1px solid #343842; border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px; }
+  textarea.note::placeholder { color: #6d7482; }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   figure { margin: 0; background: #0d0e11; border-radius: 10px; padding: 8px 8px 4px; text-align: center; border: 1px solid #262932; }
   figure img { width: 128px; height: 128px; image-rendering: auto; display: block; margin: 0 auto; }
@@ -158,13 +162,14 @@ PAGE = """<!doctype html>
 <body>
 <header>
   <h1>图标取舍：旧版 / 重置版</h1>
-  <p class="lead">每枚左边是正片现在在用的旧版，右边是 Q 版重置版（下面一行是手机上的实际大小）。喜欢的旧版点「保留旧版」，两个都不满意的点「都不行，再改」。<span id="how"></span></p>
+  <p class="lead">每枚左边是正片现在在用的旧版，右边是 Q 版重置版（下面一行是手机上的实际大小）。喜欢的旧版点「保留旧版」，两个都不满意的点「都不行，再改」；哪枚想改，直接在卡片底下的框里批注一句。<span id="how"></span></p>
   <div class="bar">
     <button data-f="all" class="on">全部</button>
     <button data-f="both">有新旧对比</button>
     <button data-f="pending">重置版还没做出</button>
     <button data-f="mg">小游戏在用</button>
     <button data-f="picked">已选</button>
+    <button data-f="noted">有批注</button>
     <input id="q" type="search" placeholder="搜名字或 tag">
     <span id="count" class="tag"></span>
     <button id="fresh" hidden>出了新成品，刷新页面</button>
@@ -184,7 +189,9 @@ PAGE = """<!doctype html>
 const DATA = __DATA__;
 const SERVED = __SERVED__;
 const KEY = 'icon_pick_v1';
+const KEY_N = 'icon_pick_notes_v1';
 const pick = JSON.parse(localStorage.getItem(KEY) || '{}');
+const notes = JSON.parse(localStorage.getItem(KEY_N) || '{}');
 let filter = 'all', query = '', saveTimer = 0;
 const grid = document.getElementById('grid');
 
@@ -196,7 +203,9 @@ if (SERVED) {
   fetch('picks').then(r => r.json()).then(s => {
     for (const n of s.keep || []) pick[n] = 'keep';
     for (const n of s.redo || []) pick[n] = 'redo';
+    Object.assign(notes, s.notes || {});
     localStorage.setItem(KEY, JSON.stringify(pick));
+    localStorage.setItem(KEY_N, JSON.stringify(notes));
     render();
   }).catch(() => undefined);
 }
@@ -207,7 +216,7 @@ function card(d) {
   el.className = 'card ' + (v === 'new' ? '' : v);
   el.dataset.name = d.name;
   const uses = d.mg.length ? d.mg.slice(0, 3).join('、') : '';
-  const chips = (d.mg.length ? '<span class="chip">小游戏在用</span>' : '') + '<span class="chip dim">' + (uses || '正片图标库') + '</span>';
+  const chips = (d.mg.length ? '<span class="chip">小游戏在用</span>' : '') + '<span class="chip dim">' + (uses || '正片图标库') + '</span>' + (notes[d.name] ? '<span class="chip note">有批注</span>' : '');
   const oldFig = d.old256
     ? '<figure><img src="' + d.old256 + '" alt=""><figcaption>旧版</figcaption></figure>'
     : '<figure><div class="none">旧版没有这枚</div><figcaption>以前是矢量顶位</figcaption></figure>';
@@ -225,7 +234,20 @@ function card(d) {
       '<button data-v="new">用新版</button>' +
       '<button data-v="keep"' + (d.old256 ? '' : ' disabled') + '>保留旧版</button>' +
       '<button data-v="redo">都不行，再改</button>' +
-    '</div>';
+    '</div>' +
+    '<textarea class="note" rows="2" placeholder="批注：哪里读不出、想要什么感觉（可留空）"></textarea>';
+  const ta = el.querySelector('textarea.note');
+  ta.value = notes[d.name] || '';
+  ta.oninput = () => {
+    const v2 = ta.value.trim();
+    if (v2) notes[d.name] = ta.value; else delete notes[d.name];
+    localStorage.setItem(KEY_N, JSON.stringify(notes));
+    const chipN = el.querySelector('.chip.note');
+    if (v2 && !chipN) { const c = document.createElement('span'); c.className = 'chip note'; c.textContent = '有批注'; el.querySelector('.head').appendChild(c); }
+    else if (!v2 && chipN) chipN.remove();
+    clearTimeout(saveTimer);
+    if (SERVED) saveTimer = setTimeout(() => saveToServer(false), 500);
+  };
   el.querySelectorAll('.pick button').forEach(b => {
     b.classList.toggle('on', b.dataset.v === v);
     b.onclick = () => {
@@ -242,6 +264,7 @@ function visible(d) {
   if (filter === 'pending') return !d.new256 || d.changed === 'same';
   if (filter === 'mg') return d.mg.length > 0;
   if (filter === 'picked') return !!pick[d.name];
+  if (filter === 'noted') return !!notes[d.name];
   return true;
 }
 
@@ -249,6 +272,7 @@ function summary() {
   return {
     keep: DATA.filter(d => pick[d.name] === 'keep').map(d => d.name),
     redo: DATA.filter(d => pick[d.name] === 'redo').map(d => d.name),
+    notes: Object.fromEntries(DATA.filter(d => notes[d.name]).map(d => [d.name, notes[d.name]])),
   };
 }
 
@@ -266,7 +290,7 @@ function render() {
   const rows = DATA.filter(visible);
   rows.forEach(d => grid.appendChild(card(d)));
   const s = summary();
-  document.getElementById('sum').textContent = '保留旧版 ' + s.keep.length + ' 枚 · 再改 ' + s.redo.length + ' 枚 · 其余 ' + (DATA.length - s.keep.length - s.redo.length) + ' 枚用新版';
+  document.getElementById('sum').textContent = '保留旧版 ' + s.keep.length + ' 枚 · 再改 ' + s.redo.length + ' 枚 · 其余 ' + (DATA.length - s.keep.length - s.redo.length) + ' 枚用新版 · 批注 ' + Object.keys(s.notes).length + ' 条';
   document.getElementById('count').textContent = '显示 ' + rows.length + ' / ' + DATA.length;
 }
 
@@ -289,7 +313,7 @@ async function saveToServer(manual) {
     const r = await fetch('save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(summary()) });
     const j = await r.json();
     if (j.ok) {
-      document.getElementById('saved').textContent = '清单存在：' + j.path + '（刚才已存）';
+      document.getElementById('saved').textContent = '清单存在：' + j.path + '（刚才已存' + (j.notes ? '，批注 ' + j.notes + ' 条' : '') + '）';
       if (manual) toast('已保存到文件');
     } else toast('保存失败：' + (j.err || r.status));
   } catch (e) {
@@ -301,7 +325,9 @@ document.getElementById('save').onclick = () => saveToServer(true);
 document.getElementById('fresh').onclick = () => { location.href = '?fresh=1'; };
 document.getElementById('copy').onclick = async () => {
   const s = summary();
-  const text = '保留旧版：' + (s.keep.join('、') || '（无）') + '\\n都不行，再改：' + (s.redo.join('、') || '（无）') + '\\n其余用新版。';
+  let text = '保留旧版：' + (s.keep.join('、') || '（无）') + '\n都不行，再改：' + (s.redo.join('、') || '（无）') + '\n其余用新版。';
+  const ns = Object.entries(s.notes);
+  if (ns.length) text += '\n批注：\n' + ns.map(([n, t]) => '- ' + n + '：' + t).join('\n');
   try { await navigator.clipboard.writeText(text); toast('已复制，贴回对话'); }
   catch { window.prompt('复制下面这段：', text); }
 };
@@ -316,6 +342,8 @@ document.getElementById('dl').onclick = () => {
 document.getElementById('clear').onclick = () => {
   if (!confirm('清空全部选择？')) return;
   for (const k of Object.keys(pick)) delete pick[k];
+  for (const k of Object.keys(notes)) delete notes[k];
+  localStorage.removeItem(KEY_N);
   changed();
 };
 render();

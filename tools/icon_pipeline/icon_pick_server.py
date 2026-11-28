@@ -33,9 +33,14 @@ def load_picks():
     try:
         with io.open(RESULT, encoding="utf-8") as f:
             data = json.load(f)
-        return {"keep": list(data.get("keep", [])), "redo": list(data.get("redo", []))}
+        notes = data.get("notes") if isinstance(data.get("notes"), dict) else {}
+        return {
+            "keep": list(data.get("keep", [])),
+            "redo": list(data.get("redo", [])),
+            "notes": {k: v for k, v in notes.items() if isinstance(v, str) and v.strip()},
+        }
     except Exception:
-        return {"keep": [], "redo": []}
+        return {"keep": [], "redo": [], "notes": {}}
 
 
 def save_picks(data):
@@ -43,12 +48,21 @@ def save_picks(data):
     keep = sorted({n for n in data.get("keep", []) if n in CACHE["names"]})
     redo = sorted({n for n in data.get("redo", []) if n in CACHE["names"]})
     redo = [n for n in redo if n not in keep]
+    notes = {}
+    raw = data.get("notes")
+    if isinstance(raw, dict):
+        for name, text in raw.items():
+            if name in CACHE["names"] and isinstance(text, str) and text.strip():
+                notes[name] = text.strip()[:500]
     os.makedirs(os.path.dirname(RESULT), exist_ok=True)
     tmp = RESULT + ".tmp"
     with io.open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"keep": keep, "redo": redo, "savedAt": time.strftime("%Y-%m-%d %H:%M:%S")}, f, ensure_ascii=False, indent=2)
+        json.dump(
+            {"keep": keep, "redo": redo, "notes": notes, "savedAt": time.strftime("%Y-%m-%d %H:%M:%S")},
+            f, ensure_ascii=False, indent=2,
+        )
     os.replace(tmp, RESULT)
-    return keep, redo
+    return keep, redo, notes
 
 
 def page_html(old_rev, fresh=False):
@@ -93,9 +107,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             n = int(self.headers.get("Content-Length") or 0)
             data = json.loads(self.rfile.read(n).decode("utf-8") if n else "{}")
-            keep, redo = save_picks(data)
-            print("[icon_pick] 已保存：保留旧版 %d 枚，再改 %d 枚 → %s" % (len(keep), len(redo), RESULT), flush=True)
-            self._send(200, json.dumps({"ok": True, "path": RESULT, "keep": keep, "redo": redo}, ensure_ascii=False).encode("utf-8"))
+            keep, redo, notes = save_picks(data)
+            print("[icon_pick] 已保存：保留旧版 %d 枚，再改 %d 枚，批注 %d 条 → %s" % (len(keep), len(redo), len(notes), RESULT), flush=True)
+            self._send(200, json.dumps({"ok": True, "path": RESULT, "keep": keep, "redo": redo, "notes": len(notes)}, ensure_ascii=False).encode("utf-8"))
         except Exception as e:  # 存不成要告诉页面，别让它以为存上了
             self._send(400, json.dumps({"ok": False, "err": str(e)}, ensure_ascii=False).encode("utf-8"))
 

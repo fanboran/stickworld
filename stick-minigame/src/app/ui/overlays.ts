@@ -1,5 +1,6 @@
 /* 覆盖件——设置抽屉、离线报告、里程碑横幅。
-   设置是界面自己的事（开关只记在 UiState，由适配器负责存取）；离线报告与横幅只认交给它们的数据。 */
+   设置是界面自己的事（开关只记在 UiState，由适配器负责存取）；音效开关顺手拧上 app/sfx 的总闸。
+   离线报告与横幅只认交给它们的数据。 */
 
 import { COLOR } from '@/render/tokens';
 import { rgba } from '@/render/sketch';
@@ -11,6 +12,7 @@ import { sketchBox } from '@/ui/draw/sketch';
 import { vflow } from '@/ui/layout/flow';
 import type { HudModel, OfflineReport, Stamp } from '@/view/contracts';
 import type { Bridge } from '../shell';
+import { setSfx } from '../sfx';
 import { itemIcon } from './icons';
 import { shell } from './sheets';
 import type { UiState } from './state';
@@ -51,7 +53,10 @@ function settingsBody(ui: Ui, st: UiState, m: HudModel, br: Bridge, body: Rect, 
   let r = f.row(50);
   if (paint) st.music = ui.toggle('set.music', r, st.music, { label: '音乐', sub: '城镇小调与战鼓' });
   r = f.row(50);
-  if (paint) st.sfx = ui.toggle('set.sfx', r, st.sfx, { label: '音效', sub: '点击、砍伐与落成' });
+  if (paint) {
+    st.sfx = ui.toggle('set.sfx', r, st.sfx, { label: '音效', sub: '点击、砍伐与落成' });
+    setSfx(st.sfx);
+  }
   r = f.row(50);
   if (paint) st.haptic = ui.toggle('set.haptic', r, st.haptic, { label: '震动', sub: '照做与达成时轻震一下' });
 

@@ -51,6 +51,10 @@ export function alignToCatalog(s: GameState): void {
   for (const key of ['cityLeft', 'cityRight', 'citySat', 'buildOrders', 'orgTasks', 'feed'] as const) {
     if (!Array.isArray(raw[key])) raw[key] = [];
   }
+  // 搭把手是后加的字段：旧档里的单子从零算
+  for (const o of s.buildOrders) {
+    if (typeof o.helped !== 'number' || !Number.isFinite(o.helped) || o.helped < 0) o.helped = 0;
+  }
   if (!isObj(raw.buildings)) raw.buildings = {};
   for (const id of BUILDING_IDS) {
     if (!Array.isArray(s.buildings[id])) s.buildings[id] = [];

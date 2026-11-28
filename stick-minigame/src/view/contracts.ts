@@ -155,6 +155,10 @@ export interface QueueChip {
   queued: number;
   /** 还要等多久（"还要约 5 时"一类）；说不好为空串 */
   eta: string;
+  /** 这张单的总结构工作量（搭把手跳字算百分比用） */
+  vol: number;
+  /** 搭把手：还能搭几下、此刻能不能点、不能点的原因 */
+  help: { left: number; ready: boolean; why: string };
 }
 
 /** 仓库页的一类：基础原料／材料／制品 */

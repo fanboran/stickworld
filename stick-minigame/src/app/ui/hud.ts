@@ -242,36 +242,80 @@ function tipRow(ui: Ui, m: HudModel, br: Bridge, top: number): number {
   return top + h;
 }
 
-/** 施工浮条：当前这张单在哪个环节、进度多少、还要多久、是不是在等料。点一下开那座建筑的面板 */
-function queueChip(ui: Ui, q: QueueChip, br: Bridge, bottom: number): void {
+/** 施工浮条：当前这张单在哪个环节、进度多少、还要多久、是不是在等料。
+    右端是「搭把手」——点一下给这张单垫一小段，连点更快，每处工地有上限。
+    点卡片其余地方开那座建筑的面板 */
+function queueChip(ui: Ui, q: QueueChip, st: UiState, br: Bridge, bottom: number): void {
   const ctx = ui.ctx;
-  // 等待时间："还要约 5 时"一类短的挨着百分比；"至少 5 时，之后等料"这类长的另起一行，不挤标题
+  // 还要多久单独一行：右边留着搭把手按钮，第一行只放"名字 · 环节"与百分比
   const eta = q.eta ?? '';
-  const under = !!eta && measure(ctx, eta, 13) > 96;
-  const r: Rect = { x: ui.safe.x, y: 0, w: Math.min(ui.safe.w - 76, 300), h: (q.queued > 0 ? 74 : 56) + (under ? 18 : 0) };
+  const w = Math.min(ui.safe.w - 76, 300);
+  const btnW = 78;
+  const leftW = w - 20 - btnW - 8;
+  const r: Rect = { x: ui.safe.x, y: 0, w, h: 56 + (q.queued > 0 ? 18 : 0) + (eta ? 18 : 0) };
   r.y = bottom - r.h;
   ui.panel(r, { tone: 'light' });
   const body = inset(r, 10, 8);
-  drawText(ctx, `${q.name} · ${q.phase}`, body.x, body.y + 10, { size: 14, color: COLOR.text, bold: true, maxWidth: body.w - 48 - (eta && !under ? 100 : 0) }, ui.dpr);
-  const rx = body.x + body.w;
+  drawText(ctx, `${q.name} · ${q.phase}`, body.x, body.y + 10, { size: 14, color: COLOR.text, bold: true, maxWidth: leftW - 46 }, ui.dpr);
+  const rx = body.x + leftW;
   if (q.waiting) drawText(ctx, '等料', rx, body.y + 10, { size: 13, color: COLOR.warn, bold: true, align: 'right' }, ui.dpr);
   else drawText(ctx, `${Math.round(q.progress * 100)}%`, rx, body.y + 10, { size: 13, color: COLOR.textDim, align: 'right' }, ui.dpr);
-  const etaColor = q.waiting ? COLOR.warn : COLOR.textDim;
-  if (eta && !under) drawText(ctx, eta, rx - 44, body.y + 10, { size: 13, color: etaColor, align: 'right' }, ui.dpr);
-  ui.progressBar({ x: body.x, y: body.y + 24, w: body.w, h: KIT.barH }, q.progress, { id: 'queue', color: q.waiting ? COLOR.warn : undefined });
+  ui.progressBar({ x: body.x, y: body.y + 24, w: leftW, h: KIT.barH }, q.progress, { id: 'queue', color: q.waiting ? COLOR.warn : undefined });
   let y = body.y + 50;
   if (q.queued > 0) {
     drawText(ctx, `后面还排着 ${q.queued} 张单`, body.x, y, { size: 12, color: COLOR.textDim }, ui.dpr);
     y += 18;
   }
-  if (eta && under) drawText(ctx, eta, body.x, y, { size: 12, color: etaColor }, ui.dpr);
+  if (eta) drawText(ctx, eta, body.x, y, { size: 12, color: q.waiting ? COLOR.warn : COLOR.textDim }, ui.dpr);
+  // 整卡可点开面板；先登记，右端的搭把手按钮再压上来
   ui.hit('queue', r, {
-    hint: '施工是结构工作量制：每个环节有自己的料单与工作量，时长＝工作量÷施工队出力。缺料就停工等料。',
+    hint: '施工是结构工作量制：每个环节有自己的料单与工作量，时长＝工作量÷施工队出力。缺料就停工等料；点工地头顶的进度条也能搭把手。',
     onTap: () => {
       const f = focusOf(q.key);
       if (f) br.focus(f);
     },
   });
+  const btn: Rect = { x: body.x + leftW + 8, y: body.y, w: btnW, h: r.h - 16 };
+  const label = q.help.ready ? `搭把手 ×${q.help.left}` : shortHelp(q.help.why);
+  if (ui.button('queue.help', btn, label, {
+    kind: q.help.ready ? 'accent' : 'normal',
+    disabled: !q.help.ready,
+    reason: q.help.why,
+    size: 13,
+    hint: '给这张单垫一小段：连点明显更快，不点也不耽误。每处工地有上限，帮完就交给施工队。',
+  })) {
+    const got = br.help();
+    if (got.ok) {
+      st.helpAt = ui.time;
+      st.helpGain = got.amount;
+      st.helpVol = got.vol;
+    }
+  }
+  // 跳字：进度 +N%，从按钮上方升起、淡出。垫一块深底，压在草地与卡片边上也读得清
+  const age = ui.time - st.helpAt;
+  if (st.helpAt > 0 && age >= 0 && age < 0.8 && st.helpVol > 0) {
+    const k = age / 0.8;
+    const pct = Math.max(1, Math.round((100 * st.helpGain) / st.helpVol));
+    const text = `进度 +${pct}%`;
+    const tw = measure(ctx, text, 14, true);
+    const pop: Rect = { x: centerX(btn) - tw / 2 - 9, y: btn.y - 8 - k * 20, w: tw + 18, h: 24 };
+    ctx.globalAlpha = 1 - k;
+    sketchBox(ui, pop, ui.seedOf('help.pop'), { fill: COLOR.windowBg, outline: rgba(COLOR.accent, 0.8), lineWidth: 1.3, radius: 12 });
+    drawText(ctx, text, centerX(pop), centerY(pop) + 0.5, { size: 14, color: COLOR.accent, bold: true, align: 'center' }, ui.dpr);
+    ctx.globalAlpha = 1;
+  }
+}
+
+/** 搭不上手时按钮上写两三个字，完整原因点一下弹提示 */
+function shortHelp(why: string): string {
+  if (!why) return '搭把手';
+  if (why.includes('帮得差不多')) return '帮够了';
+  if (why.includes('没人在施工')) return '没人';
+  if (why.includes('缺料')) return '缺料';
+  if (why.includes('工种')) return '缺人';
+  if (why.includes('备料')) return '备料';
+  if (why.includes('等下一道') || why.includes('刚做完')) return '换工序';
+  return '等着';
 }
 
 /** 开局头几十秒亮着的操作提示：浮在街景顶上，不挡东西 */
@@ -320,7 +364,7 @@ export function drawHud(ui: Ui, m: HudModel, tab: TabId, st: UiState, br: Bridge
   const y2 = nextStep(ui, m, st, br, y1);
   const y3 = tipRow(ui, m, br, y2 + GAP);
   const tabTop = ui.safe.y + ui.safe.h - KIT.tabBar;
-  if (tab === 'town' && m.queue && !covered) queueChip(ui, m.queue, br, tabTop - GAP);
+  if (tab === 'town' && m.queue && !covered) queueChip(ui, m.queue, st, br, tabTop - GAP);
   if (tab === 'town') hintPill(ui, m, st, y3 + GAP + 4);
   bottomBar(ui, m, br, tab);
   const top = y3 + GAP;

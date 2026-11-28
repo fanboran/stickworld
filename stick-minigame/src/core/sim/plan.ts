@@ -125,6 +125,7 @@ export function makeOrder(kind: OrderKind, b: BuildingId, item: string, idx: num
     side,
     vol: phases.reduce((a, p) => a + p.vol, 0),
     done: 0,
+    helped: 0,
     phases,
   };
 }

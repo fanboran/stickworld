@@ -5,7 +5,7 @@
 
 import { BUILDINGS, TRADE_ATTR, type BuildingId } from '../catalog/buildings';
 import { ORGS } from '../catalog/orgs';
-import type { BuildOrder, GameState, Org, OrgTask } from '../state/types';
+import type { BuildOrder, GameState, OrderPhase, Org, OrgTask } from '../state/types';
 import { bus } from '../state/events';
 import { EPS } from '../util/math';
 import { personById } from '../org/people';
@@ -22,8 +22,7 @@ export function growSquads(army: Org, n: number): void {
   for (let i = 0; i < n; i++, k++) addOrgSlot(army, `squad${k}`);
 }
 
-function complete(ctx: TickCtx, ord: BuildOrder): void {
-  const { s } = ctx;
+function complete(s: GameState, ord: BuildOrder): void {
   const def = BUILDINGS[ord.b];
   if (ord.kind === 'shell') {
     const idx = s.buildings[ord.b].length;
@@ -60,7 +59,7 @@ export function runConstruct(ctx: TickCtx): void {
   const crews = collectCrews(s);
   if (!crews.carpenter.length && !crews.roofer.length && !crews.laborer.length) return;
   // 在办环节＝没完成且依赖已满足的环节；同一批匠人分摊在所有在办环节上
-  const active = ord.phases.filter(p => !p.finished && p.deps.every(d => ord.phases.find(x => x.id === d)?.finished));
+  const active = activePhases(ord);
   if (!active.length) return;
   for (const p of active) {
     if (!p.paid) {
@@ -86,8 +85,99 @@ export function runConstruct(ctx: TickCtx): void {
   ord.done = ord.phases.reduce((a, p) => a + p.done, 0);
   if (ord.phases.every(p => p.finished)) {
     s.buildOrders.shift();
-    complete(ctx, ord);
+    complete(s, ord);
   }
+}
+
+/** 搭把手：一次点掉总工作量的 3%，每张单最多帮 30%——连点明显更快，不点也不亏太多 */
+export const HELP_SHARE = 0.03;
+export const HELP_CAP = 0.3;
+
+export interface HandStatus {
+  ok: boolean;
+  /** 现在为什么搭不上手（ok 时为空串） */
+  why: string;
+  /** 这张单还能搭几下 */
+  left: number;
+}
+
+export interface HandOut extends HandStatus {
+  /** 这一下真正垫进去的工作量 */
+  amount: number;
+}
+
+/** 在办环节＝没完成且依赖已满足的环节；施工与搭把手共用这一判据 */
+export function activePhases(ord: BuildOrder): OrderPhase[] {
+  return ord.phases.filter(p => !p.finished && p.deps.every(d => ord.phases.find(x => x.id === d)?.finished));
+}
+
+const totalWork = (ord: BuildOrder): number => ord.phases.reduce((a, p) => a + p.vol, 0);
+/** 一下搭多少：按总工作量算，小单至少 0.5——点一下要看得见进度动 */
+const handStep = (ord: BuildOrder): number => Math.max(0.5, HELP_SHARE * totalWork(ord));
+const handsLeft = (ord: BuildOrder): number => {
+  const step = handStep(ord);
+  const budget = HELP_CAP * totalWork(ord) - (ord.helped ?? 0);
+  return Math.max(0, Math.ceil(budget / step - EPS));
+};
+
+/** 这一下能落在哪些环节上：在办、已付料、有对应工种。缺料的环节不代付——等料就是等料 */
+function openPhases(s: GameState, ord: BuildOrder): OrderPhase[] {
+  const crews = collectCrews(s);
+  return activePhases(ord).filter(p => p.paid && crews[p.trade].length > 0);
+}
+
+/** 帮不上时说清卡在哪：没人、缺料、工种不齐、正在备料 */
+function handBlocked(s: GameState, ord: BuildOrder): string {
+  const crews = collectCrews(s);
+  if (!crews.carpenter.length && !crews.roofer.length && !crews.laborer.length) return '没人在施工——先派人上工';
+  const active = activePhases(ord);
+  if (!active.length) return '这道工序刚做完，等下一道';
+  if (active.some(p => !p.paid && !canPay(s, p.cost))) return '缺料停着——先补料';
+  if (active.every(p => !crews[p.trade].length)) return '工地上缺这个工种的人';
+  return '正在备料，稍等';
+}
+
+/** 搭把手此刻能不能点、还能点几下（界面画按钮用） */
+export function handStatus(s: GameState): HandStatus {
+  const ord = s.buildOrders[0];
+  if (!ord) return { ok: false, why: '现在没有在建的东西', left: 0 };
+  const left = handsLeft(ord);
+  if (left <= 0) return { ok: false, why: '这处已经帮得差不多了——剩下的交给施工队', left: 0 };
+  if (!openPhases(s, ord).length) return { ok: false, why: handBlocked(s, ord), left };
+  return { ok: true, why: '', left };
+}
+
+/** 搭把手：往在办环节里垫一小段工作量，累计不超过 HELP_CAP。
+    不代付料款、不代替人——没开工的环节帮不上。返回这一下垫了多少、还能再搭几下。 */
+export function lendHand(s: GameState): HandOut {
+  const ord = s.buildOrders[0];
+  if (!ord) return { ok: false, why: '现在没有在建的东西', left: 0, amount: 0 };
+  const left0 = handsLeft(ord);
+  if (left0 <= 0) return { ok: false, why: '这处已经帮得差不多了——剩下的交给施工队', left: 0, amount: 0 };
+  const open = openPhases(s, ord);
+  if (!open.length) return { ok: false, why: handBlocked(s, ord), left: left0, amount: 0 };
+  const budget = HELP_CAP * totalWork(ord) - (ord.helped ?? 0);
+  const each = Math.min(handStep(ord), budget) / open.length;
+  let amount = 0;
+  for (const p of open) {
+    const add = Math.min(each, p.vol - p.done);
+    if (add <= 0) continue;
+    p.done += add;
+    amount += add;
+    if (p.done >= p.vol - EPS) {
+      p.done = p.vol;
+      p.finished = true;
+    }
+  }
+  if (amount <= 0) return { ok: false, why: '这一小段已经做完，等下一道', left: left0, amount: 0 };
+  ord.helped = (ord.helped ?? 0) + amount;
+  ord.done = ord.phases.reduce((a, p) => a + p.done, 0);
+  const finished = ord.phases.every(p => p.finished);
+  if (finished) {
+    s.buildOrders.shift();
+    complete(s, ord);
+  }
+  return { ok: true, why: '', left: finished ? 0 : handsLeft(ord), amount };
 }
 
 export function runOrgTasks(ctx: TickCtx): void {

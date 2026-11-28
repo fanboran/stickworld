@@ -111,6 +111,8 @@ export interface BuildOrder {
   vol: number;
   /** 软装安装进度 */
   done: number;
+  /** 已经搭把手垫进去的工作量（每张单有上限，见 sim/construct.ts） */
+  helped: number;
   phases: OrderPhase[];
 }
 

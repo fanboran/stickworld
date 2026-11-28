@@ -7,6 +7,7 @@ import { ITEMS, ITEM_IDS, type ItemId } from '../core/catalog/items';
 import { ORGS, ORG_TPL_IDS, type OrgTplId } from '../core/catalog/orgs';
 import { planTotal, buildBlocked } from '../core/sim/plan';
 import { etaText, orderEta } from '../core/sim/eta';
+import { handStatus } from '../core/sim/construct';
 import { advise, tips, orgLink, pickSide, advisorSpare } from '../core/guide/advisor';
 import { catRoom, housingCap, liveOrgs, resOf } from '../core/org/base';
 import { idlePeople, personById } from '../core/org/people';
@@ -131,6 +132,7 @@ export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
   if (base && span > 0.5) for (const id of ITEM_IDS) drift[id] = (resOf(s, id) - (base.res[id] ?? 0)) / span;
   // 队头这张单还要等多久（施工浮条上写）
   const headEta = order ? orderEta(s, o => o === order, drift) : null;
+  const hand = order ? handStatus(s) : null;
   const warnTips = tips(s).filter(t => t.cls === 'warn').length;
   const tabs: TabChip[] = TABS.map(t => {
     const unlocked = tabUnlocked(s, t.id);
@@ -154,6 +156,8 @@ export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
           waiting: orderWaiting(order),
           queued: s.buildOrders.length - 1,
           eta: headEta ? etaText(headEta) : '',
+          vol: order.vol,
+          help: hand ? { left: hand.left, ready: hand.ok, why: hand.why } : { left: 0, ready: false, why: '' },
         }
       : null,
     clock: { day: Math.floor(s.hours / 24) + 1, hour: (7 + Math.floor(s.hours)) % 24 },

@@ -3,7 +3,7 @@
    把指针事件分家（界面上有控件就归界面，否则当作场景手势）；实现界面回调用的桥（照做、聚焦、切页签、关抽屉、提示）。
    它不认识画布怎么建：场景与界面由各自的适配器创建后作为"端口"交进来；rAF 与 DOM 监听可以注入，测试里无头跑。 */
 
-import { dispatch, personById, tabUnlocked, type Act, type Command, type Focus, type Result, type TabId } from '../core';
+import { dispatch, personById, tabUnlocked, type Act, type Command, type Focus, type HandOut, type Result, type TabId } from '../core';
 import type { Platform } from '../platform/types';
 import { buildHud, buildMenu, buildingSheet, orgCards, warehouseRows } from '../view/hud';
 import { buildTownView } from '../view/townView';
@@ -24,6 +24,8 @@ export interface Bridge {
   boost(): Promise<boolean>;
   /** 直接下一条指令（补员、撤人、加层、装设备……）；成了轻震一下，没成把原因弹出来 */
   command(cmd: Command): Result;
+  /** 搭把手：施工浮条上的按钮与街上工地都走这里；成了扬尘、轻震、敲一记，没成把原因弹出来 */
+  help(): HandOut & { key: string; vol: number };
   /** 打开建造菜单（不动镜头） */
   buildMenu(): void;
   /** 删档重开 */
@@ -100,6 +102,12 @@ export class Shell {
       },
       buildMenu: () => {
         this.sheet = { kind: 'buildMenu', cards: buildMenu(this.parts.game.s) };
+      },
+      help: () => {
+        const r = this.parts.game.help();
+        if (r.ok) this.parts.scene.dust?.(r.key);
+        else if (r.why) this.parts.game.toast(r.why, 'bad');
+        return r;
       },
       reset: () => {
         // 清档后当场开一局新的：不用刷新页面，也不会留下"存档已清但还在跑旧局"的半截状态
@@ -234,6 +242,18 @@ export class Shell {
       zoom: (factor, cx, cy) => this.parts.scene.zoomAt(factor, cx, cy),
       tap: (x, y) => {
         const key = this.parts.scene.pick(x, y);
+        // 点工地头顶的进度条＝搭把手；队列里还没轮到的单先挡一下，别把帮手用到别的工地
+        if (key?.startsWith('build:')) {
+          const want = key.slice(6);
+          const ord = this.parts.game.s.buildOrders[0];
+          const head = ord ? (ord.idx < 0 ? `plot:${ord.side}` : `${ord.b}#${ord.idx}`) : '';
+          if (want !== head) {
+            this.parts.game.toast('这一处还没轮到，先等前面的单', 'bad');
+            return;
+          }
+          this.bridge.help();
+          return;
+        }
         // 点产地：一句话说清这是什么地方、几个人在干活、场地堆了多少
         if (key?.startsWith('site:')) {
           const site = this.lastView?.sites.find(t => t.kind === key.slice(5));

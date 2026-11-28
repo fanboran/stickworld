@@ -15,8 +15,15 @@ export interface UiState {
   hintUntil: number;
   /** 刚照做过：卡片上闪一下白的强度 0~1 */
   flash: number;
+  /** 搭把手跳字：最近一次成功的界面时刻、垫进去的工作量、这一单的总工作量 */
+  helpAt: number;
+  helpGain: number;
+  helpVol: number;
 }
 
 export function newUiState(): UiState {
-  return { settings: false, showStamps: false, music: true, sfx: true, haptic: true, resetArmedUntil: -1, hintUntil: 0, flash: 0 };
+  return {
+    settings: false, showStamps: false, music: true, sfx: true, haptic: true,
+    resetArmedUntil: -1, hintUntil: 0, flash: 0, helpAt: 0, helpGain: 0, helpVol: 0,
+  };
 }

@@ -147,6 +147,32 @@ describe('城镇场景', () => {
     }
   });
 
+  it('工地头顶的进度条单独可点（搭把手），脚手架本身还是开建筑面板', () => {
+    const { town, scene, view } = open(40, WARM);
+    const b = view.buildings.find(x => x.build) ?? view.buildings[0];
+    if (!b.build) {
+      b.build = { progress: 0.35, phase: '立架', waiting: false };
+      scene.setView(view);
+      run(scene, 4);
+    }
+    const mid = scene.screenOf(b.x + b.w / 2, 0);
+    let hit: string | null = null;
+    for (let x = mid.x - 40; x <= mid.x + 40 && !hit; x += 4) {
+      for (let dy = 8; dy <= 70; dy += 2) {
+        const k = scene.pick(x, mid.y - dy);
+        if (k === `build:${b.key}`) {
+          hit = k;
+          break;
+        }
+      }
+    }
+    expect(hit).toBe(`build:${b.key}`);
+    scene.dust(b.key);
+    run(scene, 30);
+    scene.dispose();
+    town.dispose();
+  });
+
   it('缩放：以哪一点为中心放大，那一点底下的东西不动', () => {
     const { town, scene } = open(5);
     // 取街面往前两个多身位的点（再往前超出了点选认的街面纵深，会被夹回来）

@@ -3,14 +3,15 @@
    它不认识画布与输入：外壳（shell）负责每帧调 update、把点击翻译成 act / focus。 */
 
 import {
-  BUILDINGS, ITEMS, ITEM_IDS, TICK_H, advance, advisorSpare, applyAct, checkMilestones, deserialize, newGame, serialize, tick,
-  type Act, type GameState, type ItemId, type Milestone, type Result,
+  BUILDINGS, ITEMS, ITEM_IDS, TICK_H, advance, advisorSpare, applyAct, checkMilestones, deserialize, lendHand, newGame, serialize, tick,
+  type Act, type GameState, type HandOut, type ItemId, type Milestone, type Result,
 } from '../core';
 import type { Platform } from '../platform/types';
 import type { OfflineReport } from '../view/contracts';
 import { layoutTown, type Layout } from '../view/layout';
 import { newTracker, type Tracker } from '../view/hud';
 import { TownLife } from '../view/townLife';
+import { knock } from './sfx';
 
 const SAVE_KEY = 'stickminigame.save.v1';
 /** 多久自动存一次档（秒） */
@@ -24,6 +25,8 @@ const MAX_TICKS_PER_FRAME = 60;
 /** 激励视频加速：看完一段，城镇运转加倍这么久（秒），且这段时间里不能再看 */
 const BOOST_SECONDS = 300;
 const BOOST_MULT = 2;
+/** 两下搭把手之间至少隔多久（真实秒）：连点顺畅，又不至于每帧都算 */
+const HELP_GAP = 0.18;
 
 /** 存档信封：状态本体之外，还要记住存档时刻（离线结算用）与跨帧才有的界面状态 */
 interface Envelope {
@@ -53,6 +56,8 @@ export class Game {
 
   private acc = 0;
   private sinceSave = 0;
+  /** 上一次搭把手的时刻（真实秒，与 life.clock 同一时钟） */
+  private lastHelp = -9;
   private offs: (() => void)[] = [];
 
   constructor(readonly platform: Platform, state: GameState, tr: Tracker) {
@@ -133,6 +138,23 @@ export class Game {
     this.toast(r.ok ? OK_TEXT[a.kind] : r.why, r.ok ? 'good' : 'bad');
     if (r.ok) this.platform.vibrate(12);
     return r;
+  }
+
+  /** 搭把手：点一下给队头这张单垫一小段工作量。冷却里的连点直接吞掉（不弹原因，免得刷屏）；
+      成了轻震一下、敲一记木槌。返回垫了多少与这一单的方位，界面拿去画跳字、场景拿去扬尘 */
+  help(): HandOut & { key: string; vol: number } {
+    const ord = this.s.buildOrders[0];
+    const key = ord ? (ord.idx < 0 ? `plot:${ord.side}` : `${ord.b}#${ord.idx}`) : '';
+    const vol = ord?.vol ?? 0;
+    if (!ord) return { ok: false, why: '现在没有在建的东西', left: 0, amount: 0, key, vol };
+    if (this.life.clock - this.lastHelp < HELP_GAP) return { ok: false, why: '', left: 0, amount: 0, key, vol };
+    const r = lendHand(this.s);
+    if (r.ok) {
+      this.lastHelp = this.life.clock;
+      this.platform.vibrate(10);
+      knock(this.platform);
+    }
+    return { ...r, key, vol };
   }
 
   toast(text: string, cls: 'good' | 'bad'): void {

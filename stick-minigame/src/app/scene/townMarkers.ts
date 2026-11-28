@@ -20,6 +20,14 @@ export interface Burst {
   at: number;
 }
 
+/** 搭把手扬起的一小把土 */
+export interface Dust {
+  /** 世界 x */
+  x: number;
+  /** 扬起的时刻（实时间） */
+  at: number;
+}
+
 /** 这一刻还能不能被看见：离屏的不画也不算事 */
 function onScreen(p: Painter, wx: number, pad: number): boolean {
   const sx = p.x(wx);
@@ -103,6 +111,30 @@ export function burstFx(p: Painter, bursts: Burst[]): void {
     for (let n = 0; n < 8; n++) {
       const a = (n / 8) * TAU;
       ctx.fillRect(sx + Math.cos(a) * u * 54 * k - 2 * k, sy + Math.sin(a) * u * 40 * k + u * u * 16 * k, 4 * k, 4 * k);
+    }
+  }
+}
+
+/** 搭把手的尘土：一脚踩下去似的，五团土从墙脚扬起来、边升边散 */
+export function dustFx(p: Painter, dusts: Dust[]): void {
+  const ctx: Ctx = p.ctx;
+  const k = p.k;
+  for (let i = dusts.length - 1; i >= 0; i--) {
+    const u = (p.time - dusts[i].at) / 0.55;
+    if (u >= 1) {
+      dusts.splice(i, 1);
+      continue;
+    }
+    if (!onScreen(p, dusts[i].x, 80)) continue;
+    const sx = p.x(dusts[i].x);
+    const sy = p.gy - 1.6 * p.px;
+    ctx.fillStyle = `rgba(198, 170, 124, ${0.5 * (1 - u)})`;
+    for (let n = 0; n < 5; n++) {
+      const a = -Math.PI / 2 + ((n - 2) / 2) * 0.55;
+      const d = (3 + u * 18) * k * (1 + (n % 2) * 0.5);
+      ctx.beginPath();
+      ctx.arc(sx + Math.cos(a) * d, sy + Math.sin(a) * d * 0.7, (2.2 + u * 3.2) * k, 0, TAU);
+      ctx.fill();
     }
   }
 }

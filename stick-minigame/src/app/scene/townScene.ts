@@ -12,7 +12,7 @@ import { drawAgent, drawFx, isWork, newUnit, type AgentRect, type Unit } from '.
 import { drawGround, drawSky, nightOf, type Painter } from './townBackdrop';
 import { drawBuilding, drawConstruction } from './townBuildings';
 import { SCENE_TOP, TownCamera } from './townCamera';
-import { burstFx, constructionBar, markers, type Burst } from './townMarkers';
+import { burstFx, constructionBar, dustFx, markers, type Burst, type Dust } from './townMarkers';
 import { labels } from './sceneText';
 import { drawSite } from './townSites';
 
@@ -60,6 +60,8 @@ export class TownScene implements ScenePort {
   private units = new Map<number, Unit>();
   private freshAt = new Map<string, number>();
   private bursts: Burst[] = [];
+  /** 搭把手扬起的尘土（与庆祝光环分开攒，别互相挤掉） */
+  private dusts: Dust[] = [];
   /** 上一帧选中的活动中心 */
   private activity: number | null = null;
   private pickables: Pickable[] = [];
@@ -155,6 +157,14 @@ export class TownScene implements ScenePort {
     if (this.bursts.length > 6) this.bursts.shift();
   }
 
+  /** 在某一格脚下扬一把土（搭把手） */
+  dust(key: string): void {
+    const c = this.centerOf(key);
+    if (c === null) return;
+    this.dusts.push({ x: c, at: this.time });
+    if (this.dusts.length > 6) this.dusts.shift();
+  }
+
   /** 点到了哪：先小人（在建筑前面），再建筑与产地——后画的在上，倒着找 */
   pick(sx: number, sy: number): string | null {
     for (let i = this.agentRects.length - 1; i >= 0; i--) {
@@ -215,6 +225,15 @@ export class TownScene implements ScenePort {
       if (x0 > s.w + 60 * cam.k || x0 + w < -60 * cam.k) continue;
       const top = b.build ? drawConstruction(p, b, x0, base, w) : drawBuilding(p, b, x0, base, w);
       this.pickables.push({ key: b.key, rect: { x: cam.x(b.x), y: top, w: b.w * cam.px, h: base + 12 * cam.k - top } });
+      // 工地头顶的进度条单独算一块：点它就是搭把手（点脚手架本身还是开建筑面板）
+      if (b.build) {
+        const barY = cam.gy - 14 * cam.k - 3.6 * cam.px;
+        const pad = 14 * cam.k;
+        this.pickables.push({
+          key: `build:${b.key}`,
+          rect: { x: x0 - pad, y: barY - Math.max(30, 24 * cam.k), w: Math.max(48, w + pad * 2), h: Math.max(40, 32 * cam.k) },
+        });
+      }
       if (b.fresh) this.freshAt.set(b.key, this.time);
     }
     // 天黑：整幅压一层蓝，再把有人上工的窗单独点亮（连着一圈暖光）
@@ -245,6 +264,7 @@ export class TownScene implements ScenePort {
       markers(p, b, base, this.freshAt);
     }
     burstFx(p, this.bursts);
+    dustFx(p, this.dusts);
     this.labelAlpha += ((this.labelsOn ? 1 : 0) - this.labelAlpha) * Math.min(1, dt * 14);
     if (this.labelAlpha > 0.01) {
       ctx.globalAlpha = this.labelAlpha;

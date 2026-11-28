@@ -19,6 +19,8 @@ export interface ScenePort {
   focusOn(key: string): void;
   /** 在某一格上炸一下（庆祝）。实现方可以不支持 */
   burst?(key: string): void;
+  /** 在某格脚下扬一把土（搭把手）。实现方可以不支持 */
+  dust?(key: string): void;
   /** 镜头跟不跟着城里的活动自己走：面板开着时外壳会关掉它 */
   setAutoFollow?(on: boolean): void;
   /** 街面上的名字牌画不画：面板开着时外壳会收起它——面板是半透明的，牌子透上来会和面板里的字叠在一起 */

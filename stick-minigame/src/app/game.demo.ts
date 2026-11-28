@@ -101,6 +101,8 @@ const mod: DemoModule = {
 
     const hook = {
       snapshot: () => handle.snapshot(),
+      /** 这一帧的界面模型（排查浮条、按钮这些派生值用） */
+      model: () => handle.ui.model,
       tap: (id: string) => uiTap(handle, id),
       rectOf: (id: string) => handle.ui.rectOf(id),
       hits: () => handle.ui.ids(),

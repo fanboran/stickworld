@@ -136,3 +136,14 @@
 - 出图（原尺寸）：停摆楼剖视局部 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\org-civic\o5_08d_cutaway_crop.png`；1/3 层详情整页 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\org-civic\11b_floor_in_progress.png`；点设备后右栏定位 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\org-civic\08e_stall_device_focus.png`；另出点虚影定位 `11c_ghost_floor_focus.png`。
 - 与任务书不一致：①任务书预期 checks 14→16；实为 18（两条点击链各多一条「量得到命中块」守卫，缺块即红而非静默跳过）。②`focus_floor` 未在面板加壳：面板加 `focus_step` 后 397 行，再加第二壳会顶到 402，虚影点击直接调 `settlement_focus.focus_floor(panel)`。③既有 `focus_building` 实际只选中 + 切页、没有滚动与高亮，本批的滚动 + 高亮是照着它的「选中」思路新做的。
 - 没做的：设备悬停文案只拼进 `_get_tooltip`（未单独出悬停图）；虚影层不放设备 / 人点占位（布局只排已建层）。
+
+## O5 主协调验收（并入 main `a8c32c3f`；聚合规则 `94d48c3f`）
+
+- 亲看图（`F:\VSCode\stickworld\.temp\创始人验收-2026-11-28\O5\`）：停摆楼剖视——熔炉 / 铁砧 / 水槽 / 磨石红框压暗、风箱保持原色，2 / 3 层是虚线空层写「N 层 · 未建」，
+  图例「红框＝设备停摆 · 虚线层＝未建」；点设备那一帧——右栏滚到「锻打」行、整行琥珀高亮、选中展开操作条。
+- 工位重跑（合并 main 后，`.temp/org-civic`）：`test_settlement_cutaway` 6/6（34）、`test_settlement_ui_tokens` 11/11（244）、`test_settlement_eta` 6/6、
+  `test_settlement_sim` 16/16；集成 `test_settlement_esc` 7/7、`test_city_live` 5/5；`ORG-CIVIC-EXIT checks=18 fails=0`；棘轮 `[PASS]`；依赖审计 `[PASS]`；
+  `SCRIPT ERROR` 0 行。
+- 主协调补刀：设备态原只看该设备的第一道工序，EU-8b 给铁砧 / 组装架各加了几道工序后会在共用设备上说错——改成按「设备有没有在动」聚合（`94d48c3f`）：
+  新用例先红（锻打撤人、制矛在转时铁砧被标成「槽位空置」）后绿，`test_settlement_cutaway` 7/7（39），点击链 18/0。
+- 任务书订正：既有 `focus_building` 只做选中 + 切页，没有滚动与高亮（原任务书说照它的做法）；`checks` 14 → 18（两条点击链各带一条命中块守卫）。

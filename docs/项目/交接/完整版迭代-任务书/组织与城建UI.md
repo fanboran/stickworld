@@ -138,7 +138,14 @@
 **收尾**：提交 `feat(economy): 施工与筹建的时间预期`；回执追加 `docs/项目/交接/五线回执-组织与城建UI.md`；
 [聚落经济内核](../../../技术/架构/数据与契约/聚落经济内核.md)补估算函数一段。
 
-### O5【中】剖视图：设备态、未建层虚影、点设备直达工序（O4 之后；组织工位）
+### O5【中】剖视图：设备态、未建层虚影、点设备直达工序（**已完成**，并入 main `a8c32c3f`；提交 `898db9d8`）
+
+**落地事实**（回执核实）：态色 / 虚影行模型 / 命中几何落 `settlement_cutaway_ghosts.gd`（纯读），选中 + 右栏滚动 + 短促高亮落 `settlement_focus.gd`
+（`focus_step` / `focus_floor`；既有 `focus_building` 只做选中 + 切页，滚动与高亮是新做的），面板只留 `focus_step` 一行壳（397 行）。
+设备态按「设备有没有在动」聚合（主协调补，`94d48c3f`）：一台设备带多道工序时任一道在转＝运转，都不在转才取第一道停摆工序的原因描红；
+点设备定位到停摆的那道（否则第一道）。单测 `tests/unit/test_settlement_cutaway.gd` 7 条 39 断言（登记 `batch_runner`）；两处变异红
+（去掉停摆红边 5/6、去掉虚影 4/6），聚合规则先红后绿。点击链 `ORG-CIVIC-EXIT checks=18 fails=0`（两条点击链各带一条「量得到命中块」守卫）。
+图：`F:\VSCode\stickworld\.temp\创始人验收-2026-11-28\O5\`。
 
 **现状（主协调按 O2 定稿图与代码核实）**：建筑详情（`settlement_building_detail.gd`）的剖视图是 `settlement_cutaway.gd` 单控件自绘——逐层内构格 +
 软装设备块 + 工位人点；布局与工序态都在视图模型 `settlement_city_model.gd`（`cutaway_layout` / `work_dots` / `step_state` / `step_state_color`：
@@ -213,9 +220,13 @@ running / no_worker / no_input / target …）。定稿图 `F:/VSCode/stickworld
   （定稿图 `F:/VSCode/stickworld/.temp/org-civic/temp/shots_org/o2_zoom_right_list.png`）。
 - `modules/economy/api.gd` 的 `get_build_candidates()` 不含预置类型，卫星区端只收仓库而候选表里没有它——面板自己补了一行。
 
+**O5 之后的补充事实（主协调核实）**：短促高亮已经有了——`settlement_focus.gd`（选中 + 右栏滚动 + 短促高亮）与 `settlement_slot_row.gd` 的 `flash` / `focus_flash`，
+成功闪光复用它们，**不另建 `settlement_flash.gd`**；`settlement_panel.gd` 已 397 行（棘轮红线 400），面板上不再加函数，新入口一律经 `settlement_focus.gd`
+或别的子域助手；库存清单（`settlement_view_stock.gd`）挂在「运输」页签下，「切到物资页」即切到它所在的页签。
+
 **做什么**：
 
-1. **成功反馈**：新子域助手 `settlement_flash.gd`（短促高亮：约 0.4 秒内一行底色从琥珀淡回原色，`Tween` 或 `_process` 自计时，不建新节点树）；
+1. **成功反馈**：复用 O5 的短促高亮（约 0.4 秒内一行底色从琥珀淡回原色，`settlement_slot_row.flash` 一类，不建新节点树）；
    任命 / 撤下（`settlement_slot_row.gd`、`settlement_org_head.gd`）、装 / 拆（`settlement_building_detail.gd::_soft`）、开工
    （`settlement_build_menu.gd`）成功后，被改的那一行闪一下，并 `panel.notify(一句结果, "ok")`（写做成的事，如「已任命 1 名木匠」）。失败路径的提示不变。
 2. **拒因能点过去**：右栏清单里置灰行的红字原因保持全亮（只暗名称与按钮位，不暗原因）；点带「缺 …」的行＝切到「物资」页

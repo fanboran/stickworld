@@ -3,11 +3,15 @@
 
 屋面走 `buildings.roof_gable_y`（行会堂的做法）；山墙三角的分解式同 `buildings.gable_infill`
 （洞口下梯形 + 洞口左右两块 + 洞口上三角，斜边仍是整条直线），换成朝 -Y 的前脸。做法与收边的
-缘由见 `gable_front`。只用于主导块（配方里 `gable` 只出现在主导块上），不做贴建收檐。
-"""
+缘由见 `gable_front`。`closed`（贴建侧）的收法只有一条：那一侧的檐口出檐取消、屋面收进邻块墙里
+`GABLE_EMBED`——邻块比本块高时，出檐会横穿邻块立面（钟楼贴教堂主体右侧、西塔贴大教堂 nave
+左侧都是这种组合）；山墙三角与腰线压顶照旧。"""
 
 import buildings as B
 from .kit import GABLE_T, GARRET_LIFT, VERGE, profile_y
+
+#: 贴建侧屋面收进邻块墙里的深度（px）：不收到墙皮会与邻块墙皮共面打架，负出檐 4 藏在墙里
+GABLE_EMBED = 4.0
 
 
 def _holed_gable(b, half_w, rise, z, cy, mat, hole):
@@ -30,14 +34,18 @@ def _holed_gable(b, half_w, rise, z, cy, mat, hole):
     profile_y(b, cy, GABLE_T, [(-w1, z1), (w1, z1), (0.0, z + rise)], mat)
 
 
-def gable_front(b, m, W, roof_depth, eave, yc, yf, yb, win_frame):
+def gable_front(b, m, W, roof_depth, eave, yc, yf, yb, win_frame, closed=()):
     """山墙朝街：屋脊沿 Y，临街看到山墙三角 + 阁楼小窗（`garret` 档，挂前脸正中）。
 
     屋面 = `B.roof_gable_y`（做法同行会堂：檐口出檐 `B.eave_over`、坡缘出檐 `VERGE`）；后山墙封楼顶。
+    `closed` 的贴建侧：那一侧檐口出檐取消、屋面收进邻块墙里 `GABLE_EMBED`（邻块比本块高时出檐
+    会横穿邻块立面）；草檐卷也不落笔。
     山墙收边按材质：木族（`m["frame"]`）前脸加 `B.gable_timber`（系梁 + 两腰戗檐 + 领梁 + 领梁以上
     的中柱——整根中柱会从阁楼窗中间穿过去，所以下半截不画）；砖石（`m["quoins"]`）沿两腰压白石
     （同隅石、腰线的料，也盖住屋面下皮与山墙斜边之间的楔形缝）。"""
     rise, t, over = m["rise"], m["roof_thickness"], B.eave_over(W)
+    over_l = -GABLE_EMBED if "left" in closed else over
+    over_r = -GABLE_EMBED if "right" in closed else over
     mat, fam = m["roof"], B._roof_family(m["roof"])
     gable_mat = m.get("walls_upper") or m["walls"]
     ridge = eave + rise
@@ -47,11 +55,15 @@ def gable_front(b, m, W, roof_depth, eave, yc, yf, yb, win_frame):
               board_mat="wood_dark", board_h=m["roof_board"])
     if fam == "thatch":
         kw["eave_board"] = False                # 草顶的檐口是草檐卷，不是封檐板
-    B.roof_gable_y(b, W, roof_depth, rise, over, mat, x=0.0, y=yc, z=eave, **kw)
+    B.roof_gable_y(b, W, roof_depth, rise, over, mat, x=0.0, y=yc, z=eave,
+                   over_x_left=over_l, over_x_right=over_r, **kw)
     if fam == "thatch":
         roll_r = min(9.0, max(6.0, t * 0.35))
         for sign in (-1.0, 1.0):
-            b.ellipse_prism((sign * (W / 2.0 + over + 1.0), yc, eave - roll_r * 0.70),
+            ox = over_l if sign < 0.0 else over_r
+            if ox < 0.0:                        # 贴建侧的草檐卷收进邻块墙里，不落笔
+                continue
+            b.ellipse_prism((sign * (W / 2.0 + ox + 1.0), yc, eave - roll_r * 0.70),
                             roll_r * B.STRAW_ROLL_SQUASH, roll_r, span_y - 4.0, mat,
                             segments=9, axis="Y", jitter=0.10, seed=int(sign < 0.0))
     # ---- 后山墙（封楼顶）与前山墙（阁楼窗真洞）

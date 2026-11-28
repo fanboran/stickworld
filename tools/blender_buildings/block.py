@@ -287,7 +287,8 @@ def build_block(spec, m, t, chimney=True):
                 B.put_window(b, gable_w, gable_w["u"], sx * (W / 2.0), axis="Y",
                              face_dir=sx, frame_mat=m["win_frame"])
     elif roof == "gable":
-        R.gable_front(b, m, W, roof_depth, eave, yc, yf_top, D / 2.0, m["win_frame"])
+        R.gable_front(b, m, W, roof_depth, eave, yc, yf_top, D / 2.0, m["win_frame"],
+                      closed)
     else:
         R.shed_roof(b, m, W, roof_depth, s, line, yc, yf_top, D / 2.0,
                     ao=not g["stall"] or floors > 1)

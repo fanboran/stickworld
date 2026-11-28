@@ -1,15 +1,19 @@
 # -*- coding: utf-8 -*-
-"""图标取舍页——把「旧版」与「重置版」的成品并排嵌进一张离线网页，让创始人勾选哪些保留旧版。
+"""图标取舍页——把「旧版」与「重置版」的成品并排嵌进一张网页，让创始人勾选哪些保留旧版。
 
 旧版从 git 的某个修订里取（默认 main：正片现在在用的），重置版取工作区里的图标库。每枚一张卡：
 名字、用在哪、旧版与重置版的 256 原图、手机上的实际显示大小（28 与 20 逻辑像素，深色底），
-三个选项——用新版 / 保留旧版 / 都不行再改。勾选记在浏览器本地，关了再开还在；
-「复制清单」出一行文字（贴回对话），「下载清单」出一个 json 文件。
+三个选项——用新版 / 保留旧版 / 都不行再改。
+
+两种开法：
+  本地服务（推荐）：python tools/icon_pipeline/icon_pick_server.py → http://127.0.0.1:8766/
+      选择自动存成 <仓库根>/temp/icon_pick.json，主会话直接读文件。
+  离线网页：python tools/icon_pipeline/icon_pick_page.py → temp/icon_pick.html
+      成品全嵌在网页里；选择只记在浏览器本地，靠「复制清单」带回来（file:// 下存储与剪贴板受浏览器限制）。
 
 用法:
   python tools/icon_pipeline/icon_pick_page.py                      # 旧版取 main，出 temp/icon_pick.html
-  python tools/icon_pipeline/icon_pick_page.py --old afae0ba2 --out temp/pick.html
-成品全嵌在网页里（base64），不发服务器、不开浏览器——把路径给创始人，他自己开着选。"""
+  python tools/icon_pipeline/icon_pick_page.py --old afae0ba2 --out temp/pick.html"""
 import argparse
 import base64
 import io
@@ -25,7 +29,9 @@ SRC = os.path.join(MG, "src")
 LIB_REL = "stick-world/assets/icons"
 LIB = os.path.join(ROOT, *LIB_REL.split("/"))
 MOTIFS_REL = "tools/icon_pipeline/motifs.py"
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+# 控制台默认是 GBK，中文会炸；reconfigure 就地换编码，
+# 不用 TextIOWrapper 包 buffer——旧壳被回收时会顺带关掉底层流
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 
 def git(*args):
@@ -69,13 +75,17 @@ def minigame_usage():
 
     icons_ts = read("app", "ui", "icons.ts")
     where_of = {"BUILDING_ICON": "建筑", "ORG_ICON": "组织", "SITE_ICON": "产地", "TAB_ICON": "页签"}
-    for m in re.finditer(r"(BUILDING_ICON|ORG_ICON|SITE_ICON|TAB_ICON)[^=]*=\s*\{(.*?)\n\};", icons_ts, re.S):
-        for k, v in re.findall(r"(\w+):\s*(?:SEAL|'([^']+)')", m.group(2)):
+    table = re.compile(r"(BUILDING_ICON|ORG_ICON|SITE_ICON|TAB_ICON)[^=]*=\s*\{(.*?)\n\};", re.S)
+    entry = re.compile(r"(\w+):\s*(?:SEAL|'([^']+)')")
+    for m in table.finditer(icons_ts):
+        for k, v in entry.findall(m.group(2)):
             add("印章" if v == "" else v, where_of[m.group(1)], names.get(k, k))
-    for _iid, nm, _cat, ic in re.findall(
-        r"id:\s*'(\w+)'\s*,\s*name:\s*'([^']+)'\s*,\s*cat:\s*'(\w+)'\s*,\s*icon:\s*'([^']+)'", read("core", "catalog", "items.ts")
-    ):
+    item_row = re.compile(r"id:\s*'(\w+)'\s*,\s*name:\s*'([^']+)'\s*,\s*cat:\s*'(\w+)'\s*,\s*icon:\s*'([^']+)'")
+    for _iid, nm, _cat, ic in item_row.findall(read("core", "catalog", "items.ts")):
         add(ic, "物品", nm)
+    face = re.compile(r"iconButton\(\s*[^,]+,\s*\{[^}]*\},\s*'([^']+)'")
+    title = re.compile(r"shell\(\s*\w+,\s*\{[^}]*\},\s*'[^']*',\s*'([^']+)'")
+    plain = re.compile(r"icon:\s*'([^']+)'")
     for dp, dn, fns in os.walk(SRC):
         for f in fns:
             if not f.endswith(".ts") or f in ("icons.ts", "items.ts", "itemIcons.ts"):
@@ -84,11 +94,11 @@ def minigame_usage():
             if rel.startswith("core/catalog"):
                 continue
             text = io.open(os.path.join(dp, f), encoding="utf-8").read()
-            for ic in re.findall(r"icon:\s*'([^']+)'", text):
+            for ic in plain.findall(text):
                 add(ic, "界面")
-            for ic in re.findall(r"iconButton\(\s*[^,]+,\s*\{[^}]*\},\s*'([^']+)'", text):
+            for ic in face.findall(text):
                 add(ic, "图标钮")
-            for ic in re.findall(r"shell\(\s*\w+,\s*\{[^}]*\},\s*'[^']*',\s*'([^']+)'", text):
+            for ic in title.findall(text):
                 add(ic, "面板标题")
     return use
 
@@ -101,7 +111,7 @@ PAGE = """<!doctype html>
 <title>图标取舍：旧版 / 重置版</title>
 <style>
   :root { color-scheme: dark; }
-  body { margin: 0; background: #15171c; color: #edf0f5; font: 15px/1.5 "Microsoft YaHei", system-ui, sans-serif; padding-bottom: 96px; }
+  body { margin: 0; background: #15171c; color: #edf0f5; font: 15px/1.5 "Microsoft YaHei", system-ui, sans-serif; padding-bottom: 110px; }
   header { position: sticky; top: 0; z-index: 5; background: #15171cec; backdrop-filter: blur(6px); padding: 12px 20px 8px; border-bottom: 1px solid #2a2d35; }
   h1 { font-size: 18px; margin: 0 0 4px; }
   .lead { color: #9aa1ae; font-size: 13px; margin: 0 0 8px; }
@@ -137,16 +147,18 @@ PAGE = """<!doctype html>
   .pick button:disabled { opacity: .35; cursor: not-allowed; }
   footer { position: fixed; left: 0; right: 0; bottom: 0; background: #1c1f2bee; backdrop-filter: blur(6px); border-top: 1px solid #2a2d35; padding: 10px 20px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   footer .sum { margin-right: auto; }
+  footer .saved { flex-basis: 100%; font-size: 12px; color: #7d8493; margin-top: -4px; }
   footer button { font: inherit; padding: 8px 16px; border-radius: 8px; cursor: pointer; border: 1px solid #343842; background: #22252c; color: #edf0f5; }
   footer button.primary { background: #f2ad40; color: #1a140a; border-color: #f2ad40; font-weight: 700; }
-  .toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); background: #73cc7a; color: #10241a; padding: 6px 14px; border-radius: 8px; font-weight: 700; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  footer button[hidden] { display: none; }
+  .toast { position: fixed; left: 50%; bottom: 110px; transform: translateX(-50%); background: #73cc7a; color: #10241a; padding: 6px 14px; border-radius: 8px; font-weight: 700; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 9; }
   .toast.show { opacity: 1; }
 </style>
 </head>
 <body>
 <header>
   <h1>图标取舍：旧版 / 重置版</h1>
-  <p class="lead">每枚左边是正片现在在用的旧版，右边是 Q 版重置版（下面一行是手机上的实际大小）。喜欢的旧版点「保留旧版」，两个都不满意的点「都不行，再改」。选完点「复制清单」，贴回对话。</p>
+  <p class="lead">每枚左边是正片现在在用的旧版，右边是 Q 版重置版（下面一行是手机上的实际大小）。喜欢的旧版点「保留旧版」，两个都不满意的点「都不行，再改」。<span id="how"></span></p>
   <div class="bar">
     <button data-f="all" class="on">全部</button>
     <button data-f="both">有新旧对比</button>
@@ -155,22 +167,39 @@ PAGE = """<!doctype html>
     <button data-f="picked">已选</button>
     <input id="q" type="search" placeholder="搜名字或 tag">
     <span id="count" class="tag"></span>
+    <button id="fresh" hidden>出了新成品，刷新页面</button>
   </div>
 </header>
 <main id="grid"></main>
 <footer>
   <div class="sum" id="sum"></div>
-  <button id="copy" class="primary">复制清单</button>
+  <button id="save" class="primary" hidden>保存到文件</button>
+  <button id="copy">复制清单</button>
   <button id="dl">下载清单（json）</button>
   <button id="clear">清空选择</button>
+  <div class="saved" id="saved"></div>
 </footer>
-<div class="toast" id="toast">已复制</div>
+<div class="toast" id="toast">已保存</div>
 <script>
 const DATA = __DATA__;
+const SERVED = __SERVED__;
 const KEY = 'icon_pick_v1';
 const pick = JSON.parse(localStorage.getItem(KEY) || '{}');
-let filter = 'all', query = '';
+let filter = 'all', query = '', saveTimer = 0;
 const grid = document.getElementById('grid');
+
+if (SERVED) {
+  document.getElementById('save').hidden = false;
+  document.getElementById('fresh').hidden = false;
+  document.getElementById('how').textContent = '选了就自动存成文件，跟主会话说一声「选好了」就行。';
+  // 服务端存过的选择优先：换浏览器、清过缓存都还在
+  fetch('picks').then(r => r.json()).then(s => {
+    for (const n of s.keep || []) pick[n] = 'keep';
+    for (const n of s.redo || []) pick[n] = 'redo';
+    localStorage.setItem(KEY, JSON.stringify(pick));
+    render();
+  }).catch(() => undefined);
+}
 
 function card(d) {
   const v = pick[d.name] || 'new';
@@ -187,11 +216,11 @@ function card(d) {
     ? '<figure class="' + (same ? 'same' : '') + '"><img src="' + d.new256 + '" alt=""><figcaption>重置版</figcaption></figure>'
     : '<figure><div class="none">重置版没做</div><figcaption>重置版</figcaption></figure>';
   const mini = (src, px) => src ? '<img src="' + src + '" width="' + px + '" height="' + px + '" alt="">' : '';
-  const row = (label, a, b) => '<span>' + label + '</span>' + mini(a, 28) + mini(b, 28) + '<span>·</span>' + mini(a, 20) + mini(b, 20);
+  const row = '<span>旧 新</span>' + mini(d.old64, 28) + mini(d.new64, 28) + '<span>·</span>' + mini(d.old64, 20) + mini(d.new64, 20);
   el.innerHTML =
     '<div class="head"><b>' + d.name + '</b><span class="tag">' + d.tag + '</span>' + chips + '</div>' +
     '<div class="pair">' + oldFig + newFig + '</div>' +
-    '<div class="mini">' + row('旧 新', d.old64, d.new64) + '</div>' +
+    '<div class="mini">' + row + '</div>' +
     '<div class="pick">' +
       '<button data-v="new">用新版</button>' +
       '<button data-v="keep"' + (d.old256 ? '' : ' disabled') + '>保留旧版</button>' +
@@ -201,8 +230,7 @@ function card(d) {
     b.classList.toggle('on', b.dataset.v === v);
     b.onclick = () => {
       if (b.dataset.v === 'new') delete pick[d.name]; else pick[d.name] = b.dataset.v;
-      localStorage.setItem(KEY, JSON.stringify(pick));
-      render();
+      changed();
     };
   });
   return el;
@@ -218,9 +246,19 @@ function visible(d) {
 }
 
 function summary() {
-  const keep = DATA.filter(d => pick[d.name] === 'keep').map(d => d.name);
-  const redo = DATA.filter(d => pick[d.name] === 'redo').map(d => d.name);
-  return { keep, redo };
+  return {
+    keep: DATA.filter(d => pick[d.name] === 'keep').map(d => d.name),
+    redo: DATA.filter(d => pick[d.name] === 'redo').map(d => d.name),
+  };
+}
+
+function changed() {
+  localStorage.setItem(KEY, JSON.stringify(pick));
+  render();
+  if (SERVED) {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => saveToServer(false), 400);
+  }
 }
 
 function render() {
@@ -232,8 +270,8 @@ function render() {
   document.getElementById('count').textContent = '显示 ' + rows.length + ' / ' + DATA.length;
 }
 
-document.querySelectorAll('.bar button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('.bar button').forEach(x => x.classList.toggle('on', x === b));
+document.querySelectorAll('.bar button[data-f]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.bar button[data-f]').forEach(x => x.classList.toggle('on', x === b));
   filter = b.dataset.f;
   render();
 });
@@ -243,9 +281,24 @@ function toast(msg) {
   const t = document.getElementById('toast');
   t.textContent = msg;
   t.classList.add('show');
-  setTimeout(() => t.classList.remove('show'), 1600);
+  setTimeout(() => t.classList.remove('show'), 1800);
 }
 
+async function saveToServer(manual) {
+  try {
+    const r = await fetch('save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(summary()) });
+    const j = await r.json();
+    if (j.ok) {
+      document.getElementById('saved').textContent = '清单存在：' + j.path + '（刚才已存）';
+      if (manual) toast('已保存到文件');
+    } else toast('保存失败：' + (j.err || r.status));
+  } catch (e) {
+    toast('保存失败：' + e);
+  }
+}
+
+document.getElementById('save').onclick = () => saveToServer(true);
+document.getElementById('fresh').onclick = () => { location.href = '?fresh=1'; };
 document.getElementById('copy').onclick = async () => {
   const s = summary();
   const text = '保留旧版：' + (s.keep.join('、') || '（无）') + '\\n都不行，再改：' + (s.redo.join('、') || '（无）') + '\\n其余用新版。';
@@ -253,8 +306,7 @@ document.getElementById('copy').onclick = async () => {
   catch { window.prompt('复制下面这段：', text); }
 };
 document.getElementById('dl').onclick = () => {
-  const s = summary();
-  const blob = new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify(summary(), null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'icon_pick.json';
@@ -264,8 +316,7 @@ document.getElementById('dl').onclick = () => {
 document.getElementById('clear').onclick = () => {
   if (!confirm('清空全部选择？')) return;
   for (const k of Object.keys(pick)) delete pick[k];
-  localStorage.setItem(KEY, '{}');
-  render();
+  changed();
 };
 render();
 </script>
@@ -274,22 +325,18 @@ render();
 """
 
 
-def main():
-    ap = argparse.ArgumentParser(description="图标取舍页")
-    ap.add_argument("--old", default="main", help="旧版取哪个修订（默认 main）")
-    ap.add_argument("--out", default="temp/icon_pick.html", help="输出的网页（相对仓库根）")
-    a = ap.parse_args()
-
-    old_tags = registry_tags((git("show", f"{a.old}:{MOTIFS_REL}") or b"").decode("utf-8", "replace"))
+def build_rows(old_rev):
+    """逐枚取旧版与重置版的成品。旧版从 git 的 old_rev 里取，重置版取工作区的图标库"""
+    old_tags = registry_tags((git("show", f"{old_rev}:{MOTIFS_REL}") or b"").decode("utf-8", "replace"))
     new_tags = registry_tags(io.open(os.path.join(ROOT, *MOTIFS_REL.split("/")), encoding="utf-8").read())
     # 中文路径默认会被 git 转义成八进制加引号，关掉转义才认得出文件名
-    old_names = lib_names(git("-c", "core.quotepath=false", "ls-tree", "-r", "--name-only", a.old, "--", LIB_REL))
+    old_names = lib_names(git("-c", "core.quotepath=false", "ls-tree", "-r", "--name-only", old_rev, "--", LIB_REL))
     new_names = {f[:-7] for f in os.listdir(LIB) if f.endswith("_64.png")}
     usage = minigame_usage()
 
     rows = []
     for name in sorted(old_names | new_names | set(usage)):
-        old256, old64 = git("show", f"{a.old}:{LIB_REL}/{name}_256.png"), git("show", f"{a.old}:{LIB_REL}/{name}_64.png")
+        old256, old64 = git("show", f"{old_rev}:{LIB_REL}/{name}_256.png"), git("show", f"{old_rev}:{LIB_REL}/{name}_64.png")
         new_path = lambda tier: os.path.join(LIB, f"{name}_{tier}.png")
         new256 = open(new_path(256), "rb").read() if os.path.exists(new_path(256)) else None
         new64 = open(new_path(64), "rb").read() if os.path.exists(new_path(64)) else None
@@ -303,10 +350,22 @@ def main():
         })
     # 小游戏在用的排最前，其余按名字
     rows.sort(key=lambda r: (0 if r["mg"] else 1, r["name"]))
+    return rows
 
+
+def build_html(old_rev="main", served=False):
+    rows = build_rows(old_rev)
+    return PAGE.replace("__DATA__", json.dumps(rows, ensure_ascii=False)).replace("__SERVED__", "true" if served else "false"), rows
+
+
+def main():
+    ap = argparse.ArgumentParser(description="图标取舍页（离线网页）")
+    ap.add_argument("--old", default="main", help="旧版取哪个修订（默认 main）")
+    ap.add_argument("--out", default="temp/icon_pick.html", help="输出的网页（相对仓库根）")
+    a = ap.parse_args()
+    html, rows = build_html(a.old, served=False)
     out = os.path.join(ROOT, *a.out.split("/"))
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    html = PAGE.replace("__DATA__", json.dumps(rows, ensure_ascii=False))
     io.open(out, "w", encoding="utf-8").write(html)
     both = sum(1 for r in rows if r["old256"] and r["new256"] and r["changed"] != "same")
     pending = sum(1 for r in rows if not r["new256"] or r["changed"] == "same")

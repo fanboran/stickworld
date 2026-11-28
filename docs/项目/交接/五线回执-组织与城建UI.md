@@ -114,3 +114,14 @@
 - 棘轮 `[PASS] 无未入册新超线文件，在册文件均未超基线`；依赖审计 `[PASS] 无新增环、越界未超基线`。
 - 与任务书不一致：①真机 ESC 没被更早的节点误收——集成套件首跑即绿；「先红」用变异 A 复现任务书假设的 bug（ESC 绕过逐级退直关面板）拿到红，另用变异 B（单摘一级）验单级灵敏度。②任务书与 O2 注释里「带窗下 ESC 在 `_input` 之后、进 GUI 之前被收走」的表述不成立：真凶是 autoload `DevSceneEscape` 在 `_input` 层抢（判据漏子类），已修。③接管 ESC 优先不是「误收」而是正当优先级。
 - 没做的：①移动端返回键语义未涉（只桌面键盘）；②`DevSceneEscape` 的修只在 debug 构建生效（发布构建它本来就零行为）；③「面板隐藏时 ESC 落到暂停菜单」由既有 `test_esc_key_input` 守着，本套件不重复断言（同一进程里关面板后 ESC 会开暂停菜单，再断言会让两套件语义纠缠）；④临时探针留在 gitignored 的 `stick-world/temp/o6a_probe/`，不进提交。
+
+## O6a 主协调验收（并入 main `67251d6e`）
+
+- 读改动：`dev_scene_escape.gd` 的让位判据改按类型认，只在 debug 构建 + `res://tests/dev/` 前缀的场景生效，发布构建零行为；套件逐级断言了「面板不关 / 旁的界面不动 / 第四发不开暂停菜单」。
+- 工位重跑（合并 main 后的 `67251d6e`，`.temp/org-civic`）：集成 `test_settlement_esc` 7/7（53）、`test_esc_key_input` 1/1（13）、`test_weapon_items_equip` 3/3（15）；
+  `org_civic_shots` → `ORG-CIVIC-EXIT checks=14 fails=0`（ESC 三条全 `[OK]`）；EU-8a 的 `equip_items_shot` → `EQUIP-SHOT-EXIT checks=25 fails=0`（同一出图宿主路径没被带坏）；
+  棘轮 `[PASS]`；依赖审计 `[PASS]`；全程 `SCRIPT ERROR` 0 行。
+- 变异日志核对：`temp\o6a\run_trace1.log` 7/7、`run_mutationA.log` 2/7（5 条 FAIL）、`run_mutationB.log` 3/7（4 条 FAIL）、`run_green_final.log` 7/7。
+- 任务书订正：「带窗下 ESC 在 `_input` 之后、进 GUI 之前被收走」不成立，真凶是 `DevSceneEscape`——O6a 一节的立题段落与落地事实已按结论改写。
+- 出图宿主的老毛病（与本批无关，主协调另修）：`shot_host.ps1` 在 Godot 退出期段错误时拿到的退出码是 `3221225477`，`[int]` 强转抛错，
+  `shot.sh` 一律报 1——场景自检行（`ORG-CIVIC-EXIT` 等）才是准的。

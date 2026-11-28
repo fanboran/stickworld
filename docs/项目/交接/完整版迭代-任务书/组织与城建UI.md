@@ -149,7 +149,7 @@ running / no_worker / no_input / target …）。定稿图 `F:/VSCode/stickworld
 
 **做什么**：
 
-1. **设备态上色**：`settlement_cutaway.gd::_draw` 里每个设备块按它所辖工序的态取色——运转＝现状；停（`no_worker / no_input / no_equip / no_art / wip_full`）
+1. **设备态上色**：`settlement_cutaway.gd::_draw` 里每个设备块按它所辖工序的态取色——运转＝现状；停（`no_building / no_worker / no_input / no_equip / no_art / wip_full`）
    ＝设备块描红边、填充压暗；歇线（`target`）＝压暗不描红（是决策不是故障）。态与色只取 `settlement_city_model.step_state / step_state_color`，不另写判据。
    悬停（`_get_tooltip`）在设备名与效果后面接一句态的文案。
 2. **点设备直达工序**：`_gui_input` 点中设备块 → 面板滚到右栏「产线配置」里这道工序的行并短促高亮（`settlement_panel.gd` 加 `focus_step(org_id, step_id)`，
@@ -157,6 +157,8 @@ running / no_worker / no_input / target …）。定稿图 `F:/VSCode/stickworld
 3. **未建层虚影**：`_sync_size` 的行数取「已建层数」与「层数上限（`settlement_city_model.floor_cap`）」里较大的那个，已建之上的每层画成虚线空层，
    层名列写「N 层 · 未建」；该座加层在办时这一层画成施工态（读 `settlement_city_model.floor_order_on`，写「加层施工 N%」）。
    点虚影层＝滚到右栏「加层」那一段（`_floor`）。层数上限已满的楼不出虚影。
+
+**行数预算**：`settlement_panel.gd` 现 391 行、`settlement_city_model.gd` 375 行，棘轮红线 400——新增的滚动 + 高亮 / 虚影层的几何与命中逻辑落子域助手（新建文件，如 `settlement_focus.gd`、`settlement_cutaway_ghosts.gd`），宿主文件里每个入口只留一两行壳；`settlement_cutaway.gd`（249 行）放得下的绘制改动就地写。
 
 **验收**：出图三张原尺寸（停摆楼的剖视图局部、1 / 3 层楼的详情整页、点设备后右栏滚到工序行并高亮的那一帧），回执贴完整 Windows 绝对路径；
 `tests/dev/org_civic_shots.tscn` 点击链加两条——「点停摆设备 → 产线配置滚到对应工序行并高亮」「点未建层虚影 → 右栏滚到加层」；
@@ -167,10 +169,18 @@ running / no_worker / no_input / target …）。定稿图 `F:/VSCode/stickworld
 **收尾**：提交 `feat(economy): 剖视图设备态、未建层虚影、点设备直达工序`；回执追加 `docs/项目/交接/五线回执-组织与城建UI.md`；
 [聚落经济内核](../../../技术/架构/数据与契约/聚落经济内核.md)的建筑详情一段同步。
 
-### O6a【中】ESC 逐级退的真机验证（O4 之后；组织工位）
+### O6a【中】ESC 逐级退的真机验证（**已完成**，并入 main `67251d6e`）
+
+**落地事实**（回执核实）：真机链路本来就没坏——ESC 走 `_input`（`UserControlInterface` → autoload `DevSceneEscape`）→ `_unhandled_input` 按树序反序
+（其它 `StickWindow` → 聚落面板的 `escape_handler` 逐级消费 → 面板没消费才轮到 `GameRoot.ShortcutGate`）；四级都由面板消费，`ShortcutGate` 一次都没收到；
+接管中 ESC 先退接管是 `_input` 早于 `_unhandled_input` 的正当优先级。O2 工装里收走 ESC 的是 `DevSceneEscape`（让位判据按基类文件名认窗口、漏掉
+`StickWindow` 子类），已改为 `is StickWindow` + `is_visible_in_tree()`；`org_civic_shots.gd::_press_esc` 随之改走 `Input.parse_input_event` 真输入管线。
+集成套件 `tests/integration/test_settlement_esc.tscn`（7 条 53 断言，登记 `run_all.sh`，超时 150s）首跑即绿；「先红」由两处变异拿到
+（`escape_handler` 恒 false → 2/7；单摘「收加层明细」一级 → 3/7）。真机派发链写进 `docs/技术/UI/布局规则与AI自检.md` §8.3。
 
 **为什么要单独做**：O2 做了 ESC 逐级退（收扩建位 → 收加层明细 → 收建筑详情 → 关面板），但只在工装里把合成的 ESC 事件**直接投给面板的
-`_unhandled_input`** 验证过——带窗出图下正常投到视口的 ESC 事件在 `_input` 之后、进 GUI 之前就被收走了，谁收的没查明。
+`_unhandled_input`** 验证过——带窗出图下正常投到视口的 ESC 事件收不到，谁收的没查明，真游戏里 ESC 会不会绕过逐级退直接关面板（或先关掉别的东西）
+当时是未知数。（答案见落地事实：收走它的是出图宿主场景里的 autoload `DevSceneEscape`，真机链路无恙。）
 真游戏里 ESC 会不会绕过逐级退直接关面板（或先关掉别的东西），现在是未知数。
 
 **已核实的落点**：基类 `modules/ui_global/scripts/stick_window.gd::_unhandled_input` 在可见时吃 ESC 并 `close()`；

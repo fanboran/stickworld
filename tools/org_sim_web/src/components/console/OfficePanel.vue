@@ -107,7 +107,7 @@ const canInvite = computed(() => room.value > 0 && grain.value >= 10);
 const inviteWhy = computed(() => {
   if (!room.value) return `无空床（居住位 ${housingCap()} / 人口 ${S.people.length}）——先建民居`;
   if (grain.value < 10) return `安家口粮不足（农作物 ${Math.floor(grain.value)}/10）——先开耕地收货或等农垦队产出`;
-  return "空床 + 安家口粮 10 → 一名外来匠人（属性 3~9、匠艺概率高）";
+  return "空床 + 安家口粮 10 → 一名外来单位（与本地同质）";
 });
 /* 人事岗就绪＝槽在编且所驻办公楼装了档案柜（与 sim 补员硬前提同口径） */
 const hrReady = computed(() => staffed(props.org, "人事") && orgEquip(props.org, "档案柜"));

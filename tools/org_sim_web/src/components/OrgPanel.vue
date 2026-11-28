@@ -1,15 +1,11 @@
 <script setup>
 import { computed, ref } from "vue";
-import { S, idle, person, commonArts, feed, disbandMilitia } from "../sim.js";
+import { S, idle, person, unitTag, feed, disbandMilitia } from "../sim.js";
 import { pick } from "../pick.js";
 
 /* 右栏＝全城待业名册 / 民兵名册。点人＝选中（pick），再到组织卡槽位弹层里「放入所选」；
-   点空槽则直接落位。这里不做组织业务，只做人的池子。 */
+   点空槽则直接落位。单位只有编号（#01…），没有姓名/属性/技能。 */
 const tab = ref("idle");
-const common = computed(() => commonArts());
-const extra = p => (p?.skills || []).filter(a => !common.value.includes(a));
-const ATTRS = [["str", "力量"], ["int", "智力"], ["agi", "敏捷"], ["cft", "灵巧"], ["cmd", "组织"]];
-const attrStr = p => ATTRS.map(([k, n]) => n + p.attr[k]).join(" ");
 const roster = computed(() => idle());
 const militia = computed(() => (S.conscript || []).map(id => person(id)).filter(Boolean));
 const picked = computed(() => person(pick.value));
@@ -20,7 +16,7 @@ function togglePick(p) {
 function dismiss(pid) {
   S.conscript = (S.conscript || []).filter(x => x !== pid);
   if (!S.conscript.length && S.mobilized) S.mobilized = false;   // 最后一个民兵走了，战备自动解除
-  feed(`${person(pid)?.name || "民兵"} 退出民兵名册（回待业）${!S.conscript.length && !S.mobilized ? "——名册已空" : ""}`, "warn");
+  feed(`${unitTag(pid)} 退出民兵名册（回待业）${!S.conscript.length && !S.mobilized ? "——名册已空" : ""}`, "warn");
 }
 </script>
 
@@ -32,17 +28,16 @@ function dismiss(pid) {
     </div>
     <div class="pnote">
       点卡头开中控台；点槽位开派工弹层，可逐人撤出、从下面挑人放入。
-      <template v-if="picked && tab === 'idle'"><br><b class="picked">已选 {{ picked.name }}</b>——点空槽直接落位，或到槽位弹层按「放入所选」。</template>
+      <template v-if="picked && tab === 'idle'"><br><b class="picked">已选 {{ unitTag(picked.id) }}</b>——点空槽直接落位，或到槽位弹层按「放入所选」。</template>
     </div>
 
     <template v-if="tab === 'idle'">
       <div v-for="p in roster" :key="p.id" class="rrow" :class="{ sel: pick === p.id }"
-           :title="attrStr(p) + (extra(p).length ? '｜会 ' + extra(p).join('、') : '｜无差异技艺') + '｜已闲置 ' + Math.floor(p.idleT || 0) + ' 时（村民闲置满 72 时离乡）'"
+           :title="'闲置 ' + Math.floor(p.idleT || 0) + ' 时（任何单位闲置满 72 时离乡）'"
            @click="togglePick(p)">
         <div class="rline1">
-          <b>{{ p.name }}</b>
-          <span class="rattr">{{ attrStr(p) }}</span>
-          <span class="badges"><span v-for="a in extra(p)" :key="a" class="badge">{{ a }}</span></span>
+          <b>{{ unitTag(p.id) }}</b>
+          <span class="rattr">待业 {{ Math.floor(p.idleT || 0) }} 时</span>
           <span class="rpick">{{ pick === p.id ? "已选" : "选中" }}</span>
         </div>
       </div>
@@ -52,9 +47,7 @@ function dismiss(pid) {
     <template v-else>
       <div v-for="p in militia" :key="p.id" class="rrow">
         <div class="rline1">
-          <b>{{ p.name }}</b>
-          <span class="rattr">{{ attrStr(p) }}</span>
-          <span class="badges"><span v-for="a in extra(p)" :key="a" class="badge">{{ a }}</span></span>
+          <b>{{ unitTag(p.id) }}</b>
           <button class="mini" title="退出民兵名册，回待业池" @click="dismiss(p.id)">遣散</button>
         </div>
       </div>
@@ -80,11 +73,8 @@ function dismiss(pid) {
 .rrow:hover { background: #ffffff08; }
 .rrow.sel { background: #2c4d8f44; }
 .rline1 { display: flex; align-items: center; gap: 6px; }
-.rrow b { flex: none; }
+.rrow b { flex: none; font-variant-numeric: tabular-nums; }
 .rattr { color: var(--faint); font-size: 10px; font-variant-numeric: tabular-nums; }
-.badges { display: inline-flex; gap: 3px; flex-wrap: wrap; align-items: center; }
-.badge { font-size: 9.5px; line-height: 15px; padding: 0 5px; border-radius: 8px;
-         border: 1px solid var(--line2); color: var(--flow); white-space: nowrap; }
 .rpick { margin-left: auto; color: var(--faint); font-size: 9.5px; opacity: 0; flex: none; }
 .rrow:hover .rpick, .rrow.sel .rpick { opacity: 1; }
 .rrow.sel .rpick { color: var(--ok); }

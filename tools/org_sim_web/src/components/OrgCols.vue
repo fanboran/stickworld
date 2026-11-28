@@ -2,8 +2,8 @@
 import { computed, ref, onMounted, onBeforeUnmount } from "vue";
 import { S, BUILDINGS, circ, person, membersOf, wipOf, orgEquip, stepDesc, slotProduct,
          idle, select, delOrg, feed, slotCap, stallInfo, putBest, slotCandidates,
-         createBlocked, startOrgTask, slotArt, putPerson, pullPerson, pullPersons,
-         commonArts, orgLeader, orgLeadSlot } from "../sim.js";
+         createBlocked, startOrgTask, putPerson, pullPerson, pullPersons,
+         unitTag, orgLeader, orgLeadSlot } from "../sim.js";
 import { pick } from "../pick.js";
 
 const host = computed(() => {
@@ -50,39 +50,26 @@ const columns = computed(() => {
 });
 
 function borrowsOf(orgId) { return S.borrows[orgId] || []; }
-function chipName(pid) { return person(pid)?.name || "?"; }
-/* 人人都会的技能不显示（基线＝村民交集，sim.commonArts）——悬停个体档只列差异，不再人人拖长串 */
-const common = computed(() => commonArts());
-const extraArts = p => (p?.skills || []).filter(a => !common.value.includes(a));
-/* 同名在编聚合显示：同质化槽一颗「阿石×3」芯片；悬停见个体档（属性/差异技能） */
+function chipName(pid) { return unitTag(pid); }
+/* 在编芯片：一个单位一个编号（#01…），不再聚合/不再列属性技能 */
 function chipsOf(slot) {
-  const m = new Map();
-  for (const pid of slot.persons) {
-    const p = person(pid);
-    const n = p?.name || "?";
-    const prev = m.get(n) || { c: 0, det: [] };
-    prev.c += 1;
-    const ex = extraArts(p);
-    prev.det.push(`${p?.name} 力${p?.attr.str} 智${p?.attr.int} 敏${p?.attr.agi} 巧${p?.attr.cft} 组${p?.attr.cmd}${ex.length ? "｜会" + ex.join("/") : ""}`);
-    m.set(n, prev);
-  }
-  return [...m].map(([n, v]) => ({ label: v.c > 1 ? `${n}×${v.c}` : n, title: v.det.join("\n") }));
+  return slot.persons.map(pid => ({ label: unitTag(pid), title: unitTag(pid) }));
 }
 /* 机构槽：显示下级组织与其长官——长官＝该组织在上级槽位中的代表（桥梁） */
 function orgChipTitle(id) {
   const o = S.orgs[id]; if (!o) return "";
   const lead = orgLeadSlot(o), ld = orgLeader(id);
   const loc = o.bldg ? `驻${o.bldg.b}${circ(o.bldg.idx)}` : (o.bldgType ? `缺${o.bldgType}` : "");
-  const leadTxt = ld ? `长官 ${ld.name}`
+  const leadTxt = ld ? `长官 ${unitTag(ld.id)}`
     : (lead?.institution ? `长官位由 ${S.orgs[lead.institution]?.name || "下级机构"} 顶替` : "长官岗空缺");
   return `${o.name}：在编 ${membersOf(o)}${loc ? " · " + loc : ""}｜${leadTxt}——下级组织在上级槽位中的代表`;
 }
-/* 长官芯片：有长官显示其人；person 长官位空着显示缺员；长官位被机构顶替则不出芯片（不误报） */
+/* 长官芯片：有长官显示其编号；长官位空着显示缺员；长官位被机构顶替则不出芯片（不误报） */
 function leadChip(id) {
   const o = S.orgs[id]; if (!o) return null;
   const ld = orgLeader(id), lead = orgLeadSlot(o);
-  if (ld) return { label: "★" + ld.name, empty: false,
-    title: `${ld.name}：${o.name}长官——本组织在上级槽位中的代表（桥梁）` };
+  if (ld) return { label: "★" + unitTag(ld.id), empty: false,
+    title: `${unitTag(ld.id)}：${o.name}长官——本组织在上级槽位中的代表（桥梁）` };
   if (lead && !lead.institution) return { label: "★缺长官", empty: true,
     title: `长官岗（${lead.def.fn}）空缺——构筑时的经办人会自动转任长官` };
   return null;
@@ -108,7 +95,6 @@ function placePop(kind, oid, fn, ev) {
 const popOrg = computed(() => (pop.value ? S.orgs[pop.value.oid] : null));
 const popSlot = computed(() => popOrg.value?.slots?.[pop.value?.fn] || null);
 const popLocked = computed(() => !!(popOrg.value && popSlot.value && isLocked(popOrg.value, popSlot.value)));
-const popArt = computed(() => (popOrg.value && popSlot.value ? slotArt(popOrg.value, pop.value.fn) : ""));
 const pickPerson = computed(() => {
   const p = person(pick.value);
   return p && idle().some(x => x.id === p.id) ? p : null;
@@ -116,12 +102,7 @@ const pickPerson = computed(() => {
 const popCands = computed(() => {
   const o = popOrg.value, sl = popSlot.value;
   if (!o || !sl || sl.institution || popLocked.value) return [];
-  const art = popArt.value;
-  const attrKey = sl.def.terrain ? "str" : "cft";
-  return idle()
-    .filter(p => !art || p.skills.includes(art))
-    .sort((a, b) => (b.attr[attrKey] - a.attr[attrKey]) || (b.attr.cmd - a.attr.cmd))
-    .slice(0, 14);
+  return idle().sort((a, b) => (b.idleT || 0) - (a.idleT || 0)).slice(0, 14);
 });
 const popFull = computed(() => !!(popSlot.value?.def.homog && popSlot.value.persons.length >= slotCap(popOrg.value, popSlot.value)));
 function addCand(p) {
@@ -157,8 +138,7 @@ onBeforeUnmount(() => { document.removeEventListener("click", onDocClick); windo
 const taskOf = (oid, fn) => S.orgTasks.find(t => t.c === oid && t.fn === fn);
 /* 组织结构操作（建子组织）留在组织卡上：槽行的小＋展开候选，不放进业务面板 */
 const buildCands = (o, fn) => slotCandidates(fn).filter(nm => nm !== o.template);
-const POS_NAME = { must: "必须：至少一人该组织才能开工", semi: "半必须：需人运行，可移调顶岗", gain: "增益：无人也行，只是缺该功能" };
-/* 卡头悬停＝所驻建筑与设备明细（如「驻锻造坊①：熔炉/铁砧/水槽/磨石/风箱」）；缺址则示缺 */
+const POS_NAME = { must: "必须：至少一人该组织才能开工", semi: "半必须：需人运行，可移调顶岗", gain: "增益：无人也行，只是缺该功能" };/* 卡头悬停＝所驻建筑与设备明细（如「驻锻造坊①：熔炉/铁砧/水槽/磨石/风箱」）；缺址则示缺 */
 function bldgTitle(o) {
   if (!o.bldgType) return "";
   if (!o.bldg) return `缺${o.bldgType}——基础运转受限`;
@@ -175,7 +155,6 @@ function askDel(id) {
   clearTimeout(delTimer);
   delTimer = setTimeout(() => armedDel.value = "", 2500);
 }
-const attrLine = p => p ? `力${p.attr.str} 智${p.attr.int} 敏${p.attr.agi} 巧${p.attr.cft} 组${p.attr.cmd}` : "";
 </script>
 
 <template>
@@ -184,7 +163,7 @@ const attrLine = p => p ? `力${p.attr.str} 智${p.attr.int} 敏${p.attr.agi} �
       <div v-for="o in col.orgs" :key="o.id" class="card" :data-org="o.id"
            :class="{ hall: o.kind === 'hall', sel: S.sel === o.id && !S.selSlot, stall: !!stallInfo(o) }">
         <div class="hd" :title="bldgTitle(o)" @click="select(o.id)">
-          <span>{{ o.name }}</span><span class="tier">L{{ o.tier }}</span><span v-if="o.trainLv" class="tier">训{{ ["Ⅰ","Ⅱ","Ⅲ","Ⅳ","Ⅴ","Ⅵ","Ⅶ","Ⅷ"][o.trainLv - 1] }}</span>
+          <span>{{ o.name }}</span><span class="tier">L{{ o.tier }}</span>
           <span class="sub">{{ o.kind === "hall" ? "根节点" :
             (host[o.id] ? "入驻·" + host[o.id].fn + "槽" : "未入驻") }}{{ o.bldgType
               ? (o.bldg ? " · 驻" + o.bldg.b + circ(o.bldg.idx) : " · 缺" + o.bldgType)
@@ -268,29 +247,29 @@ const attrLine = p => p ? `力${p.attr.str} 智${p.attr.int} 敏${p.attr.agi} �
           </template>
           <template v-else>
             <div v-if="popSlot.persons.length" class="spwho">
-              <span v-for="pid in popSlot.persons" :key="pid" class="spman" :title="attrLine(person(pid))">
-                {{ person(pid)?.name }}<i @click="pullPerson(pop.oid, pop.fn, pid)">撤</i>
+              <span v-for="pid in popSlot.persons" :key="pid" class="spman" :title="unitTag(pid)">
+                {{ unitTag(pid) }}<i @click="pullPerson(pop.oid, pop.fn, pid)">撤</i>
               </span>
               <button class="mini" @click="pullPersons(pop.oid, pop.fn)">全部撤出</button>
             </div>
             <div v-else class="spempty">空槽——点槽会自动放最合适的人；也可以从下面点人</div>
             <div class="splbl">
-              待业候选<span v-if="popArt" class="sptag">须会 {{ popArt }}</span>
-              <span v-if="pickPerson" class="sptag pick">已选 {{ pickPerson.name }}</span>
+              待业候选
+              <span v-if="pickPerson" class="sptag pick">已选 {{ unitTag(pickPerson.id) }}</span>
               <span v-if="popFull" class="sptag bad">坑位已满</span>
             </div>
             <div class="spcands">
               <button v-for="p in popCands" :key="p.id" class="spcand" :disabled="popFull"
-                      :title="attrLine(p) + (extraArts(p).length ? '｜会 ' + extraArts(p).join('/') : '')"
+                      :title="'待业 ' + Math.floor(p.idleT || 0) + ' 时——空槽点入即落位'"
                       @click="addCand(p)">
-                <b>{{ p.name }}</b><span>力{{ p.attr.str }} 巧{{ p.attr.cft }}</span>
+                <b>{{ unitTag(p.id) }}</b><span>待业 {{ Math.floor(p.idleT || 0) }}时</span>
               </button>
               <span v-if="!popCands.length" class="spempty">
-                {{ popArt ? "无会该手艺的待业者——训练营练人或等对口新生儿" : "无待业者可派——等移民或从别岗撤人" }}
+                无待业者可派——等移民或从别岗撤人
               </span>
             </div>
             <button v-if="pickPerson" class="mini pri wide" :disabled="popFull" @click="addPick">
-              放入所选 {{ pickPerson.name }}
+              放入所选 {{ unitTag(pickPerson.id) }}
             </button>
           </template>
         </template>

@@ -144,7 +144,7 @@ const activeTrade = computed(() => tradePhases.value.filter(p => p.active).lengt
       </div>
 
       <div class="note">
-        施工队编制＝木作/泥瓦/小工槽直派或整班入驻；木匠吃灵巧、小工吃力气，各出各力互不抢人。
+        施工队编制＝木作/泥瓦/小工槽直派或整班入驻；各工种各出各力、互不抢人（单位无属性差异）。
       </div>
       <div class="note" :class="{ bad: !previewUnlocked }">
         {{ previewUnlocked
@@ -210,8 +210,8 @@ const activeTrade = computed(() => tradePhases.value.filter(p => p.active).lengt
       </div>
 
       <div class="contrib">
-        本班出力：{{ tradeKey }} {{ myMain }} 人（吃灵巧 cft）＋配属小工 {{ myHelpers }} 人（吃力气 str）；
-        出力＝在编×属性系数，本单同工种在办环节按 sim 的开工判定分摊（等料环节不入分摊）。
+        本班出力：{{ tradeKey }} {{ myMain }} 人＋配属小工 {{ myHelpers }} 人；
+        出力只按在编人数，本单同工种在办环节按 sim 的开工判定分摊（等料环节不入分摊）。
       </div>
       <div class="note">班组不设独立控件：在岗人员与结构位置在组织卡槽位里调整。</div>
     </template>

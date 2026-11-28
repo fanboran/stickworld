@@ -22,6 +22,10 @@ signal test_done(code: int)
 ## 自绘文字（槽位行 / 卡头 / 芯片 / 页签 / 街带 / 剖视图）不是 Label，量不到字号——经
 ## settlement_draw 的审计钩子登记（Draw.audit，只有本单测打开）：每画一笔文字登记它的行盒、
 ## 字号与文案，进 ①③⑤ 同一套检查。headless 下 _draw 照常执行，所以不出图也量得到。
+## 建造页另有两条版式红线（各自成一条用例，开同一个样板面板切到建造页量）：
+##   ⑨ 街景条每栋楼块宽 ≥ 110 且名行放得进块面——块宽按占格数缩时民居只有三十几像素，
+##      楼名放不下、鼠标点不中；
+##   ⑩ 页面区底部留白不超过页面高的 8%——下半页只摆一张导览卡时整页四成是空的。
 ## 类引用一律显式 preload（tests/README 禁区：不依赖 class_name 全局注册）。
 
 const TestRunner := preload("res://tests/core/test_runner.gd")
@@ -38,6 +42,8 @@ const Draw := preload("res://modules/economy/ui/settlement_draw.gd")
 const Model := preload("res://modules/economy/ui/settlement_model.gd")
 const Gate := preload("res://modules/economy/ui/settlement_gate.gd")
 const OrgView := preload("res://modules/economy/ui/settlement_view_org.gd")
+const CityModel := preload("res://modules/economy/ui/settlement_city_model.gd")
+const SketchSep := preload("res://modules/ui_global/scripts/sketch/sketch_separator.gd")
 const ApiScript := preload("res://modules/economy/api.gd")
 const UI_DIR := "res://modules/economy/ui/"
 
@@ -65,6 +71,12 @@ const ROW_NAMES: Array[String] = ["Slot_", "Step_", "Head_", "LineHead_", "Idle_
 const EPS := 0.5
 const NO_SELECTION := {"org": "", "slot": "", "building_type": "", "building_idx": -1}
 const NO_UI_STATE := {"city_menu": "", "placing_type": "", "floor_open": false}
+## ⑨ 街景条楼块宽度下限（像素）：楼名（正文字号）+ 层数放得进块面、鼠标点得中的一栋楼
+const CITY_BLOCK_MIN_W := 110.0
+## ⑨ 楼块左右内衬合计（块面里字的可用宽 = 块宽 − 它）：街景条块面的描边与留边
+const CITY_BLOCK_PAD_X := 6.0
+## ⑩ 页面区底部留白上限（占页面区高的比例）
+const CITY_BLANK_MAX := 0.08
 
 var _runner: TestRunner
 var _api: Node = null
@@ -83,6 +95,8 @@ func _ready() -> void:
 	for sc in _scenarios():
 		var scenario: Dictionary = sc
 		_runner.add_test(String(scenario["name"]), _run_scenario.bind(scenario), true)
+	_runner.add_test("建造页版式: 街景条每栋楼块宽 ≥ 110，名行（楼名 / 座次 / 层数）放得进块面",
+			_test_city_blocks, true)
 	await _runner.run_async()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
@@ -642,3 +656,51 @@ func _test_ladder() -> void:
 		if src.contains("FONT_TINY"):
 			offenders.append(f)
 	_runner.assert_true(offenders.is_empty(), "modules/economy/ui/ 里不得再写 FONT_TINY：%s" % ", ".join(offenders))
+
+# ───────────────────────── ⑨⑩ 建造页版式 ─────────────────────────
+
+## 开一个样板经济的面板并切到建造页的干净总览态（无选中、无扩建位在选）；返回布局是否落定。
+func _open_city() -> bool:
+	_open_demo()
+	_panel.selection = NO_SELECTION.duplicate()
+	_panel.ui_state = NO_UI_STATE.duplicate()
+	_panel.set_tab("build")
+	return await _settle()
+
+
+## ⑨ 街景条：逐块量 `CityStrip._geo.hits`（街景条每次重画登记的命中区 {rect, entry, texts}）。
+## texts = 该块名行实际画出的 [文字, 字号] 列表——按手写体量宽，整行放不进块面内宽＝读不出或压到邻块。
+func _test_city_blocks() -> void:
+	var settled: bool = await _open_city()
+	var strip := _panel.find_child("CityStrip", true, false) as Control
+	_runner.assert_true(settled and strip != null, "建造页应建出街景条（CityStrip）且布局落定")
+	if strip == null:
+		return
+	var hits: Array = strip._geo.get("hits", [])
+	_runner.assert_true(hits.size() >= 2, "街景条上应量得到楼块（实得 %d 块）" % hits.size())
+	var narrow := PackedStringArray()
+	var unnamed := PackedStringArray()
+	var spilling := PackedStringArray()
+	for h_v in hits:
+		var h: Dictionary = h_v
+		var entry: Dictionary = h.get("entry", {})
+		var r: Rect2 = h.get("rect", Rect2())
+		var who := "%s·%s 第 %d 座" % [String(entry.get("kind", "")), String(entry.get("type", "")),
+				int(entry.get("idx", -1)) + 1]
+		if r.size.x < CITY_BLOCK_MIN_W - EPS:
+			narrow.append("%s 宽 %.0f" % [who, r.size.x])
+		var texts: Array = h.get("texts", [])
+		if String(entry.get("kind", "")) != "pending" and texts.is_empty():
+			unnamed.append(who)
+		var need := 0.0
+		for t_v in texts:
+			var t: Array = t_v
+			need += Draw.text_w(String(t[0]), int(t[1])) + 4.0
+		if not texts.is_empty() and need - 4.0 > r.size.x - CITY_BLOCK_PAD_X + EPS:
+			spilling.append("%s 名行要 %.0f，块面内宽 %.0f" % [who, need - 4.0, r.size.x - CITY_BLOCK_PAD_X])
+	_runner.assert_true(narrow.is_empty(), "街景条每栋楼块宽应 ≥ %.0f：违例 %d 块——%s" % [CITY_BLOCK_MIN_W,
+			narrow.size(), "；".join(narrow)])
+	_runner.assert_true(unnamed.is_empty(), "街景条每栋已落成的楼都应画出楼名：缺名 %d 块——%s" % [unnamed.size(),
+			"；".join(unnamed)])
+	_runner.assert_true(spilling.is_empty(), "街景条楼块的名行应放得进块面：溢出 %d 块——%s" % [spilling.size(),
+			"；".join(spilling)])

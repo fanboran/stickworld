@@ -9,6 +9,7 @@ extends RefCounted
 
 const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
 const CityModel := preload("res://modules/economy/ui/settlement_city_model.gd")
+const Overview := preload("res://modules/economy/ui/settlement_city_overview.gd")
 const Card := preload("res://modules/economy/ui/settlement_build_card.gd")
 
 ## 候选卡列数：四列。卡内料单最长的一句（九样料，辅助字号 311）要单行放下，连内衬 331——五列
@@ -51,12 +52,23 @@ static func build(panel, area: VBoxContainer, side: String, strip: Control) -> v
 		grid.add_child(card)
 
 
-## 开工：排到该翼末（逐环节扣料，料不齐的环节等料），随后收起菜单。
+## 开工：排到该翼末（逐环节扣料，料不齐的环节等料），随后收起菜单并把街滚到那一端
+## （新工地在视野里）。拒因与开工校验同一真相源：建不了就把原因写进行内提示。
 static func commit(panel, btype: String, side: String) -> void:
-	var ok: bool = panel.api.queue_shell(btype, side)
+	var api: Node = panel.api
+	var name := String(CityModel.DB.get_building(btype).get("name_zh", btype))
+	var why := "" if CityModel.anchor_valid(btype, side) else "卫星区只收仓库"
+	if why.is_empty():
+		why = CityModel.blocked(api, "shell", btype, "", -1)
+	if not why.is_empty():
+		panel.notify("%s：%s" % [name, why], "bad")
+		return
+	var ok: bool = api.queue_shell(btype, side)
+	Overview.reveal_end(panel, side)
 	close(panel)
-	if not ok:
-		panel.notify("%s：资源不足或未解锁" % String(CityModel.DB.get_building(btype).get("name_zh", btype)), "bad")
+	if ok:
+		panel.notify("开工 %s：落到%s，%d 道工序逐环节扣料" % [name, _label(side),
+				(CityModel.plan_of(api, "shell", btype) as Array).size()], "ok")
 
 
 static func close(panel) -> void:

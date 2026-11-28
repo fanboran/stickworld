@@ -80,9 +80,13 @@ ui/
 ├── settlement_line_rows.gd      # 产线工序行组（厂卡：卡头 + 逐道工序行 + 操作条）
 │
 │  # 建造页
-├── settlement_view_city.gd      # 施工队列条 + 城市街带 + 扩建菜单 / 建筑详情 / 导览卡
+├── settlement_view_city.gd      # 页面骨架：顶部一行提示 / 状态行 / 街景条行 / 下半区（扩建菜单 / 建筑详情 / 导览卡）
 ├── settlement_city_model.gd     # 建造视图模型：材质定层 / 街带布局 / 落位锚点 / 环节态 / 工序态 / 剖视布局
-├── settlement_city_strip.gd     # 城市街带（整条自绘）：建筑块 / 扩建位 / 落位预览（格线吸附 + 道路连接）
+├── settlement_city_overview.gd # 总览视图模型：楼的展示名 / 街序楼表 / 停摆的楼 / 街景条滚动位置
+├── settlement_city_strip.gd     # 城市街景条（横向滚动内容，整条自绘）：排布 / 命中 / 悬停 / 落位预览的位
+├── settlement_city_block.gd     # 街景条画法与几何：定宽楼块（匾位楼名 / 材质 / 状态）/ 工地 / 落位虚影 / 街道
+├── settlement_city_anchor.gd    # 街景条两端的常驻扩建位（不随内容滚走）
+├── settlement_city_status.gd    # 状态行的停摆段：停摆的楼逐栋写原因
 ├── settlement_build_menu.gd     # 扩建菜单：候选卡阵 + 开工
 ├── settlement_build_card.gd     # 扩建候选卡：名 / 壳体（占宽·形制·材质·层数上限）/ 料单 / 工序链 / 拒因
 ├── settlement_queue_bar.gd      # 施工队列条：队首逐环节态 + 进度 + 排队数 + 各工种在岗

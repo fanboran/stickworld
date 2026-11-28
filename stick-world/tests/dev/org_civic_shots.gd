@@ -98,33 +98,18 @@ func _part_demo() -> void:
 	_panel.set_tab("build")
 	await _stable()
 	await _shot("07_city_strip")
-	var strip := _find("CityStrip")
-	if strip != null:
-		var anchors: Array = strip._geo.get("anchors", [])
-		var right := Vector2.ZERO
-		for a in anchors:
-			if String(a["side"]) == "右":
-				right = a["c"]
-		var snap_w := strip.size.x
-		var snap_h := strip.size.y
-		_click(strip, right)
-		await _frames(6)
-		strip = _find("CityStrip")
-		var card := _find("Card_house")
-		await _hover(card)
-		await _shot("08a_city_place_menu")
-		# 鼠标移到街带左半：虚影按格吸附到左翼端，点街带落位（控件会随重建失效，坐标先存）
-		var at := Vector2(snap_w * 0.1, snap_h - 20.0)
-		if strip != null:
-			var motion := InputEventMouseMotion.new()
-			_push_at(strip, at, motion)
-			await _frames(8)
-			await _shot("08b_city_place_snap_left")
-			var pos: Vector2 = get_viewport().get_final_transform() * (strip.get_global_transform() * at)
-			_mouse_at(pos, true)
-			_mouse_at(pos, false)
-			await _stable()
-		await _shot("08c_city_placed")
+	# 扩建位是滚动区两侧的常驻控件（Anchor_左 / Anchor_右）：点开＝选定这一翼
+	_click(_find("Anchor_右"))
+	await _frames(6)
+	var card := _find("Card_house")
+	await _hover(card)
+	await _shot("08a_city_place_menu")
+	# 点卡片＝落到这一端（两步开工）；鼠标先挪开，出图不带悬停态
+	if card != null:
+		_click(card)
+	await _park()
+	await _stable()
+	await _shot("08c_city_placed")
 	# 剖视图：先撤走大匠（锁卡）→ 再放回（剖面 + 软装 + 产线）
 	var saw := _first_of("sawmill_shop")
 	var saw_inst: Dictionary = _api.state.building_by_id(String(_api.get_org(saw).get("building_id", "")))

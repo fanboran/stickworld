@@ -4,7 +4,9 @@
 设计依据：docs/技术/架构/建筑管线/块组合装配器.md §二（模型）、§三（算法第 1~5 步）、§四（六条合法性）。
 - instantiate(recipe, variant, name)：算法第 1 步——配方块 → 确定的块 dict 列表；
 - place(blocks) / frontage(placement)：算法第 2~3 步——落成摆放表、量临街总面宽。
-- validate(placement)：算法第 4 步——六条合法性逐条判，第一处违例抛 CompositionError；
+- validate(placement, recipe=None)：算法第 4 步——六条合法性逐条判，第一处违例抛
+  CompositionError；带了配方另查等级规制（`level_rules`：主导块开间数按等级、R2 起奇数
+  开间、奇数开间的正门在正中一间）；
 - anchor_parts(recipe, placement, variant, name)：算法第 5 步——部件挂点表（哪个部件挂在哪
   一块的第几个开间；细则见该函数 docstring）；
 - compose(recipe, variant, name)：顶层组装，返回 {blocks, frontage, parts}。
@@ -31,9 +33,11 @@ crown/recess。全部落完后所有排统一平移使临街排最左端 x0=0；
 import random
 
 # 同目录纯数据模块：材质表（规制条层数范围、上轻下重权重）、体量级表（compose 断言用）、
-# 屋顶与部件词表（规制条 / 部件挂点表查拼写）、首层摆法规则（规制条，与块生成器同一份）
+# 屋顶与部件词表（规制条 / 部件挂点表查拼写）、候选集类型（OneOf）、首层摆法规则（规制条，
+# 与块生成器同一份）、配方等级规制（规制条，只查主导块）
 import ground_rules
-from recipes import PART_NAMES, ROOF_NAMES, SIZE_CLASS_CELLS
+import level_rules
+from recipes import OneOf, PART_NAMES, ROOF_NAMES, SIZE_CLASS_CELLS
 from shell_materials import MATERIAL_WEIGHT, SHELL_MATERIALS
 
 #: bay_cells 字段缺省时的取值池（19 §三：每开间 6/7/8 格）
@@ -50,28 +54,53 @@ def _rng(name: str, block_index: int, field: str, variant: int) -> random.Random
     return random.Random("%s|%d|%s|%d" % (name, block_index, field, variant))
 
 
-def _resolve_scalar(value, rng: random.Random):
-    """单个「范围或选项」取定值。
+def candidates(value):
+    """一个配方字段的取值域（`instantiate` 与单测共用同一份口径）。
 
-    标量（bool/int/float/str）原样；2 元组且两元素都是 int 视为闭区间取 randint；
-    其余元组视为候选集取 choice（如 roof=("gable", "eave")）。
+    候选集（`recipes.OneOf`）→ 候选值表；2 元 int 元组 → 闭区间的全值；标量
+    （bool/int/float/str）→ 单值表；其余元组 → 候选值表；未知类型 → None
+    （`_resolve_scalar` 原样带过兜底）。
     """
+    if isinstance(value, OneOf):
+        return list(value)
     if isinstance(value, (bool, int, float, str)):
-        return value
+        return [value]
     if isinstance(value, tuple):
         if len(value) == 2 and _is_range_int(value[0]) and _is_range_int(value[1]):
-            return rng.randint(value[0], value[1])
-        return rng.choice(value)
-    # 配方字段只该是标量或元组；校验是后续任务，这里未知类型原样带过兜底
-    return value
+            return list(range(value[0], value[1] + 1))
+        return list(value)
+    return None
 
 
-def _resolve_ground(block_index: int, value: list, bays: int, name: str, variant: int) -> list:
-    """ground（首层逐开间开口列表）逐元素取定，再按 bays 补齐/截断。
+def _resolve_scalar(value, rng: random.Random):
+    """单个「范围或选项」取定值：在取值域（`candidates`）里均匀取一个。
 
+    取值域只有一个值的标量原样返回（不消耗随机流）；2 元 int 元组是闭区间，与原先的
+    randint 走同一条 `_randbelow` 随机流，取到的值不变。
+    """
+    cands = candidates(value)
+    if cands is None:
+        return value
+    if len(cands) == 1:
+        return cands[0]
+    return rng.choice(cands)
+
+
+def _resolve_ground(block_index: int, value, bays: int, name: str, variant: int) -> list:
+    """ground（首层逐开间开口列表）取定摆法，再逐元素取定、按 bays 补齐/截断。
+
+    ground 写成 `{开间数: 摆法}` 时按本变体取到的 bays 查表——各开间数的摆法不同
+    （奇数开间正门居中、两侧对称布窗；双开间门在一侧）；写成列表时整块共用一份摆法。
+    摆法写出这个变体的 bays（配方开间数漏了档）直接报错，不静默套用别的开间数的摆法。
     元素是 str 原样；是元组则按 ground<下标> 种子取 choice；
     长度不足 bays 用 "win" 补齐，超出 bays 截断到 bays。
     """
+    if isinstance(value, dict):
+        if bays not in value:
+            raise CompositionError(
+                "违反规制：块 index=%d 的 ground 没有 bays=%d 的摆法（现写了开间数 %s）"
+                % (block_index, bays, sorted(value)))
+        value = value[bays]
     ground = []
     for i, item in enumerate(value):
         if isinstance(item, tuple):
@@ -299,10 +328,13 @@ def _out_of_host(item: dict, host: dict) -> str:
                host["block"]["index"], host["x0"], host["x0"] + host["w"]))
 
 
-def validate(placement: list[dict]) -> None:
+def validate(placement: list[dict], recipe: dict = None) -> None:
     """按装配器设计 §四逐条校验摆放表；第一处违例抛 CompositionError，全过正常返回。
 
     宿主一律按块 index 在摆放表里查（place 的输出保证依赖块的宿主必已落位）。
+    `recipe` 给了才查等级规制（主导块开间数在配方的等级区间里、R2 起奇数开间、奇数开间的
+    正门在正中一间）——等级写在配方上，摆放表里没有；直接对摆放表调 validate 的老用例
+    不带配方，这三条跳过。
     """
     dependent = ("attach", "front", "crown", "recess")
 
@@ -466,6 +498,15 @@ def validate(placement: list[dict]) -> None:
                     "违反规制：块 index=%s 没有窗——首层 ground 里没有 win，"
                     "storeys=%d 也不到开上层窗的 2 层" % (block["index"], storeys))
 
+    # ── 规制（配方等级，19 §六）：主导块的开间数落在配方的等级区间里、R2 起奇数开间、
+    #    奇数开间的正门只有一处且落在正中一间（细则与「为什么只查主导块」见
+    #    `level_rules`）。等级在配方上、不在摆放表上——不带配方调 validate 就跳过这三条。
+    if recipe is not None:
+        why = level_rules.violation(placement, recipe)
+        if why:
+            raise CompositionError("违反规制：配方 %r 的等级规制不合规——%s"
+                                   % (recipe.get("name", ""), why))
+
 
 # ---------------------------------------------------------------------------
 # 部件挂点表（装配器设计 §三第 5 步、§2.3）。Blender 侧（attach.py）照这张表施工，
@@ -490,9 +531,14 @@ def _spread(candidates: list, n: int) -> list:
 
 
 def _offers(block_spec: dict, opening: str) -> bool:
-    """配方的块条目有没有可能开出某种开口（ground 元素是它，或候选元组里有它）。"""
+    """配方的块条目有没有可能开出某种开口（ground 元素是它，或候选元组里有它）。
+
+    ground 按开间数分摆法（dict）时逐份摆法都要看：开间数不同摆法可以不同。
+    """
+    ground = block_spec.get("ground", ())
+    layouts = ground.values() if isinstance(ground, dict) else (ground,)
     return any(item == opening or (isinstance(item, tuple) and opening in item)
-               for item in block_spec.get("ground", ()))
+               for layout in layouts for item in layout)
 
 
 #: 挂在开间界线（两开间之间 / 两端）而不是开间里的部件：bay = 界线序号、x = 界线。
@@ -587,7 +633,7 @@ def compose(recipe: dict, variant: int, name: str = "") -> dict:
     if not name:
         name = recipe.get("name", "")
     placement = place(instantiate(recipe, variant, name))
-    validate(placement)
+    validate(placement, recipe)
     # 体量级断言：配方必须点名在册体量级，总面宽必须落进它的格数闭区间——
     # 两处不过都算「违反体量级」，该配方没有这个变体。
     size = recipe.get("size")

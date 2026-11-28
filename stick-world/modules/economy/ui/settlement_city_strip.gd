@@ -137,6 +137,13 @@ func _block_tip(entry: Dictionary) -> String:
 		var order: Dictionary = entry.get("order", {})
 		lines.append("施工中 %d%%——%d 道工序" % [int(100.0 * float(order.get("done", 0.0))
 				/ maxf(1.0, float(order.get("vol", 1.0)))), (order.get("phases", []) as Array).size()])
+		var eta_text := CityModel.order_eta_text(api, order)
+		if eta_text.is_empty():
+			lines.append("排队中：同时只推进队首一单，前面的单完工才开工")
+		elif eta_text.begins_with("停"):
+			lines.append("%s——补上缺的工种 / 料才继续" % eta_text)
+		else:
+			lines.append("预计：" + eta_text + "（按当前在岗人力与料况空推的近似值）")
 		return "\n".join(lines)
 	var inst: Dictionary = api.state.building(btype, idx)
 	lines.append("%d 层 / 上限 %d 层（材质定层）" % [maxi(1, int(inst.get("storeys", 1))), CityModel.floor_cap(def)])

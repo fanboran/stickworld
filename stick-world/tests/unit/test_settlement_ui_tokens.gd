@@ -28,6 +28,7 @@ const TestRunner := preload("res://tests/core/test_runner.gd")
 const TestHelpers := preload("res://tests/core/test_helpers.gd")
 const UIKit := preload("res://core/ui_framework/ui_kit.gd")
 const Tokens := preload("res://modules/ui_global/scripts/theme/stick_tokens.gd")
+const StickTheme := preload("res://modules/ui_global/scripts/theme/stick_theme.gd")
 const SketchFonts := preload("res://modules/ui_global/scripts/sketch/sketch_fonts.gd")
 const SketchPane := preload("res://modules/ui_global/scripts/sketch/sketch_panel.gd")
 const SketchBtn := preload("res://modules/ui_global/scripts/sketch/sketch_button.gd")
@@ -190,6 +191,8 @@ func _run_scenario(scenario: Dictionary) -> void:
 		(step["do"] as Callable).call()
 		var label := String(step["label"])
 		var v: Dictionary = await _violations(label)
+		if step_v == steps[0]:
+			_check_skin(label)
 		for rule in RULES:
 			var bad: Array = v[String(rule[0])]
 			_runner.assert_true(bad.is_empty(), "%s：%s 违例 %d 处：%s" % [
@@ -202,6 +205,30 @@ func _run_scenario(scenario: Dictionary) -> void:
 	# 夹具守卫：整个场景量到过正文类 Label（Title / Name / Value），否则 ② 是空转
 	_runner.assert_true(body_named_total >= 2, "%s：正文类 Label（Title/Name/Value）合计应 ≥ 2，实得 %d" % [
 			String(scenario["name"]), body_named_total])
+
+
+## 夹具守卫：面板标签用的是手写体（皮肤与游戏内同源）——量字宽 / 行高的尺子要和玩家看到的是同一把；
+## 皮肤没挂上时标签会退回引擎兜底字体（更宽更高），量出来的结论不作数。
+func _check_skin(step_label: String) -> void:
+	var hand: Font = SketchFonts.hand()
+	_runner.assert_true(hand != null, "%s：StickHand 字体应可加载" % step_label)
+	if hand == null:
+		return
+	var sample: Label = null
+	var all: Array = []
+	_collect(_panel, all)
+	# 取一枚没显式设字体的正文 / 辅助标签（卡片题 / 组织名这类伪粗字是逐枚显式设的，不随面板皮肤走）
+	for n in all:
+		var l := n as Label
+		if n is Label and l.is_visible_in_tree() and not String(l.text).is_empty() 				and not l.has_theme_font_override("font"):
+			sample = l
+			break
+	_runner.assert_true(sample != null, "%s：面板里应找得到一枚带字的正文标签" % step_label)
+	if sample != null:
+		# 卡片题 / 窗口标题走伪粗（手写体的 FontVariation，同样算手写体）
+		var font: Font = sample.get_theme_font("font")
+		_runner.assert_true(font == hand or font == SketchFonts.bold(), "%s：标签字体应是手写体（实得 %s）——皮肤没挂上" % [
+				step_label, font.resource_path if not font.resource_path.is_empty() else font.get_class()])
 
 
 # ───────────────────────── 夹具 ─────────────────────────
@@ -221,6 +248,8 @@ func _open_panel(fresh: bool) -> void:
 	fake.set_meta("api", _api)
 	_panel = _runner.track_node(UIKit.full_rect(PanelScript, "SettlementPanel"))
 	add_child(_panel)
+	# 皮肤与游戏内同源（UIRoot 给全树挂 StickTheme）：标签的字宽 / 行高按手写体量，不用引擎兜底字体
+	_panel.theme = StickTheme.create()
 	_panel.setup(fake)
 	_panel.open()
 

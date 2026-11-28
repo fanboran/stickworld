@@ -64,37 +64,40 @@ def _crop(img: Image.Image, box: tuple[int, int, int, int], scale: int) -> Image
 
 def _pair(before: Image.Image, after: Image.Image, boxes: list, scale: int, horizontal: bool,
           out: Path, name: str) -> None:
-    """一张对照图：每个 box 一组（改前 | 改后），组间竖叠。boxes = [(标签, (x0, y0, x1, y1))]"""
+    """一张对照图：每个 box 一组（改前 | 改后）。boxes = [(标签, (x0, y0, x1, y1))]。
+    左右并排＝一组一行、组间竖叠；上下叠放＝组内先改前后改后，组间同样竖叠。"""
     font = _font(13)
-    groups: list[tuple[str, Image.Image, Image.Image]] = []
-    for label, box in boxes:
-        groups.append((label, _crop(before, box, scale), _crop(after, box, scale)))
+    groups = [(label, _crop(before, box, scale), _crop(after, box, scale)) for label, box in boxes]
 
-    def layout(axis_is_x: bool) -> tuple[int, int]:
-        spans = [PAD + LABEL_H + (b.width + a.width + GAP if axis_is_x else max(b.width, a.width)) + PAD
-                 for _, b, a in groups]
-        cross = [PAD + LABEL_H + (max(b.height, a.height) if axis_is_x else b.height + a.height + GAP) + PAD
-                 for _, b, a in groups]
-        return (max(cross), sum(spans))
+    def size(axis_is_x: bool) -> tuple[int, int]:
+        rows = []
+        for _, b, a in groups:
+            if axis_is_x:
+                rows.append((PAD + b.width + GAP + a.width + PAD, LABEL_H + max(b.height, a.height) + PAD))
+            else:
+                rows.append((PAD + max(b.width, a.width) + PAD,
+                             LABEL_H + b.height + GAP + LABEL_H + a.height + GAP + PAD - GAP))
+        return (max(w for w, _ in rows), sum(h for _, h in rows) + PAD)
 
-    wide = layout(True)
-    tall = layout(False)
-    axis_is_x = horizontal or wide[0] <= tall[0]
-    width, height = layout(axis_is_x)
+    wide = size(True)
+    tall = size(False)
+    axis_is_x = horizontal or max(wide) <= max(tall)
+    width, height = size(axis_is_x)
     sheet = Image.new("RGB", (width, height), BG)
     draw = ImageDraw.Draw(sheet)
     y = PAD
     for label, b, a in groups:
+        tag_label = f"{name} {label}".strip()
         if axis_is_x:
             x = PAD
             for tag, tile in ((BEFORE, b), (AFTER, a)):
-                draw.text((x, y), f"{tag} {name} {label}".strip(), fill=FG if tag == AFTER else DIM, font=font)
+                draw.text((x, y), f"{tag} {tag_label}", fill=FG if tag == AFTER else DIM, font=font)
                 sheet.paste(tile, (x, y + LABEL_H))
                 x += tile.width + GAP
             y += LABEL_H + max(b.height, a.height) + PAD
         else:
             for tag, tile in ((BEFORE, b), (AFTER, a)):
-                draw.text((PAD, y), f"{tag} {name} {label}".strip(), fill=FG if tag == AFTER else DIM, font=font)
+                draw.text((PAD, y), f"{tag} {tag_label}", fill=FG if tag == AFTER else DIM, font=font)
                 sheet.paste(tile, (PAD, y + LABEL_H))
                 y += LABEL_H + tile.height + GAP
             y += PAD - GAP

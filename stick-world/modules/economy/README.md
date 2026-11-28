@@ -41,23 +41,39 @@ economy/
 
 ## 管理面板（`ui/`）
 
-组织与城建的控制中枢；只读 api 状态 + 转发玩家操作，规则在 `scripts/sim/*`。布局、刷新模型与
-页签门控契约见 [`聚落经济内核.md`](../../docs/技术/架构/数据与契约/聚落经济内核.md) §六。
+组织与城建的控制中枢；只读 api 状态 + 转发玩家操作，规则在 `scripts/sim/*`。各文件的职责与做法写在
+文件头注；排印口径集中在 `settlement_type.gd`（引擎控件）与 `settlement_draw.gd`（自绘文字），
+由 `tests/unit/test_settlement_ui_tokens.gd` 逐页守住：
+
+- **字号阶梯** = 全局 Token 四档（`StickTokens`）：面板标题 FONT_TITLE / 卡片题 FONT_HUD（伪粗）/
+  正文 FONT_BODY / 辅助与提示 FONT_HINT；面板里不出现 FONT_TINY。按钮 FONT_BODY，危险按钮 FONT_HUD，
+  全面板按钮同高 BTN_H（危险钮字行高 + 上下 PAD_Y）。
+- **行高**：清单行（一项一行的读数 / 操作行——槽位行 / 工序行 / 卡头 / 待业行 / 加层六环节 / 采集行 /
+  运输页读数行 / 情报页题行与读数格）取 ROW_H，行内成员用 `TypeFace.mid()` 垂直居中、网格读数格用
+  `TypeFace.cell()`；消息流（呈报流）一条一行，取正文字号行高 + 上下各 4；顶栏库存小字行是不可点的
+  提示行，不占 ROW_H。
+- **放不下就减密度**：说明文字在行里只留一句话要点（`Draw.gist()`，取到第一个分句号），整句在悬停；
+  自绘文字放得下才画（`Draw.fits()`），引擎说明段换行（`TypeFace.note()`）——面板内不裁字、不出省略号。
+- **用词**：任命类一律「任命」（点空槽＝自动任命），撤下类一律「撤下」；在编槽的行内操作位写「调配」；
+  「操作」这类看不出动作的词不进按钮。
 
 ```
 ui/
 ├── settlement_panel.gd          # 宿主（StickWindow）：顶部操作区 / 门控页签条 / 页面区 / 锁页蒙版
 ├── settlement_gate.gd           # 页签门控（裁决43）与共享只读查询：槽位在编判定 / 设计岗
 ├── settlement_tab_strip.gd      # 门控页签条：锁页压暗加锁标、解锁渐变过渡、悬停示因
+├── settlement_type.gd           # 排印口径：字号阶梯（= StickTokens 四档）/ 按钮 / 说明段 / 清单行与读数格原语
 ├── settlement_model.gd          # 视图模型：结构指纹 / 组织分列 / 芯片聚合 / 构筑候选拒因 / 两步确认
 ├── settlement_header.gd         # 顶部操作区：时钟人口 / 库存芯片 / 下一步 / 随组织出现的操作位
-├── settlement_draw.gd           # 自绘小件库：手绘字排版 / 状态图形 / 芯片底
-├── settlement_chip.gd           # 独立芯片控件（容器内摆放的语义色小标签）
+├── settlement_stock_line.gd     # 顶栏库存小字行（整行自绘）：悬停单项见净流量与说明
+├── settlement_draw.gd           # 自绘小件库：手绘字排版 / 放得下才画与一句话要点 / 状态图形 / 芯片底
+├── settlement_chip.gd           # 独立芯片控件（容器内摆放的语义色小标签；min_w 定读数列宽）
 ├── settlement_bar.gd            # 自绘进度/容量条（目标值逐帧逼近）
 │
 │  # 组织页
-├── settlement_view_org.gd       # 分列卡片（槽位板）+ 槽位操作条（派人 / 撤岗 / 筹建）
-├── settlement_slot_row.gd       # 槽位行（整行自绘，含工序态）：点空槽放人 / 筹建读条 / 先放人后构筑
+├── settlement_view_org.gd       # 分列卡片（槽位板）+ 槽位操作条（点名任命 / 撤下 / 筹建）
+├── settlement_slot_row.gd       # 槽位行（整行自绘，含工序态）：点空槽自动任命 / 筹建读条 / 先任命后构筑
+├── settlement_row_state.gd      # 槽位行的行情（纯读）：首行几何 / 状态文案 / 次行有无
 ├── settlement_org_head.gd       # 组织卡头：入驻槽 / 所驻建筑 / 停摆徽标 / 解散两步确认
 ├── settlement_org_side.gd       # 右栏：待业名册 / 选中组织的控制面板（指令面板 + 构筑候选）
 ├── settlement_person_row.gd     # 待业名册行
@@ -68,7 +84,7 @@ ui/
 ├── settlement_city_model.gd     # 建造视图模型：材质定层 / 街带布局 / 落位锚点 / 环节态 / 工序态 / 剖视布局
 ├── settlement_city_strip.gd     # 城市街带（整条自绘）：建筑块 / 扩建位 / 落位预览（格线吸附 + 道路连接）
 ├── settlement_build_menu.gd     # 扩建菜单：候选卡阵 + 开工
-├── settlement_build_card.gd     # 扩建候选卡：名 / 占宽·形制·材质 / 料单 / 工序链 / 拒因
+├── settlement_build_card.gd     # 扩建候选卡：名 / 壳体（占宽·形制·材质·层数上限）/ 料单 / 工序链 / 拒因
 ├── settlement_queue_bar.gd      # 施工队列条：队首逐环节态 + 进度 + 排队数 + 各工种在岗
 ├── settlement_building_detail.gd # 建筑详情：加层六环节步进条 / 软装设施槽 / 产线配置
 ├── settlement_cutaway.gd        # 剖视图：逐层内构格 + 设备块 + 工位人点（设计岗门控，否则锁卡）
@@ -76,7 +92,7 @@ ui/
 │  # 其余页
 ├── settlement_view_production.gd # 生产页：三线采集条 + 厂房线卡阵
 ├── settlement_view_stock.gd      # 运输页（仓库）：收货政策 / 分类容量 / 货物瓦片 / 场地堆 / 载具磨损
-└── settlement_view_overview.gd   # 情报页（总览）：文书链与快照新鲜度 / 各线在编 / 技能台账 / 呈报流
+└── settlement_view_overview.gd   # 情报页（总览）：左栏读数（文书链 / 各线在编 / 快照库存 / 技能台账 / 施工队列）+ 右栏呈报流
 ```
 
 ## 测试/工装
@@ -84,11 +100,15 @@ ui/
 - `tests/unit/test_settlement_sim.gd`：开局/锯木/施工/物流/移民/存档往返/样板 soak。
 - `tests/unit/test_economy_db.gd`：四表装载/完整性/映射。
 - `tests/unit/test_armor_production.gd`：护甲四档配方/停摆/工位/设备手艺门槛/采集副产/出库实例化。
+- `tests/unit/test_settlement_panel_view.gd` / `test_settlement_row_state.gd`：面板装配与槽位行行情。
+- `tests/unit/test_settlement_ui_tokens.gd`：面板排印合规——五页与开局共十六个态逐条查字号阶梯 / 按钮 /
+  文字不出框不相叠 / 控件不出界 / 行高（自绘文字经 `settlement_draw` 的审计钩子登记，仅单测打开）。
+- `tests/dev/settlement_view_shots.tscn`：五视图各一张 1920×1080（须带窗，经 `tools/dev/shot.sh`）。
 - `tests/dev/armor_chain_e2e.gd`：护甲产线端到端样板（采集→纤维/兽皮→布/皮革→军械坊→出库）。
 - `tests/dev/economy_smoke.gd`：headless 内核冒烟（开局/锯木/施工/物流/样板 600h）。
 - `tests/dev/economy_panel_shots.tscn`：四页截图（需显示运行）。
-- `tests/dev/org_civic_shots.tscn`：控制中枢逐态截图（页签门控 / 放人流程 / 建造 / 剖视；
-  需显示运行，产物落 `temp/org-civic/`）。
+- `tests/dev/org_civic_shots.tscn`：控制中枢逐态截图（页签门控 / 任命与筹建流程 / 建造 / 剖视 /
+  运输 / 情报；须带窗，产物落 `temp/org-civic/`）。
 
 ## 当前边界
 

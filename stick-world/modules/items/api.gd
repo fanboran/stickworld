@@ -33,14 +33,20 @@ static func item_id_for(resource_id: StringName) -> StringName:
 	return &""
 
 
-## 武器类型 → 玩家可用武器 def（对齐 WeaponMount.WeaponType 枚举序 0-5；
-## MERIC=5 祭司专用不开放装备故无映射。死亡遗物生成/兵种武器物品化消费）
+## 武器类型 → 玩家可用武器 def（对齐 WeaponMount.WeaponType 枚举序 0-4 / 7-11；
+## MERIC=5 祭司专用不开放装备、NONE=6 徒手，故无映射。死亡遗物生成/兵种武器
+## 物品化/个体 loadout 回填消费）
 const WEAPON_ITEM_BY_TYPE: Dictionary = {
 	0: &"wpn_sword_001",
 	1: &"wpn_spear_001",
 	2: &"wpn_bow_001",
 	3: &"wpn_pickaxe_001",
 	4: &"wpn_staff_001",
+	7: &"wpn_axe_001",
+	8: &"wpn_hammer_001",
+	9: &"wpn_halberd_001",
+	10: &"wpn_crossbow_001",
+	11: &"wpn_sling_001",
 }
 
 ## 经济产线装备货物 → ItemDef（跨域唯一翻译表）：经济台账按货物 float 记账、

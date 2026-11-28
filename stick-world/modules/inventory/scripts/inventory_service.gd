@@ -23,7 +23,8 @@ const STARTER_EQUIP: Array[StringName] = [
 	&"arm_feet_cloth",
 ]
 ## 开局背包（原型全武器开放原则：与玩家全能换装的自由度等价；
-## 弓耗弹——配一叠箭让远程从开局即可用，战场掉落是后续补箭来源）。
+## 弓/弩耗弹——配一叠箭让远程从开局即可用，战场掉落是后续补箭来源）。
+## 斧/锤/戟/弩/投石索五件战斗线武器随包各一（身份数值在 weapon_stats.gd）。
 ## 护甲皮/锁子两套随包（开局穿布甲）：原型期让各档外观都可试穿验证，
 ## 数值增量与布甲同源（armor_tier + 减伤/移速字段），非并行状态。
 ## 肩/手/脚/背四槽的件随包各一：这四槽还没有经济产线（军械坊只出胸甲，
@@ -32,16 +33,20 @@ const STARTER_EQUIP: Array[StringName] = [
 const STARTER_PACK: Array = [
 	[&"wpn_spear_001", 1], [&"wpn_bow_001", 1], [&"wpn_pickaxe_001", 1],
 	[&"wpn_staff_001", 1], [&"ammo_arrow_001", 50], [&"con_bandage", 5],
+	[&"wpn_axe_001", 1], [&"wpn_hammer_001", 1], [&"wpn_halberd_001", 1],
+	[&"wpn_crossbow_001", 1], [&"wpn_sling_001", 1],
 	[&"arm_head_leather", 1], [&"arm_chest_leather", 1], [&"arm_legs_leather", 1],
 	[&"arm_head_mail", 1], [&"arm_chest_mail", 1], [&"arm_legs_mail", 1],
 	[&"arm_shoulder_leather", 1], [&"arm_hands_leather", 1], [&"arm_feet_leather", 1],
 	[&"arm_back_leather", 1], [&"arm_head_cloth_hood", 1], [&"arm_shoulder_cloth_cape", 1],
 	[&"arm_back_leather_quiver", 1],
 ]
-## 开局 Hotbar 预指派（1-6：五武器+绷带——滚轮/数字键即刻可切）
+## 开局 Hotbar 预指派（1-6：五武器+绷带；7-10：战斧/战锤/长戟/手弩——
+## 投石索留在背包，由玩家自己指派）
 const STARTER_HOTBAR: Array[StringName] = [
 	&"wpn_sword_001", &"wpn_spear_001", &"wpn_bow_001",
 	&"wpn_pickaxe_001", &"wpn_staff_001", &"con_bandage",
+	&"wpn_axe_001", &"wpn_hammer_001", &"wpn_halberd_001", &"wpn_crossbow_001",
 ]
 
 var inventory: PlayerInventory = null

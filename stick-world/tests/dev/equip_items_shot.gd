@@ -182,6 +182,8 @@ func _seed_inventory(inv) -> void:
 	for pair: Array in [
 		[&"wpn_sword_001", 3], [&"wpn_sword_001", 1], [&"wpn_spear_001", 2],
 		[&"wpn_bow_001", 1], [&"wpn_pickaxe_001", 1], [&"wpn_staff_001", 1],
+		[&"wpn_axe_001", 1], [&"wpn_hammer_001", 1], [&"wpn_halberd_001", 1],
+		[&"wpn_crossbow_001", 1], [&"wpn_sling_001", 1],
 		[&"shd_wood_001", 2], [&"shd_wood_001", 1],
 		[&"arm_head_leather", 2], [&"arm_chest_mail", 3], [&"arm_legs_cloth", 1],
 		[&"arm_shoulder_leather", 1], [&"arm_hands_mail", 1], [&"arm_feet_leather", 1],
@@ -202,10 +204,12 @@ func _seed_inventory(inv) -> void:
 		[&"arm_hands_mail", 1], [&"arm_feet_leather", 1], [&"arm_back_leather", 1],
 	]:
 		inv.equip_from_backpack(pair[0], pair[1])
-	# 快捷栏预指派（开局口径：1 铁剑 2 长矛 3 短弓 4 铁镐 5 法杖 6 绷带）
+	# 快捷栏预指派（开局口径：1 铁剑 2 长矛 3 短弓 4 铁镐 5 法杖 6 绷带
+	# 7 战斧 8 战锤 9 长戟 0 手弩；投石索留在背包）
 	var hotbar: Array[StringName] = [
 		&"wpn_sword_001", &"wpn_spear_001", &"wpn_bow_001",
 		&"wpn_pickaxe_001", &"wpn_staff_001", &"con_bandage",
+		&"wpn_axe_001", &"wpn_hammer_001", &"wpn_halberd_001", &"wpn_crossbow_001",
 	]
 	for i in hotbar.size():
 		inv.hotbar_assign(i, hotbar[i])

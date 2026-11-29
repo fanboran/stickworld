@@ -18,6 +18,12 @@ docs/设计/系统/19-建筑规制与模块化拼接.md §六（等级规则表�
     材质（自下而上，长度按 `storeys` 展开、末层重复到顶）——如 `["stone", "wood"]` 在
     3 层块上＝石 / 木 / 木。合法性（上轻下重、木上只压木、层数范围）由
     `layer_materials.violation` / `compose.validate` 判；卡名材质段写 `<底料>-<顶料>`。
+
+屋顶料变体（`roof_mat` 写 `Rotate`）
+    块 spec 的可选字段 `roof_mat` 覆盖屋面**料**（材质 key，如 `patina` 铜绿），屋面的起坡 /
+    厚度 / 压顶 / 封檐板仍取顶层材质行。配方里用 `Rotate(None, "<料名>")` 按变体号轮转：
+    None 的变体不写这个字段（走现行屋顶），其余变体换料。公建（R4 / R5 的五个配方）按
+    `PATINA_ROOF` 在现行屋顶与铜绿之间轮转；不写这个字段的配方与块逐字段不变。
 """
 
 #: 体量级 → 总面宽的格数区间（闭区间）：组合出的建筑总面宽必须落进配方的体量级
@@ -50,6 +56,26 @@ class OneOf(tuple):
 
     def __new__(cls, *values):
         return super().__new__(cls, values)
+
+
+class Rotate(tuple):
+    """按变体号轮转取值：第 n 个变体号取 `values[n % len(values)]`（确定性，不走随机流）。
+
+    与 `OneOf` 的区别：OneOf 是候选集——每个变体按各自的字段随机流抽一个；Rotate 是按变体号
+    依次轮转，结构上保证每个取值都覆盖到成排的变体（公建屋顶隔一变体在现行屋顶与铜绿之间
+    轮转，20 个变体里必然两半都有，不靠随机抽样凑）。轮转表里的 `None` 表示该变体**不写**
+    这个字段（走缺省 / 现状取法）。
+    """
+
+    def __new__(cls, *values):
+        return super().__new__(cls, values)
+
+
+#: 公建配方的屋顶料轮转（PB-12c）：偶数变体不写 `roof_mat`（走材质行的现行屋顶——石 = 石板瓦、
+#: 砖 = 陶瓦），奇数变体换成铜绿（`materials.py` 的 `patina`）。现行屋顶随块的材质而定，配方里
+#: 写不出具体料名，所以用轮转表「None = 现行 / 'patina' = 铜绿」表达；屋面的起坡 / 厚度 / 压顶
+#: 等结构取数仍跟顶层材质行（`layer_materials.roof_row` 只换料）。
+PATINA_ROOF = Rotate(None, "patina")
 
 
 #: 配方表：功能名 → dict(level, size, opening, blocks=[...], parts=[...])
@@ -235,12 +261,16 @@ RECIPES = {
         opening="door_win",
         blocks=[
             dict(material=("stone", "brick"), bays=7, bay_cells=7, storeys=(3, 4), roof=("eave", "gable"),
+                 roof_mat=PATINA_ROOF,
                  ground={7: ["win", "win", "win", "door", "win", "win", "win"]}),
             dict(material="main", role="wing", rel="abut", side="left", bays=3, storeys=2, roof="eave",
+                 roof_mat=PATINA_ROOF,
                  ground={3: ["win", "win", "win"]}),
             dict(material="main", role="wing", rel="abut", side="right", bays=3, storeys=2, roof="eave",
+                 roof_mat=PATINA_ROOF,
                  ground={3: ["win", "win", "win"]}),
             dict(material="main", role="tower", rel="crown", bays=1, storeys=(2, 3), roof="eave",
+                 roof_mat=PATINA_ROOF,
                  ground={1: ["win"]}),
         ],
         parts=[dict(part="pilasters", on="main", count=6),
@@ -258,14 +288,19 @@ RECIPES = {
         opening="door_win",
         blocks=[
             dict(material=("stone", "brick"), bays=7, bay_cells=7, storeys=3, roof="eave",
+                 roof_mat=PATINA_ROOF,
                  ground={7: ["win", "win", "win", "door", "win", "win", "win"]}),
             dict(material="main", role="wing", rel="abut", side="left", bays=2, storeys=2, roof="eave",
+                 roof_mat=PATINA_ROOF,
                  ground={2: ["win", "win"]}),
             dict(material="main", role="wing", rel="abut", side="right", bays=2, storeys=2, roof="eave",
+                 roof_mat=PATINA_ROOF,
                  ground={2: ["win", "win"]}),
+            # 柱廊门厅走 porch.py（屋面取材质行的 roof），不参与铜绿轮转——小屋面留木色
             dict(material="wood", role="porch", rel="front", bays=1, storeys=1, roof="shed",
                  ground={1: ["door"]}, bay=3),
             dict(material="main", role="tower", rel="crown", bays=1, storeys=2, roof="eave",
+                 roof_mat=PATINA_ROOF,
                  ground={1: ["win"]}),
         ],
         parts=[dict(part="pilasters", on="main", count=6),
@@ -280,10 +315,13 @@ RECIPES = {
         opening="gate",
         blocks=[
             dict(material=("stone", "brick"), bays=7, bay_cells=7, storeys=3, roof="eave",
+                 roof_mat=PATINA_ROOF,
                  ground={7: ["win", "win", "win", "gate", "win", "win", "win"]}),
             dict(material="main", role="wing", rel="abut", side="left", bays=2, storeys=2, roof="eave",
+                 roof_mat=PATINA_ROOF,
                  ground={2: ["win", "win"]}),
             dict(material="main", role="wing", rel="abut", side="right", bays=2, storeys=2, roof="eave",
+                 roof_mat=PATINA_ROOF,
                  ground={2: ["win", "win"]}),
         ],
         parts=[dict(part="flag", on="main"),
@@ -298,9 +336,10 @@ RECIPES = {
         opening="door_win",
         blocks=[
             dict(material="stone", bays=7, bay_cells=8, storeys=3, roof="gable",
+                 roof_mat=PATINA_ROOF,
                  ground={7: ["win", "win", "win", "door", "win", "win", "win"]}),
             dict(material="main", role="tower", rel="abut", side="right", bays=1, bay_cells=8, storeys=4,
-                 roof="eave", ground={1: ["door"]}),
+                 roof="eave", roof_mat=PATINA_ROOF, ground={1: ["door"]}),
         ],
         parts=[dict(part="arch", on="main", at="door"),
                dict(part="lantern", on="tower", style="arcade"),
@@ -318,13 +357,14 @@ RECIPES = {
         opening="door_win",
         blocks=[
             dict(material="stone", bays=17, bay_cells=8, storeys=4, roof="gable",
+                 roof_mat=PATINA_ROOF,
                  ground={17: ["win"] * 8 + ["door"] + ["win"] * 8}),
             dict(material="main", role="tower", rel="abut", side="left", bays=1, bay_cells=8, storeys=4,
-                 roof="eave", ground={1: ["gate"]}),
+                 roof="eave", roof_mat=PATINA_ROOF, ground={1: ["gate"]}),
             dict(material="main", role="transept", rel="attach", align="center", bays=3, bay_cells=8,
-                 storeys=3, roof="gable", ground={3: ["win", "win", "win"]}),
+                 storeys=3, roof="gable", roof_mat=PATINA_ROOF, ground={3: ["win", "win", "win"]}),
             dict(material="main", role="tower", rel="crown", bays=1, bay_cells=8, storeys=2, roof="eave",
-                 ground={1: ["win"]}),
+                 roof_mat=PATINA_ROOF, ground={1: ["win"]}),
         ],
         parts=[dict(part="arch", on="main", at="door", style="point"),
                dict(part="arch", on="tower", at="gate", style="point"),

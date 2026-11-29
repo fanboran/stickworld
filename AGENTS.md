@@ -51,7 +51,7 @@
 - 长任务（多阶段实施类）跨多个对话会话推进。当上下文过长、判断质量可能下降时，主动建议用户开新对话，不要硬撑。
 - 交接前更新该任务的交接文档（进度 / 下一步任务分解 / 关键决策 / 新会话恢复指引）并 git 提交。
 - 用户说「继续 <任务名>」时，先读[活跃任务登记](docs/项目/交接/活跃任务登记.md)找到对应交接档并恢复上下文，再开始干活，不重新摸底。
-- 任务分支可以用独立 worktree：`git worktree add .temp/<任务名> -b agent/<后缀>`，任务会话在对应 worktree 内干活；主工作区（仓库根）留给 `main`，禁止在主工作区checkout 任务分支（多会话并行共用仓库，占主工作区会把其他会话的提交混进自己的分支）。注意各 worktree 的 `temp/`（gitignored）互相独立，渲染产物/验收档案不共享。收线后 `git worktree remove` + 合并/删分支。**新 worktree 首跑 headless 前先拷热缓存**：从主工作区复制 `stick-world/.godot/`（约 574M，gitignored 各自独立）——不拷则全量资产导入 10 分钟起步，测试/工装全被拖死。
+- 任务分支可以用独立 worktree：`git worktree add .temp/<任务名> -b agent/<后缀>`，任务会话在对应 worktree 内干活；主工作区（仓库根）留给 `main`，禁止在主工作区checkout 任务分支（多会话并行共用仓库，占主工作区会把其他会话的提交混进自己的分支）。注意各 worktree 的 `temp/`（gitignored）互相独立，渲染产物/验收档案不共享。收线后 `git worktree remove` + 合并/删分支。**新 worktree 首跑 headless 前先拷热缓存**：从主工作区复制 `stick-world/.godot/`（gitignored，各 worktree 各自独立）——不拷则全量资产导入 10 分钟起步，测试/工装全被拖死。
 - 交接档统一放 `docs/项目/交接/`（索引＝[活跃任务登记](docs/项目/交接/活跃任务登记.md)，目录不设 README）；任务收官的移入 `docs/项目/交接/归档/`；审计报告放 `docs/项目/审计/`（过期移其 `归档/`）；用完即删的快照类不进归档。
 - 给创始人看的产物必须给完整绝对路径：凡「需要创始人看/听/点开」的东西（渲染图、试听样带、报告、存档、可执行产物），在对话与交接文档里都要写出**完整 Windows 绝对路径并带盘符**，让他能直接粘贴进文件资源管理器跳过去。
 - 视觉产物直接贴进对话：涉及"给创始人看图"的汇报，最终消息里用 markdown 图片语法**直接嵌图**（Read 上传产生的图链或本地绝对路径），不要只给路径让他自己去开；嵌图外仍附绝对路径（对话链接会过期，路径是持久入口）。
@@ -129,17 +129,18 @@
 ### 战略图数据 submodule（stickworld-mapdata）
 
 - `stick-world/config/strategic_map` 是独立 git 仓库的 submodule（`git@github.com:fanboran/stickworld-mapdata.git`），主仓只记录指针 commit。战略图 png/json/bin 及其 `.import` 的改动**属于 submodule 仓库**：在 submodule 内开分支提交，主仓收线时同步 bump 指针——两仓都要提交，只动一边会丢改动。
-- 新 clone / 新 worktree 里该目录默认是空的，先初始化：`git submodule update --init -- stick-world/config/strategic_map`。本地想免 SSH/网络拉取（约 541M），先把 url 指到主工作区已有检出，再单次放行 file 协议初始化（新版 git 默认禁止本地路径 clone，不要全局放开）：
+- 新 clone / 新 worktree 里该目录默认是空的，先初始化：`git submodule update --init -- stick-world/config/strategic_map`。本地想免 SSH/网络拉取（约 541M），把 url 临时指到主工作区已有检出、单次放行 file 协议（新版 git 默认禁止本地路径 clone，不要全局放开）。用 `-c` 临时覆盖，**不写 `git config`**——子模块的 url 配置是所有 worktree 共用的，写进去会把远端地址改成本地路径：
   ```
-  git config submodule.stick-world/config/strategic_map.url "F:/VSCode/stickworld/stick-world/config/strategic_map"
-  git -c protocol.file.allow=always submodule update --init -- stick-world/config/strategic_map
+  git -c protocol.file.allow=always -c submodule.stick-world/config/strategic_map.url="F:/VSCode/stickworld/stick-world/config/strategic_map" submodule update --init -- stick-world/config/strategic_map
   ```
+  主仓 bump 了子模块指针之后，各 worktree 跟进用同一条命令去掉 `--init`。
 - 背景（瘦身动机/历史去向）见 `docs/技术/仓库瘦身与历史去向.md`。
 
 ### 建筑组合卡图 submodule（stickworld-carddata）
 
 - `stick-world/modules/hd2d/assets/tex/proto25d/composed` 是独立 git 仓库的 submodule（`git@github.com:fanboran/stickworld-carddata.git`）：块组合出来的建筑卡（三通道 PNG）、其 `.import` 与组合卡清单 `cards.json`。主仓只记录指针 commit；这些文件的改动**属于 submodule 仓库**——在 submodule 内提交，主仓收线时同步 bump 指针，两仓都要提交，只动一边会丢改动。功能卡仍在主仓的 `proto25d/cards/`。重烘后经 `tools/dev/sync_baked_cards.py` 同步进 `composed/`（按卡名含 `_c_` 分流），在 submodule 内提交，再在主仓 bump 指针。
-- 新 worktree 首次使用前初始化：`git submodule update --init -- stick-world/modules/hd2d/assets/tex/proto25d/composed`；本地免网络拉取的做法同战略图 submodule（先把 url 指到主工作区已有检出，单次放行 file 协议）。没初始化时卡库里只有功能卡，城市与街景照常出图——读卡库的测试须在两种状态下都绿。
+- 新 worktree 首次使用前初始化：`git submodule update --init -- stick-world/modules/hd2d/assets/tex/proto25d/composed`；本地免网络拉取的做法同战略图 submodule（命令里的子模块路径换成这一条）。没初始化时卡库里只有功能卡，城市与街景照常出图——读卡库的测试须在两种状态下都绿。
+- 子模块根带 `.gitattributes`（`.import` / `json` 按 LF 检出）：子模块是独立仓库，不继承主仓的行尾规则——缺了它，Windows 的 autocrlf 会把旁车检出成 CRLF，Godot 一导入重写成 LF，全部旁车假脏（内容其实相同）。新开子模块照战略图与组合卡两份带上。
 
 ### 核心模块 (`core/`) 结构
 

@@ -60,8 +60,6 @@ func setup(seed_value: int = 0, origin: String = "tribal") -> void:
 	_signals.snapshot(self)
 	if OS.get_environment("STICK_ECONOMY_VERBOSE") == "1":
 		print("[Economy] setup seed=%d people=%d orgs=%d" % [seed_value, state.people.size(), state.order.size()])
-	if DisplayServer.get_name() != "headless":
-		call_deferred("_post_intro_hint")
 	settlement_changed.emit()
 
 func load_demo() -> void:
@@ -73,11 +71,6 @@ func load_demo() -> void:
 	_initialized = true
 	_signals.snapshot(self)
 	settlement_changed.emit()
-
-func _post_intro_hint() -> void:
-	var bus := get_node_or_null("/root/EventBus")
-	if bus != null and bus.has_signal("ui_notification"):
-		bus.ui_notification.emit("聚落", "按 B 打开聚落管理（组织 / 建筑 / 仓库 / 总览）", "info")
 
 ## 征募士兵/阵亡移除/占领反哺：规则在 sim，动作编排在 api_actions.gd
 func recruit_soldier() -> Dictionary:

@@ -161,8 +161,10 @@ func _test_tip_street_once() -> void:
 		_runner.assert_false(body.contains("{key:"), "提示文案无未替换键位占位")
 		_runner.assert_true(body.contains(InputBindings.action_key_hint("user_control/interact")),
 				"交互提示键位来自 InputBindings")
-		_runner.assert_true(body.contains(InputBindings.action_key_hint("world/panel_settlement")),
-				"聚落面板提示键位来自 InputBindings")
+		# 导航教程句已删（UT-2a）：「按 B 打开聚落管理」由阶段目标与顶栏承担，
+		# 主街提示不再教聚落面板键
+		_runner.assert_false(body.contains(InputBindings.action_key_hint("world/panel_settlement")),
+				"主街提示不再教聚落面板键（导航句已删）")
 
 
 func _test_tips_nodes() -> void:

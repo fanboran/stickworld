@@ -7,7 +7,9 @@ extends Node
 ##   3) NPC 对话面板页脚不出实现说明「对话只读」；
 ##   4) 指挥链兵牌与悬停不出单位内部 id（▲#<id>），只用人形符号表达；
 ##   5) 战斗面板小队段显示班组名（空名回落「小队」），不出内部 squad_id；
-##   6) 组织管理面板的树行 / 详情 / 补位候选 / 插入统辖下拉不出单位内部 id（▲#<id>）。
+##   6) 组织管理面板的树行 / 详情 / 补位候选 / 插入统辖下拉不出单位内部 id（▲#<id>）；
+##   7) 三处「打开聚落管理 / 下一步」导航教程句已删（UT-2a）：题头不再出「下一步：…」，
+##      economy 初始化不再发「打开聚落管理」toast，主街新手提示不再教按 B 开面板。
 ##
 ## 构造夹具说明：各 UI 均按生产装配路径造真实节点，系统查询用 duck 桩替代
 ## （与 test_command_chain.gd 的 BoardOrgApi 同惯例）；聚落面板只走题头
@@ -22,8 +24,11 @@ const NpcDialogueScript := preload("res://modules/world/ui/npc_dialogue_panel.gd
 const BoardScript := preload("res://modules/organization/ui/command_chain_board.gd")
 const OrgPanelScript := preload("res://modules/organization/ui/org_panel.gd")
 const BattlePanelScript := preload("res://modules/combat/ui/battle_panel.gd")
+const EconomyApiScript := preload("res://modules/economy/api.gd")
+const DialogueCatalog := preload("res://modules/world/scripts/dialogue/dialogue_catalog.gd")
 
 const DEMO_ENV := "STICK_SETTLEMENT_DEMO"
+const BEGINNER_TIPS_PATH := "res://config/dialogues/beginner_tips.json"
 
 signal test_done(code: int)
 
@@ -146,7 +151,25 @@ class FakeGameRoot extends Node:
 		return null
 
 
+## 事件总线 duck 桩：EconomyAPI 只经 /root/EventBus 的信号面交互；本桩形态与
+## 真总线同签名（ui_notification / game_saving / game_loaded），供需要独立总线
+## 的用例使用——收件箱在 notifications。
+class FakeBus extends Node:
+	signal ui_notification(title: String, body: String, level: String)
+	signal game_saving(slot_index: int)
+	signal game_loaded(slot_index: int)
+
+	var notifications: Array = []
+
+	func _init() -> void:
+		ui_notification.connect(func(title: String, body: String, _level: String) -> void:
+			notifications.append({"title": title, "body": body}))
+
+
 func _ready() -> void:
+	# 等一帧让场景树装配落定：economy 用例要把 duck 总线临时挂到 /root
+	# （root 在场景初始化期间拒收子节点，见 Node.add_child 的 busy 报错）
+	await get_tree().process_frame
 	_runner = TestRunner.new()
 	_runner.add_test("聚落题头: 样板钮默认不出，环境变量门控才出", _test_settlement_demo_gate)
 	_runner.add_test("班组卡: 组建态只留「征募中」", _test_squad_card_forming_text)
@@ -155,6 +178,9 @@ func _ready() -> void:
 	_runner.add_test("组织面板: 自主档下拉只出中文", _test_autonomy_dropdown_zh_only)
 	_runner.add_test("战斗面板: 小队条目显示班组名（空名回落「小队」）", _test_battle_panel_squad_name)
 	_runner.add_test("组织面板: 树行/详情/候选/下拉不出单位内部 id（▲#）", _test_org_panel_no_internal_id)
+	_runner.add_test("聚落题头: 不再出「下一步」提示", _test_settlement_header_no_next_hint)
+	_runner.add_test("economy API: 初始化不发「打开聚落管理」toast", _test_economy_api_no_intro_toast)
+	_runner.add_test("新手提示: 主街文案不再教「按 B 打开聚落管理」", _test_beginner_tip_no_panel_key)
 	_runner.run()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
@@ -321,6 +347,72 @@ func _test_org_panel_no_internal_id() -> void:
 			"下拉取值应仍走 metadata（显示文案不影响功能）")
 
 
+## 题头「下一步：…」导航教程句已删（UT-2a）：题头树里任何 label 都不得再以「下一步」开头。
+func _test_settlement_header_no_next_hint() -> void:
+	var box := _build_settlement_header(true)
+	var labels: Array[String] = []
+	_collect_label_texts(box, labels)
+	var offending := ""
+	for text in labels:
+		if text.begins_with("下一步"):
+			offending = text
+	_runner.assert_true(offending.is_empty(),
+			"聚落题头不得再出「下一步」提示（实测：%s）" % offending)
+
+
+## economy 初始化不得再发「打开聚落管理」toast。
+## EconomyAPI 按绝对路径取 /root/EventBus：临时换成 duck 桩捕获 ui_notification，
+## 用例结束前还原真总线。headless 下 setup 的显示门控不触发，开场提示入口若还在
+## 就直接调用一次——钉住「这条导航教程句已不存在」。
+func _test_economy_api_no_intro_toast() -> void:
+	var real_bus := get_node_or_null("/root/EventBus")
+	var duck := FakeBus.new()
+	duck.name = "EventBus"
+	if real_bus != null:
+		real_bus.name = "EventBusReal"
+	get_tree().root.add_child(duck)
+	var api = _runner.track_node(EconomyApiScript.new())
+	add_child(api)
+	api.setup(20261124)
+	if api.has_method("_post_intro_hint"):
+		api.call("_post_intro_hint")
+	var bodies: Array[String] = []
+	for row_v: Variant in duck.notifications:
+		bodies.append(String((row_v as Dictionary).get("body", "")))
+	var joined := "\n".join(bodies)
+	# 先还原真总线：后续用例照常用 EventBus，本用例的断言不依赖还原顺序
+	get_tree().root.remove_child(duck)
+	duck.free()
+	if real_bus != null:
+		real_bus.name = "EventBus"
+	_runner.assert_false(joined.contains("打开聚落管理"),
+			"economy 初始化不得再发「打开聚落管理」toast（实测：%s）" % joined)
+
+
+## 主街新手提示只删「；按 B 打开聚落管理」半句，「按 F 交谈」保留（UT-2a）。
+func _test_beginner_tip_no_panel_key() -> void:
+	var tips: Array = DialogueCatalog.load_tips(BEGINNER_TIPS_PATH)
+	var street: Dictionary = {}
+	for row_v: Variant in tips:
+		if String((row_v as Dictionary).get("id", "")) == "street_first_enter":
+			street = row_v
+	_runner.assert_false(street.is_empty(), "新手提示表应有 street_first_enter 条目")
+	if street.is_empty():
+		return
+	var rendered := DialogueCatalog.render_text(String(street.get("text", "")),
+			func(action: String) -> String:
+				match action:
+					"world/panel_settlement":
+						return "B"
+					"user_control/interact":
+						return "F"
+				return "?")
+	_runner.assert_false(rendered.contains("按 B"),
+			"主街提示不得再教「按 B 打开聚落管理」（实测：%s）" % rendered)
+	_runner.assert_true(rendered.contains("按 F 交谈"),
+			"主街提示应保留「按 F 交谈」半句（实测：%s）" % rendered)
+
+
 # ─────────────────────────── 夹具与取字 ────────────────────────────
 
 ## 造聚落题头：真实 Header.build + 真 SettlementState；parent 挂测试节点下。
@@ -346,6 +438,16 @@ func _visible_text(root: Node) -> String:
 	var out: Array[String] = []
 	_collect_text(root, out)
 	return "\n".join(out)
+
+
+## 只收可见 Label 的文字（题头「下一步」这类按 label 前缀判定的断言用）。
+func _collect_label_texts(n: Node, out: Array[String]) -> void:
+	if n is CanvasItem and not (n as CanvasItem).is_visible_in_tree():
+		return
+	if n is Label:
+		out.append((n as Label).text)
+	for child in n.get_children():
+		_collect_label_texts(child, out)
 
 
 func _collect_text(n: Node, out: Array[String]) -> void:

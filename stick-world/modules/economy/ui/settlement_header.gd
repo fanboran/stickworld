@@ -1,12 +1,12 @@
 extends RefCounted
-## 顶部操作区：聚落时钟 / 人口 / 待业 / 库存小字行 / 下一步提示 / 操作位。
+## 顶部操作区：聚落时钟 / 人口 / 待业 / 库存小字行 / 操作位。
 ##
 ## 操作位随组织出现（常备军成立→征募与复员；没有市政厅→建立聚落）：新操作位一律
 ## 插在操作组最左并淡入——既有操作位不挪窝，操作区长大不闪跳。
 ## 面板上下文（时 / 人口 / 床位 / 待业）用正文档；库存压成辅助字号小字一行
 ## （settlement_stock_line.gd）——HUD 资源条已常显存量，这里不重复摆芯片。
 ## 数值走活绑定（宿主 bind），节点不重建。
-## 行高：由最高的子件定——操作位按钮 TypeFace.BTN_H（30）；提示文字换行时行跟着长。
+## 行高：由最高的子件定——操作位按钮 TypeFace.BTN_H（30）。
 
 const Model := preload("res://modules/economy/ui/settlement_model.gd")
 const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
@@ -33,9 +33,6 @@ static func build(panel, parent: VBoxContainer) -> void:
 			"待业者：没入编的人。点组织页的空槽＝自动挑最合适的一位任命")
 	idle.name = "IdleChip"
 	row.add_child(idle)
-	# 下一步提示：占掉事实与操作位之间的余位，放不下就换行（行跟着长），不截字
-	var hint := TypeFace.note(row, "", Color.TRANSPARENT, "Hint")
-	hint.tooltip_text = "按当前组织树给出的最小下一步（不替代阶段目标）"
 	var ops := HBoxContainer.new()
 	ops.name = "Ops"
 	ops.add_theme_constant_override("separation", 6)
@@ -46,10 +43,6 @@ static func build(panel, parent: VBoxContainer) -> void:
 		clock.text = "时 %.1f" % api.get_hours()
 		pop.text = "人口 %d / 床位 %d" % [api.get_population(), api.get_housing_cap()]
 		idle.text = "待业 %d" % idle_n
-		var next := next_hint(api)
-		var shown := "下一步：" + next if not next.is_empty() else ""
-		if hint.text != shown:
-			hint.text = shown
 	)
 	parent.add_child(StockLine.new(panel))
 
@@ -103,21 +96,3 @@ static func _build_ops(panel, ops: HBoxContainer) -> void:
 			btn.modulate.a = 0.0
 			var tw := btn.create_tween()
 			tw.tween_property(btn, "modulate:a", 1.0, StickTokens.T_PANEL * 2.0)
-
-
-## 开局引导：按当前组织树给出最小下一步（防玩家无头苍蝇；不替代阶段目标链）。
-static func next_hint(api) -> String:
-	if api.state.building("town_hall", 0).is_empty():
-		return "先点「建立聚落」——拿到市政厅/仓库与自举本金，再搭生产线"
-	if api.state.first_org_of_template("production_bureau").is_empty():
-		return "组织页点「生产」空槽任命，再筹建生产局（采集/建造/制造三线）"
-	if api.state.first_org_of_template("lumber_team").is_empty():
-		return "生产局→采集→筹建采集中心→伐木槽任命→筹建伐木队（原木来源）"
-	if api.state.first_org_of_template("sawmill_shop").is_empty():
-		return "生产局→制造→筹建制造中心→锯木槽任命→筹建锯木坊（木材/木板）"
-	var saw: Dictionary = api.state.first_org_of_template("sawmill_shop")
-	if String(saw.get("building_id", "")).is_empty():
-		return "建造页建一座锯木坊，落成后自动接纳锯木坊组织"
-	if not api.state.org_equip(saw, "锯架"):
-		return "建造页点锯木坊装「锯架」，再给锯解槽任命"
-	return ""

@@ -173,7 +173,18 @@ tools/blender_buildings/（共 40 个 .py，逐文件职责见 §10.2 模块地�
 | 铁 | 0.08/0.08/0.09 | 0.45(金属 0.9) | 0.35 | 铸件 |
 | 麻布 | 0.72/0.66/0.52 | 0.95 | 0.3 | 织纹 2~4px |
 
-> 上表为 13 种核心材质的观感基准（参数目标仍有效）；现行材质库 **65 key**（另含玻璃系/魔法系/地面系/自然物系/端面封端等）以 `materials.py` 的 `_BUILDERS` 注册表为准，全量清单见《建筑资产清单》§二。
+> 上表为 13 种核心材质的观感基准（参数目标仍有效）；现行材质库（另含玻璃系/魔法系/地面系/自然物系/端面封端与贴图材质等）以 `materials.py` 的 `_BUILDERS` 注册表为准，全量清单见《建筑资产清单》§二。
+
+**贴图材质**（`limestone` 石灰岩 / `bluestone` 蓝灰扁石）：全库唯二吃贴图的材质，其余都是节点程序化。贴图来自创始人给的砖石材质样例
+（单文件 HTML：程序化写实砖石 PBR，材质 A 暖米白石灰岩、材质 B 蓝灰挑檐扁石，五通道、种子确定）。样例的生成部分逐字抽在
+`masonry_bake/pbr_stone.js`——**算法、参数、调色板以样例为准，不在节点里另造石头**；换样子 = 改样例再 `masonry_bake/extract.py` 重抽
+（`--check` 核对仓库里的正文与样例逐字一致）。`node tools/blender_buildings/masonry_bake/bake.js` 烘出两种材质的
+albedo / normal / height / roughness / ao 到 `masonry_bake/out/`（gitignored，贴图可再生不入库；**新克隆 / 新工位先烘一遍再烘卡**，
+缺图渲出来是缺图洋红）。节点只做四件事（`materials._b_textured_masonry`）：取坐标（`Builder.poly` 写的盒式投影 UV，贴图跟着世界走，
+腰线压条与墙面的层线连得上）、把贴图接到 Principled 的对应输入（albedo × 轻度做旧 × AO → Base Color，roughness → Roughness，
+normal → Normal Map，height 不接）、乘 tint、叠轻度做旧（强度约为程序化石材的三分之一——样例是干净墙）。一张贴图铺 2.45 米
+（材质 A 五层 → 每层约 49 厘米、块宽 34~83 厘米；材质 B 九层 → 每层约 27 厘米）；窗框窗拱石等细料是同一张石灰岩按 2.1 米铺
+（装配名 `limestone_trim`）。消费方是乱石琢石族 `rubble`（[块组合装配器](块组合装配器.md) 的材质表）。
 
 ### 5.2 光照方案
 
@@ -270,7 +281,8 @@ tools/blender_buildings/（共 40 个 .py，逐文件职责见 §10.2 模块地�
 ### 8.5 材质禁令（补充 §5.1）
 
 - 抹灰墙**禁止锈褐色斑块**（只允许：颗粒、抹刀痕、泛潮斑、边缘剥落）；实测出现锈斑判不合格。
-- 石砌是米黄圆润乱石琢石（《建筑规制》§5.7）：不发灰、没有砂浆带，风化脏斑只压明度且减半；窗框 / 隅石仍是白石细料，靠块材尺度与冷白和米黄墙区分。
+- 石砌两型（《建筑规制》§5.7）：**乱石琢石**（城镇主流）是贴图材质，观感以创始人给的砖石材质样例为准（§5.1「贴图材质」），不在节点里另造；
+  **石砖**（`stone`，米黄圆角方石料、错缝）是点缀类型：不发灰、没有砂浆带，风化脏斑只压明度且减半；窗框 / 隅石仍是白石细料，靠块材尺度与冷白和米黄墙区分。
 - 缩到 25%（游戏内实际尺寸的量级）后必须仍能辨认材质类型——这是每个材质的**出厂门禁**。
 
 ### 8.6 城市规范豁免与修正（修正 §4.1/§4.4）
@@ -369,13 +381,13 @@ tools/blender_buildings/（共 40 个 .py，逐文件职责见 §10.2 模块地�
 - **Builder 原语**：box / 棱柱 / 倒角体系——`bevel_faces()` 真 chamfer，半径档 `BEV_BIG=2.0`（梁柱檐口）/ `BEV_MID=1.5`（木骨门框）/ `BEV_SMALL=0.8`（小件）/ `BEV_SEG=1`；倒角面写 `edge=1` 几何属性供材质混磨白层（规则见《美术品控-硬边与材质边缘》§2.1）。
 - **窗规格表**：`WINDOW_SPEC` 为立面窗参数唯一真相源（窗台 69/临街 76、窗高 92~100、按开间比例收窄；拱窗的 `h` 只是矩形段，拱头矢高由 `arch_head()` 按窗型解出——圆拱半跨、弧拱 21% 跨），装配器一律走 `win_rect()` / `put_window()`，禁止写死窗尺寸。居室窗比例由 `tools/dev/check_window_spec.py` 体检。
 - **窗的构造**（`window()`）：洞口由墙真挖——`wall_panel` 的 openings，带拱头的转 `wall_arches()`（竖切成柱 + 拱肩面 + 拱腹条，洞沿是圆弧）。窗框画在洞口**内侧**压住洞沿（画在洞外会被墙埋掉）；玻璃退到框后；窗棂 / 横楣 / 铁栏贴在玻璃**前皮之外**——深度方向偏移 ≥0 朝外（`_pt` 的约定），画到玻璃后面会被玻璃整块盖住。拱头窗 = 拱头玻璃 + 沿洞沿的框 + 贴墙券石。窗的完整高（含拱头）连同窗台高要装得下「层高 − 腰线 − 余量」。
-- **壳体立面**（几何在块生成器：`block.py` 管落笔次序、`block_openings.py` 首层逐开间开口、`block_trim.py` 勒脚 / 腰线 / 隅石 / 窗顶横楣、`block_roofs/` 贴建收檐 / 山墙朝街 / 单坡；单块经 `shells.py` 的 `assemble_shell` 装配，多块组合经 `composed.py`，见 [块组合装配器](块组合装配器.md)；材质表 `SHELL_MATERIALS` 是唯一真相源）：木族底层横木板、上层抹灰填充的露明木骨（`walls_upper`、挑台、抱柱斜撑 `timber_frame(side_braces=True)`、窗顶横楣贯通到柱 `bay_rails`）；乡舍做旧抹灰木骨；石 / 砖真拱窗 + 腰线隅石；烟囱立在屋面里侧（柱身从地面砌起、藏于楼体，只从屋面露出），不贴前脸。壳体卡的验收出图走 `tools/dev/facade_sheets.py`；改块生成器前后跑 `tools/dev/block_fingerprint.py` 比指纹（单块没动的判据）。
+- **壳体立面**（几何在块生成器：`block.py` 管落笔次序、`block_openings.py` 首层逐开间开口、`block_trim.py` 勒脚 / 腰线 / 檐口压条 / 隅石 / 窗顶横楣、`block_roofs/` 贴建收檐 / 山墙朝街 / 单坡；单块经 `shells.py` 的 `assemble_shell` 装配，多块组合经 `composed.py`，见 [块组合装配器](块组合装配器.md)；材质表 `SHELL_MATERIALS` 是唯一真相源）：木族底层横木板、上层抹灰填充的露明木骨（`walls_upper`、挑台、抱柱斜撑 `timber_frame(side_braces=True)`、窗顶横楣贯通到柱 `bay_rails`）；乡舍做旧抹灰木骨；石 / 砖真拱窗 + 腰线隅石；乱石琢石真拱窗（窗框窗拱石同墙料）+ 蓝灰腰带与檐口压条，不出隅石；烟囱立在屋面里侧（柱身从地面砌起、藏于楼体，只从屋面露出），不贴前脸。壳体卡的验收出图走 `tools/dev/facade_sheets.py`；改块生成器前后跑 `tools/dev/block_fingerprint.py` 比指纹（单块没动的判据）。
 - **屋顶结构**：`roof_gable()`（椽 / 檩 / 封檐板 / 屋脊 / 泛水 `_roof_flash`）、`chimney()` 落地穿顶、`gable_infill()` 山墙封填；`timber_frame` / `plank_siding` / `plinth` 木骨与板条体系。块的三种屋顶在 `block_roofs/`：檐口朝街走 `roof_gable()`（贴建侧收檐 `eave_joined`）、山墙朝街走 `roof_gable_y()`（`gable_front`）、单坡 `shed_roof`（屋面线的三个约束见其头注）。
 - **比例锚**：人体锚 火柴人 130px=1.70m（1px≈1.31cm）→ 门 `DOOR_H=150`（1.15×人）→ 层高带 `STOREY_H_BAND=(196,212)` 为民居基准，**公共/宏伟类一层按真实挑高上浮至 221~275**（2.9~3.6m，层高真实化）、教堂中庭 345/535；出檐 `EAVE_ABS_MAX=60` 绝对封顶（≤9 格维持 20.5%）；`MIN_DOOR_CELLS=6`（带门建筑最小宽）、`U_WIDTHS=(4,8,12,16)`（小物件除外；三段式拼接批次将扩展 w24~w40 半屏档）。
 
 #### ③ 材质 —— `materials.py`
 
-- **做什么**：PBR 节点图材质库，`_BUILDERS` 注册表 **65 key**（茅草/瓦/石板/木板/木骨/抹灰/石/砖/铁/麻布 + 玻璃系/魔法系/地面系/自然物系/端面封端 `wood_end`），`ORDER` 定样片序列。
+- **做什么**：PBR 节点图材质库，`_BUILDERS` 注册表（茅草/瓦/石板/木板/木骨/抹灰/石/砖/铁/麻布 + 玻璃系/魔法系/地面系/自然物系/端面封端 `wood_end` + 贴图材质 `limestone` / `bluestone`，§5.1），`ORDER` 定样片序列。
 - **现实尺寸标定**：`M_PER_UV = 0.42`（1 UV = 1 格 = 32px = 42cm），入口 `px()` / `uv_m()` / `uv_cm()` / `uv_mm()`；`FEATURES` 每族现实特征尺寸表供 texel density 对照。
 - **观感机制**：`glazing_win` 真透明窗玻璃（`ALPHA_KEYS` 三件之一，alpha 透视）；`AGE_OFF = True` 做旧层观感基准开关（`_aged` 近地溅泥/雨渍/日照褪色）；`OBJ_VAR` 逐体色变。
 - **被消费**：`buildings`（`set_material_resolver` 注入）、`ground_tiles`（只读 `M_PER_UV`）、全部材质/建筑探针。
@@ -428,8 +440,9 @@ tools/blender_buildings/（共 40 个 .py，逐文件职责见 §10.2 模块地�
 
 | 文件 | 职责 | 被谁消费 |
 |---|---|---|
-| `materials.py` | PBR 材质库 65 key + M_PER_UV 标定 + 做旧/色变 | buildings、ground_tiles、各探针 |
-| `materials_masonry.py` | 圆润乱石琢石的砌块场与石形（缝位一致的乱石格 / 圆角 SDF / 崩角 / 逐块三档；同一份算式出 Blender 节点与 numpy 数值两种后端，不 import bpy） | materials（`_b_masonry` 的 `round` 分路）、单测 |
+| `materials.py` | PBR 材质库（`_BUILDERS` 注册表，含贴图材质登记 `MASONRY_TEX`）+ M_PER_UV 标定 + 做旧/色变 | buildings、ground_tiles、各探针 |
+| `materials_masonry.py` | 石砖砌体（方石料）的砌块场与石形（缝位一致的错缝砌块场 / 圆角 SDF / 崩角 / 逐块三档；同一份算式出 Blender 节点与 numpy 数值两种后端，不 import bpy） | materials（`_b_masonry` 的 `round` 分路）、单测 |
+| `masonry_bake/` | 贴图材质的来源与烘焙：`pbr_stone.js`（砖石材质样例的生成部分，逐字抽出）、`extract.py`（从样例 HTML 重抽，`--check` 逐字核对）、`bake.js`（Node 零依赖，烘五通道 PNG 到 gitignored 的 `out/`） | materials（`limestone` / `bluestone`）、单测 |
 | `buildings.py` | 39 种建筑装配器 + Builder 原语/倒角/窗表/屋顶 | props、interiors、nature、ground_transitions、各探针、烘卡脚本 |
 | `city_layout.py` | 城镇平面求解（8 档 / 42 def，确定性） | export_city_layout、validate、probe_city_plan/city_scene |
 | `props.py` | 道具/街具库 + dress 挂载 + dress_street 节奏 | probe_city_scene、bake_export、bake_props |

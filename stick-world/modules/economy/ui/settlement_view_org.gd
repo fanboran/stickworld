@@ -15,6 +15,7 @@ const Head := preload("res://modules/economy/ui/settlement_org_head.gd")
 const Side := preload("res://modules/economy/ui/settlement_org_side.gd")
 const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
 const Draw := preload("res://modules/economy/ui/settlement_draw.gd")
+const Focus := preload("res://modules/economy/ui/settlement_focus.gd")
 
 ## 列宽上限：再宽卡片就散（一行一槽的板子不需要更宽）
 const COL_MAX := 320.0
@@ -124,8 +125,10 @@ static func _on_row(org_id: String, slot_name: String, panel) -> void:
 		if Model.idle_count(api) == 0:
 			panel.notify("无待业者可派——先从别的槽撤下，或等移民来投", "bad")
 			return
-		api.put_best(org_id, slot_name)
+		if api.put_best(org_id, slot_name):
+			panel.notify("已任命「%s」到「%s」" % [_appointee(api, org_id, slot_name), slot_name], "ok")
 		panel.select_org(org_id, slot_name)
+		Focus.flash_slot(panel, org_id, slot_name)
 		return
 	if String(panel.selection["org"]) == org_id and String(panel.selection["slot"]) == slot_name:
 		panel.select_org(org_id, "")
@@ -160,12 +163,18 @@ static func _build_ops(panel, box: VBoxContainer, org: Dictionary, slot_name: St
 				else "%s·无手艺" % String(p.get("name", "村民")))
 		pick.set_item_metadata(pick.item_count - 1, String(p.get("id", "")))
 	pick.disabled = full or idles.is_empty()
-	pick.tooltip_text = "点名任命：从待业者里挑一位进这个槽"
+	# 置灰的两因各写各的悬停（为什么灰、等什么）：坑位满了要撤人，没待业者要么撤人要么等移民
+	pick.tooltip_text = "坑位已满：先撤下一位再派人" if full else (
+			"无待业者：先从别的槽撤下，或等移民来投（床位多、闲置久会来人）" if idles.is_empty()
+			else "点名任命：从待业者里挑一位进这个槽")
 	pick.item_selected.connect(func(index: int) -> void:
 		var pid := String(pick.get_item_metadata(index))
 		pick.select(0)
 		if not pid.is_empty():
-			api.put_person(org_id, slot_name, pid)
+			if api.put_person(org_id, slot_name, pid):
+				var who := String(api.get_person(pid).get("name", "村民"))
+				panel.notify("已任命「%s」到「%s」" % [who, slot_name], "ok")
+				Focus.flash_slot(panel, org_id, slot_name)
 			panel.request_refresh())
 	# 撤下 / 筹建候选：流式排布，列窄就换行
 	var flow := HFlowContainer.new()
@@ -185,13 +194,18 @@ static func _build_ops(panel, box: VBoxContainer, org: Dictionary, slot_name: St
 			pull.text = "撤下·作废筹建"
 			pull.tooltip_text = "撤走全部在编者回待业。本槽有筹建在办：经办人离岗＝任务作废"
 		pull.pressed.connect(func() -> void:
+			var had_task := not task.is_empty()
+			var leaving: int = (slot.get("persons", []) as Array).size()
 			if Model.two_step(panel, "pull|%s|%s" % [org_id, slot_name],
 					func() -> void:
 						if is_instance_valid(pull):
 							pull.text = "撤下·作废筹建" if not task.is_empty() else "撤下"):
 				api.pull_persons(org_id, slot_name)
 				panel.selection = {"org": org_id, "slot": "", "building_type": "", "building_idx": -1}
+				panel.notify("已撤下「%s」%d 人回待业%s" % [slot_name, leaving,
+						"，筹建作废" if had_task else ""], "ok")
 				panel.request_refresh()
+				Focus.flash_slot(panel, org_id, slot_name)
 			else:
 				pull.text = "再点确认作废" if not task.is_empty() else "再点确认撤下")
 	# 筹建候选：候选按槽名给出＝构筑树的选择题（可不断递归）
@@ -212,6 +226,15 @@ static func _build_ops(panel, box: VBoxContainer, org: Dictionary, slot_name: St
 		if not warning.is_empty() and blocked.is_empty():
 			tip += "\n" + warning
 		btn.tooltip_text = tip
+
+
+## put_best 不返回挑了谁：读回刚写入槽末位的人名，提示才写得成「已任命 张三」。
+## 读不到（理论上刚放进去了）退「村民」，不空着。
+static func _appointee(api, org_id: String, slot_name: String) -> String:
+	var persons: Array = (api.state.org(org_id).get("slots", {}) as Dictionary).get(slot_name, {}).get("persons", [])
+	if persons.is_empty():
+		return "村民"
+	return String(api.get_person(String(persons[persons.size() - 1])).get("name", "村民"))
 
 
 ## 按钮文案的宽度（文字 + 左右内衬）：给定宽时用

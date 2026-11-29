@@ -25,6 +25,47 @@ static func focus_floor(panel) -> void:
 	await _reveal(panel, "FloorHead")
 
 
+## 操作成功后闪一行（任命 / 撤下 / 开工 / 装 / 拆）：只等高亮行的重建落定，不滚动——
+## 操作者的手指就在那一行，页面跳动反而丢视线。node_name 找不到 / 无 focus_flash 即静默跳过
+## （该行已随结构变化消失，例如最后一座可加层的楼开工后清单行收起）。
+static func flash_node(panel, node_name: String) -> void:
+	var tree: SceneTree = panel.get_tree() if is_instance_valid(panel) else null
+	if tree == null:
+		return
+	await tree.process_frame
+	await tree.process_frame
+	if not is_instance_valid(panel):
+		return
+	var row := panel.find_child(node_name, true, false) as Control
+	if row != null and row.has_method("focus_flash"):
+		row.focus_flash()
+
+
+## 组织页槽位行：任命 / 撤下后闪被改的那一行。
+static func flash_slot(panel, org_id: String, slot_name: String) -> void:
+	await flash_node(panel, "Slot_%s_%s" % [org_id, slot_name])
+
+
+## 建造页右栏「下一步能建」的一行：开工后闪被点的选项（行已收起则静默）。
+static func flash_next(panel, key: String) -> void:
+	await flash_node(panel, "Next_%s" % key)
+
+
+## 建筑详情软装行：装 / 拆成交后闪那一行。
+static func flash_soft(panel, item: String) -> void:
+	await flash_node(panel, "Soft_" + item)
+
+
+## 未解锁行的去处：切到组织页并选中能筹建它的入口（父组织里该 host 槽 / 已建成的该组织卡）。
+## 选中即展开操作条（settlement_view_org 的槽位选中态）；有具体槽时再闪一下，视线落在入口上。
+static func goto_org_slot(panel, org_id: String, slot_name: String) -> void:
+	panel.selection = {"org": org_id, "slot": slot_name, "building_type": "", "building_idx": -1}
+	panel.set_tab("org")
+	panel.set_meta("last_focus", {"kind": "unlock", "org": org_id, "slot": slot_name})
+	if not slot_name.is_empty():
+		await flash_node(panel, "Slot_%s_%s" % [org_id, slot_name])
+
+
 ## 等布局落定后把某一行滚进右栏视野（行放视线偏上处），再闪一下高亮。
 ## 行已在视野内就不滚——点近处的设备不该把整页拽跳，只闪高亮。
 static func _reveal(panel, node_name: String) -> void:

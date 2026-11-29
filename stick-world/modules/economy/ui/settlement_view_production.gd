@@ -12,6 +12,7 @@ const CityModel := preload("res://modules/economy/ui/settlement_city_model.gd")
 const Model := preload("res://modules/economy/ui/settlement_model.gd")
 const LineRows := preload("res://modules/economy/ui/settlement_line_rows.gd")
 const Chip := preload("res://modules/economy/ui/settlement_chip.gd")
+const Notes := preload("res://modules/economy/ui/settlement_empty_notes.gd")
 
 const TERRAIN_LINES: Array = [["树林", "log"], ["矿洞", "iron_ore"], ["耕地", "crops"]]
 ## 采集行的线名芯片最小宽：三行对齐（「树林线 · 原木」约 111）
@@ -50,6 +51,8 @@ static func _gather(panel, parent: VBoxContainer) -> void:
 	var head := StickKit.row(box, 12)
 	TypeFace.label(head, "采集三线", TypeFace.Kind.CARD, Color.TRANSPARENT, "Title")
 	TypeFace.note(head, "产出进场地堆待运——仓库收货政策开着才回运（拉动制）", Color.TRANSPARENT, "Note")
+	# 三线一条人都没有时，块内第一行写一句「为什么全是 0、去哪派人」
+	var note := Notes.attach(box, panel, Notes.GATHER)
 	var lines := VBoxContainer.new()
 	lines.name = "GatherLines"
 	box.add_child(lines)
@@ -95,6 +98,12 @@ static func _gather(panel, parent: VBoxContainer) -> void:
 	panel.bind(func() -> void:
 		sub.text = "耕地副产：茅草 场地堆 %d（收割副产，铺顶料；与农作物同堆同运）" % int(
 				float(api.get_buffers().get("耕地|thatch", 0.0))))
+	# 三条线都没有在编＝整块读数全是 0、收货全关：空态注脚说明「人还没派」，点它去组织页派
+	panel.bind(func() -> void:
+		var staffed := 0
+		for line_v in TERRAIN_LINES:
+			staffed += _workers(api, String(line_v[0]))
+		Notes.sync(note, api, Notes.GATHER, staffed == 0))
 
 
 static func _workers(api, terrain: String) -> int:
@@ -129,6 +138,10 @@ static func _lines(panel, parent: VBoxContainer) -> void:
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
 	parent.add_child(grid)
+	# 一张厂卡都没有（有生产局、还没建厂）：整块只剩标题——写一句「厂房去哪建」，
+	# 点它去组织页「制造」槽；有厂卡即隐藏，卡片布局与原来一致
+	var note := Notes.attach(parent, panel, Notes.FACTORY)
+	Notes.sync(note, api, Notes.FACTORY, stalled.is_empty() and running.is_empty())
 	for o in stalled:
 		_line_card(panel, grid, o, true)
 	for o2 in running:

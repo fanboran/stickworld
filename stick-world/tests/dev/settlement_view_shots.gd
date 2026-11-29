@@ -7,9 +7,13 @@ extends Node
 ## （与 world 的 economy_bootstrap 同路）；本脚本只造状态、切页、拍照，不驱动鼠标。
 ##
 ## 固定跑法（带窗——headless 是哑渲染截不出图；经 tools/dev/shot.sh 起在不可见桌面上，静音、不占屏、不抢焦点）::
-##   bash tools/dev/shot.sh res://tests/dev/settlement_view_shots.tscn -- [--out=<绝对目录>] [--scroll=<px>]
+##   bash tools/dev/shot.sh res://tests/dev/settlement_view_shots.tscn -- [--out=<绝对目录>] [--scroll=<px>] [--state=<态>]
 ## `--scroll` 用于长页下半段（生产页锻造坊 10 道工序一屏截不下）：同一视图出顶部与
 ## 滚动后各一张，两目录对照看。
+## `--state` 换夹具（空态走查用）：demo＝样板 t=0（现有夹具，全建齐但还没产出）/ live＝样板推进 24 时
+## （跑起来了）/ start＝刚开局（`setup`，只有组织页开）/ dept＝只建了生产局（`setup` + 生产局成编制）/
+## bare＝开局只把「运输」「情报」槽派了人（两页解锁但没有对应的队 / 局——空态最全的样子）。
+## 非 demo 态里被门控锁住的页照样跳过（页签点不进去，锁因在页签行内提示里），不算失败。
 ##
 ## 产物：仓库根 temp/shots_org/<序号_视图>.png（gitignored；在 res:// 之外，不生 .import），
 ## 每张打一行绝对路径。
@@ -40,6 +44,8 @@ const Gate := preload("res://modules/economy/ui/settlement_gate.gd")
 
 var _out_dir := ""
 var _smoke := false
+## 夹具态：demo / live / start / dept（见头注）
+var _state := "demo"
 ## 页面纵向滚动位置（px；0 = 顶部）。生产页的工序卡随工序数变长（锻造坊 10 道），
 ## 一屏截不下时用 `--scroll=N` 出下半段，验收时上下两张一起看。
 var _scroll_px := 0
@@ -64,7 +70,7 @@ func _run() -> void:
 	_api = ApiScript.new()
 	_api.name = "EconomyAPI"
 	add_child(_api)
-	_api.load_demo()
+	_load_state()
 	var fake := Node.new()
 	fake.name = "FakeGameRoot"
 	fake.set_meta("api", _api)
@@ -92,6 +98,8 @@ func _parse_args() -> void:
 			_out_dir = a.get_slice("=", 1)
 		elif a.begins_with("--scroll="):
 			_scroll_px = int(a.get_slice("=", 1))
+		elif a.begins_with("--state="):
+			_state = a.get_slice("=", 1)
 		elif a == "--smoke":
 			_smoke = true
 	if _out_dir.is_empty():
@@ -101,13 +109,42 @@ func _parse_args() -> void:
 		DirAccess.make_dir_recursive_absolute(_out_dir)
 
 
+## 夹具：五种态见头注。dept 走真链路（任命根组织「生产」槽 → 下达筹建 → 推进 3.5 时成编制），
+## 与 org_civic_shots 的开局段同一路径——只改组织态、不动建筑，生产页因此是「有局没有线」；
+## bare 只派「运输」「情报」两槽（两页解锁、队 / 局都没有），是空态最全的样子。
+func _load_state() -> void:
+	match _state:
+		"start":
+			_api.setup(20261124)
+		"dept":
+			_api.setup(20261124)
+			_api.put_best("o001", "生产")
+			_api.start_org_task("o001", "生产", "production_bureau")
+			_api.advance(3.5)
+		"bare":
+			# 只派岗、不筹建：两页解锁，但运输队 / 情报局都不存在——空态最全的样子
+			_api.setup(20261124)
+			_api.put_best("o001", "运输")
+			_api.put_best("o001", "情报")
+		"live":
+			_api.load_demo()
+			_api.advance(24.0)
+		_:
+			_api.load_demo()
+
+
 ## 单个视图：页签须已解锁 → 切页 → 等落定 → 验页面建出内容 →（带窗）拍照。
-## 返回 1 = 正常出图 / 冒烟通过；0 = 记了失败。
+## 非 demo 态里锁着的页点不进去（页签只在原位提示原因），不出图也不记失败——「为什么空、去哪开」
+## 由页签的行内提示承担；demo / live 态锁页才是异常。
+## 返回 1 = 正常出图 / 冒烟通过 / 锁页跳过；0 = 记了失败。
 func _shoot(tab_id: String, shot_name: String) -> int:
 	var state: Dictionary = Gate.tab_state(_api, tab_id)
 	if not bool(state["unlocked"]):
-		_fails.append("%s 页未解锁，无法出图：%s" % [tab_id, String(state.get("reason", ""))])
-		return 0
+		if _state in ["demo", "live"]:
+			_fails.append("%s 页未解锁，无法出图：%s" % [tab_id, String(state.get("reason", ""))])
+			return 0
+		print("[SettlementViewShots] %s 页上锁（%s），跳过出图" % [tab_id, String(state.get("reason", ""))])
+		return 1
 	_panel.set_tab(tab_id)
 	await _settle(SETTLE_TAB)
 	var page: Control = _panel.find_child("Page", true, false) as Control

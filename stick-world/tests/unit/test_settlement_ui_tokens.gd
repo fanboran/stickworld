@@ -48,6 +48,7 @@ const CityModel := preload("res://modules/economy/ui/settlement_city_model.gd")
 const CityOverview := preload("res://modules/economy/ui/settlement_city_overview.gd")
 const CityRow := preload("res://modules/economy/ui/settlement_city_row.gd")
 const NextRows := preload("res://modules/economy/ui/settlement_next_rows.gd")
+const StockView := preload("res://modules/economy/ui/settlement_view_stock.gd")
 const SketchSep := preload("res://modules/ui_global/scripts/sketch/sketch_separator.gd")
 const ApiScript := preload("res://modules/economy/api.gd")
 const UI_DIR := "res://modules/economy/ui/"
@@ -195,11 +196,40 @@ func _scenarios() -> Array:
 					_panel.request_refresh()
 					_scope = _panel.find_child("Veil", true, false) as Control},
 			]},
+		# 空态注脚：只派「运输」「情报」槽的人（两页解锁、运输队 / 情报局都还没有）——
+		# 每块一句淡字（是什么 / 为什么空 / 去哪开），也得过不出框 / 不相叠 / 不出界
+		{"name": "开局·运输页 / 情报页空态注脚: 同七条规则", "fixture": "fresh",
+			"steps": [
+				{"label": "开局·运输页空态（产地堆 0 / 半成品空 / 无运输队）", "do": func() -> void:
+					_api.put_best("o001", "运输")
+					_go("haul").call()
+					_check_haul_notes()},
+				{"label": "开局·情报页空态（十六线都还没有组织）", "do": func() -> void:
+					_api.put_best("o001", "情报")
+					_go("intel").call()
+					var n := _panel.find_child("Empty_lines", true, false) as Control
+					_runner.assert_true(n != null and n.is_visible_in_tree(), "夹具：情报页应出「各线全空」注脚")},
+			]},
 	]
+
+
+## 运输页三块空板的注脚：要真的挂着，且一句话放得进右栏（卡内宽 = SIDE_W − 内衬 32）。
+## 注脚把整栏一起撑宽时 ⑥（控件不出界）量不出（卡片与父栏同步变宽），所以这里按字宽直接守。
+func _check_haul_notes() -> void:
+	for id in ["buffers", "wip", "team"]:
+		var n := _panel.find_child("Empty_" + String(id), true, false) as Label
+		_runner.assert_true(n != null and n.is_visible_in_tree(), "夹具：运输页应出「%s」空态注脚" % id)
+		if n == null:
+			continue
+		var w: float = Draw.text_w(n.text, n.get_theme_font_size("font_size"))
+		_runner.assert_true(w <= StockView.SIDE_W - 32.0 + EPS,
+				"夹具：空态注脚要一句话放进右栏（%s 实测 %d px > 卡内 %d px）" % [
+						id, int(w), int(StockView.SIDE_W - 32.0)])
 
 
 ## 回到某页的干净态（清选中与页面自有状态后切页）
 func _go(tab_id: String) -> Callable:
+
 	return func() -> void:
 		_panel.selection = NO_SELECTION.duplicate()
 		_panel.ui_state = NO_UI_STATE.duplicate()
@@ -751,8 +781,9 @@ func _test_stall_line() -> void:
 	_runner.assert_true(line.modulate.is_equal_approx(StickTokens.DANGER), "停摆原因应红字（实得 %s）" % str(line.modulate))
 
 
-## ⑫ 下一步清单（右栏）：逐行对行模型——办得动＝按钮在、整行不置灰、状态写「已满足」；
-## 办不动＝按钮收起、整行置灰（CityRow.DIM_A）、行里写明原因（不为空）。新楼候选每种一行，仓库也在。
+## ⑫ 下一步清单（右栏）：逐行对行模型——办得动＝按钮在、不压暗、状态写「已满足」；
+## 办不动＝按钮收起、只压暗名称与按钮位（CityRow.DIM_A）、原因文字保持全亮（读着不费劲）。
+## 新楼候选每种一行，仓库也在。
 func _test_next_rows() -> void:
 	var settled: bool = await _open_city()
 	var area := _panel.find_child("ModeArea", true, false) as Control
@@ -768,6 +799,8 @@ func _test_next_rows() -> void:
 	_runner.assert_true(_panel.find_child("Next_shell_warehouse", true, false) != null,
 			"下一步清单应有仓库一行（卫星区端只收它）")
 	var bad := PackedStringArray()
+	var reason_bad := PackedStringArray()
+	var lack_rows := 0
 	for data_v in list:
 		var data: Dictionary = data_v
 		var key := String(data["key"])
@@ -775,21 +808,41 @@ func _test_next_rows() -> void:
 		if row == null:
 			bad.append("%s 缺行" % key)
 			continue
+		var name_l := row.get_node_or_null("Name") as Label
 		var go := row.get_node_or_null("Go") as Button
 		var status := row.get_node_or_null("Status") as Label
-		if go == null or status == null:
-			bad.append("%s 缺按钮或状态格" % key)
+		if name_l == null or go == null or status == null:
+			bad.append("%s 缺名称 / 按钮 / 状态格" % key)
 			continue
 		var can := bool(data["can"])
 		if go.visible != can:
 			bad.append("%s %s" % [key, "办得动却没给「建」" if can else "办不动却给了「建」"])
-		if absf(row.modulate.a - (1.0 if can else CityRow.DIM_A)) > 0.01:
-			bad.append("%s 整行不透明度 %.2f（应 %s）" % [key, row.modulate.a, "1.00" if can else str(CityRow.DIM_A)])
+		# 行本身不整体压暗：原因文字要全亮（0.5 的一行小暗红字读着吃力）
+		if absf(row.modulate.a - 1.0) > 0.01:
+			bad.append("%s 整行不透明度 %.2f（应 1.00——只暗名称与按钮位）" % [key, row.modulate.a])
+		var name_a := name_l.modulate.a * row.modulate.a
+		if absf(name_a - (1.0 if can else CityRow.DIM_A)) > 0.01:
+			bad.append("%s 名称不透明度 %.2f（应 %s）" % [key, name_a, "1.00" if can else str(CityRow.DIM_A)])
+		if not can:
+			# 原因格的色档是语义（缺料红 / 未解锁淡），行置灰不能再乘一层；
+			# 缺料的红字档要求最终不透明度 = 1——一行小暗红字读着吃力。
+			var tone: Color = data["tone"]
+			var reason_a := status.modulate.a * row.modulate.a
+			var is_lack := String(data["why"]).begins_with("资源不足：")
+			if is_lack:
+				lack_rows += 1
+			if not is_equal_approx(reason_a, tone.a):
+				reason_bad.append("%s 原因被行置灰再压暗（%.2f，色档 %.2f）" % [key, reason_a, tone.a])
+			elif is_lack and absf(reason_a - 1.0) > 0.01:
+				reason_bad.append("%s 缺料原因不透明度 %.2f（应 1.00）" % [key, reason_a])
 		if status.text.is_empty():
 			bad.append("%s 状态格空着" % key)
 		elif can and not status.text.begins_with("已满足"):
 			bad.append("%s 办得动却写「%s」" % [key, status.text])
 	_runner.assert_true(bad.is_empty(), "下一步清单逐行违例 %d 处：%s" % [bad.size(), "；".join(bad)])
+	_runner.assert_true(lack_rows > 0, "夹具：下一步清单里应有缺料行（量「原因文字不透明度 = 1」的对象）")
+	_runner.assert_true(reason_bad.is_empty(), "置灰行的原因文字不透明度 = 1（缺料红字全亮，淡字档不再乘行置灰）：%s"
+			% "；".join(reason_bad))
 
 
 ## 页面区里「有内容」的控件：带字的标签 / 按钮 / 自绘控件（非容器、带脚本、非分隔线）。

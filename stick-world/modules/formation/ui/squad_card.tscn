@@ -12,6 +12,8 @@
 [node name="SquadCard" type="PanelContainer"]
 layout_mode = 2
 script = ExtResource("1_card")
+tone = 0
+compact = false
 
 [node name="Body" type="VBoxContainer" parent="."]
 layout_mode = 2

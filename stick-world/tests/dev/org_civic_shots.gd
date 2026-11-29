@@ -16,6 +16,8 @@ const UiRootScene := preload("res://modules/ui_global/scenes/ui_root.tscn")
 const PanelScript := preload("res://modules/economy/ui/settlement_panel.gd")
 const ApiScript := preload("res://modules/economy/api.gd")
 const Overview := preload("res://modules/economy/ui/settlement_city_overview.gd")
+const NextRows := preload("res://modules/economy/ui/settlement_next_rows.gd")
+const CityRow := preload("res://modules/economy/ui/settlement_city_row.gd")
 
 ## 拍照前把鼠标挪到面板外的落点（避开展示悬停态的场景）
 const PARK := Vector2(60.0, 600.0)
@@ -67,7 +69,14 @@ func _part_start() -> void:
 	await _shot("02a_slot_empty_hover")
 	_click(_row("o001", "生产"))
 	await _frames(4)
+	var appointed := _row("o001", "生产")
+	_check("点空槽任命后该行短促高亮（flash > 0.2，实测 %s）" % str(appointed.get("flash") if appointed != null else null),
+			appointed != null and float(appointed.get("flash")) > 0.2)
+	var notice := _find("Notice") as Label
+	_check("任命成功写结果提示（「%s」）" % (notice.text if notice != null else "无"),
+			notice != null and notice.text.contains("已任命"))
 	await _park()
+	await _shot_region("02b1_appoint_flash_row", appointed)
 	await _shot("02b_tab_unlocking")
 	await _frames(40)
 	await _shot("02c_placed_ops")
@@ -90,6 +99,35 @@ func _part_start() -> void:
 ## 完全体样板：组织页全景 / 工程队双层 / 生产页 / 建造页落位 / 剖视图 / 加层 / 运输 / 情报。
 func _part_demo() -> void:
 	_api.load_demo()
+	# 空态走查（样板 t=0：全建齐但还没产出）：运输页三块空板先量一遍——
+	# 注脚可见 / 写明去哪 / 放得进卡片 / 点了切页；跑起来之后再看它们自动收起（见 12_haul）
+	_panel.set_tab("haul")
+	await _stable()
+	var buf_card := _find("BufferCard") as Control
+	var buf_note := _find("Empty_buffers") as Label
+	_check("开局样板运输页「产地场地堆」空态注脚可见并写了去哪（「%s」）" % (buf_note.text if buf_note != null else "无"),
+			buf_note != null and buf_note.is_visible_in_tree() and buf_note.text.contains("建造"))
+	_check("空态注脚放得进卡片（注脚 %d px ≤ 卡宽 %d px − 内衬 16）" % [
+			buf_note.size.x if buf_note != null else -1, buf_card.size.x if buf_card != null else -1],
+			buf_note != null and buf_card != null and buf_note.size.x <= buf_card.size.x - 16.0)
+	var wip_note := _find("Empty_wip") as Label
+	_check("「厂内半成品」空态注脚可见（「%s」）" % (wip_note.text if wip_note != null else "无"),
+			wip_note != null and wip_note.is_visible_in_tree() and wip_note.text.contains("工序在转"))
+	# 全灰按钮①：运输队三条设置钮看着灰，悬停里连「现在缺 / 等什么」一起说
+	var grey_tips: Array[String] = []
+	var grey_ok := true
+	for key in ["载具", "装卸规则", "运输计划"]:
+		var btn := _find("Set_" + String(key)) as Button
+		grey_ok = grey_ok and btn != null and not btn.tooltip_text.is_empty()
+		grey_tips.append("%s→%s" % [key, btn.tooltip_text.replace("\n", " / ") if btn != null else "无"])
+	_check("运输队三条设置钮的悬停都有原因（%s）" % "；".join(grey_tips), grey_ok)
+	await _park()
+	await _shot("03a_haul_empty_notes")
+	# 点击链⑥：点空态注脚＝切到建造页（注脚自己就是「去哪开」的入口）
+	_click(buf_note)
+	await _frames(8)
+	_check("点「产地场地堆」空态注脚＝切到建造页（当前页「%s」）" % _panel.current_tab_id(),
+			_panel.current_tab_id() == "build" and _find("ExistingCard") != null)
 	_panel.set_tab("org")
 	await _stable()
 	await _shot("04_org_board")
@@ -108,6 +146,42 @@ func _part_demo() -> void:
 	_panel.set_tab("build")
 	await _stable()
 	await _shot("07_city_strip")
+	# 右栏置灰行：名称 / 按钮位压暗、原因文字全亮；点缺料行＝切到运输页看库存与缺口
+	await _park()
+	var lack_key := _first_next_key("资源不足：")
+	_check("右栏有缺料行（用于验点击直达；缺料行 %s）" % lack_key, not lack_key.is_empty())
+	if not lack_key.is_empty():
+		var lack_row := _find("Next_" + lack_key)
+		var lack_name := lack_row.get_node_or_null("Name") as Label
+		var lack_status := lack_row.get_node_or_null("Status") as Label
+		var name_a := lack_name.modulate.a if lack_name != null else -1.0
+		var reason_a := lack_status.modulate.a if lack_status != null else -1.0
+		_check("置灰行只压暗名称（%.2f）不压暗原因（%.2f）" % [name_a, reason_a],
+				lack_name != null and absf(name_a - CityRow.DIM_A) < 0.01 and absf(reason_a - 1.0) < 0.01)
+		await _shot_region("07b_next_rows_lack", _find("NextCard"))
+		_click(lack_row)
+		await _frames(8)
+		_check("点缺料行＝切到运输页（当前页「%s」）" % _panel.current_tab_id(),
+				_panel.current_tab_id() == "haul" and _find("HaulBody") != null)
+		await _park()
+		await _shot("07c_lack_jump_haul")
+		_panel.set_tab("build")
+		await _stable()
+	# 点未解锁行＝切到组织页并选中能筹建它的入口（父组织里该 host 槽）
+	var lock_key := _first_next_key("未解锁：")
+	if not lock_key.is_empty():
+		_click(_find("Next_" + lock_key))
+		await _frames(8)
+		var focus := _panel.get_meta("last_focus", {}) as Dictionary
+		var sel_ok := String(_panel.selection.get("org", "")) == String(focus.get("org", "")) \
+				and String(_panel.selection.get("slot", "")) == String(focus.get("slot", ""))
+		_check("点未解锁行＝切到组织页并选中入口（%s·%s）" % [String(focus.get("org", "")),
+				String(focus.get("slot", ""))], _panel.current_tab_id() == "org"
+				and String(focus.get("kind", "")) == "unlock" and sel_ok)
+		await _park()
+		await _shot("07d_unlock_jump_org")
+		_panel.set_tab("build")
+		await _stable()
 	# 扩建位是滚动区两侧的常驻控件（Anchor_左 / Anchor_右）：点开＝选定这一翼
 	_click(_find("Anchor_右"))
 	await _frames(6)
@@ -150,6 +224,7 @@ func _part_demo() -> void:
 			String(_panel.selection.get("building_type", "")) == "town_hall" and detail_title != null
 			and detail_title.text.contains("市政厅"))
 	await _park()
+	await _shot("07e_hall_detail")
 	_press_esc()
 	await _frames(20)
 	_check("ESC 收起建筑详情回总览", _find("DetailBox") == null
@@ -209,6 +284,10 @@ func _part_demo() -> void:
 		_panel.request_refresh()
 		await _stable()
 		await _shot("09_cutaway_locked")
+		# 全灰按钮的悬停：锯木坊是茅草棚（上限 1 层），「加层」钮置灰——悬停里要写清为什么灰
+		var floor_btn := _find("FloorOpen") as Button
+		_check("置灰按钮带悬停原因（「加层」：%s）" % (floor_btn.tooltip_text if floor_btn != null else "无"),
+				floor_btn != null and floor_btn.disabled and not floor_btn.tooltip_text.is_empty())
 		_api.put_best(crew2, "大匠")
 		_panel.request_refresh()
 		await _stable()
@@ -258,6 +337,11 @@ func _part_demo() -> void:
 	_panel.set_tab("haul")
 	await _stable()
 	await _shot("12_haul")
+	# 对比：样板跑到 12 时后产地堆已有数、半成品有行——同样的注脚应自动收起（不占位、不残影）
+	var late_note := _find("Empty_buffers") as Label
+	_check("跑起来后「产地场地堆」注脚自动收起（场地堆有数＝%s）" % (
+			"注脚已藏" if late_note != null and not late_note.is_visible_in_tree() else "注脚还在"),
+			late_note != null and not late_note.is_visible_in_tree() and int(_buffers_sum()) > 0)
 	_panel.set_tab("intel")
 	await _stable()
 	await _shot("13_intel")
@@ -303,6 +387,15 @@ func _first_of(template: String) -> String:
 	for oid in _api.get_order():
 		if String(_api.get_org(String(oid)).get("template", "")) == template:
 			return String(oid)
+	return ""
+
+
+## 右栏清单里第一条以 why_prefix 开头的行 key（"资源不足：" / "未解锁："），没有返回空。
+func _first_next_key(why_prefix: String) -> String:
+	for row_v in NextRows.rows(_api, NextRows.DEFAULT_SIDE):
+		var row: Dictionary = row_v
+		if String(row["why"]).begins_with(why_prefix):
+			return String(row["key"])
 	return ""
 
 
@@ -399,6 +492,14 @@ func _shell_orders() -> Array:
 	return out
 
 
+## 产地场地堆合计（判空态注脚该不该在：0 ＝三块空板之一）
+func _buffers_sum() -> float:
+	var sum := 0.0
+	for key in _api.get_buffers():
+		sum += float(_api.get_buffers()[key])
+	return sum
+
+
 func _check(what: String, ok: bool) -> void:
 	_checks += 1
 	if not ok:
@@ -432,3 +533,22 @@ func _shot(shot_name: String) -> void:
 	var path := "%s%s.png" % [_out_dir, shot_name]
 	img.save_png(path)
 	print("[OrgCivicShots] %s -> %s" % [shot_name, path])
+
+
+## 只存某控件区域（1:1 原像素，不缩放）：对话判读局部（闪光行 / 置灰右栏）用，避免整页缩到看不清。
+func _shot_region(shot_name: String, control: Control) -> void:
+	if control == null or not is_instance_valid(control):
+		push_error("[OrgCivicShots] 局部截图目标缺失：%s" % shot_name)
+		return
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	var scale := Vector2(img.get_size()) / get_viewport().get_visible_rect().size
+	var r := control.get_global_rect()
+	var src := Rect2i(Vector2i((r.position * scale).floor()), Vector2i((r.size * scale).floor()))
+	src = src.intersection(Rect2i(Vector2i.ZERO, img.get_size()))
+	if src.size.x < 4 or src.size.y < 4:
+		push_error("[OrgCivicShots] 局部截图区域为空：%s -> %s" % [shot_name, str(src)])
+		return
+	var path := "%s%s.png" % [_out_dir, shot_name]
+	img.get_region(src).save_png(path)
+	print("[OrgCivicShots] %s -> %s (%dx%d)" % [shot_name, path, src.size.x, src.size.y])

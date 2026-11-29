@@ -7,6 +7,8 @@ extends RefCounted
 ## 其后是现有楼的加层（全部并成一行）、软装（按街序楼型一行）——同型多座取第一座办得动的
 ## （落在哪座写进悬停与提示）。
 ## 缺料的整句列全缺项；行里放不下退「缺 前几样（带数量）等 N 样」再退「缺 N 样料」，整句给悬停。
+## 办不动的行点得过去：缺料行切到运输页看库存与缺口，未解锁行切到组织页选中能筹建它的入口
+## （行里同时带 type，去处由 unlock_target 查）。
 ## 到顶的楼、装齐的楼不出行——那是「现在有什么」，在左栏。
 
 const CityModel := preload("res://modules/economy/ui/settlement_city_model.gd")
@@ -18,29 +20,36 @@ const Draw := preload("res://modules/economy/ui/settlement_draw.gd")
 const DEFAULT_SIDE := "右"
 ## 卫星区端的拒因（CityModel.anchor_valid：卫星区只收仓库）
 const SATELLITE_ONLY := "卫星区只收仓库"
-## 建得而 api.get_build_candidates 没带的类型：仓库是预置类型（开局自带一座），但建得——
-## 矿井卫星区靠再建仓库扩矿场堆容（03 §矿洞「分布式仓库」），sim 的 build_blocked 也不拦它。
-## 不补这一行，卫星区端点开就是一张全被拒的清单。
-const EXTRA_TYPES: Array[String] = ["warehouse"]
+## 建筑门禁 id → 父组织里能筹建它的 host 槽（未解锁行的去处；UNLOCK_NAMES 是展示名，
+## 与槽名并非一一对应——「医药」的槽叫「制药」）。查不到的走已建成的该组织卡。
+const UNLOCK_SLOTS := {
+	"tech_smithing": "锻造", "tech_medicine": "制药", "tech_education": "教育", "tech_military_1": "军事",
+}
 const SIDE_LABELS := {"左": "左翼端", "右": "右翼端", "矿卫": "卫星区"}
 
 
-## 新楼的候选定义：api 候选表 + EXTRA_TYPES（建筑表序）
+## 新楼的候选定义：api 候选表（建筑表序；仓库这类预置但建得的类型由 API 负责在列）。
 static func shell_defs(api) -> Array:
-	var out: Array = []
-	for def_v in api.get_build_candidates():
-		out.append(def_v)
-	for btype in EXTRA_TYPES:
-		if not _has_type(out, btype):
-			out.append(CityModel.DB.get_building(btype))
-	return out
+	return api.get_build_candidates()
 
 
-static func _has_type(defs: Array, btype: String) -> bool:
-	for d in defs:
-		if String((d as Dictionary).get("id", "")) == btype:
-			return true
-	return false
+## 未解锁行的去处 {org, slot}：优先选中父组织里能筹建它的 host 槽（操作条里有「筹建 锻造坊」一类的
+## 候选），那里是把门禁对应的组织建出来的入口；槽不存在时退到已建成的该组织卡（看它缺什么）。
+## 开局阶段上级组织还没建出来时返回 {}——调用处只留行内提示，不硬跳一张空页。
+static func unlock_target(api, btype: String) -> Dictionary:
+	var def: Dictionary = CityModel.DB.get_building(btype)
+	var slot := String(UNLOCK_SLOTS.get(String(def.get("unlock", "")), ""))
+	if not slot.is_empty():
+		for oid_v in api.get_order():
+			var org: Dictionary = api.get_org(String(oid_v))
+			if (org.get("slots", {}) as Dictionary).has(slot):
+				return {"org": String(oid_v), "slot": slot}
+	for oid_v in api.get_order():
+		var org2: Dictionary = api.get_org(String(oid_v))
+		var tpl: Dictionary = CityModel.DB.get_org(String(org2.get("template", "")))
+		if String(tpl.get("bldg", "")) == btype:
+			return {"org": String(oid_v), "slot": ""}
+	return {}
 
 
 ## 全部清单行 [{key, name, kind, status: [自长到短的几句], tone, can, why, act, type, idx, item, tip}]。
@@ -243,13 +252,13 @@ static func lack_variants(lack: String, fallback: String) -> Array:
 	return out
 
 
-## 拒因在悬停里的两行：整句，外加怎么办（缺料看库存与产地；未解锁随阶段目标发放）
+## 拒因在悬停里的两行：整句，外加怎么办（缺料点行去运输页看库存；未解锁点行去组织页看筹建入口）
 static func _why_lines(why: String) -> PackedStringArray:
 	var hint := ""
 	if why.begins_with("资源不足："):
-		hint = "缺料：等产地出货或搬运工搬回（顶栏库存逐拍变），料齐了这一行就能开工"
+		hint = "缺料：点这一行到运输页看库存与缺口；料齐了这一行就能开工"
 	elif why.begins_with("未解锁："):
-		hint = "未解锁：随聚落的阶段目标发放（任务面板左上角）"
+		hint = "未解锁：点这一行到组织页对应槽看筹建入口；门禁随聚落的阶段目标发放（任务面板左上角）"
 	elif why == SATELLITE_ONLY:
 		hint = "卫星区只收仓库：换点左翼端 / 右翼端建别的楼"
 	return PackedStringArray(["建不了：" + why, hint]) if not hint.is_empty() else PackedStringArray(["建不了：" + why])

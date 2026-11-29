@@ -14,6 +14,7 @@ signal head_pressed(org_id: String)
 const Model := preload("res://modules/economy/ui/settlement_model.gd")
 const Draw := preload("res://modules/economy/ui/settlement_draw.gd")
 const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
+const Focus := preload("res://modules/economy/ui/settlement_focus.gd")
 
 ## 首行高 = ROW_H（36）：卡头是一条清单行的题，取行高下限；卡片标题档（FONT_HUD，行高 18）居中。
 const H := StickTokens.ROW_H
@@ -61,9 +62,16 @@ func _gui_input(event: InputEvent) -> void:
 		var org_id := String(org.get("id", ""))
 		if not is_root and _disband_rect.has_point(event.position):
 			if Model.two_step(panel, "disband|" + org_id, queue_redraw):
+				# 解散是一次性毁树动作：卡本身随之消失，反馈落在行内提示与「被腾空的那个入驻槽」上
+				var org_name := String(org.get("name", ""))
+				var members: int = panel.api.state.members_of(org)
+				var host: Dictionary = Model.hosts(panel.api).get(org_id, {})
 				panel.api.disband_org(org_id)
 				panel.selection["org"] = ""
+				panel.notify("已解散「%s」：%d 人回待业，入驻槽清空" % [org_name, members], "ok")
 				panel.request_refresh()
+				if not host.is_empty():
+					Focus.flash_slot(panel, String(host["org"]), String(host["fn"]))
 		else:
 			head_pressed.emit(org_id)
 		queue_redraw()

@@ -18,6 +18,27 @@ const Chip := preload("res://modules/economy/ui/settlement_chip.gd")
 const Draw := preload("res://modules/economy/ui/settlement_draw.gd")
 const Overview := preload("res://modules/economy/ui/settlement_city_overview.gd")
 const Table := preload("res://modules/economy/ui/settlement_city_table.gd")
+const Focus := preload("res://modules/economy/ui/settlement_focus.gd")
+
+## 软装行：HBoxContainer 骨架 + 成功闪光底。装 / 拆成交后被改的整行琥珀一闪再淡出，
+## 与槽位行 / 右栏清单行的 flash 同观感（同为 1 → 0.35s 停留 → 0.9s 淡出），
+## 只画底色不动布局——详情页正滚着看，行高跳一下会丢视线。
+class SoftRow extends HBoxContainer:
+	var flash: float = 0.0:
+		set(value):
+			flash = value
+			queue_redraw()
+
+	func focus_flash() -> void:
+		flash = 1.0
+		var tw := create_tween()
+		tw.tween_interval(0.35)
+		tw.tween_property(self, "flash", 0.0, 0.9)
+
+	func _draw() -> void:
+		if flash > 0.001:
+			draw_rect(Rect2(Vector2.ZERO, size), Color(StickTokens.ACCENT, 0.30 * flash))
+			draw_rect(Rect2(Vector2.ZERO, size), Color(StickTokens.ACCENT, 0.85 * flash), false, 1.5)
 
 ## 右栏宽：加层题行（「加层」+ 料单 249 + 入口钮 82）与六环节行（最长一句 324，正文档）都要
 ## 单行放下——右栏自带滚动条，去掉滚动条内宽 398 仍够。
@@ -212,11 +233,18 @@ static func _soft(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 	head.add_child(cells)
 	panel.bind(func() -> void:
 		cells.text = "室内格 %d/%d" % [CityModel.interior_used(api, btype, idx), CityModel.interior_cap(api, btype, idx)])
+	# 这一型没有软装项（市政厅 / 仓库 / 兵营）：不给「装了分走工时」的通用说明——
+	# 那会让人以为下面还有可装的东西；直接说这一型不设设备，室内格由户型定
+	var entries: Array = def.get("interior", []) as Array
+	if entries.is_empty():
+		TypeFace.note(box, "这一型不设软装设备——室内格由户型定，没有可装可拆的东西", Color.TRANSPARENT, "Note")
+		return
 	TypeFace.note(box, "设备装了就分走在编工人的工时——按需装/拆；拆卸全额返料，拆掉的设备对应工序停摆",
 			Color.TRANSPARENT, "Note")
-	for entry in (def.get("interior", []) as Array):
+	var where := Overview.display_name(api, btype, idx)
+	for entry in entries:
 		var item := String((entry as Dictionary).get("item", ""))
-		var row := HBoxContainer.new()
+		var row := SoftRow.new()
 		row.add_theme_constant_override("separation", 6)
 		row.name = "Soft_" + item
 		box.add_child(row)
@@ -236,19 +264,26 @@ static func _soft(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 		btn.custom_minimum_size.x = Draw.text_w(DISMANTLE_CONFIRM, TypeFace.BTN_FS) + (StickTokens.PAD_X + 2.0) * 2.0
 		panel.bind(func() -> void: _sync_soft(api, btype, idx, item, status, btn))
 		btn.pressed.connect(func() -> void:
+			var result := ""
 			if bool(btn.get_meta("installed", false)):
 				if Model.two_step(panel, "dismantle|%s|%d|%s" % [btype, idx, item], func() -> void:
 						if is_instance_valid(btn):
 							btn.text = "拆卸"):
 					api.dismantle(btype, idx, item)
-					panel.request_refresh()
+					result = "已拆下 %s·%s：全额返料，对应工序停摆" % [where, item]
 				else:
 					btn.text = DISMANTLE_CONFIRM
 			elif not String(btn.get_meta("order_id", "")).is_empty():
 				api.cancel_build(String(btn.get_meta("order_id", "")))
 			else:
-				api.install_equipment(btype, idx, item)
-			panel.request_refresh())
+				if api.install_equipment(btype, idx, item):
+					result = "开工 %s·装 %s：%d 道工序逐环节扣料" % [where, item,
+							CityModel.plan_of(api, "interior", btype, item).size()]
+			if not result.is_empty():
+				panel.notify(result, "ok")
+			panel.request_refresh()
+			if not result.is_empty():
+				Focus.flash_soft(panel, item))
 
 
 ## 软装行的活回填：已装 / 安装中 / 未装（可装或拒因），按钮随之换装。
@@ -284,6 +319,7 @@ static func _sync_soft(api, btype: String, idx: int, item: String, status: Contr
 ## 产线配置：所驻组织的工序行（配配方与在编工人）。
 static func _line(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 	var api: Node = panel.api
+	var def: Dictionary = CityModel.DB.get_building(btype)
 	var inst: Dictionary = api.state.building(btype, idx)
 	StickKit.separator(box)
 	TypeFace.label(box, "产线配置", TypeFace.Kind.CARD, Color.TRANSPARENT, "Title")
@@ -293,8 +329,10 @@ static func _line(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 		for tpl_v in CityModel.DB.all_orgs():
 			if String((tpl_v as Dictionary).get("bldg", "")) == btype and not ((tpl_v as Dictionary).get("steps", []) as Array).is_empty():
 				need = String((tpl_v as Dictionary).get("name_zh", ""))
+		# 「软装照上面配」只在这一型真有软装项时补——市政厅 / 仓库 / 兵营上面没有可配的东西
+		var soft_hint := "，软装照上面配" if not (def.get("interior", []) as Array).is_empty() else ""
 		TypeFace.note(box, "本座暂无产线：%s" % ("同类组织落成或筹建后自动进驻，再逐道工序派人" % need if not need.is_empty()
-				else "这一型不设工序（居住/办公/屯驻），软装照上面配"), Color.TRANSPARENT, "Note")
+				else "这一型不设工序（居住/办公/屯驻）%s" % soft_hint), Color.TRANSPARENT, "Note")
 		return
 	var card := SketchPanel.new()
 	card.compact = true

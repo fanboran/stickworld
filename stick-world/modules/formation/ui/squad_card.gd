@@ -1,6 +1,8 @@
-extends PanelContainer
+extends SketchPanel
 ## L1 班组卡（W2 · docs/技术/UI/组织界面与AI状态接线.md §3.2.A）。
 ##
+## 皮肤：手绘控件族是全局唯一皮肤——卡根走 SketchPanel（DARK 深底，卡内浅色字读得清），
+## 场景根写 tone / compact；_ready 先 super() 让面板底装配好再做内容。
 ## 落位：ContextPanel 的 SquadInspector 槽；BATTLE 模式框选小队（选中单位能解析出
 ## 所属 L1 编制）时显示，选择清空/小队消亡即收起。
 ##
@@ -13,7 +15,6 @@ extends PanelContainer
 ##                get_squad_authority，择优用 should_switch_squad 滞回判定（R4 内核），
 ##                N 统计本班通过「不该动的别动」守卫且落在候选半径内的成员数；
 ##                查询缺口（无战斗侧/无权威出口）即整块隐藏，不显示占位噪声。
-##
 ## 数据来源与降级（方案 §2.0/§3.2.A：**全部 duck 探测，绝不倒逼战斗侧改结构**；
 ## 查询不可用即跳过该行/该角标，不显示占位噪声）：
 ##   成员/班长/权威/名称 → FormationSystem 既有查询（get_squad_units / get_squad_leader /
@@ -28,11 +29,9 @@ extends PanelContainer
 ##   号令 → EventBus.order_issued（瞬时事件：换绑小队即清空，无存量查询口——见交接遗留）。
 ## 例外：权威值等缓变值走 POLL_INTERVAL 低频节拍（team_ai_hud 同惯例），
 ## 相位/角色/号令/编制变动全部信号驱动。
-##
 ## 核心操作只用既有 API：任命班长（FormationSystem.assign_leader → 组织侧
 ## assign_commander）、移出班组（FormationSystem.remove_unit）；「放大到指挥链视图」
 ## 本批只留禁用入口（W3 批次）。
-##
 ## 装配：SystemSetup 挂 UIRoot「ContextPanel/SquadInspector」槽并注入 GameRoot。
 ## 场景（squad_card.tscn）是布局唯一真相源；本脚本只装配内容与 token 样式。
 ##
@@ -175,6 +174,7 @@ func _ensure_helpers() -> void:
 
 
 func _ready() -> void:
+	super()   # SketchPanel：先按 tone / compact 装配手绘面板底与内衬
 	_ensure_helpers()
 	_apply_tokens()
 	_build_actions()

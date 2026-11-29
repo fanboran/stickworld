@@ -147,3 +147,48 @@
 - 主协调补刀：设备态原只看该设备的第一道工序，EU-8b 给铁砧 / 组装架各加了几道工序后会在共用设备上说错——改成按「设备有没有在动」聚合（`94d48c3f`）：
   新用例先红（锻打撤人、制矛在转时铁砧被标成「槽位空置」）后绿，`test_settlement_cutaway` 7/7（39），点击链 18/0。
 - 任务书订正：既有 `focus_building` 只做选中 + 切页，没有滚动与高亮（原任务书说照它的做法）；`checks` 14 → 18（两条点击链各带一条命中块守卫）。
+
+## O6b 回执（2026-11-29）
+
+- 提交：`461b0e8b` feat(economy)（操作反馈 / 拒因直达 / 候选表）；`40e29218` fix(formation)（班组卡皮肤 + 验收台就绪等待）；本回执 docs(交接)。
+- 改动：`settlement_city_row`（不整行压暗 + 行闪光）、`settlement_focus`（flash_slot/next/soft、goto_org_slot）、`settlement_view_org` / `settlement_org_head`（任命 / 撤下 / 解散结果提示）、`settlement_building_detail`（SoftRow 闪光 + 装拆提示）、`settlement_build_menu`（拒因分诊 + 开工闪光）、`settlement_next_rows`（unlock_target，撤 EXTRA_TYPES）、`api.get_build_candidates`（仓库在列、市政厅不在）、`settlement_panel` 过时注释；`squad_card` 继承 SketchPanel + `combat_test_setup` 等 `_initial_map_loaded`（修 verify 台「SquadCard 未装配」）。
+- 门禁：`ORG-CIVIC-EXIT checks=24 fails=0`；unit 批量 `=== 批量汇总: 141 / 141 通过（160.6s）===`（`test_settlement_ui_tokens` 11/11、断言 246）；`test_squad_card` 13/13（52）；`SCRIPT ERROR` 0 行；棘轮 / audit `[PASS]`。
+- 先红后绿：旧代码 `=== 测试汇总: 10 / 11 通过（断言 246 次）===`，`置灰行的原因文字不透明度 = 1` FAIL（缺料 0.50 / 未解锁 0.28）；修后 `11 / 11`。
+- 变异：注释掉缺料行的 `set_tab("haul")` → `ORG-CIVIC-EXIT checks=24 fails=1`（`点缺料行…当前页「build」`）；改回 24/0。
+- 出图（原尺寸）：任命行闪光 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\org-civic\02b1_appoint_flash_row.png`；置灰右栏 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\org-civic\07b_next_rows_lack.png`；跳运输页 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\org-civic\07c_lack_jump_haul.png`；另出未解锁入口 `07d_unlock_jump_org.png`；班组卡前后 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\shots_squadcard\before\` / `after\`（四态全过）。
+- 与任务书不一致：①未解锁行按父组织 host 槽实现（`tech_medicine` 展示名「医药」而槽名「制药」，展示名不能直接当槽名；槽不存在退已建成组织卡）；②任务书指「UI.md 聚落面板一段」该文无此段，面板描述实际在 `聚落经济内核.md` §6.1，已同步那里；③`settlement_org_head` 无任命/撤下动作（只有解散），其反馈＝解散结果 + 闪被腾空的入驻槽；④预置类型只放开仓库，市政厅不开放再建（否则刷第二座中枢）。
+- 没做的：未跑全量 integration 批（只跑 `test_squad_card` 与本线相关）；软装「撤单」成功未加提示（任务只点装/拆）；未解锁行在上级组织尚未建出时只留提示、不硬跳。
+
+
+## O6b 主协调验收（并入 main `fb6fcaef`）
+
+- 亲看图（`F:\VSCode\stickworld\.temp\创始人验收-2026-11-28\O6b\`）：右栏「下一步能建」——红字「缺 6 木梁 4 木瓦 1门扇 等5样」全亮、未解锁行淡字、栏头计数与底部图例；
+  任命后「生产」槽整行琥珀闪光；班组卡是深底手绘面板，字号与内衬没变。
+- 工位重跑（合并 main 后，`.temp/org-civic`）：unit 批 `[PASS] unit 批量（141 套）`、`SCRIPT ERROR` 0；integration 批 `57 通过 / 0 失败 / 6 悬置跳过`
+  （`test_squad_card` PASS——本批改了共享测试辅助的开机就绪判据，全批重跑确认没带坏别的套件）；`ORG-CIVIC-EXIT checks=24 fails=0`；棘轮 `[PASS]`；依赖审计 `[PASS]`。
+- 任务书订正：任命 / 撤下的写入点在 `settlement_view_org.gd`；`UI.md` 没有聚落面板段；`get_build_candidates()` 只放开仓库；点击链 18 → 24。
+
+## O8 回执（2026-11-29）
+
+- 提交：`a7955e48` feat(economy)（空态文案 + 五态出图工装 + 单测 + 文档）；本回执 docs(交接)。工位 `.temp/org-civic`（分支 `agent/org-civic`）。
+- 改动：新建 `modules/economy/ui/settlement_empty_notes.gd`（文案表 + 去处 + 点注脚跳转）；接入运输页「产地场地堆 / 厂内半成品 / 运输队」、生产页「采集三线 / 厂房线卡」、情报页「人口与各线」；灰钮悬停补因（组织页点名任命下拉、运输队 载具 / 装卸规则 / 运输计划 三枚）；建筑详情无软装项的一型（市政厅 / 仓库 / 兵营）改说「这一型不设软装设备」、产线段的「软装照上面配」按有无软装项收放。
+- 走查表（页 / 块 / 空因 → 改后文案；五态：start / dept / demo t=0 / live +24 时 / bare）：运输·产地场地堆（共 0 →「场地堆还空着——去「建造」页再建一座伐木小屋 / 矿洞 / 耕地」，无采集队改「还没有林间产地…点「建」」，建造页没开改「先去组织页「生产」槽筹建」）；
+  运输·厂内半成品（只有栏头 →「工序在转才有——去「生产」页把产线开起来（缺什么行里写着）」）；运输·运输队（未成编制 →「运输队还没成编制——去组织页「运输」槽点「筹建 运输队」（3 时）」）；
+  生产·采集三线（三线全无人 →「三条采集线都还没有在编——去组织页「生产 → 采集」点空槽派人」）；生产·厂房线卡（无厂卡 →「还没有厂房——先筹建工程队才建得起来：组织页「生产 → 建造」槽点「筹建 工程队」」，建造页开了改「去「建造」页建一座锯木坊，再回组织页「制造」槽筹建同名组织」）；
+  情报·人口与各线（十六线全「-」→「各线都还没有组织——去组织页从「生产」槽起筹建；- ＝该线还没人」）。其余记录：建造页施工队列条已有「无在办施工…」注脚、停摆行无则整行不出、左右栏不会空（候选表恒非空）；库存 / 容量 / 在编的 0 是读数本身，不加注脚；呈报流开局必有一条（reset / load_demo 各写一条）。
+- 点击链：+7 条 → `ORG-CIVIC-EXIT checks=31 fails=0`（空态注脚可见且写了「建造」/ 注脚 408 ≤ 卡内 424 / 半成品注脚 / 三枚灰钮悬停含「缺 / 等」/ 点注脚切到建造页 / 加层灰钮悬停「本形制上限 1 层」/ 跑到 12 时后注脚自动收起）。
+- 门禁：unit 批 `[PASS] unit 批量（141 套） [116.0s]`、`=== 汇总: 1 通过 / 0 失败（并行 3）===`；`test_settlement_ui_tokens` 12/12（断言 275，新增「开局·运输页 / 情报页空态注脚」场景 + 右栏字宽守卫）；`SCRIPT ERROR` 0 行；棘轮 `[PASS] 无未入册新超线文件，在册文件均未超基线`；audit `[PASS] 无新增环、越界未超基线`。
+- 变异：注脚文案置空 + 产地堆去处清空 → `ORG-CIVIC-EXIT checks=31 fails=3`（注脚文案两处 +「点注脚切建造页」）；注脚改长 → `测试汇总: 11 / 12 通过`、`夹具：空态注脚要一句话放进右栏（buffers 实测 648 px > 卡内 408 px）`；各还原后 31/0、12/12。
+- 图（完整路径）：`F:\VSCode\stickworld\.temp\org-civic\temp\o8_compare\o8_before_5pages.png` / `o8_after_5pages.png`（开局样板五页前后两张）；`o8_zoom_1_haul_right.png`（运输页右栏三块空板 1:1 前后并排）、`o8_zoom_2_dept_prod.png`（只建生产局·生产页 1:1 前后）；五态原图 `…\temp\o8_before\<态>\` / `…\temp\o8_after\<态>\`；工装出图 `…\stick-world\temp\org-civic\03a_haul_empty_notes.png`、`07e_hall_detail.png`。
+- 与任务书不一致：①「三种状态」与夹具描述互斥（`load_demo` 既称「刚开局」又与「全建齐（现有夹具）」同义）——按代码事实拆五态：start / dept / demo（现有夹具 t=0）/ live（样板 +24 时）/ bare（只派运输情报岗）；②「块高不因此变化」不能字面成立（440 宽右栏的标题行放不下这句，注脚只能占块内一行）；有内容即收起，有内容的块与改前逐像素一致；③「装具」不在聚落面板（属班组 / 装备面板），本面板灰钮是点名任命下拉与运输三钮；④点击链工装不认 `--out`，产物固定写 `stick-world/temp/org-civic/`。
+- 没做的：integration / smoke 批未跑（本批只碰 economy UI 与 tests/dev 工装）；「装具」面板未动；未造「全建齐且全装完」夹具（右栏候选表恒非空，不存在空块）。
+
+## O8 主协调验收（并入 main `374dee04`）
+
+- 亲看图（`F:/VSCode/stickworld/.temp/创始人验收-2026-11-28/O8/`）：运输页右栏两块空板各多一行淡字说明去哪开，读数与「回运中」芯片原样；
+  只建生产局的生产页两块各多一行；有内容的块与改前一致。
+- 工位重跑（合并 main 后，`.temp/org-civic`）：unit 批 `[PASS] unit 批量（141 套）`、`SCRIPT ERROR` 0；`ORG-CIVIC-EXIT checks=31 fails=0`；
+  棘轮 `[PASS]`；依赖审计 `[PASS]`。本批只动 `modules/economy/ui` 与 `tests/dev` 工装，集成批留给 main 的全量回归。
+- 任务书订正：走查状态按代码事实拆成五态（原任务书把 `load_demo()` 同时称作「刚开局」和「全建齐」）；注脚是「空时多一行、有内容即收」而不是「块高不变」；
+  「装具」不在聚落面板。
+- 中档长任务再记一笔：约 98 分钟、52M token——「五态走查 + 逐块改」这类活该拆成「只走查出表」与「照表改」两段。

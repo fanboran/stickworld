@@ -5,12 +5,11 @@
 
 import type { BuildingId } from '@/core';
 import { ITEMS, ORGS, ORG_TPL_IDS } from '@/core';
-import { COLOR, SKETCH } from '@/render/tokens';
+import { COLOR } from '@/render/tokens';
 import type { Ui } from '@/ui/core/ui';
 import { Rect } from '@/ui/core/types';
 import { drawIcon } from '@/ui/draw/icons';
 import { drawText } from '@/ui/draw/text';
-import { sketchBox } from '@/ui/draw/sketch';
 import { KIT, hitRect } from '@/ui/draw/theme';
 import { vflow } from '@/ui/layout/flow';
 import type { HudModel, OrgCard, PersonRow, SlotRow, WarehouseRow } from '@/view/contracts';
@@ -19,12 +18,6 @@ import { itemIcon, orgIcon } from './icons';
 
 const ORG_HINT = '点空岗派人 · 点坐人的槽看人 · 点卡头去建筑';
 
-/** 整页面板底下先压一层深色：黑玻璃只挡住八成多，白天的屋顶会从字后面透出来。
-    暗层必须和面板同尺寸、同圆角、同 seed——铺一块矩形会把面板的四个圆角缺口填成直角。 */
-function dimmed(ui: Ui, area: Rect): void {
-  const seed = ui.seedOf(`panel:${area.x | 0},${area.y | 0},${area.w | 0}`);
-  sketchBox(ui, area, seed, { fill: 'rgba(3, 4, 5, 0.86)', radius: KIT.radiusPanel, amp: SKETCH.wobblePanel });
-}
 
 /** 一张卡里在岗／应有的人数：直属槽＋下辖机构（父组织的功能是子槽功能的并集） */
 export const headcount = (o: OrgCard): { on: number; need: number } => {
@@ -161,7 +154,6 @@ export function drawOrgPage(ui: Ui, m: HudModel, orgs: OrgCard[], br: Bridge, ar
   const idle = m.pop.idle;
   const meta = idle ? `${idle} 待业` : '都在岗';
   const page = { x: area.x, y: area.y, w: area.w, h: Math.max(0, area.h - 10) };
-  dimmed(ui, page);
   const body = ui.panel(page, { id: 'org', title: '组织', icon: '人口', meta, hint: ORG_HINT });
   ui.beginScroll('page.org', body);
   const f = vflow({ x: 0, y: 6, w: body.w, h: 1e5 }, 2);
@@ -198,7 +190,6 @@ export function drawOrgPage(ui: Ui, m: HudModel, orgs: OrgCard[], br: Bridge, ar
 export function drawPersonnelPage(ui: Ui, rows: PersonRow[], br: Bridge, area: Rect): void {
   const idle = rows.filter(r => r.idle).length;
   const page = { x: area.x, y: area.y, w: area.w, h: Math.max(0, area.h - 10) };
-  dimmed(ui, page);
   const body = ui.panel(page, {
     id: 'page.personnel',
     title: '人员',
@@ -241,7 +232,6 @@ export function drawWarehousePage(ui: Ui, rows: WarehouseRow[], area: Rect): voi
   for (const g of rows) for (const it of g.items) total += it.amount;
   // 先压底再画面板：底色要垫在面板下面，压在标题上会把标题压暗
   const page = { x: area.x, y: area.y, w: area.w, h: Math.max(0, area.h - 10) };
-  dimmed(ui, page);
   const body = ui.panel(page, {
     id: 'page.wh',
     title: '仓库',

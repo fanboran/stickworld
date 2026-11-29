@@ -11,12 +11,18 @@
   - 圆柱禁整体细分（桶形），只 BEVEL 边缘；球体要细分
   - 每对象恰好 1 个材质槽（shade pass 原位替换，避开 materials.clear() 钳零坑）
   - pid 存在对象自定义属性 ["pid"]，ID pass 按它取 ID_COLORS
-  - 部件间重叠无妨（渲染近者胜），局部细节宁大勿小（64px 可读性优先）
+  - 部件相接必须贴合：允许「有意嵌入」（箍箍住桶身、盖落在桶沿），但不许悬空或露出
+    穿模破面；局部细节宁大勿小（64px 可读性优先）
 
 Q 版通则（本轮全库从零重写）：主要体块占画幅 40~60%，关键部位夸张放大、次要部位缩粗
 缩短；大倒角、少尖角，一枚三五个饱满体块、没有碎面；整体斜 6~14° 制造动势；一枚一个
 主色 + 一个点缀色；不摆铆钉/板缝/木纹这类 20px 看不见的小件；窄缝要么留到 0.11 以上
 （64 档约 6px，小游戏垫边不会搭上）要么不留。
+
+可识别性优先（图标口径）：
+  - 重做 ≠ 改材质色/基本形。经典轮廓、材质色、关键部件是语义，必须保住；旧锚点指
+    旧版的构图/摆放/装饰。新意只放在结构细节、姿态、光影与第二色。
+  - 穿模与位置不对是最大的简陋点：出图前先看 256 的接缝与 64 的读法，相接件必须贴合。
 
 色带家族（pid → cel 家族，与 compose RAMPS 对齐）：
   0红→最亮灰金属 1绿→中灰金属 2蓝→暗灰金属 3黄→木棕 4品红→红
@@ -346,6 +352,30 @@ def frustum(bw, bd, tw, td, h, loc=(0, 0, 0), rot=None, pid=3, bev=0.0):
     ob = _finish(ob, pid)
     for p in ob.data.polygons:
         p.use_smooth = False
+    return ob
+
+
+def polymesh(vs, fs, pid=3, smooth=False, solid=0.0, bev=0.0):
+    """任意多边形网格（布/帐篷/船体这类基本体拼不出的有机形状）。
+    solid>0 加 Solidify 给薄片厚度，bev>0 加倒角；_finish 会应用修改器并重算法线。
+    平面构件用 smooth=False 保留折面，曲面用 smooth=True。"""
+    import bpy
+    me = bpy.data.meshes.new('poly')
+    me.from_pydata(vs, [], fs)
+    me.validate()
+    ob = bpy.data.objects.new('poly', me)
+    bpy.context.scene.collection.objects.link(ob)
+    if solid:
+        m = ob.modifiers.new('sol', 'SOLIDIFY')
+        m.thickness = solid
+        m.offset = 0.0
+    if bev:
+        m = ob.modifiers.new('bev', 'BEVEL')
+        m.width = bev
+        m.segments = 2
+    ob = _finish(ob, pid)
+    for p in ob.data.polygons:
+        p.use_smooth = smooth
     return ob
 
 

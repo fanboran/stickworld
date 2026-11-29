@@ -14,7 +14,7 @@
       "id": "street_first_enter",
       "trigger": "street_enter",
       "title": "主街",
-      "text": "这是你的聚落主街。走到有名字的人旁边按 {key:user_control/interact} 交谈；按 {key:world/panel_settlement} 打开聚落管理。"
+      "text": "这是你的聚落主街。走到有名字的人旁边按 {key:user_control/interact} 交谈。"
     },
     {
       "id": "settlement_panel_first",

@@ -229,12 +229,9 @@ func _screen_repeat(bs: Array) -> Array:
 	return best
 
 
-## 卡元数据（card → 条目）：层数/材质等以卡库为准
+## 卡元数据（card → 条目）：层数/材质等以卡库为准（功能卡 + 组合卡合并清单）
 func _card_meta() -> Dictionary:
-	var out: Dictionary = {}
-	for c: Variant in CityGen._read_meta("proto25d/cards.json"):
-		out[str(c["card"])] = c
-	return out
+	return CityGen.card_meta()
 
 
 func _fmt_hist(hist: Dictionary) -> String:

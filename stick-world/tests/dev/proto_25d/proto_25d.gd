@@ -27,8 +27,10 @@ const S := 1.0 / 32.0                    # Blender 世界 px -> Godot 单位（�
 const TILT_DEG := 20.0                   # 俯角（硬约束）
 const CARD_SHADER := preload("res://tests/dev/proto_25d/card.gdshader")
 
-## Blender 侧烘焙卡清单（cards.json）
+## Blender 侧烘焙卡清单（工作区全量 cards.json；清单读取走 Hd2dAPI.load_card_meta，此处只用于报错路径）
 const CARDS_JSON := "proto25d/cards.json"
+## 卡清单 / 贴图两候选的检索链契约（不依赖 class_name 全局注册）
+const Hd2dAPI := preload("res://modules/hd2d/api.gd")
 const GLB_REL := "proto25d/proto25d_buildings.glb"
 
 ## 前排行（纸片卡 / glb 低模交替配对：同一栋建筑两种做法直接对比）
@@ -139,14 +141,15 @@ func _parse_args() -> void:
 # ------------------------------------------------------------------ 资源
 
 func _load_cards() -> void:
-	var p := _temp + CARDS_JSON
-	if not FileAccess.file_exists(p):
-		push_error("[proto25d] 缺 cards.json，先跑 Blender 半场: " + p)
+	# 清单走 Hd2dAPI.load_card_meta（功能卡 + 组合卡两份合并）：烘焙工作区的全量清单
+	# temp/proto25d/cards.json 存在时开预览模式（STICK_BAKE_PREVIEW=1）先读它，
+	# 否则以随包镜像为准（口径同生产链）。
+	var arr: Array = Hd2dAPI.load_card_meta()
+	if arr.is_empty():
+		push_error("[proto25d] 缺 cards.json，先跑 Blender 半场: " + _temp + CARDS_JSON)
 		return
-	var f := FileAccess.open(p, FileAccess.READ)
-	var arr: Variant = JSON.parse_string(f.get_as_text())
-	if arr is Array:
-		for c in arr:
+	for c: Variant in arr:
+		if c is Dictionary:
 			_cards[str(c["card"])] = c
 	print("[proto25d] 烘焙卡 %d 张" % _cards.size())
 

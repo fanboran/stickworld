@@ -55,6 +55,9 @@ const STYLE: Dictionary = {
 	"shell_wood": [TYPE_RESIDENTIAL, C_WOOD_DARK],
 	"shell_stone": [TYPE_RESIDENTIAL, C_STONE],
 	"shell_brick": [TYPE_RESIDENTIAL, C_BRICK],
+	# 混材组合卡（逐层混材，卡名材质段 = <底料>-<顶料>）：底料定色——上轻下重，底料必是重料
+	"shell_stone-wood": [TYPE_RESIDENTIAL, C_STONE],
+	"shell_brick-wood": [TYPE_RESIDENTIAL, C_BRICK],
 	# ── 生产（深木/灰石：作坊烟熏、谷仓原木、风车石基）──
 	"smithy1": [TYPE_PRODUCTION, C_WOOD_DARK],
 	"smithy2": [TYPE_PRODUCTION, C_WOOD_DARK],

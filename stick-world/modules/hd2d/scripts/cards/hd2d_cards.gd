@@ -245,6 +245,10 @@ func _card_image(card: String) -> Image:
 			if tex != null:
 				var imported := tex.get_image()
 				if imported != null:
+					# 卡贴图按导入模板走显存压缩（BPTC）：下面的 base_cut alpha 扫描
+					# 要 get_data()，压缩图必须先解压（convert 对压缩格式静默无效）
+					if imported.is_compressed():
+						imported.decompress()
 					return imported
 		if FileAccess.file_exists(p):
 			var img := Image.new()

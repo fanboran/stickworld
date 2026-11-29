@@ -29,6 +29,8 @@
     BAKE_COMPOSED=1 "F:/.../blender.exe" -b --factory-startup \
         -P stick-world/tests/dev/proto_25d/blender_proto.py
     BAKE_COMPOSED=1 RECIPE=tavern,shop VARIANTS=0-19 PER_RECIPE=3 ...   # 点名配方 / 变体号 / 每配方上限
+    BAKE_COMPOSED=1 SPREAD=4 ...   # 先选后烘：每配方只烘择优器（tools/dev/pick_composed_cards.py）
+                                   # 选中的 n 个变体（最窄/最宽/中间等距），忽略 VARIANTS / PER_RECIPE
 
 产物（stick-world/temp/proto25d/）::
 
@@ -56,6 +58,9 @@ REPO = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
 TOOLS = os.path.join(REPO, "tools", "blender_buildings")
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
+DEVTOOLS = os.path.join(REPO, "tools", "dev")   # SPREAD 模式的择优器在这里
+if DEVTOOLS not in sys.path:
+    sys.path.insert(0, DEVTOOLS)
 
 import buildings as B  # noqa: E402  只读导入
 import props as P  # noqa: E402  只读导入（店种立面变体卡的 props.DRESS 配方）
@@ -63,6 +68,7 @@ import shells as S  # noqa: E402  材质族壳体装配器（正交设计 L1）
 import recipes as RC  # noqa: E402  组合配方表（纯数据）
 import compose as C  # noqa: E402  块组合器（纯 Python：实例化 → 摆放 → 合法性 → 挂点表）
 import composed as CP  # noqa: E402  Blender 侧组合施工（摆放表 → 一栋楼的几何与卡规格）
+import pick_composed_cards as PC  # noqa: E402  组合卡择优器（纯 Python，SPREAD 模式用）
 
 # 台基/勒脚不生成（创始人 2026-09-15：地面灰白台基别烘进卡）——墙脚原本砌在
 # 台基顶（plinth_h）上，摘掉后整楼下沉贴地（见 layout() 的 _ground_shift）；
@@ -221,9 +227,12 @@ BAKE_CARDS = [s.strip() for s in os.environ.get("BAKE_CARDS", "").split(",")
 #: 组合卡模式（块组合装配器）：BAKE_COMPOSED=1 时按配方 × 变体号烘组合卡，cards.json 合并写回。
 #: RECIPE 点名配方（逗号分隔，缺省全部）；VARIANTS 给变体号（`0-19` 闭区间 / `3` / `3,7`，缺省
 #: 0-19）；PER_RECIPE = 每个配方按变体号从小到大最多取几个合法变体（缺省 3）。
+#: SPREAD=<n> 先选后烘（PB-7 入库口径）：每配方只烘择优器选中的 n 个变体（最窄 / 最宽 /
+#: 中间等距），忽略 VARIANTS / PER_RECIPE——全矩阵三百张五小时且八成被丢，选中的约六十张够选池用。
 BAKE_COMPOSED = os.environ.get("BAKE_COMPOSED", "") not in ("", "0", "false")
 COMPOSED_RECIPES = [s.strip() for s in os.environ.get("RECIPE", "").split(",") if s.strip()]
 COMPOSED_PER_RECIPE = max(1, int(os.environ.get("PER_RECIPE", "3")))
+COMPOSED_SPREAD = max(0, int(os.environ.get("SPREAD", "0") or 0))
 
 
 def _parse_variants(text, lo=0, hi=19):
@@ -604,9 +613,11 @@ def layout_shells():
 def layout_composed():
     """组合卡：配方 × 变体号 → compose → build_composition，沿 X 摆开。
 
-    每个配方按变体号从小到大取前 COMPOSED_PER_RECIPE 个合法变体；compose 抛 CompositionError
-    的变体跳过并打印原因（「违反××」），施工抛错的（宿主缺失 / 单坡线压开口等）同样跳过。
-    后半段（去阴影面、落地、量尺寸、沿 X 摆开）同 layout_shells。"""
+    SPREAD=<n> 时先选后烘：每配方只烘择优器（pick_composed_cards.pick）选中的 n 个变体，
+    并打一行 `[pick] <配方> v<号>,…`；其余情况按变体号从小到大取前 COMPOSED_PER_RECIPE 个
+    合法变体。compose 抛 CompositionError 的变体跳过并打印原因（「违反××」），施工抛错的
+    （宿主缺失 / 单坡线压开口等）同样跳过。后半段（去阴影面、落地、量尺寸、沿 X 摆开）同
+    layout_shells。"""
     keys = COMPOSED_RECIPES or list(RC.RECIPES.keys())
     built = []
     cursor = 0.0
@@ -615,8 +626,14 @@ def layout_composed():
             print("[SKIP] 未知配方: %s" % key)
             continue
         recipe, taken = RC.RECIPES[key], 0
-        for v in COMPOSED_VARIANTS:
-            if taken >= COMPOSED_PER_RECIPE:
+        if COMPOSED_SPREAD >= 1:
+            # 先选后烘：只烘择优器选中的变体号（面宽铺开），忽略 VARIANTS / PER_RECIPE
+            variants = PC.pick(recipe, COMPOSED_SPREAD)
+            print("[pick] %s v%s" % (key, ",".join(str(v) for v in variants)))
+        else:
+            variants = COMPOSED_VARIANTS
+        for v in variants:
+            if COMPOSED_SPREAD < 1 and taken >= COMPOSED_PER_RECIPE:
                 break
             try:
                 comp = C.compose(recipe, v)
@@ -930,9 +947,13 @@ def main():
         if BAKE_SHELLS:
             tags.append("壳体卡集合=%s" % SHELL_SET)
         if BAKE_COMPOSED:
-            tags.append("组合卡 RECIPE=(%s) VARIANTS=%s PER_RECIPE=%d"
-                        % (",".join(COMPOSED_RECIPES) or "全部",
-                           os.environ.get("VARIANTS", "") or "0-19", COMPOSED_PER_RECIPE))
+            if COMPOSED_SPREAD >= 1:
+                tags.append("组合卡(先选后烘) RECIPE=(%s) SPREAD=%d"
+                            % (",".join(COMPOSED_RECIPES) or "全部", COMPOSED_SPREAD))
+            else:
+                tags.append("组合卡 RECIPE=(%s) VARIANTS=%s PER_RECIPE=%d"
+                            % (",".join(COMPOSED_RECIPES) or "全部",
+                               os.environ.get("VARIANTS", "") or "0-19", COMPOSED_PER_RECIPE))
         print("[proto] %s本批 %d 卡，合并后共 %d 条 -> cards.json"
               % ((" ".join(tags) + " ") if tags else "", len(cards), len(merged)))
     else:

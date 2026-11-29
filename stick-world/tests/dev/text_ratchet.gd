@@ -73,7 +73,7 @@ func _run() -> void:
 	var failed: Array[String] = []
 	for e: Dictionary in reg:
 		var id := String(e["id"])
-		if not _only.is_empty() and not _only.has(id):
+		if not _only.is_empty() and not _match_only(id):
 			continue
 		_reset()
 		var ok: bool = await _build(e)
@@ -100,6 +100,15 @@ func _run() -> void:
 	f.close()
 	print("[TextRatchet] JSON -> %s（%d 态，跳过 %d）" % [path, results.size(), failed.size()])
 	get_tree().quit(0)
+
+
+## --states 的过滤是子串匹配（与 tools/dev/text_ratchet.py 的 --only 语义一致：
+## `--states=settle` 跑全部 settle_* 态）
+func _match_only(id: String) -> bool:
+	for pat in _only:
+		if id.contains(pat):
+			return true
+	return false
 
 
 ## 建当前态：失败返回 false（不硬凑，回执里报原因）。

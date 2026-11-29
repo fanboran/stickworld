@@ -78,16 +78,18 @@ export function orgHead(ui: Ui, o: OrgCard, r: Rect, br: Bridge): void {
   const { on, need } = headcount(o);
   const stalled = o.stalls.length > 0;
   const under = o.sub.orgs ? ` · 下辖 ${o.sub.orgs}` : '';
+  // 有下辖时卡头只报总在岗：子树里大半是增益岗，拿"总坑位"当分母会把父组织永远显示成缺人
+  const value = stalled ? '卡住' : on === 0 ? '没人' : o.sub.orgs ? `${on} 人` : `${on}/${need}`;
   if (
     ui.row(`org.${o.id}`, r, {
       title: o.name,
       sub: `${o.homeless ? `${o.tplName} · 未驻建筑` : o.tplName}${under}`,
       icon: orgIcon(o.tpl),
-      value: stalled ? '卡住' : on === 0 ? '没人' : `${on}/${need}`,
-      tone: stalled || on === 0 ? 'danger' : o.sub.stalled || on < need ? 'warn' : 'success',
+      value,
+      tone: stalled || on === 0 ? 'danger' : o.sub.stalled ? 'warn' : o.sub.orgs ? 'success' : on < need ? 'warn' : 'success',
       chevron: true,
       badge: stalled || o.sub.stalled ? true : undefined,
-      hint: `${o.desc}${o.sub.orgs ? `　下辖 ${o.sub.orgs} 支：在岗 ${o.sub.on}/${o.sub.need}${o.sub.stalled ? `，${o.sub.stalled} 支卡住` : ''}` : ''}`,
+      hint: `${o.desc}${o.sub.orgs ? `　下辖 ${o.sub.orgs} 支：在岗 ${o.sub.on} 人${o.sub.stalled ? `，${o.sub.stalled} 支卡住` : ''}` : ''}`,
     })
   ) {
     const at = o.home.indexOf('#');

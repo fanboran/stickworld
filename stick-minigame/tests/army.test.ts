@@ -2,7 +2,7 @@
    打完伤亡与战利品真的落回城里；同一局面重复打结果一致。 */
 
 import { describe, expect, it } from 'vitest';
-import { addOrgRaw, addImmigrant, armyView, equipArmy, muster, newGame, runTrial, type GameState } from '@/core';
+import { addOrgRaw, addImmigrant, advance, armyView, equipArmy, muster, newGame, runTrial, type GameState } from '@/core';
 import { bootstrap } from './helpers/bootstrap';
 
 /** 一支有常备军、也有待业者的城：兵营/编制先白盒立起来，再走玩家的编班与配装 */
@@ -125,5 +125,18 @@ describe('军备', () => {
     const r = runTrial(s);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.why).toContain('没有能上阵的兵');
+  });
+
+  it('伤会养好：伤兵按游戏时回落，重伤有药水就直接归队', () => {
+    const s = armyTown();
+    const p = Object.values(s.people)[0];
+    p.injured = 20;
+    advance(s, 5);
+    expect(p.injured).toBeLessThan(20);
+    p.injured = 20;
+    s.res.potion = 1;
+    advance(s, 0.1);
+    expect(p.injured).toBe(0);
+    expect(s.res.potion).toBe(0);
   });
 });

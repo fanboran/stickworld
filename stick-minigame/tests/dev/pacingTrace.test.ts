@@ -8,7 +8,7 @@
    可用 PACE_SEED 换一局。 */
 
 import { describe, expect, it } from 'vitest';
-import { advise, advisorSpare, applyAct, checkMilestones, idlePeople, newGame, tips, advance, type GameState } from '@/core';
+import { advise, advisorSpare, applyAct, armyView, checkMilestones, idlePeople, newGame, tips, advance, type GameState } from '@/core';
 
 const HOURS = Number(process.env.PACE_HOURS ?? 540);
 const SEED = Number(process.env.PACE_SEED ?? 7);
@@ -56,7 +56,9 @@ describe('节奏追踪', () => {
     void sword;
     const lines: string[] = [];
     const shifts = Object.values(s.orgs).reduce((n, o) => n + (o.capLv ?? 0), 0);
-    lines.push(`种子 ${SEED}，走到第 ${HOURS} 时：人口 ${Object.keys(s.people).length}（待业 ${idlePeople(s).length}），组织 ${s.orgOrder.length - 1}（扩岗 ${shifts} 层），委托 ${s.market?.done ?? 0} 单，远征 ${s.army.wins ?? 0} 胜，图章 ${Object.keys(s.meta.stamps).length}`);
+    const av = armyView(s);
+    lines.push(`种子 ${SEED}，走到第 ${HOURS} 时：人口 ${Object.keys(s.people).length}（待业 ${idlePeople(s).length}），组织 ${s.orgOrder.length - 1}（扩岗 ${shifts} 层），委托 ${s.market?.done ?? 0} 单，远征 ${s.army.wins ?? 0} 胜（${av.squads.length} 班 ${av.total} 人，有兵器 ${av.armed}，伤 ${av.injured}），图章 ${Object.keys(s.meta.stamps).length}`);
+    lines.push(`目标切换 ${steps.length} 次，平均每 ${(HOURS / Math.max(1, steps.length)).toFixed(1)} 时换一件事`);
     lines.push('— 每一时花在什么上 —');
     for (const [k, v] of [...spent].sort((a, b) => b[1] - a[1])) lines.push(`  ${String(v).padStart(4)} 时  ${k}`);
     lines.push('— 最长的六段空等（同一种状态连着） —');

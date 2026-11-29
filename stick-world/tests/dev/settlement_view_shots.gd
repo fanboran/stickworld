@@ -136,7 +136,7 @@ func _load_state() -> void:
 ## 单个视图：页签须已解锁 → 切页 → 等落定 → 验页面建出内容 →（带窗）拍照。
 ## 非 demo 态里锁着的页点不进去（页签只在原位提示原因），不出图也不记失败——「为什么空、去哪开」
 ## 由页签的行内提示承担；demo / live 态锁页才是异常。
-## 返回 1 = 正常出图 / 冒烟通过 / 锁页跳过；0 = 记了失败。
+## 返回 1 = 正常出图 / 冒烟通过；0 = 没出图（锁页跳过或记了失败）——末行「N / M 个视图正常」只数 1。
 func _shoot(tab_id: String, shot_name: String) -> int:
 	var state: Dictionary = Gate.tab_state(_api, tab_id)
 	if not bool(state["unlocked"]):
@@ -144,7 +144,7 @@ func _shoot(tab_id: String, shot_name: String) -> int:
 			_fails.append("%s 页未解锁，无法出图：%s" % [tab_id, String(state.get("reason", ""))])
 			return 0
 		print("[SettlementViewShots] %s 页上锁（%s），跳过出图" % [tab_id, String(state.get("reason", ""))])
-		return 1
+		return 0
 	_panel.set_tab(tab_id)
 	await _settle(SETTLE_TAB)
 	var page: Control = _panel.find_child("Page", true, false) as Control

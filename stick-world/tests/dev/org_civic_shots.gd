@@ -104,15 +104,25 @@ func _part_demo() -> void:
 	_panel.set_tab("haul")
 	await _stable()
 	var buf_card := _find("BufferCard") as Control
-	var buf_note := _find("Empty_buffers") as Label
-	_check("开局样板运输页「产地场地堆」空态注脚可见并写了去哪（「%s」）" % (buf_note.text if buf_note != null else "无"),
-			buf_note != null and buf_note.is_visible_in_tree() and buf_note.text.contains("建造"))
+	var buf_note := _find("Empty_buffers") as Control
+	var buf_state := _child(buf_note, "State") as Label
+	var buf_go := _child(buf_note, "Go") as Button
+	_check("开局样板运输页「产地场地堆」注脚＝状态词「%s」＋钮「%s」" % [
+			buf_state.text if buf_state != null else "无", buf_go.text if buf_go != null else "无"],
+			buf_note != null and buf_note.is_visible_in_tree() and buf_state != null
+			and buf_state.text == "空" and buf_go != null and buf_go.is_visible_in_tree()
+			and buf_go.text == "去建造")
 	_check("空态注脚放得进卡片（注脚 %d px ≤ 卡宽 %d px − 内衬 16）" % [
 			buf_note.size.x if buf_note != null else -1, buf_card.size.x if buf_card != null else -1],
 			buf_note != null and buf_card != null and buf_note.size.x <= buf_card.size.x - 16.0)
-	var wip_note := _find("Empty_wip") as Label
-	_check("「厂内半成品」空态注脚可见（「%s」）" % (wip_note.text if wip_note != null else "无"),
-			wip_note != null and wip_note.is_visible_in_tree() and wip_note.text.contains("工序在转"))
+	var wip_note := _find("Empty_wip") as Control
+	var wip_state := _child(wip_note, "State") as Label
+	var wip_go := _child(wip_note, "Go") as Button
+	_check("「厂内半成品」注脚＝状态词「%s」＋钮「%s」" % [
+			wip_state.text if wip_state != null else "无", wip_go.text if wip_go != null else "无"],
+			wip_note != null and wip_note.is_visible_in_tree() and wip_state != null
+			and wip_state.text == "无工序在转" and wip_go != null and wip_go.is_visible_in_tree()
+			and wip_go.text == "去生产")
 	# 全灰按钮①：运输队三条设置钮看着灰，悬停里连「现在缺 / 等什么」一起说
 	var grey_tips: Array[String] = []
 	var grey_ok := true
@@ -123,10 +133,10 @@ func _part_demo() -> void:
 	_check("运输队三条设置钮的悬停都有原因（%s）" % "；".join(grey_tips), grey_ok)
 	await _park()
 	await _shot("03a_haul_empty_notes")
-	# 点击链⑥：点空态注脚＝切到建造页（注脚自己就是「去哪开」的入口）
-	_click(buf_note)
+	# 点击链⑥：点注脚的去向钮＝切到建造页（钮就是「去哪开」的入口，整行不再可点）
+	_click(buf_go)
 	await _frames(8)
-	_check("点「产地场地堆」空态注脚＝切到建造页（当前页「%s」）" % _panel.current_tab_id(),
+	_check("点「产地场地堆」注脚的去向钮＝切到建造页（当前页「%s」）" % _panel.current_tab_id(),
 			_panel.current_tab_id() == "build" and _find("ExistingCard") != null)
 	_panel.set_tab("org")
 	await _stable()
@@ -338,7 +348,7 @@ func _part_demo() -> void:
 	await _stable()
 	await _shot("12_haul")
 	# 对比：样板跑到 12 时后产地堆已有数、半成品有行——同样的注脚应自动收起（不占位、不残影）
-	var late_note := _find("Empty_buffers") as Label
+	var late_note := _find("Empty_buffers") as Control
 	_check("跑起来后「产地场地堆」注脚自动收起（场地堆有数＝%s）" % (
 			"注脚已藏" if late_note != null and not late_note.is_visible_in_tree() else "注脚还在"),
 			late_note != null and not late_note.is_visible_in_tree() and int(_buffers_sum()) > 0)
@@ -373,6 +383,11 @@ func _stable() -> void:
 
 func _find(node_name: String) -> Control:
 	return _panel.find_child(node_name, true, false) as Control
+
+
+## 注脚行 Empty_<id> 里的两件：State 状态词 / Go 去向钮
+func _child(parent: Control, node_name: String) -> Control:
+	return parent.find_child(node_name, true, false) as Control if parent != null else null
 
 
 func _tab(_tab_id: String) -> Control:

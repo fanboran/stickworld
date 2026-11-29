@@ -129,19 +129,33 @@ static func generate(tier: String, seed_v: int, prop_set: Dictionary = {}) -> Di
 			bg["rows"], props, int(front["width_cells"]))
 
 
+## 该档选池：六区卡名合并去重（顺序＝ZONE_POOLS 分区的书写序，取卡只看成员资格）。
+## 主街选卡的候选上限——组合卡只从这些卡里上街；背景剪影仍按分区各取各的池。
+static func _pool_names(pools: Dictionary) -> Array:
+	var out: Array = []
+	for zone: String in pools:
+		for c: Variant in pools[zone]:
+			if not out.has(str(c)):
+				out.append(str(c))
+	return out
+
+
 ## 按聚落经济清单生成主街（19 §九 规模涌现：楼是建出来的，开局只有它真有的那几栋）。
 ## 输出与 generate 同一 layout_data 契约；前排条目另带经济身份 instance_id / econ_type /
 ## storeys（物化与对账用）。各段与口径（不做同卡去重 / 街宽下限 / 增量稳定）见 city_gen_live.gd。
 ##   left / right：EconomyAPI.get_city_layout() 的两翼，条目 {type, instance_id[, storeys]}，
 ##     下标 0 离街心最近（清单就是行政厅的两侧，厅本身不在里面——见 hall）；
 ##   hall：街心的行政厅（同构条目），空字典＝无厅，两翼从原点向外排；
-##   tier：街具规则与 plan.tier 取的档（主街沿用宿主 city_tier，不决定楼数）。
+##   tier：街具规则与 plan.tier 取的档（主街沿用宿主 city_tier，不决定楼数）；该档选池同时
+##     是前排选卡的候选上限（楼仍全部上街，只是不抽池外的卡）。
 static func generate_from_city(left: Array, right: Array, seed_v: int,
 		prop_set: Dictionary = {}, hall: Dictionary = {}, tier: String = "townlet") -> Dictionary:
 	var widths := card_widths()
 	var meta := card_meta()
 	var prop_fp := prop_footprints()
-	var placed: Dictionary = LiveGen._step_place(left, right, hall, widths, meta)
+	var conf: Dictionary = SeqPlan.resolve_profile(tier)
+	var placed: Dictionary = LiveGen._step_place(left, right, hall, widths, meta,
+			_pool_names(conf["pools"]))
 	var bg_rng := RandomNumberGenerator.new()
 	bg_rng.seed = seed_v
 	var bg: Dictionary = LiveGen._step_backdrop(tier, placed["placements"], widths, bg_rng)

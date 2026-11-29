@@ -94,6 +94,7 @@ const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_city_gen.gd",
 	"res://tests/unit/test_city_gen_tiers.gd",
 	"res://tests/unit/test_city_live.gd",
+	"res://tests/unit/test_city_live_pick.gd",
 	"res://tests/unit/test_political_data.gd",
 	"res://tests/unit/test_political_mesh.gd",
 	"res://tests/unit/test_map_style_base.gd",

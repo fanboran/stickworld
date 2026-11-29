@@ -22,6 +22,10 @@
     柱高取木族一层净高再收一点（195 vs 205），让檐口板顶 + 单坡升到宿主墙前时落在主楼
     一层腰线之上、二层窗台之下（石主楼二层窗台 ≈ 299px）：柱廊顶不切二层窗，也不压一层腰线
     看不见。`_column_count` 的间距按 48px 一档，224px 的 7 格开间得 5 根，密列感足。
+
+柱列口径的落点
+    柱数与柱位的纯函数在 `canopy.py`（开敞结构同用一份：它要在系统 Python 里单测，本文件
+    顶层要 import bpy 进不去）。这里按旧名转出，几何与改前一字不动。
 """
 
 import math
@@ -29,6 +33,7 @@ import math
 from mathutils import Vector
 
 import buildings as B
+from canopy import column_count as _column_count, column_xs as _column_xs
 from placement import D_PORCH
 
 #: 踏步台：上层台顶（= 柱脚高）、前缘低踏步高
@@ -47,28 +52,6 @@ CORNICE_D = 30.0
 ROOF_RISE = 48.0
 ROOF_EMBED = 4.0
 SIDE_OVER = 12.0
-
-#: 柱列根数的目标间距（px）与上下限（任务书：4~6 根）
-COL_PITCH = 48.0
-COL_MIN, COL_MAX = 4, 6
-
-
-def _column_count(W):
-    """沿块宽等距布几根柱：按 48px 间距取整、夹进 4~6 根，再退到偶数。
-
-    柱列必须对称且**正中不开柱**——5 根时正中一根正对门洞，把入口挡住；4 / 6 根时门落在
-    中间两柱之间，视线直通门扇。"""
-    n = max(COL_MIN, min(COL_MAX, int(round(W / COL_PITCH))))
-    return n if n % 2 == 0 else n - 1
-
-
-def _column_xs(W, n):
-    """n 根柱的 x：两端各内缩 16px，其余等距。"""
-    inset = 16.0
-    if n == 1:
-        return [0.0]
-    lo, hi = -W / 2.0 + inset, W / 2.0 - inset
-    return [lo + (hi - lo) * i / float(n - 1) for i in range(n)]
 
 
 def build_porch(spec, m, t):

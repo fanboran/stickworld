@@ -91,7 +91,8 @@ RECIPES = {
                dict(part="dormer", on="main", count=(1, 2))],
     ),
     # 店面（R2·S2）：木或砖，两三层，三五开间；门紧邻的一间是敞口店面（门在正中，敞口在门左）
-    # 材质候选同民宅带两种混造（候选序同 house：砖上木 / 石上木排在后两位）
+    # 材质候选同民宅带两种混造（候选序同 house：砖上木 / 石上木排在后两位）；四成变体带一间
+    # 木造柱棚「摊棚」——柱列 + 双坡顶、无墙（19 §5.5 的柱棚 / 敞廊，本轮唯一的木柱棚）
     "shop": dict(
         name="shop",
         level="R2",
@@ -102,6 +103,9 @@ RECIPES = {
                  bays=OneOf(3, 5), storeys=(2, 3), roof="eave",
                  ground={3: ["stall", "door", "win"],
                          5: ["win", "stall", "door", "win", "win"]}),
+            dict(material="wood", role="canopy", rel="abut", side="right", bays=(1, 2),
+                 storeys=1, roof="eave",
+                 ground={1: ["blank"], 2: ["blank", "blank"]}, chance=0.4),
         ],
         parts=[dict(part="awning", on="main", at="stall"),
                dict(part="sign", on="main", at="door"),
@@ -169,7 +173,9 @@ RECIPES = {
         ],
         parts=[dict(part="flag", on="main")],
     ),
-    # 谷仓 / 马厩（R2·S3）：茅草或木造单层，三五开间；正中一间车马门；一半变体带附属
+    # 谷仓 / 马厩（R2·S3）：茅草或木造单层，三五开间；正中一间车马门；一半变体带附属：
+    # 一侧木造后厢，另一侧另有五成变体带茅草「露天草棚 / 柴棚」——单坡顶、柱列落地、无墙
+    # （19 §5.5 的露天草棚；单坡低侧朝街，棚顶明显压在主楼屋面之下）
     "barn": dict(
         name="barn",
         level="R2",
@@ -181,6 +187,9 @@ RECIPES = {
                          5: ["win", "win", "gate", "win", "win"]}),
             dict(material="wood", role="annex", rel="abut", bays=(1, 2), storeys=1,
                  roof="shed", ground={1: ["win"], 2: ["win", "win"]}, chance=0.5),
+            dict(material="thatch", role="canopy", rel="abut", side="left", bays=(1, 2),
+                 storeys=1, roof="shed",
+                 ground={1: ["blank"], 2: ["blank", "blank"]}, chance=0.5),
         ],
         parts=[dict(part="porch", on="main", at="gate")],
     ),

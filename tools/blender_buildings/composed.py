@@ -10,7 +10,8 @@
        摆放表里排在主导块之前，照表序直接建会先碰到「宿主还没落位」）；
     2. 逐块 `block.build_block(spec, m, tier_for(摆放表 w, 开间数), chimney=False)`——组合块不
        自动给烟囱，烟囱由配方的挂点表决定（部件挂载批次按表挂）；role="porch" 的柱廊门厅走
-       `porch.build_porch`（密列柱 + 檐部 + 单坡屋面，不现实墙）。块宽一律取摆放表的 `w`
+       `porch.build_porch`（密列柱 + 檐部 + 单坡屋面，不现实墙），role="canopy" 的开敞结构走
+       `canopy.build_canopy`（柱列 + 屋顶，无墙）。块宽一律取摆放表的 `w`
        （`front` 块的宽是宿主一个开间宽，配方块自己的 width 不参与）。逐层混材的块把
        `materials` 原样带进块 spec（逐层取法在 `block.py` / `layer_materials.py`）；
     3. 平移走 `placement_of` 的 (dx, dy, dz)：临街面齐平——abut / crown / recess 的前墙外皮对到
@@ -36,6 +37,7 @@ from mathutils import Matrix
 import attach
 import block
 import buildings as B
+import canopy
 import layer_materials as LM
 import placement
 import porch
@@ -201,6 +203,8 @@ def build_composition(comp, recipe=None, variant=0):
             tier = tier_for(r["w"], blk["bays"])
             if role == "porch":
                 ob, bs = porch.build_porch(spec, m, tier)   # 柱廊门厅：不现实墙
+            elif role == "canopy":
+                ob, bs = canopy.build_canopy(spec, m, tier)  # 开敞结构：柱列 + 屋顶，无墙
             else:
                 ob, bs = block.build_block(spec, m, tier, chimney=False)
             ob.data.transform(Matrix.Translation((dx, dy, dz)))

@@ -146,19 +146,18 @@ const orgStage = (id: string, goal: string, tpl: OrgTplId): Stage => ({
     const name = ORGS[link.tpl].name;
     const h = link.host;
     const focus: Focus = !h ? { kind: 'hall' } : h.bldg ? { kind: 'building', ...h.bldg } : h.hall ? { kind: 'hall' } : { kind: 'org', id: h.id };
-    if (link.state === 'running') return { text: `正在成立${name}`, progress: link.progress, eta: foundingEta(s, link), act: null, blocked: '', focus };
+    if (link.state === 'running') return { text: `筹建${name}`, progress: link.progress, eta: foundingEta(s, link), act: null, blocked: '', focus };
     if (link.state === 'blocked') {
       // 筹建要一个待业的人跑腿。人人有活干时：住房还有空位就等移民，住满了就先盖民居
-      const noHands = link.why.includes('无待业者');
-      if (noHands && housingCap(s) - Object.keys(s.people).length <= 0) {
+      if (link.why === '缺人' && housingCap(s) - Object.keys(s.people).length <= 0) {
         const house = s.buildOrders.find(o => o.b === 'house' && o.kind === 'shell');
-        if (house) return { text: `正在盖民居，等移民来投`, progress: orderProgress(house), eta: orderEtaText(s, house, drift), act: null, blocked: '', focus: orderFocus(house) };
+        if (house) return { text: '盖民居·等移民', progress: orderProgress(house), eta: orderEtaText(s, house, drift), act: null, blocked: '', focus: orderFocus(house) };
         const side = pickSide(s);
         if (!buildBlocked(s, 'shell', 'house')) {
-          return { text: `人手不够成立${name}，先盖一座民居等移民`, progress: null, act: { kind: 'build', b: 'house', side }, blocked: '', focus: { kind: 'plot', side } };
+          return { text: '盖民居·等移民', progress: null, act: { kind: 'build', b: 'house', side }, blocked: '', focus: { kind: 'plot', side } };
         }
       }
-      return { text: noHands ? `人手不够成立${name}，等新移民来投` : `${name}还成立不了`, progress: null, act: null, blocked: link.why, focus };
+      return { text: `成立${name}`, progress: null, act: null, blocked: link.why, focus };
     }
     return { text: `成立${name}`, progress: null, act: { kind: 'ensureOrg', tpl }, blocked: '', focus };
   },
@@ -189,14 +188,14 @@ const installStage = (id: string, goal: string, b: BuildingId, item: string): St
     const part = BUILDINGS[b].interior.find(i => i.id === item)?.name ?? '设备';
     const order = s.buildOrders.find(o => o.b === b && o.kind === 'interior' && o.item === item);
     if (order) {
-      return { text: `正在装${part}`, progress: orderProgress(order), eta: orderEtaText(s, order, drift), act: null, blocked: orderWaiting(order) ? '施工等料' : '', focus: orderFocus(order) };
+      return { text: `装${part}`, progress: orderProgress(order), eta: orderEtaText(s, order, drift), act: null, blocked: orderWaiting(order) ? '等料' : '', focus: orderFocus(order) };
     }
     const idx = s.buildings[b].findIndex(inst => !inst.interior[item]);
     if (idx < 0) return BLANK;
     const focus: Focus = { kind: 'building', b, idx };
     const why = buildBlocked(s, 'interior', b, item, idx);
-    if (why) return { text: `${part}还装不了`, progress: null, act: null, blocked: why, focus };
-    return { text: `${BUILDINGS[b].name}装上${part}`, progress: null, act: { kind: 'install', b, idx, item }, blocked: '', focus };
+    if (why) return { text: `装${part}`, progress: null, act: null, blocked: why, focus };
+    return { text: `装${part}`, progress: null, act: { kind: 'install', b, idx, item }, blocked: '', focus };
   },
 });
 
@@ -225,7 +224,7 @@ const STAGES: readonly Stage[] = [
       const org = orgsOfTpl(s, 'transport')[0];
       if (!org) return BLANK;
       return {
-        text: '筹建的人别占着调度的位子，让他去搬运',
+        text: '调度让位',
         progress: null,
         act: { kind: 'pullLead', org: org.id, slot: 'dispatcher' },
         blocked: '',
@@ -237,7 +236,7 @@ const STAGES: readonly Stage[] = [
     id: 'intake',
     goal: '让各处场地的货搬回仓',
     done: s => firstHouseOrdered(s) || INTAKE_ITEMS.every(item => s.intake[item] === true),
-    view: () => ({ text: '打开原木、农作物、铁矿的收货', progress: null, act: { kind: 'intake' }, blocked: '', focus: null }),
+    view: () => ({ text: '开收货', progress: null, act: { kind: 'intake' }, blocked: '', focus: null }),
   },
   {
     id: 'logs',
@@ -246,7 +245,7 @@ const STAGES: readonly Stage[] = [
     view: (s, drift) => {
       const rate = drift.log ?? 0;
       return {
-        text: `等仓库攒到 ${LOGS_FOR_HOUSE} 原木（现在 ${Math.floor(resOf(s, 'log'))}）`,
+        text: `攒原木 ${Math.floor(resOf(s, 'log'))}/${LOGS_FOR_HOUSE}`,
         progress: Math.min(1, resOf(s, 'log') / LOGS_FOR_HOUSE),
         // 原木在进才说还要多久；不进或往外流就只报数
         eta: rate > EPS ? aboutHours((LOGS_FOR_HOUSE - resOf(s, 'log')) / rate) : '',
@@ -278,7 +277,7 @@ const STAGES: readonly Stage[] = [
     id: 'sword',
     goal: '第一把铁剑',
     done: s => resOf(s, 'sword') >= 1,
-    view: () => ({ text: '等第一把铁剑出炉', progress: null, act: null, blocked: '', focus: { kind: 'building', b: 'forge', idx: 0 } }),
+    view: () => ({ text: '等铁剑', progress: null, act: null, blocked: '', focus: { kind: 'building', b: 'forge', idx: 0 } }),
   },
 ];
 

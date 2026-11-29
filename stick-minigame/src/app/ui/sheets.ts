@@ -278,13 +278,13 @@ function armyBody(ui: Ui, a: ArmyView, br: Bridge, body: Rect, paint: boolean): 
   const rb = f.row(46);
   if (paint) {
     const w = (rb.w - 12) / 3;
-    if (ui.button('army.muster', { x: rb.x, y: rb.y, w, h: rb.h }, '编班', { kind: 'accent', glyph: 'plus', size: 14, disabled: !a.canMuster, reason: a.total ? '待业的人都编进去了——从岗位上撤人，或等移民' : '没有待业者——先从岗位上撤人，或等移民' })) br.command({ type: 'army.muster' });
-    if (ui.button('army.equip', { x: rb.x + w + 6, y: rb.y, w, h: rb.h }, '配装', { kind: 'normal', glyph: 'check', size: 14, disabled: !a.canEquip, reason: '仓库里没有剑、矛、弓——先让锻造坊打些' })) br.command({ type: 'army.equip' });
-    if (ui.button('army.release', { x: rb.x + (w + 6) * 2, y: rb.y, w, h: rb.h }, '复员', { kind: 'danger', size: 14, disabled: !a.total, reason: '班里还没有人' })) br.command({ type: 'army.release' });
+    if (ui.button('army.muster', { x: rb.x, y: rb.y, w, h: rb.h }, '编班', { kind: 'accent', glyph: 'plus', size: 14, disabled: !a.canMuster, reason: '缺人' })) br.command({ type: 'army.muster' });
+    if (ui.button('army.equip', { x: rb.x + w + 6, y: rb.y, w, h: rb.h }, '配装', { kind: 'normal', glyph: 'check', size: 14, disabled: !a.canEquip, reason: '没兵器' })) br.command({ type: 'army.equip' });
+    if (ui.button('army.release', { x: rb.x + (w + 6) * 2, y: rb.y, w, h: rb.h }, '复员', { kind: 'danger', size: 14, disabled: !a.total, reason: '班里没人' })) br.command({ type: 'army.release' });
   }
   const re = f.row(58);
   if (paint) {
-    if (ui.button('army.trial', re, '出征试炼 · 山贼营地（4 人）', { kind: 'primary', glyph: 'flag', size: 15, disabled: !a.canTrial, reason: a.rest > 0 ? `队伍在休整，还要约 ${a.rest} 时` : '没有能上阵的兵——伤员要养好，或先编班' })) br.armyTrial();
+    if (ui.button('army.trial', re, '出征试炼 · 山贼营地（4 人）', { kind: 'primary', glyph: 'flag', size: 15, disabled: !a.canTrial, reason: a.rest > 0 ? `休整 ${a.rest} 时` : '没人能上阵' })) br.armyTrial();
   }
   const rn = f.row(20);
   if (paint) ui.label(rn, '山贼：四个拿农具的匪兵；打赢有铁、粮与一把剑', { size: 12, color: COLOR.textDim, maxLines: 1 });

@@ -42,12 +42,12 @@ function complete(s: GameState, ord: BuildOrder): void {
   }
   if (ord.kind === 'floor') {
     s.buildings[ord.b][ord.idx].storeys += 1;
-    report(s, `${def.name}加了一层`, 'good');
+    report(s, `${def.name}·加层`, 'good');
     bus.emit('built', { b: ord.b, idx: ord.idx, kind: 'floor' });
     return;
   }
   s.buildings[ord.b][ord.idx].interior[ord.item] = true;
-  report(s, `${def.name}装好了${def.interior.find(i => i.id === ord.item)?.name ?? ord.item}`, 'good');
+  report(s, `${def.name}·${def.interior.find(i => i.id === ord.item)?.name ?? ord.item}`, 'good');
   bus.emit('installed', { b: ord.b, idx: ord.idx, item: ord.item });
 }
 

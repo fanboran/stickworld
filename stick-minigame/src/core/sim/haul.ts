@@ -62,7 +62,7 @@ function wearCart(s: GameState, used: number): void {
   if (s.wear.cart >= CART_LIFE) {
     s.wear.cart = 0;
     s.res.cart = Math.max(0, resOf(s, 'cart') - 1);
-    feed(s, '一辆手推车散了架——木工房得再装一辆', 'warn');
+    feed(s, '手推车散了', 'warn');
   }
 }
 

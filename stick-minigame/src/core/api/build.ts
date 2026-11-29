@@ -26,7 +26,7 @@ export function buildCmd(s: GameState, c: BuildCmd): Result {
       s.buildOrders.push(makeOrder(c.kind, c.b, item, idx, side));
       const name = BUILDINGS[c.b].name;
       const what = c.kind === 'shell' ? name : c.kind === 'floor' ? `${name}的加层` : `${name}的${BUILDINGS[c.b].interior.find(i => i.id === item)?.name ?? '软装'}`;
-      feed(s, `${what}排进了施工队列`);
+      feed(s, `${what}·已排`);
       return ok;
     }
     case 'build.cancel': {
@@ -37,7 +37,7 @@ export function buildCmd(s: GameState, c: BuildCmd): Result {
       for (const p of ord.phases) {
         if (p.paid) gain(s, p.cost);
       }
-      feed(s, `${BUILDINGS[ord.b].name}的施工单取消了，已付的料退回仓`);
+      feed(s, `${BUILDINGS[ord.b].name}·撤单`);
       return ok;
     }
     case 'build.dismantle': {
@@ -60,7 +60,7 @@ export function buildCmd(s: GameState, c: BuildCmd): Result {
         if (org.bldg?.b === c.b && org.bldg.idx > c.idx) org.bldg.idx -= 1;
       }
       gain(s, planTotal('shell', c.b).cost, SALVAGE * inst.storeys);
-      feed(s, `${def.name}拆了，回收了些木料`, 'warn');
+      feed(s, `${def.name}·已拆`, 'warn');
       return ok;
     }
   }

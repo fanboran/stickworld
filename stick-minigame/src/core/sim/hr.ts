@@ -108,7 +108,7 @@ function autoExpand(ctx: TickCtx): void {
   if (buildBlocked(s, 'shell', 'warehouse')) return;
   const side = s.cityLeft.length <= s.cityRight.length ? 'left' : 'right';
   enqueue(s, 'shell', 'warehouse', '', -1, side);
-  report(s, '工程队自动排队：库房快满了，再建一座仓库');
+  report(s, '仓库·自动加建');
 }
 
 /** 移民一波：余房越多来得越多。没有空床位没人来 */
@@ -117,10 +117,10 @@ function immigration(ctx: TickCtx): void {
   const free = housingCap(s) - Object.keys(s.people).length;
   if (free <= 0) return;
   const n = Math.min(IMMIGRANT_MAX, 1 + Math.floor(free / 4));
-  if (n >= 2) report(s, `移民入住：城里余房多，${n} 名外来匠人结伴来投`, 'good');
+  if (n >= 2) report(s, `来投 ${n}`, 'good');
   for (let i = 0; i < n; i++) {
     const p = addImmigrant(s);
-    if (n < 2) report(s, `${p.name}来投——城里还有空床位`, 'good');
+    if (n < 2) report(s, `${p.name} 来投`, 'good');
   }
 }
 
@@ -131,12 +131,12 @@ function gatherSaturated(ctx: TickCtx): void {
   s.timers.satHint += mult * dt;
   if (s.timers.satHint < 24) return;
   for (const key of ALL_PILES) {
-    const { terrain, item } = parsePileKey(key);
+    const { item } = parsePileKey(key);
     if (!intakeOn(s, item)) continue;
     if (resOf(s, item) >= s.knobs.rawCap - EPS) continue;
     if ((s.piles[key] ?? 0) > s.knobs.notify * 4) {
       s.timers.satHint = 0;
-      report(s, `${TERRAIN[terrain].name}的${ITEMS[item].name}堆着运不动——加搬运工，或者先关了这项收货`, 'warn');
+      report(s, `${ITEMS[item].name}堆积`, 'warn');
       return;
     }
   }
@@ -158,7 +158,7 @@ function swordWear(ctx: TickCtx): void {
       s.res.sword = resOf(s, 'sword') - 1;
       victim.gear.weapon = 'sword';
     } else {
-      report(s, `${victim.name}的铁剑卷了刃，报废了`, 'warn');
+      report(s, `${victim.name}·剑报废`, 'warn');
     }
   }
 }
@@ -171,7 +171,7 @@ function upgrade(ctx: TickCtx): void {
   for (const org of liveOrgs(s)) {
     if (org.hall) org.name = '市政厅';
   }
-  report(s, '人口过了三十，聚落升格为市政厅', 'good');
+  report(s, '聚落升格市政厅', 'good');
   bus.emit('upgraded', undefined);
 }
 
@@ -209,7 +209,7 @@ export function runHr(ctx: TickCtx): void {
     if (p.idleT >= IDLE_LEAVE && !p.founder && !p.talent) leaving.push(p.id);
   }
   for (const id of leaving) {
-    report(s, `${s.people[id]?.name ?? '有人'}待业太久，离开了`, 'warn');
+    report(s, `${s.people[id]?.name ?? '有人'} 离城`, 'warn');
     removePerson(s, id, 'left');
   }
   swordWear(ctx);

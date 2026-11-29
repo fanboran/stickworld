@@ -107,7 +107,7 @@ export function armyView(s: GameState): ArmyView {
   const trainOrg = army ? Object.values(army.slots).map(sl => (sl.inst ? s.orgs[sl.inst] : undefined)).find(o => o?.tpl === 'training_camp') : undefined;
   return {
     has: !!army,
-    why: army ? '' : '先在兵营里成立常备军（市政厅的军事岗有人后，引导会带你建）',
+    why: army ? '' : '先在兵营成立常备军',
     squads: views,
     total: all.length,
     armed: all.filter(p => !!p.gear.weapon).length,
@@ -130,11 +130,11 @@ export function muster(s: GameState): Result {
   const idle = () => idlePeople(s);
   if (!squads.length) {
     const slot = ['squad1', 'squad2', 'squad3'].find(id => army.slots[id] && army.slots[id].inst === 0);
-    if (!slot) return fail('常备军没有空着的班位');
+    if (!slot) return fail('班位满');
     const pid = idle()[0];
-    if (pid === undefined) return fail('无待业者可派——先从岗位上撤人，或等移民');
+    if (pid === undefined) return fail('缺人');
     const squad = createOrgAt(s, army, slot, 'squad', pid);
-    report(s, `常备军立了${squad.name}`, 'good');
+    report(s, `立班 ${squad.name}`, 'good');
     squads = squadsOf(s);
     added++;
   }
@@ -146,15 +146,15 @@ export function muster(s: GameState): Result {
       if (putPerson(s, squad, 'soldier', pid, true).ok) added++;
     }
   }
-  if (!added) return fail('没有待业者可编进班——先从岗位上撤人，或等移民');
-  report(s, `${added} 人编进常备军`, 'good');
+  if (!added) return fail('缺人');
+  report(s, `编入 ${added}`, 'good');
   return ok;
 }
 
 /** 配装：按剑→矛→弓的顺序从仓库现取，副手盾、甲、盔也一并发；箭给一壶。 */
 export function equipArmy(s: GameState): Result {
   const squads = squadsOf(s);
-  if (!squads.length) return fail('还没有班');
+  if (!squads.length) return fail('先立班');
   let armed = 0;
   let gear = 0;
   const take = (id: ItemId, n = 1): boolean => {
@@ -193,15 +193,15 @@ export function equipArmy(s: GameState): Result {
       }
     }
   }
-  if (!armed && !gear) return fail('仓库里没有可发的兵器与护具——先让锻造坊打些剑、矛、箭头');
-  report(s, `配装：${armed} 人领了兵器${gear ? `，${gear} 件护具` : ''}`, 'good');
+  if (!armed && !gear) return fail('没兵器');
+  report(s, `配装 ${armed}`, 'good');
   return ok;
 }
 
 /** 复员：班里的兵回待业，编制与班号留着 */
 export function releaseArmy(s: GameState): Result {
   const squads = squadsOf(s);
-  if (!squads.length) return fail('还没有班');
+  if (!squads.length) return fail('先立班');
   let n = 0;
   for (const squad of squads) {
     for (const [slot, seat] of Object.entries(squad.slots)) {
@@ -211,8 +211,8 @@ export function releaseArmy(s: GameState): Result {
       }
     }
   }
-  if (!n) return fail('班里本来就没人');
-  report(s, `${n} 人复员回城`, 'good');
+  if (!n) return fail('班里没人');
+  report(s, `复员 ${n}`, 'good');
   return ok;
 }
 
@@ -295,7 +295,6 @@ export function runTrial(s: GameState): TrialOutcome {
   const last: ArmyLast = { won, title: '山贼营地', at: s.hours, duration: result.duration, commander: ours.side.commander?.name, ours: mine, theirs, loot, notes };
   s.army.last = last;
   s.army.readyAt = s.hours + 12;
-  const lost = mine.filter(o => o.outcome === 'dead').length;
-  report(s, won ? `打赢了山贼营地：歼敌 ${theirs.filter(o => o.outcome === 'dead').length} 人${lost ? `，折了 ${lost} 人` : '，没折人'}` : `山贼营地没打下来${lost ? `，折了 ${lost} 人` : ''}`, won ? 'good' : 'bad');
+  report(s, won ? '胜·山贼营地' : '败·山贼营地', won ? 'good' : 'bad');
   return { ok: true, report: last };
 }

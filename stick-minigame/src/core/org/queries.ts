@@ -3,7 +3,6 @@
 
 import type { Bill, ItemId, WipId } from '../catalog/items';
 import { BUILDINGS, CITY_W, type BuildingId } from '../catalog/buildings';
-import { SKILLS } from '../catalog/skills';
 import { TERRAIN, TERRAIN_IDS, pileKey, type TerrainId } from '../catalog/terrain';
 import { HELPER_STEP, ORGS, type OrgTplId, type SlotDef, type StepDef } from '../catalog/orgs';
 import type { BuildingInst, CityCell, GameState, Org, Person } from '../state/types';
@@ -195,19 +194,17 @@ export function stallInfo(s: GameState, org: Org): string[] {
     if (!on.length) {
       out.push('没人上工');
     } else if (on.every(st => !equip.has(st.equip))) {
-      const names = on.map(st => interiorName(def.bldg ?? org.bldg?.b ?? 'forge', st.equip));
-      out.push(`缺设备：${[...new Set(names)].join('、')}`);
+      out.push('缺设备');
     } else if (!on.some(st => stepReady(s, org, st, equip))) {
       const noArt = on.filter(st => st.art && !artCovered(s, org, st));
       if (noArt.length === on.length) {
-        const arts = noArt.map(st => SKILLS[st.art as keyof typeof SKILLS].name);
-        out.push(`缺手艺：无人在编会${[...new Set(arts)].join('、')}`);
+        out.push('缺手艺');
       } else if (on.every(st => st.outCity && stepAtTarget(s, org, st))) {
         out.push(RESTING);
       } else if (on.every(st => !!st.inCity && canPay(s, st.inCity))) {
         out.push(HELD);
       } else {
-        out.push('缺原料——工序停摆');
+        out.push('缺原料');
       }
     }
   }

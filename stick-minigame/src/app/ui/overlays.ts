@@ -114,15 +114,15 @@ const span = (h: number): string => {
 export function drawOffline(ui: Ui, rep: OfflineReport, open: boolean, close: () => void): void {
   const gains = rep.gains.slice(0, 5);
   const notes = [
-    rep.people > 0 ? `有 ${rep.people} 位新村民来投` : '',
-    rep.built.length ? `落成：${rep.built.join('、')}` : '',
+    rep.people > 0 ? `来投 ${rep.people}` : '',
+    rep.built.length ? `落成 ${rep.built.join('、')}` : '',
     ...rep.notes.slice(0, 3),
   ].filter(Boolean);
   const height = 44 + gains.length * 50 + notes.length * 26 + 8 * (gains.length + notes.length + 2) + 48;
   const body = ui.beginModal('offline', { open, width: 332, height, title: '你不在的时候', icon: '沙漏', dismissOnBackdrop: true, onRequestClose: close });
   if (!body) return;
   const f = vflow(body, 8);
-  ui.label(f.row(44), `离开了 ${span(rep.hours)}，小城照常运转：`, { size: KIT.text.value, maxLines: 2 });
+  ui.label(f.row(44), `离开 ${span(rep.hours)}`, { size: KIT.text.value, maxLines: 2 });
   for (const g of gains) {
     ui.row(`off.${g.id}`, f.row(50), { title: g.name, icon: itemIcon(g.id), value: `+${Math.floor(g.amount)}`, tone: 'success', static: true });
   }

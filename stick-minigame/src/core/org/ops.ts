@@ -61,7 +61,7 @@ function cancelTasksOf(s: GameState, pid: number): void {
   const dead = s.orgTasks.filter(t => t.pid === pid);
   if (!dead.length) return;
   s.orgTasks = s.orgTasks.filter(t => t.pid !== pid);
-  for (const t of dead) report(s, `${ORGS[t.tpl].name}的筹建中止——经办人被调走`, 'warn');
+  for (const t of dead) report(s, `${ORGS[t.tpl].name}·筹建中止`, 'warn');
 }
 
 function detach(s: GameState, pid: number): void {
@@ -92,7 +92,7 @@ export function putPerson(s: GameState, org: Org, slotId: string, pid: number, q
   detach(s, pid);
   sl.persons.push(pid);
   setMember(p, org.id, slotId);
-  if (!quiet) report(s, `${p.name} 入${org.name}「${def.name}」岗`);
+  if (!quiet) report(s, `入${org.name}`);
   return ok;
 }
 
@@ -180,7 +180,7 @@ export function createBlocked(s: GameState, hostOrg: Org, slotId: string, tpl: O
   if (slot.inst !== 0) return '这个岗已有机构入驻';
   if (s.orgTasks.some(t => t.hostOrg === hostOrg.id && t.slot === slotId)) return '这里正在筹建';
   if (ORGS[hostOrg.tpl]?.middle && def.middle) return '总队下面不再套总队';
-  if (!idlePeople(s).length) return '无待业者可派（筹建要一个人跑腿）';
+  if (!idlePeople(s).length) return '缺人';
   if (def.bldg && !s.buildings[def.bldg].some(inst => inst.org === 0)) return `需先建一座${BUILDINGS[def.bldg].name}`;
   const cost = ORG_COST[tpl];
   if (cost?.prereqSkill && !allMembers(s).some(p => p.skills.includes(cost.prereqSkill as SkillId))) {
@@ -202,7 +202,7 @@ export function createOrgAt(s: GameState, hostOrg: Org, slotId: string, tpl: Org
   const cap = slotCap(s, hostOrg, orgSlotDef(hostOrg, slotId));
   while (slot.persons.length + 1 > cap) detach(s, slot.persons[slot.persons.length - 1]);
   putPerson(s, org, leadSlotId(org), pid, true);
-  report(s, `${org.name}成立${org.bldg ? `，驻${BUILDINGS[org.bldg.b].name}` : ''}`, 'good');
+  report(s, `${org.name}·成立`, 'good');
   bus.emit('unlockChanged', undefined);
   return org;
 }
@@ -218,7 +218,7 @@ export function startOrgTask(s: GameState, hostOrg: Org, slotId: string, tpl: Or
   const p = personById(s, pid);
   if (p) setMember(p, hostOrg.id, slotId);
   s.orgTasks.push({ hostOrg: hostOrg.id, slot: slotId, tpl, pid, prog: 0, need: ORG_TASK_H });
-  report(s, `${p?.name ?? '有人'}开始筹建${ORGS[tpl].name}`);
+  report(s, `筹建${ORGS[tpl].name}`);
   return ok;
 }
 

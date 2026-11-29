@@ -18,11 +18,12 @@ function kindOf(s: GameState): string {
   const step = advise(s);
   if (!step) return '引导走完';
   if (step.act) return '可照做';
-  if (step.blocked) return step.blocked === '施工等料' ? '等料' : `卡住：${step.blocked}`;
+  if (step.blocked) return step.blocked === '等料' ? '等料' : `卡住：${step.blocked}`;
   if (step.id === 'logs') return '攒料';
-  if (step.text.startsWith('正在盖') || step.text.startsWith('正在装')) return '施工中';
-  if (step.text.startsWith('正在成立')) return '筹建中';
-  if (step.text.includes('移民')) return '等人';
+  if (step.id.startsWith('staff:')) return '派工';
+  if (step.text.startsWith('盖') || step.text.startsWith('装')) return '施工中';
+  if (step.text.startsWith('筹建')) return '筹建中';
+  if (step.text.includes('等移民')) return '等人';
   return `别的：${step.text}`;
 }
 

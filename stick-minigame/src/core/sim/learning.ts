@@ -69,7 +69,7 @@ export function runTraining(ctx: TickCtx): void {
         p.attr[goal.id] += 1;
       }
     }
-    report(s, `${host.name}整编制练完了${goalName(goal)}`, 'good');
+    report(s, `${host.name}·练成${goalName(goal)}`, 'good');
   }
 }
 
@@ -104,6 +104,6 @@ export function runResearch(ctx: TickCtx): void {
     const learner = labs.find(p => !p.skills.includes(topic));
     if (!learner) continue;
     learner.skills.push(topic);
-    report(s, `研究成功：${learner.name}掌握了「${SKILLS[topic].name}」`, 'good');
+    report(s, `掌握「${SKILLS[topic].name}」`, 'good');
   }
 }

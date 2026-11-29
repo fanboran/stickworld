@@ -129,15 +129,19 @@ def label_adjacency(tiles, label_to_sid):
     return neighbors
 
 
-def assign_from_tiles(candidates, tiles, label_to_sid, sizes, min_delta_e):
+def assign_from_tiles(candidates, tiles, label_to_sid, sizes, min_delta_e,
+                      state_group=None, group_band=None):
     """按城块邻接一次性给全部政权配色（生成器与 recolor 工具共用，结果逐位一致）。
 
     sizes = {sid: 城数}，决定分配次序（大国先占色，与小国可选余地更大的直觉一致；
     次序 tie-break 用 state_id 字典序 → 两端确定性一致）。
+    state_group / group_band：「同组同色相带」（现行为王国同色族，见 kingdom_bands.py），
+    原样转给 assign_colors 的 state_culture / culture_band；不传时不限带。
     """
     neighbors = label_adjacency(tiles, label_to_sid)
     order = sorted(sizes.keys(), key=lambda s: (-sizes.get(s, 0), s))
-    return assign_colors(candidates, order, neighbors, min_delta_e)
+    return assign_colors(candidates, order, neighbors, min_delta_e,
+                         state_culture=state_group, culture_band=group_band)
 
 
 def _coprime_stride(n: int) -> int:
@@ -156,7 +160,8 @@ def assign_colors(candidates, order, neighbors, min_delta_e,
       1. **违反量**（硬约束优先）= Σ_相邻已分配国 max(0, min_delta_e − ΔE)² ——
          只要存在「不与任何已分配邻居撞色」的候选，就一定要用它；
       1.5 **文化带外惩罚**（创始人定向）：state_culture/culture_band 给定时，
-         同文化国优先用同色相带（组内以明度档深浅区分，相似文化=同色系）；
+          同组国优先用同色相带（组内以明度档深浅区分，相似文化=同色系；现行按王国分组，
+          见 kingdom_bands.py）；
          带外候选在 ΔE 冲突时仍可被选（硬约束绝对优先，保证可分性）；
       2. **明度档已用次数**——防止大国把最亮的档全占掉（否则整图偏白/偏灰，
          各档均匀铺开才是协调观感）；

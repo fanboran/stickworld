@@ -84,18 +84,31 @@ func _test_legacy_families() -> void:
 			"单块茅草壳卡 = 小宅")
 
 
-## 卡库反查：归族改对之后，各族的已烘卡名单里能捞到对应组合卡。
+## 卡库反查。主体用构造的卡宽表（纯函数断言）——组合卡在独立的子模块里，没初始化的检出上
+## 卡库里只有功能卡，断言不能依赖它；组合卡入库时再对真实卡库核一遍。
 func _test_family_cards() -> void:
-	var widths: Dictionary = CityGen.card_widths()
+	var widths: Dictionary = {
+		"shell_wood_c_smithy_v0_w31_door_forge": 31, "smithy2_w8": 8,
+		"shell_brick_c_inn_v10_w32_door_win": 32, "inn_post_w12": 12,
+		"shell_stone_c_chapel_v0_w64_door_win": 64,
+	}
 	_runner.assert_true(_has_card_with(Cards.family_cards("smithy2", widths), "_c_smithy_"),
 			"smithy2 族里有组合铁匠卡")
 	_runner.assert_true(_has_card_with(Cards.family_cards("inn_post", widths), "_c_inn_"),
 			"inn_post 族里有组合客栈卡")
 	_runner.assert_false(Cards.family_cards("chapel", widths).is_empty(),
 			"chapel 族里有已烘卡")
+	var real: Dictionary = CityGen.card_widths()
+	if _has_card_with(real.keys(), "_c_"):
+		_runner.assert_true(_has_card_with(Cards.family_cards("smithy2", real), "_c_smithy_"),
+				"真实卡库：smithy2 族里有组合铁匠卡")
+		_runner.assert_true(_has_card_with(Cards.family_cards("inn_post", real), "_c_inn_"),
+				"真实卡库：inn_post 族里有组合客栈卡")
+		_runner.assert_equal(Cards.family_cards("chapel", real).size(), 4, "真实卡库：四张 chapel 组合卡")
 
 
-## chapel 补表：体量区间第 4 级 25~60 米、归核心分区；四张卡的面宽（画面宽口径）都合规。
+## chapel 补表：体量区间第 4 级 25~60 米、归核心分区；四张卡的面宽（画面宽口径）都合规
+## （四张同为 64 格宽，units 取自清单）。
 func _test_chapel_tables() -> void:
 	var cls_v: Variant = Cards.SIZE_CLASS.get("chapel")
 	_runner.assert_not_null(cls_v, "体量区间表收录 chapel")
@@ -106,14 +119,14 @@ func _test_chapel_tables() -> void:
 		_runner.assert_approx(float(cls[2]), 60.0, 0.001, "chapel 面宽上限 60 米")
 	_runner.assert_equal(Cards.zone_of("chapel"), "core", "chapel 归核心分区")
 	_runner.assert_equal(Cards.zone_of("inn_post"), "production", "inn_post 归生产分区")
-	var widths: Dictionary = CityGen.card_widths()
-	var meta: Dictionary = CityGen.card_meta()
-	var chapel_cards: Array = Cards.family_cards("chapel", widths)
-	_runner.assert_equal(chapel_cards.size(), 4, "卡库四张 chapel 组合卡")
+	var chapel_cards: Array = ["shell_stone_c_chapel_v0_w64_door_win", "shell_stone_c_chapel_v6_w64_door_win",
+		"shell_stone_c_chapel_v13_w64_door_win", "shell_stone_c_chapel_v19_w64_door_win"]
+	var m: Dictionary = {"units": [2184.0, 1156.792]}
 	for card: String in chapel_cards:
-		var m: Dictionary = meta.get(card, {})
 		_runner.assert_true(Cards.size_ok(card, m),
 				"chapel 卡面宽落进 25~60 米: %s（%.1f 米）" % [card, Cards.width_m(m)])
+	_runner.assert_false(Cards.size_ok("shell_stone_c_chapel_v0_w64_door_win", {"units": [1900.0, 1000.0]}),
+			"不足 25 米的 chapel 卡不合规")
 
 
 # ─────────────────────────── 夹具 ────────────────────────────

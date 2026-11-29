@@ -49,6 +49,7 @@ const CityOverview := preload("res://modules/economy/ui/settlement_city_overview
 const CityRow := preload("res://modules/economy/ui/settlement_city_row.gd")
 const NextRows := preload("res://modules/economy/ui/settlement_next_rows.gd")
 const StockView := preload("res://modules/economy/ui/settlement_view_stock.gd")
+const Notes := preload("res://modules/economy/ui/settlement_empty_notes.gd")
 const SketchSep := preload("res://modules/ui_global/scripts/sketch/sketch_separator.gd")
 const ApiScript := preload("res://modules/economy/api.gd")
 const UI_DIR := "res://modules/economy/ui/"
@@ -106,6 +107,7 @@ func _ready() -> void:
 	_runner.add_test("建造页版式: 总览态页面区底部留白不超过页面高的 8%", _test_city_blank, true)
 	_runner.add_test("建造页行为: 停摆楼的详情在题下写整句停摆原因", _test_stall_line, true)
 	_runner.add_test("建造页行为: 下一步清单——办得动的给「建」，办不动的整行置灰并写明缺什么", _test_next_rows, true)
+	_runner.add_test("空态注脚: 状态词按表 / 常驻行不出整句 / 去向钮文字随去处", _test_empty_notes)
 	await _runner.run_async()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
@@ -197,7 +199,7 @@ func _scenarios() -> Array:
 					_scope = _panel.find_child("Veil", true, false) as Control},
 			]},
 		# 空态注脚：只派「运输」「情报」槽的人（两页解锁、运输队 / 情报局都还没有）——
-		# 每块一句淡字（是什么 / 为什么空 / 去哪开），也得过不出框 / 不相叠 / 不出界
+		# 每块一行「状态词 + 去向钮」（整句进悬停），也得过不出框 / 不相叠 / 不出界
 		{"name": "开局·运输页 / 情报页空态注脚: 同七条规则", "fixture": "fresh",
 			"steps": [
 				{"label": "开局·运输页空态（产地堆 0 / 半成品空 / 无运输队）", "do": func() -> void:
@@ -213,18 +215,76 @@ func _scenarios() -> Array:
 	]
 
 
-## 运输页三块空板的注脚：要真的挂着，且一句话放得进右栏（卡内宽 = SIDE_W − 内衬 32）。
-## 注脚把整栏一起撑宽时 ⑥（控件不出界）量不出（卡片与父栏同步变宽），所以这里按字宽直接守。
+## 运输页三块空板的注脚：要真的挂着「状态词 + 去向钮」，合计放得进右栏（卡内宽 = SIDE_W − 内衬 32）。
+## 注脚把整栏一起撑宽时 ⑥（控件不出界）量不出（卡片与父栏同步变宽），所以这里按最小宽直接守。
 func _check_haul_notes() -> void:
 	for id in ["buffers", "wip", "team"]:
-		var n := _panel.find_child("Empty_" + String(id), true, false) as Label
+		var n := _panel.find_child("Empty_" + String(id), true, false) as Control
 		_runner.assert_true(n != null and n.is_visible_in_tree(), "夹具：运输页应出「%s」空态注脚" % id)
 		if n == null:
 			continue
-		var w: float = Draw.text_w(n.text, n.get_theme_font_size("font_size"))
+		var state := n.find_child("State", true, false) as Label
+		var go := n.find_child("Go", true, false) as Button
+		_runner.assert_true(state != null and not state.text.is_empty(), "夹具：「%s」注脚应出状态词" % id)
+		_runner.assert_true(go != null and go.is_visible_in_tree(), "夹具：「%s」注脚应出去向钮" % id)
+		var w: float = n.get_combined_minimum_size().x
 		_runner.assert_true(w <= StockView.SIDE_W - 32.0 + EPS,
-				"夹具：空态注脚要一句话放进右栏（%s 实测 %d px > 卡内 %d px）" % [
+				"夹具：空态注脚（状态词 + 去向钮）要放进右栏（%s 实测 %d px > 卡内 %d px）" % [
 						id, int(w), int(StockView.SIDE_W - 32.0)])
+
+
+## 空态注脚：六个 id 的状态词按表；常驻行只出「状态词 + 去向钮」，整句只在悬停里；
+## 去向钮文字随去处（页＝页名 / 槽＝槽名）与 _link 的结果一一对应。
+## fresh 夹具（四页上锁）：六个落点都退到组织页的槽；锁页回落是 _link 的现成行为。
+func _test_empty_notes() -> void:
+	var api: Node = _runner.track_node(ApiScript.new())
+	add_child(api)
+	api.setup(20261124)
+	var host: Control = _runner.track_node(Control.new())
+	add_child(host)
+	var stub := PanelStub.new()
+	stub.api = api
+	var ids: Array[String] = [Notes.BUFFERS, Notes.WIP, Notes.TEAM, Notes.GATHER, Notes.FACTORY, Notes.LINES]
+	var want := {
+		Notes.BUFFERS: ["空", "去生产", "建造页还没开"],
+		Notes.WIP: ["无工序在转", "去生产", "生产页还没开"],
+		Notes.TEAM: ["未成编", "去运输", "筹建 运输队"],
+		Notes.GATHER: ["无人在编", "去生产", "生产局"],
+		Notes.FACTORY: ["未建", "去生产", "厂房"],
+		Notes.LINES: ["各线无组织", "去生产", "从「生产」槽起筹建"],
+	}
+	for id in ids:
+		var note: Control = Notes.attach(host, stub, id)
+		Notes.sync(note, api, id, true)
+		var state := note.find_child("State", true, false) as Label
+		var go := note.find_child("Go", true, false) as Button
+		var row := want[id] as Array
+		_runner.assert_true(note.is_visible_in_tree() and state != null and state.is_visible_in_tree(),
+				"夹具：%s 注脚应可见并带状态词" % id)
+		if state == null or go == null:
+			continue
+		_runner.assert_true(state.text == String(row[0]),
+				"%s 状态词应是「%s」，实得「%s」" % [id, row[0], state.text])
+		_runner.assert_true(go.visible and go.text == String(row[1]),
+				"%s 去向钮应是「%s」，实得「%s」" % [id, row[1], go.text])
+		_runner.assert_true(go.tooltip_text.contains(String(row[2])),
+				"%s 去向钮悬停应含原句关键词「%s」，实得「%s」" % [id, row[2], go.tooltip_text])
+		# 常驻行只出状态词 + 钮：整句里的「——」不该上界面
+		var shown := [state.text]
+		if go.visible:
+			shown.append(go.text)
+		for frag in shown:
+			_runner.assert_true(not String(frag).contains("——"),
+					"%s 常驻行不该出整句（「%s」里有「——」）" % [id, frag])
+	# 落点为空（目标页未解锁且无槽可退）＝不出钮，整句改挂状态词。
+	# 现成 _link 在锁页时会退到组织页的槽，落点为空的分支由这里直接驱动回填手势验。
+	var b: Control = host.find_child("Empty_" + String(Notes.BUFFERS), true, false) as Control
+	Notes._fill(b, "空", "场地堆还空着——去「建造」页再建一座伐木小屋 / 矿洞 / 耕地", {})
+	var b_state := b.find_child("State", true, false) as Label
+	var b_go := b.find_child("Go", true, false) as Button
+	_runner.assert_true(b_go != null and not b_go.visible, "落点为空时不出去向钮")
+	_runner.assert_true(b_state != null and b_state.text == "空" and b_state.tooltip_text.contains("伐木小屋"),
+			"落点为空时状态词照出、整句改挂它的悬停")
 
 
 ## 回到某页的干净态（清选中与页面自有状态后切页）
@@ -884,3 +944,11 @@ func _test_city_blank() -> void:
 	_runner.assert_true(not lowest.is_empty(), "建造页总览态页面区里应量得到内容")
 	_runner.assert_true(blank <= pr.size.y * CITY_BLANK_MAX + EPS, "建造页总览态页面区底部留白 %.0fpx，超过页面高 %.0f 的 8%%（%.0fpx）——最低的内容是 %s（底边 %.0f，页面区底边 %.0f）" % [
 			blank, pr.size.y, pr.size.y * CITY_BLANK_MAX, lowest, bottom, pr.end.y])
+
+
+## 空态注脚的桩面板：attach 只把它闭进点击回调（本用例不点），sync 只读 api
+class PanelStub:
+	var api = null
+
+	func set_tab(_tab_id: String) -> void:
+		pass

@@ -148,7 +148,7 @@ static func _tiles(panel, left: VBoxContainer) -> void:
 			rate.modulate = StickTokens.TEXT_DIM if absf(flow) > 0.01 else StickTokens.TEXT_FAINT)
 
 
-## 产地场地堆：等搬运的量（矿洞受堆容）。堆全空时块内第一行写一句空态注脚（是什么 / 为什么空 / 去哪开），
+## 产地场地堆：等搬运的量（矿洞受堆容）。堆全空时块内第一行出「空 + 去向钮」（整句进悬停），
 ## 有堆了立刻收起——有内容的块与原来一致，不占位。
 static func _buffers(panel, right: VBoxContainer) -> void:
 	var api: Node = panel.api
@@ -193,7 +193,7 @@ static func _buffers(panel, right: VBoxContainer) -> void:
 
 
 ## 厂内半成品：不可出厂，堆到 20 本道满料停机。没工序在转时块里只有栏头——
-## 给一句「工序在转才有」，别让玩家以为坏了。
+## 出一行「无工序在转 + 去向钮」，别让玩家以为坏了。
 static func _wip(panel, right: VBoxContainer) -> void:
 	var api: Node = panel.api
 	var card := _card(right, "WipCard")
@@ -224,7 +224,7 @@ static func _wip(panel, right: VBoxContainer) -> void:
 
 
 ## 运输队：载具（库中手推车）与磨损、装卸规则、运输计划。
-## 没成编制时整个块只有一句空态注脚（点它去组织页「运输」槽筹建，O6b 的直达做法）；
+## 没成编制时整个块只有一行注脚：状态词 + 「去运输」钮（点钮去组织页「运输」槽筹建，O6b 的直达做法）；
 ## 三条设置钮看着灰（中性按钮），悬停里连「现在缺什么 / 等什么」一起说——灰不是坏了。
 static func _transport(panel, right: VBoxContainer) -> void:
 	var api: Node = panel.api

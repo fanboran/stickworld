@@ -1,16 +1,16 @@
 extends RefCounted
-## 聚落面板·空态注脚（没有内容的块，块内第一行写一句话：是什么 / 为什么现在空 / 下一步去哪）。
+## 聚落面板·空态注脚（没有内容的块，块内第一行只出「状态词 + 去向钮」，整句进悬停）。
 ##
 ## 为什么集中成一张表：五个页签的空块各有各的空因（没产地 / 工序没转 / 队没成编制 / 线没人 /
 ## 楼没建 / 组织没起 / 各线全空），文案是数据不是布局——页面只问「这一块现在空吗」，
-## 一句话从这张表取，改口径只改一处。
+## 状态词与整句都从这张表取，改口径只改一处。
 ## 口径：
-##   - 辅助字号 + 淡字（`TypeFace.Kind.AUX` + `StickTokens.TEXT_DIM`）——与说明行 /「歇线是淡字」
-##     同一档：读作系统说明而不是内容，又要真的读得清（TEXT_FAINT 在 12 号字上过淡）；
-##   - 单行不换行：一句话按最窄的栏（运输页右栏 440）写短，放不下就换说法、不裁字不出省略号；
-##   - 只在块空时出现，有内容立刻隐藏——有内容的块与原来逐像素一致（不预留空位、不加留白）；
-##   - 半句「去哪」有确切落点的做成可点：整行点下去＝切到那页 / 选中那个槽（O6b 的直达做法）。
-##     目标页还没解锁时不给链接（点了只弹一句未解锁提示，反而像坏了）——文案改写成「先去哪」。
+##   - 一行两件：状态词（`STATE_WORDS`，辅助字号 + 淡字）＋去向钮（「去」+ 页名 / 槽名，左侧带
+##     目标页签的图标）——界面说清「这儿为什么空」，原整句只进悬停；
+##   - 整句（是什么 / 为什么空 / 下一步去哪）挂在钮的悬停；落点为空（不出钮）时挂状态词；
+##   - 只点钮才跳（切到那页 / 选中那个槽，O6b 的直达做法），整行不再可点；
+##     目标页还没解锁时 `_link` 退到组织页对应槽，落点为空则不出钮；
+##   - 只在块空时出现，有内容立刻隐藏——有内容的块与原来逐像素一致（不预留空位、不加留白）。
 ## 纯读 economy api + 页签门控；不改任何状态。
 
 const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
@@ -29,9 +29,18 @@ const LINES := "lines"       # 情报页·人口与各线（十六线全是「-�
 const GATHER_TEMPLATES: Array[String] = ["lumber_team", "mining_team", "farming_team"]
 ## 根组织 id（页签门控与兜底去处都认它）
 const ROOT_ORG_ID := "o001"
+## 状态词：空块第一行只出这个词，空因与去哪全进悬停（与去向表一一对应，六 id 各一词）
+const STATE_WORDS := {
+	BUFFERS: "空",
+	WIP: "无工序在转",
+	TEAM: "未成编",
+	GATHER: "无人在编",
+	FACTORY: "未建",
+	LINES: "各线无组织",
+}
 
 
-## 一句话（是什么 / 为什么现在空 / 下一步去哪）。空块之外调用没有意义，返回空串。
+## 整句（是什么 / 为什么现在空 / 下一步去哪）：只进悬停，不上常驻行。空块之外调用没有意义，返回空串。
 static func text(api, id: String) -> String:
 	match id:
 		BUFFERS:
@@ -63,35 +72,67 @@ static func text(api, id: String) -> String:
 	return ""
 
 
-## 装一枚注脚：辅助字号淡字、默认藏着；调用处按「这块现在空吗」调 sync 翻开。
-## node_name 固定 Empty_<id>——工装按它量文案（点击链自检）。
-static func attach(parent: Control, panel, id: String) -> Label:
-	var l := TypeFace.label(parent, "", TypeFace.Kind.AUX, StickTokens.TEXT_DIM, "Empty_" + id)
-	l.visible = false
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	l.gui_input.connect(func(event: InputEvent) -> void:
-		var click := event as InputEventMouseButton
-		if click != null and click.pressed and click.button_index == MOUSE_BUTTON_LEFT:
-			jump(panel, id)
-			l.accept_event())
-	return l
+## 装一枚注脚：一行两件——状态词（辅助字号淡字，名 State）+ 去向钮（名 Go，默认藏着）；
+## 默认整行藏着，调用处按「这块现在空吗」调 sync 翻开。
+## node_name 固定 Empty_<id>——工装按它找注脚、按 State / Go 读两件（点击链自检点 Go）。
+static func attach(parent: Control, panel, id: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.name = "Empty_" + id
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.visible = false
+	parent.add_child(row)
+	var state := TypeFace.label(row, "", TypeFace.Kind.AUX, StickTokens.TEXT_DIM, "State")
+	state.mouse_filter = Control.MOUSE_FILTER_STOP   # 没钮时悬停要能落在状态词上
+	var go := TypeFace.button(row, "", func() -> void: jump(panel, id))
+	go.name = "Go"
+	go.visible = false
+	return row
 
 
-## 逐拍回填：空则写这句、给出处链接；有内容则收起（不占位）。
-static func sync(label: Label, api, id: String, empty: bool) -> void:
-	if label == null or not is_instance_valid(label):
+## 逐拍回填：空则出状态词 + 去向钮；有内容则收起（不占位）。
+static func sync(note: Control, api, id: String, empty: bool) -> void:
+	if note == null or not is_instance_valid(note):
 		return
-	label.visible = empty
+	note.visible = empty
 	if not empty:
 		return
-	var line := text(api, id)
-	if label.text != line:
-		label.text = line
-	var dest := _link(api, id)
+	_fill(note, String(STATE_WORDS.get(id, "")), text(api, id), _link(api, id))
+
+
+## 回填一行：状态词 + 去向钮。line = 原整句（只进悬停）；dest 为空＝不出钮，整句改挂状态词。
+static func _fill(note: Control, state_word: String, line: String, dest: Dictionary) -> void:
+	var state := note.get_node_or_null("State") as Label
+	if state != null:
+		if state.text != state_word:
+			state.text = state_word
+		state.tooltip_text = line
+	var go := note.get_node_or_null("Go") as Button
+	if go == null:
+		return
 	var linked := not dest.is_empty()
-	label.mouse_filter = Control.MOUSE_FILTER_STOP if linked else Control.MOUSE_FILTER_IGNORE
-	label.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if linked else Control.CURSOR_ARROW
-	label.tooltip_text = line + ("\n点这一行＝%s" % _dest_text(dest) if linked else "")
+	go.visible = linked
+	if not linked:
+		go.tooltip_text = ""
+		return
+	var btn_text := _dest_button_text(dest)
+	if go.text != btn_text:
+		go.text = btn_text
+	# 图标随去处页签走（母题名与加载方式照页签钮）：只在换页时重取，逐拍 sync 不重贴
+	var icon := StringName(String(Gate.tab_def(String(dest["tab"])).get("icon", "")))
+	if go.get_meta("dest_icon", &"") != icon:
+		go.set_meta("dest_icon", icon)
+		var tex: Texture2D = StickIcons.tex(icon)
+		if tex != null:
+			(go as SketchButton).set_list_icon(tex)
+	go.tooltip_text = line
+
+
+## 钮文字 = 「去」+ 去处名：去处是页＝页名（Gate.TABS 的 label）；去处是某组织的槽＝槽名。
+static func _dest_button_text(dest: Dictionary) -> String:
+	if dest.has("org"):
+		return "去%s" % String(dest.get("slot", ""))
+	return "去%s" % String(Gate.tab_def(String(dest["tab"])).get("label", dest["tab"]))
 
 
 ## 点注脚：切到那页 / 选中那个槽（O6b 的直达，与「下一步能建」的拒因分诊同一手感）。
@@ -156,9 +197,3 @@ static func _slot_org(api, slot_name: String) -> String:
 
 static func _tab_open(api, tab_id: String) -> bool:
 	return bool(Gate.tab_state(api, tab_id).get("unlocked", false))
-
-
-static func _dest_text(dest: Dictionary) -> String:
-	if dest.has("org"):
-		return "选中「%s」槽" % String(dest.get("slot", "该组织"))
-	return "切到「%s」页" % String(Gate.tab_def(String(dest["tab"])).get("label", dest["tab"]))

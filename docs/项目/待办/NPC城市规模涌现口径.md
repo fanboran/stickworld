@@ -22,7 +22,10 @@
 | city | 1000~2500 | 200~500 | 33~83 | 236~590 | 26~32 |
 | capital | 2500~6000 | 500~1200 | 83~200 | 585~1405 | 40~48 |
 
-现在的实现是每档写死的栋数（`city_gen_seq.gd` 的 `TIERS.zones`，city 档合计 23），街上一屏几十张楼卡。
+现在的实现是每档写死的栋数（`city_gen_seq.gd` 的 `TIERS.zones`；各档栋数以 `audit_city_variety` 实跑的 `[CITY]` 行为准），街上一屏几十张楼卡。
+
+世界模型也没有绝对人口：`SettlementRef` 只有 `level` 与 `population_score`（0~1 的相对分），`get_building_count()`
+是占位恒返回 3——按人口铺街之前，先定人口带从哪来。
 
 ## 两个方向
 

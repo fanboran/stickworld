@@ -45,6 +45,9 @@
                              （单块壳体卡全是这种，几何走 `buildings.roof_gable`）；
                        gable 山墙朝街——屋脊垂直于街，临街看到山墙三角 + 阁楼小窗；
                        shed  单坡——高压边贴主导块一侧、低侧朝外（附属块用；只支持单层、非敞口）
+    roof_mat     str   **可选**：屋面料的覆盖（材质 key，如 `patina` 铜绿）。只换屋面材质，
+                       起坡 / 厚度 / 压顶 / 封檐板仍取顶层材质行（`layer_materials.roof_row`）；
+                       不写＝现状（材质行的 `roof`），材质槽与面序逐一不变
     role         str   main / wing / annex / porch / tower…；role 只进组合器的合法性校验，
                        不影响单块几何，这里原样接受
 
@@ -178,7 +181,7 @@ def build_block(spec, m, t, chimney=True):
     floors = int(spec["storeys"])
     # 逐层混材（spec["materials"]，自下而上）：没写 / 全层同料时返回 None，走原来的单料路径
     # ——下面传进 `_upper_storey` / `window_row` / `T.belt` / 屋顶件的仍是同一个 `m`。
-    layers = LM.plan(spec.get("materials"), floors, m, material)
+    layers = LM.plan(spec.get("materials"), floors, m, material, spec.get("roof_mat"))
     _check(spec, m, bays, ground, W / float(bays), layers)
     # 灰泥色（spec["plaster"]，可选）：色名不合规直接报错（规则与组合器同一份 `plaster_colors.violation`）。
     # 它只经 `PC.upper_row` 换掉取数行里的 `walls_upper`——缺省（不写 / cream）时 upper_row 原样
@@ -291,7 +294,10 @@ def build_block(spec, m, t, chimney=True):
 
     # ---- 屋顶（按词表分派；eave 的敞开块沿用抽出的 roof_gable 做法）
     # 屋顶四项 / 山墙填材 / 山墙木骨取最顶层材质（混材块记在 `roof_row`；单料块就是 `m`）。
-    roof_row = layers["roof_row"] if layers is not None else m
+    # 屋顶行：混材块取顶层行（`plan` 已按 roof_mat 换过料）；单料块就是材质行，roof_mat
+    # 在这里换（`LM.roof_row` 写了才浅拷贝，不写原样返回同一行——单料老路径不变）。
+    roof_row = (layers["roof_row"] if layers is not None
+                else LM.roof_row(m, spec.get("roof_mat")))
     roof_row = PC.upper_row(roof_row, plaster)      # 山墙三角的灰泥与顶层同色（gable_mat 取 walls_upper）
     top_i = floors - 1
     roof_depth = depth[top_i]

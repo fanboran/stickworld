@@ -2,7 +2,6 @@
    档案确定性：同 seed 下一个人的属性/技能只由他的 id 决定（deriveRng），
    与何时生成、离线补跑多少次无关。 */
 
-import { SKILLS, SKILL_IDS, type SkillId } from '../catalog/skills';
 import type { AttrKey, GameState, Person } from '../state/types';
 import { ATTR_KEYS } from '../state/types';
 import { bus } from '../state/events';
@@ -67,7 +66,6 @@ export function removePerson(s: GameState, id: number, reason: 'left' | 'died'):
 
 export interface PersonFixed {
   attr?: Record<AttrKey, number>;
-  skills?: SkillId[];
   founder?: boolean;
 }
 
@@ -82,20 +80,12 @@ export function newPerson(s: GameState, name: string, fixed: PersonFixed = {}, m
   for (const k of ATTR_KEYS) {
     if (attr[k] === undefined) attr[k] = lo + Math.floor(rng() * (hi - lo + 1));
   }
-  let skills: SkillId[];
-  if (fixed.skills) {
-    skills = [...fixed.skills];
-  } else {
-    skills = [];
-    for (const id2 of SKILL_IDS) if (rng() < SKILLS[id2].migRate) skills.push(id2);
-  }
   const p: Person = {
     id,
     name: name || genName(rng),
     org: 0,
     slot: '',
     attr,
-    skills,
     gear: { weapon: null, shield: false, armor: null, helm: false, ammo: 0 },
     injured: 0,
     idleT: 0,
@@ -105,7 +95,7 @@ export function newPerson(s: GameState, name: string, fixed: PersonFixed = {}, m
   return p;
 }
 
-/** 外来匠人：技能携带率高于本地出生（稀缺手艺随移民进场） */
+/** 外来来人：与本地出生同质 */
 export const addImmigrant = (s: GameState, name = ''): Person => newPerson(s, name, {}, true);
 
 /** 待业者 id（按 id 升序——保证确定性） */

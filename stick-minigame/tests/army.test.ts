@@ -14,16 +14,22 @@ function armyTown(): GameState {
 }
 
 describe('军备', () => {
-  it('编班：没有班就立一班，待业者补进兵位', () => {
+  it('编班：没有班就立一班，待业者补进兵位；人够就接着立满三个班', () => {
     const s = armyTown();
     expect(armyView(s).has).toBe(true);
     expect(armyView(s).total).toBe(0);
     const r = muster(s);
     expect(r.ok).toBe(true);
     const view = armyView(s);
-    expect(view.squads.length).toBe(1);
+    expect(view.squads.length).toBeGreaterThanOrEqual(1);
     expect(view.total).toBeGreaterThan(1);
     expect(view.squads[0].leader).not.toBe('（缺班长）');
+    // 人够时一次编班就把三个班立满，不用反复点
+    const big = armyTown();
+    for (let i = 0; i < 30; i++) addImmigrant(big);
+    expect(muster(big).ok).toBe(true);
+    expect(armyView(big).squads.length).toBe(3);
+    expect(armyView(big).total).toBe(24);
     // 没有待业者了就编不动
     for (const p of Object.values(s.people)) if (p.org === 0) { p.org = 1; p.slot = 'x'; }
     expect(muster(s).ok).toBe(false);
@@ -83,6 +89,34 @@ describe('军备', () => {
     if (!again.ok) expect(again.why).toContain('休整');
     s.hours += 13;
     expect(runTrial(s).ok).toBe(true);
+  });
+
+  it('据点逐处解锁：没平过前一处不让打；首胜记入已清剿并给额外缴获', () => {
+    const s = armyTown();
+    muster(s);
+    s.res.sword = 10;
+    equipArmy(s);
+    // 一处没平过：后面所有据点的门槛都不够
+    const locked = runTrial(s, 'toll');
+    expect(locked.ok).toBe(false);
+    if (!locked.ok) expect(locked.why).toContain('先清剿');
+    // 山贼营地稳赢：首胜把据点记进取舍，并带回额外缴获
+    const r = runTrial(s, 'camp');
+    expect(r.ok).toBe(true);
+    expect(r.report?.won).toBe(true);
+    expect(r.report?.firstClear).toBe(true);
+    expect(s.army.cleared).toEqual(['camp']);
+    expect(r.report?.loot.some(l => l.id === 'cloth')).toBe(true);
+    // 第二遍不再算首胜，也不会重复记
+    s.hours += 13;
+    const again = runTrial(s, 'camp');
+    expect(again.ok).toBe(true);
+    expect(again.report?.firstClear).toBe(false);
+    expect(s.army.cleared).toEqual(['camp']);
+    // 平了营地，税卡的门槛就够了
+    s.hours += 13;
+    expect(armyView(s).sites.find(x => x.id === 'toll')?.open).toBe(true);
+    expect(armyView(s).sites.find(x => x.id === 'ferry')?.open).toBe(false);
   });
 
   it('没有兵就出不了征', () => {

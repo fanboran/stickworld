@@ -27,7 +27,7 @@ describe('搭把手', () => {
     const s = town();
     plenty(s);
     enqueue(s, 'shell', 'house', '', -1, 'left');
-    advance(s, 0.5); // 先让第一道环节付料开工
+    advance(s, 0.1); // 先让第一道环节付料开工（施工 5 倍速，半时已快做完备料）
     const ord = s.buildOrders[0];
     const before = ord.done;
     const r = lendHand(s);
@@ -42,14 +42,15 @@ describe('搭把手', () => {
     const s = town();
     plenty(s);
     enqueue(s, 'shell', 'house', '', -1, 'left');
-    advance(s, 0.5);
+    const ord = s.buildOrders[0];
+    // 只验搭把手自己的上限：把料一次付清，不推施工队，免得 5 倍速下整单先干完
+    for (const p of ord.phases) p.paid = true;
     const vol = total(s);
     let sum = 0;
     for (let i = 0; i < 40; i++) {
       const r = lendHand(s);
       if (!r.ok) break;
       sum += r.amount;
-      advance(s, 0.3); // 付下一道环节的料，好让帮手有活可干
     }
     expect(sum).toBeLessThanOrEqual(HELP_CAP * vol + 1e-6);
     expect(sum).toBeGreaterThan(HELP_CAP * vol - 1);

@@ -3,13 +3,10 @@
    一条＝一个座位，表序即优先级。 */
 
 import type { OrgTplId } from '../catalog/orgs';
-import type { SkillId } from '../catalog/skills';
 
 export interface Job {
   tpl: OrgTplId;
   slot: string;
-  /** 这个岗需要会这门手艺的人（缺省时按目录查：工序带手艺门槛的岗都算） */
-  art?: SkillId;
 }
 
 export const RECOMMENDED_JOBS: readonly Job[] = [

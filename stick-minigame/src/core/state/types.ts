@@ -2,7 +2,6 @@
    口径：id 一律数字，0 表示"无"；对象用 id 做键、另备一张顺序表保证遍历稳定（确定性）。 */
 
 import type { ItemId, WipId } from '../catalog/items';
-import type { SkillId } from '../catalog/skills';
 import type { BuildingId } from '../catalog/buildings';
 import type { OrgTplId } from '../catalog/orgs';
 
@@ -26,8 +25,6 @@ export interface Person {
   org: number;
   slot: string;
   attr: Record<AttrKey, number>;
-  /** 会的手艺——知识长在人身上 */
-  skills: SkillId[];
   gear: Gear;
   /** 伤病：剩余恢复时数 */
   injured: number;
@@ -136,7 +133,11 @@ export interface FeedItem {
 export interface ArmyState {
   /** 已动员的人员 */
   mobilized: number[];
-  /** 最近一场仗的战报（小游戏当前只有一处试炼）；没打过为 null */
+  /** 累计打赢的场数——兵营面板报"这支队伍打过几仗" */
+  wins?: number;
+  /** 已经第一次打下来的据点 id：据点按清剿过的处数逐处开放 */
+  cleared?: string[];
+  /** 最近一场仗的战报（打的是哪处看 ArmyLast.title）；没打过为 null */
   last?: ArmyLast | null;
   /** 队伍休整到哪个游戏时才能再出征（防止无成本刷战利品） */
   readyAt?: number;
@@ -162,7 +163,34 @@ export interface ArmyLast {
   ours: ArmyOutcome[];
   theirs: ArmyOutcome[];
   loot: { id: ItemId; name: string; amount: number }[];
+  /** 这一仗是这处据点的第一次胜利：额外缴获已并入 loot，界面据此多报一句 */
+  firstClear?: boolean;
   notes: string[];
+}
+
+/** 一张商会委托：要什么、给什么、几时前交 */
+export interface MarketOffer {
+  id: number;
+  want: ItemId;
+  n: number;
+  get: ItemId;
+  getN: number;
+  /** 到期时刻（游戏时）：过了就撤单 */
+  until: number;
+  /** 已接单（占一个承接位）——没接的单不能交 */
+  taken?: boolean;
+}
+
+/** 商会委托板：城外的商队递来的单子。接单要占承接位，交货从仓库现货里扣 */
+export interface MarketState {
+  offers: MarketOffer[];
+  /** 下一张单什么时候来 */
+  nextAt: number;
+  nextId: number;
+  /** 已交付的单数 */
+  done: number;
+  /** 到期没交的单数 */
+  missed: number;
 }
 
 /** 世界层（势力版图/节点/远征）自由结构——由 world 模块自己解释 */
@@ -242,6 +270,7 @@ export interface GameState {
   upgraded: boolean;
   feed: FeedItem[];
   army: ArmyState;
+  market: MarketState;
   world: WorldState;
   meta: MetaState;
 }

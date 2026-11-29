@@ -11,6 +11,7 @@ import type { GameState } from '../state/types';
 import { bus } from '../state/events';
 import { liveOrgs, resOf } from '../org/base';
 import { startStock } from '../state/newGame';
+import { SITES } from '../sim/army';
 
 export interface Milestone {
   id: string;
@@ -25,6 +26,19 @@ export interface Milestone {
 
 /** 引导篇的最后一张图章：走到它，"下一步"功成身退，换成"下一枚图章"指路 */
 export const GUIDE_LAST = 'first_sword';
+
+/** 逐处平定的图章：第一处山贼营地由 first_victory 代表，后面每处各占一枚。
+    怎么拿写的是上一处的名字——远征是一环扣一环的，不能靠反复刷同一处解锁。 */
+const SITE_STAMPS: Milestone[] = SITES.slice(1).map((site, i) => {
+  const prev = SITES[i];
+  return {
+    id: `site_${site.id}`,
+    title: `平定${site.name}`,
+    blurb: site.desc,
+    how: `先平${prev.name}，再带上更强的队伍打这里（${site.enemies} 人）`,
+    done: s => (s.army.cleared ?? []).includes(site.id),
+  };
+});
 
 /** 开局自带的建筑（不算"自己盖的"） */
 const PREBUILT: Partial<Record<BuildingId, number>> = { hall: 1, warehouse: 1 };
@@ -81,7 +95,12 @@ export const MILESTONES: readonly Milestone[] = [
   { id: 'sword_5', title: '武装起来', blurb: '锻造坊打出五把铁剑', how: '铁矿和木炭管够，锻造坊就不停锤', done: s => peak(s, 'sword') >= 5, progress: s => peakOf(s, 'sword') / 5 },
   { id: 'second_camp', title: '双林场', blurb: '两座伐木小屋同时出木', how: '木头不够用：再盖一座伐木小屋，在里面再成立一支伐木队', done: s => s.buildings.lumber_camp.length >= 2 },
   { id: 'first_army', title: '常备军成军', blurb: '兵营里有了第一支常备军', how: '攒下五十农作物、备两把铁剑，盖一座兵营，在里面成立常备军', done: s => hasOrgs(s, 'army') },
-  { id: 'first_victory', title: '第一场胜仗', blurb: '带着常备军打下第一处山贼营地', how: '在军备页编班、配装，点「出征试炼」打赢山贼', done: s => !!s.army.last?.won },
+  { id: 'first_victory', title: '第一场胜仗', blurb: '带着常备军打下第一处山贼营地', how: '在军备页编班、配装，点「出征」打赢山贼', done: s => !!s.army.last?.won },
+  ...SITE_STAMPS,
+  { id: 'all_sites', title: '六处皆平', blurb: '城外的匪患清了个遍', how: '从山贼营地一路打到铁矿山口，每处都平一遍', done: s => (s.army.cleared ?? []).length >= SITES.length },
+  { id: 'first_contract', title: '头一笔买卖', blurb: '交付了第一张商会委托', how: '在总览页接一张单，凑齐货再点交货', done: s => (s.market?.done ?? 0) >= 1 },
+  { id: 'contracts_10', title: '商路通了', blurb: '交付十张商会委托', how: '总览页的委托板一直有单来——接单、交货', done: s => (s.market?.done ?? 0) >= 10, progress: s => (s.market?.done ?? 0) / 10 },
+  { id: 'contracts_50', title: '老主顾', blurb: '交付五十张商会委托', how: '商队认你的货：接单交货，攒到五十张', done: s => (s.market?.done ?? 0) >= 50, progress: s => (s.market?.done ?? 0) / 50 },
   { id: 'pop_40', title: '人丁兴旺', blurb: '人口到了四十', how: MORE_HOUSES, done: s => population(s) >= 40, progress: s => population(s) / 40 },
   { id: 'town_15', title: '两条街', blurb: '城里有了十五座建筑', how: BUILD_MORE, done: s => ownBuildings(s) + 2 >= 15, progress: s => (ownBuildings(s) + 2) / 15 },
   { id: 'wood_shop', title: '木器坊开张', blurb: '长矛、木弓、木盾从这里出来', how: '盖一座木工房，在里面成立木器坊', done: s => hasOrgs(s, 'woodshop') },

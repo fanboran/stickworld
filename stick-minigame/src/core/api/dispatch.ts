@@ -7,6 +7,7 @@ import { orgCmd } from './org';
 import { buildCmd } from './build';
 import { policyCmd } from './policy';
 import { armyCmd } from './army';
+import { marketCmd } from './market';
 
 export function dispatch(s: GameState, cmd: Command): Result {
   switch (cmd.type) {
@@ -27,13 +28,16 @@ export function dispatch(s: GameState, cmd: Command): Result {
     case 'policy.intake':
     case 'policy.accepts':
     case 'train.set':
-    case 'research.topic':
       return policyCmd(s, cmd);
     case 'army.muster':
     case 'army.equip':
     case 'army.release':
     case 'army.trial':
       return armyCmd(s, cmd);
+    case 'market.take':
+    case 'market.drop':
+    case 'market.deliver':
+      return marketCmd(s, cmd);
     default:
       return fail(`未知指令：${String((cmd as Command).type)}`);
   }

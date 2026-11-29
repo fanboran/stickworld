@@ -3,7 +3,6 @@
 
 import { ITEMS, type Bill, type ItemId, type ItemCat } from '../catalog/items';
 import { BUILDINGS, type BuildingId } from '../catalog/buildings';
-import type { SkillId } from '../catalog/skills';
 import { ORGS, isSquadSlot, squadSlotName, type OrgTplId, type SlotDef } from '../catalog/orgs';
 import { EPS } from '../util/math';
 import type { AttrKey, BuildingInst, GameState, Org, Person } from '../state/types';
@@ -281,6 +280,3 @@ export function orgEquip(s: GameState, org: Org): Set<string> {
   return out;
 }
 
-export function membersHave(ps: readonly Person[], skill: SkillId): boolean {
-  return ps.some(p => p.skills.includes(skill));
-}

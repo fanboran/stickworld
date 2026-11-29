@@ -32,7 +32,6 @@ export function inkText(ctx: Ctx, str: string, cx: number, y: number, size: numb
 const SHORT: [RegExp, string][] = [
   [/^缺原料/, '缺原料'],
   [/^缺设备/, '缺设备'],
-  [/^缺手艺/, '缺手艺'],
   [/^料先让给施工/, '让料给施工'],
   [/^库存达标/, '歇线'],
   [/^卫星堆满/, '场地堆满'],

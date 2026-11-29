@@ -46,6 +46,8 @@ function open(handle: GameHandle, name: SheetName): void {
       shell.bridge.tab('personnel');
       break;
     case 'warehouse':
+      shell.bridge.tab('warehouse');
+      break;
     case 'overview':
       shell.bridge.tab('overview');
       break;

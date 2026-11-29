@@ -43,7 +43,11 @@ const OK_TEXT: Record<Act['kind'], string> = {
   install: '已排进施工队列',
   intake: '收货已打开',
   pullLead: '人手已调整',
+  armyMuster: '已编班',
+  armyEquip: '已配装',
+  armyTrial: '已出征',
   staff: '人已派上工',
+  staffAny: '人已派上工',
 };
 
 export class Game {

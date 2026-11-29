@@ -11,7 +11,7 @@ export function stallFocus(s: GameState, org: Org): Focus {
   const fix = stallFix(s, org);
   const orgFirst: Focus = { kind: 'org', id: org.id, first: true };
   if (!fix) return org.bldg ? { kind: 'building', ...org.bldg } : orgFirst;
-  if (fix.kind === 'staff' || fix.kind === 'skill') return orgFirst;
+  if (fix.kind === 'staff') return orgFirst;
   if (fix.kind === 'equip') return org.bldg ? { kind: 'building', ...org.bldg } : orgFirst;
   // 缺料：有产房就去看哪条线停了；没有就开建造菜单，把该盖的那座排最前
   const b = fix.item ? producerOf(fix.item) : undefined;

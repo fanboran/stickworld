@@ -1,8 +1,8 @@
 /* 施工计划——把"建一座 X"展开成带工种、工作量、料单与依赖的环节链（结构工作量制）。
-   环节定义在目录（PHASE_LIB/PHASE_FRAMED/FORM_PHASES），这里只负责按建筑形制与体量折算。 */
+   环节定义在目录（PHASE_LIB/FORM_PHASES），这里只负责按建筑形制与体量折算。 */
 
 import {
-  BUILDINGS, BUILDING_IDS, FORM_PHASES, PHASE_DEPS, PHASE_FRAMED, PHASE_LIB,
+  BUILDINGS, BUILDING_IDS, FORM_PHASES, PHASE_DEPS, PHASE_LIB,
   type BuildingId, type TradeId, unitOf,
 } from '../catalog/buildings';
 import type { Bill } from '../catalog/items';
@@ -30,12 +30,11 @@ export function planShell(b: BuildingId): PlanPhase[] {
   const out: PlanPhase[] = [];
   for (const id of FORM_PHASES[def.form]) {
     const lib = PHASE_LIB[id];
-    const framed = def.form === 'framed' ? PHASE_FRAMED[id] : undefined;
-    const cost = def.patch?.[id]?.cost ?? framed?.cost ?? lib.cost;
+    const cost = def.patch?.[id]?.cost ?? lib.cost;
     out.push({
       id,
       name: lib.name,
-      trade: framed?.trade ?? lib.trade,
+      trade: lib.trade,
       vol: lib.vol * unit,
       cost: { ...cost },
       deps: [...PHASE_DEPS[id]],

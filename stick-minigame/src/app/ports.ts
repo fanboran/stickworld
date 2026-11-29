@@ -40,6 +40,8 @@ export type SheetModel =
   | { kind: 'warehouse'; rows: WarehouseRow[] }
   | { kind: 'personnel'; rows: PersonRow[] }
   | { kind: 'army'; sheet: ArmyView }
+  /** 总览整页：委托板、图章与呈报（内容全在 HudModel 里） */
+  | { kind: 'overview' }
   /** 刚打完的一仗：战报压在所有东西上面 */
   | { kind: 'battle'; report: ArmyLast }
   | { kind: 'placeholder'; title: string; text: string }

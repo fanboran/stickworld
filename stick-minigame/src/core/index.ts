@@ -18,7 +18,7 @@ export {
 export {
   stallInfo, RESTING, HELD, QUIET, interiorCap, interiorUsed, interiorLayout, cityCells, stockTargetOf, stepAtTarget, hasInputs,
   reservedOf, heldForConstruction, freeOf,
-  stepReady, stepCanRun, artCovered, wipOf, WIP_CAP, tabUnlocked, hasDesigner, hasArmy, collectCrews,
+  stepReady, stepCanRun, wipOf, WIP_CAP, tabUnlocked, hasDesigner, hasArmy, collectCrews,
   intelInterval, staffingByTpl, militaryStaffed, ALL_PILES, stallFix, producerOf, rawOrgOf,
 } from './org/queries';
 export type { TabId, Crews, InteriorCell, StallFix } from './org/queries';
@@ -32,14 +32,16 @@ export {
 export { isMilitaryOrg, staffOnce } from './sim/hr';
 export { intakeOn } from './sim/notify';
 export { tick, advance, TICK_H } from './sim/tick';
-export { armyOf, squadsOf, armyView, muster, equipArmy, releaseArmy, runTrial } from './sim/army';
-export type { ArmyView, SquadView, SoldierView, TrialOutcome } from './sim/army';
+export { armyOf, squadsOf, armyView, muster, equipArmy, releaseArmy, runTrial, SITES } from './sim/army';
+export type { ArmyView, SquadView, SoldierView, SiteView, SiteDef, TrialOutcome } from './sim/army';
+export { BOARD, TAKEN_MAX, marketView, runMarket, takeOffer, dropOffer, deliverOffer } from './sim/market';
+export type { MarketView, MarketRow } from './sim/market';
 export { buildBlocked, planShell, planFloor, planInterior, planTotal, BUILDABLE } from './sim/plan';
 export { lendHand, handStatus, activePhases, HELP_SHARE, HELP_CAP } from './sim/construct';
 export type { HandStatus, HandOut } from './sim/construct';
 export { orderEta, etaText, aboutHours } from './sim/eta';
 export type { Eta } from './sim/eta';
-export { decodeGoal, encodeGoal, nextTopic } from './sim/learning';
+export { decodeGoal, encodeGoal } from './sim/learning';
 export { dispatch } from './api/dispatch';
 export { RECOMMENDED_JOBS, type Job } from './guide/jobs';
 export { Staffer } from './guide/staffing';

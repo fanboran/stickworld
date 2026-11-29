@@ -11,6 +11,7 @@ import { mountUi, Ui, type SafeInsets } from '@/ui/index';
 import { setIconCanvasFactory, setIconLoader, type IconCanvasFactory, type IconLoader } from '@/ui/draw/icons';
 import { drawBanner, drawOffline, drawSettings, type Banner } from './overlays';
 import { drawOrgPage, drawPersonnelPage, drawWarehousePage } from './pages';
+import { drawOverviewPage } from './overviewPage';
 import { drawSheet } from './sheets';
 import { drawHud, hintShowing } from './hud';
 import { newUiState, type UiState } from './state';
@@ -170,7 +171,7 @@ export class TownUi implements UiPort {
         this.offlineGone = this.time + 0.3;
       }
       if (this.offline && this.time > this.offlineGone) this.offline = null;
-      const target = sheet && sheet.kind !== 'org' && sheet.kind !== 'warehouse' && sheet.kind !== 'personnel' ? sheet : null;
+      const target = sheet && sheet.kind !== 'org' && sheet.kind !== 'warehouse' && sheet.kind !== 'personnel' && sheet.kind !== 'overview' ? sheet : null;
       if (target) {
         this.shown = target;
         this.sheetOpen = true;
@@ -185,6 +186,7 @@ export class TownUi implements UiPort {
     if (this.tab === 'org' && sheet?.kind === 'org') drawOrgPage(ui, model, sheet.orgs, br, area);
     else if (this.tab === 'warehouse' && sheet?.kind === 'warehouse') drawWarehousePage(ui, sheet.rows, area);
     else if (this.tab === 'personnel' && sheet?.kind === 'personnel') drawPersonnelPage(ui, sheet.rows, br, area);
+    else if (this.tab === 'overview' && sheet?.kind === 'overview') drawOverviewPage(ui, model, br, area);
     // 抽屉最高到提示行为止：顶栏、下一步、提示行露在外面，玩家对着"下一步"挑该盖什么
     const cap = ui.safe.y + ui.safe.h - area.y - SHEET_FRAME;
     if (this.shown) {

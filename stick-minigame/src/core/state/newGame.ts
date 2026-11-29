@@ -4,7 +4,6 @@
 import { ITEM_IDS, type ItemId } from '../catalog/items';
 import { BUILDINGS, BUILDING_IDS, type BuildingId } from '../catalog/buildings';
 import { TERRAIN, TERRAIN_IDS, pileKey } from '../catalog/terrain';
-import { START_SKILLS, type SkillId } from '../catalog/skills';
 import { DEFAULT_KNOBS, type AttrKey, type BuildingInst, type GameState } from './types';
 import { feed } from './feed';
 import { SAVE_VERSION } from './save';
@@ -47,6 +46,7 @@ export function newGame(seed: number): GameState {
     upgraded: false,
     feed: [],
     army: { mobilized: [] },
+    market: { offers: [], nextAt: 6, nextId: 1, done: 0, missed: 0 },
     world: {},
     meta: { stats: {}, stamps: {}, tutorial: { step: 0, done: false } },
   };
@@ -66,20 +66,20 @@ export function newGame(seed: number): GameState {
   const hall = addOrgRaw(s, 'hall', true);
   s.buildings.hall[0].org = hall.id;
   hall.bldg = { b: 'hall', idx: 0 };
-  const seat = (name: string, slot: string, attr: Record<AttrKey, number> | undefined, skills: SkillId[]): void => {
-    const p = newPerson(s, name, { attr, skills, founder: true });
+  const seat = (name: string, slot: string, attr?: Record<AttrKey, number>): void => {
+    const p = newPerson(s, name, { attr, founder: true });
     hall.slots[slot].persons.push(p.id);
     p.org = hall.id;
     p.slot = slot;
   };
   // 开创班底：市政厅六槽皆有人顶岗（市长/军事/行政/生产/运输/情报），余人待业。
   // 槽里先坐的是人，不是一人组织；生产局一类机构是之后在槽里构筑的升级。
-  seat('你', 'mayor', { str: 5, int: 6, agi: 5, cft: 5, cmd: 7 }, ['literacy']);
-  seat('动员官', 'military', { str: 6, int: 4, agi: 5, cft: 4, cmd: 6 }, []);
+  seat('你', 'mayor', { str: 5, int: 6, agi: 5, cft: 5, cmd: 7 });
+  seat('动员官', 'military', { str: 6, int: 4, agi: 5, cft: 4, cmd: 6 });
   for (const slot of ['admin', 'prod', 'transport', 'intel'] as const) {
-    seat('', slot, undefined, [...START_SKILLS]);
+    seat('', slot);
   }
-  for (let i = 0; i < START_POP - 6; i++) newPerson(s, '', { skills: [...START_SKILLS] });
+  for (let i = 0; i < START_POP - 6; i++) newPerson(s, '');
 
   feed(s, '十个人落脚林边', 'good');
   return s;

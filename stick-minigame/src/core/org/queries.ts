@@ -160,20 +160,8 @@ export function stepReady(s: GameState, org: Org, st: StepDef, equip?: Set<strin
   return true;
 }
 
-/** 有人会这道工序的手艺（工序岗在编的人，外加并入进来的增益岗） */
-export function artCovered(s: GameState, org: Org, st: StepDef): boolean {
-  if (!st.art) return true;
-  const idx = ORGS[org.tpl].steps?.indexOf(st) ?? -1;
-  const slotId = stepSlotId(org, idx);
-  const crew: Person[] = [...onDuty(s, org, slotId)];
-  for (const sl of ORGS[org.tpl].slots) {
-    if (sl.step !== undefined || sl.terrain || HELPER_STEP[sl.id] !== st.id) continue;
-    crew.push(...onDuty(s, org, sl.id));
-  }
-  return crew.some(p => p.skills.includes(st.art as NonNullable<typeof st.art>));
-}
-
-export const stepCanRun = (s: GameState, org: Org, st: StepDef): boolean => stepReady(s, org, st) && artCovered(s, org, st);
+/** 工序能不能转：设备、料、库容都到位（人只要在岗就干，不设个人手艺门槛） */
+export const stepCanRun = (s: GameState, org: Org, st: StepDef): boolean => stepReady(s, org, st);
 
 /** 产线歇着，但不是毛病：产出够用了就停，等下游来取 */
 export const RESTING = '库存达标·歇线';
@@ -196,10 +184,7 @@ export function stallInfo(s: GameState, org: Org): string[] {
     } else if (on.every(st => !equip.has(st.equip))) {
       out.push('缺设备');
     } else if (!on.some(st => stepReady(s, org, st, equip))) {
-      const noArt = on.filter(st => st.art && !artCovered(s, org, st));
-      if (noArt.length === on.length) {
-        out.push('缺手艺');
-      } else if (on.every(st => st.outCity && stepAtTarget(s, org, st))) {
+      if (on.every(st => st.outCity && stepAtTarget(s, org, st))) {
         out.push(RESTING);
       } else if (on.every(st => !!st.inCity && canPay(s, st.inCity))) {
         out.push(HELD);
@@ -219,9 +204,9 @@ export function stallInfo(s: GameState, org: Org): string[] {
   return out;
 }
 
-/** 停摆的解法：把"为什么停工"翻成该点哪儿——加人 / 补设备 / 扩产 / 换人或培训 */
+/** 停摆的解法：把"为什么停工"翻成该点哪儿——加人 / 补设备 / 扩产 */
 export interface StallFix {
-  kind: 'staff' | 'equip' | 'produce' | 'skill';
+  kind: 'staff' | 'equip' | 'produce';
   /** produce：缺的是哪样料 */
   item?: ItemId;
   /** equip：缺哪几件软装（建筑实例里的 id） */
@@ -237,9 +222,7 @@ export function stallFix(s: GameState, org: Org): StallFix | null {
   if (!on.length) return { kind: 'staff' };
   if (on.every(st => !equip.has(st.equip))) return { kind: 'equip', interior: [...new Set(on.map(st => st.equip))] };
   if (!on.some(st => stepReady(s, org, st, equip))) {
-    const noArt = on.filter(st => st.art && !artCovered(s, org, st));
-    if (noArt.length === on.length) return { kind: 'skill' };
-    // 停摆但不缺手艺：找出第一样不够的仓料，告诉玩家该扩哪条产线
+    // 停摆：找出第一样不够的仓料，告诉玩家该扩哪条产线
     for (const st of on) {
       for (const bill of [st.inCity, st.altCity]) {
         if (!bill) continue;

@@ -21,10 +21,11 @@ import { idlePeople } from '../org/people';
 import { QUIET, stallInfo } from '../org/queries';
 import { buildBlocked } from '../sim/plan';
 import { aboutHours, etaText, orderEta } from '../sim/eta';
+import { armyView, equipArmy, muster, runTrial, squadsOf } from '../sim/army';
 import { RECOMMENDED_JOBS } from './jobs';
 import { stallFocus } from './stall';
 import { PARENT } from './chain';
-import { Staffer } from './staffing';
+import { anySeatCommand, Staffer } from './staffing';
 
 export type Act =
   | { kind: 'ensureOrg'; tpl: OrgTplId }
@@ -32,7 +33,11 @@ export type Act =
   | { kind: 'install'; b: BuildingId; idx: number; item: string }
   | { kind: 'intake' }
   | { kind: 'pullLead'; org: number; slot: string }
-  | { kind: 'staff' };
+  | { kind: 'armyMuster' }
+  | { kind: 'armyEquip' }
+  | { kind: 'armyTrial' }
+  | { kind: 'staff' }
+  | { kind: 'staffAny' };
 
 export type Focus =
   | { kind: 'plot'; side: Side }
@@ -286,6 +291,149 @@ const STAGES: readonly Stage[] = [
     done: s => resOf(s, 'sword') >= 1,
     view: () => ({ text: '等铁剑', progress: null, act: null, blocked: '', focus: { kind: 'building', b: 'forge', idx: 0 } }),
   },
+  // ── 剑之后：建材线、军备、扩产，接着给下一步 ──
+  orgStage('kilnOrg', '木炭是冶炼的燃料', 'kiln_crew'),
+  buildStage('kiln', '炭窑', 'charcoal_kiln'),
+  installStage('kilnOven', '炭窑开火', 'charcoal_kiln', 'kiln'),
+  {
+    id: 'charcoal',
+    goal: '第一窑木炭',
+    done: s => resOf(s, 'charcoal') >= 1,
+    view: s => ({ text: `等木炭 ${Math.floor(resOf(s, 'charcoal'))}/1`, progress: null, act: null, blocked: '', focus: { kind: 'building', b: 'charcoal_kiln', idx: 0 } }),
+  },
+  orgStage('smelterOrg', '冶炼坊把矿炼成锭', 'smelter'),
+  buildStage('smelter', '冶炼坊', 'smelter'),
+  installStage('smelterFurnace', '冶炼炉点火', 'smelter', 'smelting_furnace'),
+  {
+    id: 'ingot',
+    goal: '第一块铁锭',
+    done: s => resOf(s, 'ingot') >= 1,
+    view: s => ({ text: `等铁锭 ${Math.floor(resOf(s, 'ingot'))}/1`, progress: null, act: null, blocked: '', focus: { kind: 'building', b: 'smelter', idx: 0 } }),
+  },
+  {
+    id: 'armyStock',
+    goal: '备下军资',
+    done: s => resOf(s, 'sword') >= 2 && resOf(s, 'crop') >= 50,
+    view: s => ({
+      text: `备军资 剑${Math.floor(resOf(s, 'sword'))}/2 · 粮${Math.floor(resOf(s, 'crop'))}/50`,
+      progress: Math.min(1, Math.min(resOf(s, 'sword') / 2, resOf(s, 'crop') / 50)),
+      act: null,
+      blocked: '',
+      focus: { kind: 'building', b: 'forge', idx: 0 },
+    }),
+  },
+  buildStage('barracks', '兵营', 'barracks'),
+  orgStage('armyOrg', '常备军成军', 'army'),
+  {
+    id: 'armyMuster',
+    goal: '编出第一班兵',
+    done: s => squadsOf(s).some(q => (q.slots.soldier?.persons.length ?? 0) > 0),
+    view: (s, drift) => {
+      // 编制要待业的人；床位满了先盖民居等移民，别让"编班"按钮空转
+      if (!idlePeople(s).length) {
+        const house = s.buildOrders.find(o => o.b === 'house' && o.kind === 'shell');
+        if (house) return { text: '盖民居·添兵', progress: orderProgress(house), eta: orderEtaText(s, house, drift), act: null, blocked: '', focus: orderFocus(house) };
+        const side = pickSide(s);
+        if (housingCap(s) - Object.keys(s.people).length <= 0 && !buildBlocked(s, 'shell', 'house')) {
+          return { text: '盖民居·添兵', progress: null, act: { kind: 'build', b: 'house', side }, blocked: '', focus: { kind: 'plot', side } };
+        }
+        return { text: '等移民', progress: null, act: null, blocked: '', focus: { kind: 'building', b: 'house', idx: Math.max(0, s.buildings.house.length - 1) } };
+      }
+      return { text: '编班', progress: null, act: { kind: 'armyMuster' }, blocked: '', focus: { kind: 'building', b: 'barracks', idx: 0 } };
+    },
+  },
+  {
+    id: 'armyEquip',
+    goal: '给兵配上武器',
+    // 打过仗后兵马会减员/带伤，装备数会回落；这一段只要求"第一次整装完成"，不能倒退
+    done: s => !!s.army.last || (() => {
+      const v = armyView(s);
+      return v.total > 0 && v.armed >= v.total;
+    })(),
+    view: () => ({ text: '配装', progress: null, act: { kind: 'armyEquip' }, blocked: '', focus: { kind: 'building', b: 'barracks', idx: 0 } }),
+  },
+  {
+    id: 'firstVictory',
+    goal: '打下第一处山贼营地',
+    // 引导只负责把第一仗打出去；输赢与再战是玩家的决策，别让自动引导反复送死
+    done: s => !!s.army.last,
+    view: s => {
+      const v = armyView(s);
+      if (v.rest > 0) return { text: `队伍休整 ${v.rest} 时`, progress: null, act: null, blocked: '', focus: { kind: 'building', b: 'barracks', idx: 0 } };
+      return { text: '出征试炼', progress: null, act: { kind: 'armyTrial' }, blocked: '', focus: { kind: 'building', b: 'barracks', idx: 0 } };
+    },
+  },
+  buildStage('woodshop', '木工房', 'woodshop'),
+  orgStage('woodshopOrg', '木器坊开张', 'woodshop'),
+  buildStage('weavery', '织坊', 'weavery'),
+  orgStage('weaverOrg', '织坊开张', 'weaver'),
+  buildStage('house6', '更多床位，更多移民', 'house', 6),
+  buildStage('house8', '更多床位，更多移民', 'house', 8),
+  {
+    // 长线管家：没有"最后一章"，城市一直有下一件该做的事——扩床位、补仓、编军、盖没盖过的作坊
+    id: 'steward',
+    goal: '把城继续做大',
+    done: () => false,
+    view: (s, drift) => {
+      const idle = idlePeople(s).length;
+      const cmd = new Staffer(RECOMMENDED_JOBS).step(s, 0);
+      if (cmd && idle > 0) return { text: `派工 ${idle}`, progress: null, act: { kind: 'staff' }, blocked: '', focus: null };
+      if (!cmd && idle > 0 && anySeatCommand(s)) return { text: `补岗 ${idle}`, progress: null, act: { kind: 'staffAny' }, blocked: '', focus: null };
+      const house = s.buildOrders.find(o => o.b === 'house' && o.kind === 'shell');
+      if (house) return { text: '盖民居', progress: orderProgress(house), eta: orderEtaText(s, house, drift), act: null, blocked: '', focus: orderFocus(house) };
+      // 一次只排一张单：长线管家不把施工队埋进几十张单里
+      const first = s.buildOrders[0];
+      if (first) return { text: `盖${BUILDINGS[first.b].name}·${currentPhase(first)}`, progress: orderProgress(first), eta: orderEtaText(s, first, drift), act: null, blocked: orderWaiting(first) ? '等料' : '', focus: orderFocus(first) };
+      if (housingCap(s) - Object.keys(s.people).length < 4) {
+        const side = pickSide(s);
+        return { text: '盖民居', progress: null, act: { kind: 'build', b: 'house', side }, blocked: '', focus: { kind: 'plot', side } };
+      }
+      // 仓容紧：先加仓库
+      if ((['basic', 'mat', 'prod'] as const).some(c => catRoom(s, c) < 40)) {
+        const side = pickSide(s);
+        if (!buildBlocked(s, 'shell', 'warehouse')) return { text: '盖仓库', progress: null, act: { kind: 'build', b: 'warehouse', side }, blocked: '', focus: { kind: 'plot', side } };
+      }
+      // 常备军：班不够就编，没武器就配，歇够了就打
+      if (orgsOfTpl(s, 'army').length) {
+        const v = armyView(s);
+        if (squadsOf(s).length < 3 && v.canMuster) return { text: '扩班', progress: null, act: { kind: 'armyMuster' }, blocked: '', focus: { kind: 'building', b: 'barracks', idx: 0 } };
+        // 伤兵不能配装：先让他们养伤，管家去干别的
+        if (v.total > v.armed && v.injured === 0 && v.canEquip) return { text: '配装', progress: null, act: { kind: 'armyEquip' }, blocked: '', focus: { kind: 'building', b: 'barracks', idx: 0 } };
+      }
+      // 没盖过的作坊/设施按序补；都齐了就继续扩民居
+      const nextB: BuildingId[] = ['pharmacy', 'woodshop', 'weavery', 'training_ground', 'office', 'lumber_camp', 'sawmill', 'forge', 'smelter', 'charcoal_kiln'];
+      for (const b of nextB) {
+        if (s.buildings[b].length) continue;
+        const why = buildBlocked(s, 'shell', b);
+        if (why) continue;
+        const side = pickSide(s);
+        return { text: `盖${BUILDINGS[b].name}`, progress: null, act: { kind: 'build', b, side }, blocked: '', focus: { kind: 'plot', side } };
+      }
+      // 城市饱和后按人口扩产：每 50 人加一座坊，产能跟着人口长
+      const want = 1 + Math.floor(Object.keys(s.people).length / 50);
+      for (const b of ['sawmill', 'forge', 'smelter', 'lumber_camp', 'warehouse'] as BuildingId[]) {
+        if (s.buildings[b].length >= want) continue;
+        const why = buildBlocked(s, 'shell', b);
+        if (why) continue;
+        const side = pickSide(s);
+        return { text: `盖${BUILDINGS[b].name}`, progress: null, act: { kind: 'build', b, side }, blocked: '', focus: { kind: 'plot', side } };
+      }
+      // 还有闲人：加一座产房把人吃进去（不设上限，按需扩）
+      if (idle >= 4) {
+        for (const b of ['sawmill', 'forge', 'smelter', 'lumber_camp', 'warehouse'] as BuildingId[]) {
+          const why = buildBlocked(s, 'shell', b);
+          if (why) continue;
+          const side = pickSide(s);
+          return { text: `盖${BUILDINGS[b].name}·扩产`, progress: null, act: { kind: 'build', b, side }, blocked: '', focus: { kind: 'plot', side } };
+        }
+      }
+      if (housingCap(s) - Object.keys(s.people).length < 4) {
+        const side = pickSide(s);
+        return { text: '盖民居', progress: null, act: { kind: 'build', b: 'house', side }, blocked: '', focus: { kind: 'plot', side } };
+      }
+      return { text: '城市在转', progress: null, act: null, blocked: '', focus: { kind: 'building', b: 'hall', idx: 0 } };
+    },
+  },
 ];
 
 /** 此刻该做的下一件事；一路走到第一把铁剑之后返回 null（之后看 tips）。
@@ -404,6 +552,16 @@ export function applyAct(s: GameState, act: Act, spare = 0): Result {
         if (!r.ok) return r;
       }
       return ok;
+    }
+    case 'armyMuster':
+      return muster(s);
+    case 'armyEquip':
+      return equipArmy(s);
+    case 'armyTrial':
+      return runTrial(s);
+    case 'staffAny': {
+      const cmd = anySeatCommand(s);
+      return cmd ? dispatch(s, cmd) : ok;
     }
     case 'staff': {
       const staffer = new Staffer(RECOMMENDED_JOBS);

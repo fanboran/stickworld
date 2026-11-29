@@ -13,6 +13,7 @@ import { runCraft } from './craft';
 import { runConstruct, runOrgTasks } from './construct';
 import { runHr } from './hr';
 import { runResearch, runTraining } from './learning';
+import { runMarket } from './market';
 
 /** 一拍的时长（时） */
 export const TICK_H = 0.1;
@@ -28,6 +29,7 @@ export function tick(s: GameState, dt: number): TickCtx {
   runGather(ctx);
   runHaul(ctx);
   runCraft(ctx);
+  runMarket(s);
   runConstruct(ctx);
   runOrgTasks(ctx);
   runHr(ctx);

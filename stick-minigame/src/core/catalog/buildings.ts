@@ -59,15 +59,7 @@ export const PHASE_DEPS: Record<PhaseId, PhaseId[]> = {
   plaster: ['walls'],
 };
 
-/** 架级环节换料：锯材梁、板墙、木瓦顶、厂制门窗铁件 */
-export const PHASE_FRAMED: Partial<Record<PhaseId, Partial<PhaseDef>>> = {
-  frame:      { cost: { log: 2, beam: 4 } },
-  rafters:    { cost: { beam: 2 } },
-  roof:       { vol: 6, cost: { shingle: 4 } },
-  walls:      { cost: { plank: 6 } },
-  openings:   { cost: { door: 1, window: 1, nail: 2 } },
-  floorwork:  { trade: 'carpenter', cost: { plank: 2 } },
-};
+
 
 /** 形制→环节集合 */
 export const FORM_PHASES: Record<Form, PhaseId[]> = {
@@ -133,7 +125,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     { id: 'kiln', name: '窑膛', cost: { log: 4, thatch: 2 }, work: 6, w: 2, unlock: '烧炭（木材×3→木炭）' },
     { id: 'kiln_hut', name: '守窑棚', cost: { log: 2, thatch: 2 }, work: 3, w: 1, effect: '烧炭的人有处歇脚守长班' },
     { id: 'coal_shed', name: '炭棚', cost: { plank: 3 }, work: 3, w: 1, effect: '贮炭防潮' } ] },
-  smelter:  { id: 'smelter', name: '冶炼坊', form: 'framed', floors: 3, desc: '大规模冶炼场：铁矿配木炭入炉，出铁锭', patch: { openings: { cost: { door: 1, window: 1, iron_ore: 2 } } }, interior: [
+  smelter:  { id: 'smelter', name: '冶炼坊', form: 'framed', floors: 3, desc: '大规模冶炼场：铁矿配木炭入炉，出铁锭', interior: [
     { id: 'smelting_furnace', name: '冶炼炉', cost: { iron_ore: 6, plank: 4 }, work: 12, w: 2, unlock: '冶炼（铁矿×2＋木炭→铁锭×2，需冶炼）' } ] },
   forge:    { id: 'forge', name: '锻造坊', form: 'framed', floors: 3, desc: '熔炼、锻打、淬火，开刃出铁剑，也打矛头、箭头、铁钉、铁板、甲片与铁盔', interior: [
     { id: 'furnace', name: '熔炉', cost: { lumber: 8, plank: 4, iron_ore: 2 }, work: 10, w: 2, unlock: '熔炼（铁矿＋木材→铁水）' },
@@ -161,13 +153,13 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   pharmacy: { id: 'pharmacy', name: '药剂坊', form: 'hut', floors: 3, desc: '农作物炮制、熬制成药水', interior: [
     { id: 'herb_knife', name: '切药刀', cost: { iron_ore: 1 }, work: 4, w: 1, unlock: '炮制（农作物→净药材）' },
     { id: 'brew_stove', name: '药炉', cost: { lumber: 8 }, work: 6, w: 2, unlock: '熬制（净药材→药水，需制药）' } ] },
-  training_ground: { id: 'training_ground', name: '训练场', form: 'framed', floors: 3, desc: '教官与受训编制的场地', patch: { openings: { cost: { door: 1, nail: 2, rope: 2 } } }, interior: [
+  training_ground: { id: 'training_ground', name: '训练场', form: 'framed', floors: 3, desc: '教官与受训编制的场地', interior: [
     { id: 'dummy', name: '木人桩', cost: { lumber: 6 }, work: 6, w: 1, unlock: '教官岗' },
     { id: 'range', name: '靶场', cost: { plank: 2, rope: 2 }, work: 5, w: 2, effect: '演武：受训编制在这儿攒训练进度' } ] },
   barracks: { id: 'barracks', name: '兵营', form: 'framed', floors: 3, desc: '常备军的营房；每多一座多养两个班', interior: [] },
   office:   { id: 'office', name: '办公楼', form: 'hut', floors: 3, desc: '人事与组织的办公场所', interior: [
     { id: 'cabinet', name: '档案柜', cost: { lumber: 5 }, work: 5, w: 2, unlock: '人事岗' } ] },
-  academy:  { id: 'academy', name: '书院', form: 'framed', floors: 3, desc: '研究与实验的场所', patch: { openings: { cost: { door: 1, nail: 2, rope: 2 } } }, interior: [
+  academy:  { id: 'academy', name: '书院', form: 'framed', floors: 3, desc: '研究与实验的场所', interior: [
     { id: 'bookshelf', name: '书架', cost: { plank: 4 }, work: 5, w: 2, unlock: '课题管理岗' },
     { id: 'lab_bench', name: '实验台', cost: { iron_ore: 2, plank: 2 }, work: 6, w: 2, unlock: '实验岗' } ] },
 };

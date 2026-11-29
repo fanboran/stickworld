@@ -16,8 +16,8 @@ import { TickCtx } from './ctx';
 import { makeOrder } from './plan';
 
 /** 施工节奏：早盘要看得见进度（增量游戏的第一座房子不该让人等一整个游戏日），
-    全工序 2 倍速；ETA 用同一个系数，浮条上的时间才不会和实际差一倍 */
-export const BUILD_PACE = 2;
+    全工序 5 倍速；ETA 用同一个系数，浮条上的时间才不会和实际差一倍 */
+export const BUILD_PACE = 5;
 
 /** 常备军每多一座兵营多养两个班 */
 export function growSquads(army: Org, n: number): void {

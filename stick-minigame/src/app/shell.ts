@@ -26,8 +26,8 @@ export interface Bridge {
   command(cmd: Command): Result;
   /** 搭把手：施工浮条上的按钮与街上工地都走这里；成了扬尘、轻震、敲一记，没成把原因弹出来 */
   help(): HandOut & { key: string; vol: number };
-  /** 出征试炼：无头打完，打开战报；没打成弹原因 */
-  armyTrial(): Result;
+  /** 出征一处据点（缺省表头那处）：无头打完，打开战报；没打成弹原因 */
+  armyTrial(site?: string): Result;
   /** 打开建造菜单（不动镜头） */
   buildMenu(): void;
   /** 删档重开 */
@@ -55,7 +55,6 @@ const DONE_TEXT: Partial<Record<Command['type'], string>> = {
   'slot.pull': '已撤下',
   'person.pull': '已撤下',
   'train.set': '训练目标已定',
-  'research.topic': '研究课题已定',
   'army.muster': '编进常备军了',
   'army.equip': '从仓库配了装',
   'army.release': '兵已复员回城',
@@ -122,8 +121,8 @@ export class Shell {
         else if (r.why) this.parts.game.toast(r.why, 'bad');
         return r;
       },
-      armyTrial: () => {
-        const r = runTrial(this.parts.game.s);
+      armyTrial: (site?: string) => {
+        const r = runTrial(this.parts.game.s, site);
         if (r.ok && r.report) {
           this.sheet = { kind: 'battle', report: r.report };
           this.parts.platform.vibrate(r.report.won ? 40 : 20);
@@ -270,6 +269,7 @@ export class Shell {
     else if (id === 'personnel') this.sheet = { kind: 'personnel', rows: personnelRows(s) };
     else if (id === 'warehouse') this.sheet = { kind: 'warehouse', rows: warehouseRows(s) };
     else if (id === 'army') this.sheet = { kind: 'army', sheet: armyView(s) };
+    else if (id === 'overview') this.sheet = { kind: 'overview' };
     else this.sheet = { kind: 'placeholder', title: TAB_NAME[id], text: '这一页还在施工队手里，下一版见。' };
   }
 

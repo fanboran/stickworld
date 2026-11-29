@@ -30,7 +30,8 @@ describe('开局引导：照着"下一步"点', () => {
     );
     expect(resOf(s, 'sword')).toBeGreaterThanOrEqual(1);
     expect(sanityCheck(s)).toEqual([]);
-    expect(advise(s)).toBeNull();
+    // 剑之后还有建材线、军备与扩产：下一步不该在这里断掉
+    expect(advise(s)).not.toBeNull();
   });
 
   it('成立链：子组织挂在哪条上级链上', () => {

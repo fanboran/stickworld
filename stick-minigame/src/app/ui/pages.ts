@@ -93,7 +93,12 @@ export function orgHead(ui: Ui, o: OrgCard, r: Rect, br: Bridge): void {
   }
 }
 
-/** 一张组织卡：卡头＋全部槽位＋卡住的原因。返回这一张卡画完后写到哪 */
+function nextPanelValue(p: { value: string; options: string[] }): string {
+  const i = p.options.indexOf(p.value);
+  return p.options[(i + 1) % Math.max(1, p.options.length)] || p.value;
+}
+
+/** 一张组织卡：卡头＋全部槽位＋运行策略＋卡住的原因。返回这一张卡画完后写到哪 */
 export function orgCard(ui: Ui, o: OrgCard, br: Bridge, y: number, w: number, gap: number): number {
   let cy = y;
   orgHead(ui, o, { x: 0, y: cy, w, h: 54 }, br);
@@ -120,6 +125,20 @@ export function orgCard(ui: Ui, o: OrgCard, br: Bridge, y: number, w: number, ga
         if (clicked) br.act({ kind: 'ensureOrg', tpl: kid });
       }
     }
+  }
+  // 运行策略：库存目标、运输计划、兵役制度……每点一下换一项，是本作主要的"调参"决策
+  for (const p of o.panels) {
+    const r: Rect = { x: 0, y: cy, w, h: 42 };
+    const clicked = ui.row(`set.${o.id}.${p.key}`, r, {
+      title: p.label,
+      sub: '',
+      value: p.value,
+      tone: 'plain',
+      chevron: true,
+      hint: p.hint,
+    });
+    cy += 42 + 2;
+    if (clicked) br.command({ type: 'org.setting', org: o.id, key: p.key, value: nextPanelValue(p) });
   }
   for (const text of o.stalls) {
     ui.label({ x: 14, y: cy, w: w - 14, h: 22 }, text, { size: 13, color: COLOR.warn, maxLines: 1 });
@@ -203,8 +222,7 @@ export function drawPersonnelPage(ui: Ui, rows: PersonRow[], br: Bridge, area: R
     const r = f.row(52);
     const hurt = p.injured > 0 ? `伤 ${p.injured} 时` : '';
     const where = p.idle ? '' : `${p.orgName}·${p.slotName}`;
-    const skills = p.skills.join('、');
-    const sub = [where, p.leader ? hurt : '', skills].filter(Boolean).join(' · ');
+    const sub = [where, hurt].filter(Boolean).join(' · ');
     const clicked = ui.row(`pr.${p.id}`, r, {
       title: p.name,
       sub,

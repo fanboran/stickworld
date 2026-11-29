@@ -51,7 +51,7 @@ describe('核心：开局', () => {
 
 describe('核心：确定性', () => {
   const snapshot = (s: GameState): string =>
-    JSON.stringify(Object.values(s.people).map(p => [p.name, p.attr, p.skills]));
+    JSON.stringify(Object.values(s.people).map(p => [p.name, p.attr]));
 
   it('同 seed 同人：档案逐位相同，异 seed 不同', () => {
     expect(snapshot(newGame(7))).toBe(snapshot(newGame(7)));

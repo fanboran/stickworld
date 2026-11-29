@@ -171,7 +171,6 @@ export interface WarehouseRow {
 export interface PersonCard {
   id: number;
   name: string;
-  skills: string[];
   injured: number;
   attr: Record<AttrKey, number>;
   /** 待业 */
@@ -204,8 +203,6 @@ export interface PersonRow {
   orgId: number;
   /** 顶的是主管岗（该组织的主官） */
   leader: boolean;
-  /** 技能名（展示用，不含基础行为） */
-  skills: string[];
   /** 伤（时）；0＝没伤 */
   injured: number;
   /** 待业 */
@@ -226,6 +223,8 @@ export interface OrgCard {
   slots: SlotRow[];
   /** 卡住的原因；空数组＝正常 */
   stalls: string[];
+  /** 这个组织的运行策略：库存目标、运输计划、兵役制度……点一下换下一项 */
+  panels: { key: string; label: string; value: string; options: string[]; hint: string }[];
   /** 下辖组织的汇总（不含自己）——父组织的功能是子槽功能的并集，卡头报整摊 */
   sub: { orgs: number; on: number; need: number; stalled: number };
   /** 这条线产什么（自己＋下辖的工序仓产出与采集地形产出）——组织页上看一眼就知道这条线通向哪 */
@@ -335,6 +334,8 @@ export interface HudModel {
   canStaff: boolean;
   /** 里程碑图章：全部里程碑与各自达成的时刻（没达成为 null） */
   stamps: Stamp[];
+  /** 商会委托板：总览页的"接哪单、交哪单" */
+  market: import('../core/sim/market').MarketView;
 }
 
 export interface Stamp {

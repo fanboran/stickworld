@@ -167,12 +167,33 @@ function armyBody(ui: Ui, a: ArmyView, br: Bridge, body: Rect, paint: boolean): 
     if (ui.button('army.equip', { x: rb.x + w + 6, y: rb.y, w, h: rb.h }, '配装', { kind: 'normal', glyph: 'check', size: 14, disabled: !a.canEquip, reason: '没兵器' })) br.command({ type: 'army.equip' });
     if (ui.button('army.release', { x: rb.x + (w + 6) * 2, y: rb.y, w, h: rb.h }, '复员', { kind: 'danger', size: 14, disabled: !a.total, reason: '班里没人' })) br.command({ type: 'army.release' });
   }
-  const re = f.row(58);
-  if (paint) {
-    if (ui.button('army.trial', re, '出征试炼 · 山贼营地（4 人）', { kind: 'primary', glyph: 'flag', size: 15, disabled: !a.canTrial, reason: a.rest > 0 ? `休整 ${a.rest} 时` : '没人能上阵' })) br.armyTrial();
+  // 远征据点：一处处往下打。门槛按"已清剿过的不同据点"算——刷同一处不会解锁下一处
+  section(ui, f, '出征', a.rest > 0 ? `休整 ${a.rest} 时` : `${a.wins} 胜`, paint);
+  for (const site of a.sites) {
+    const r = f.row(58);
+    if (!paint) continue;
+    const bw = 66;
+    ui.row(`army.site.${site.id}`, { x: r.x, y: r.y, w: r.w - bw - 8, h: r.h }, {
+      title: site.open ? site.name : `${site.name} · 未开`,
+      sub: site.open ? site.desc : `先清剿 ${site.need} 处不同的据点`,
+      value: site.cleared ? '已平' : site.open ? `${site.enemies} 人` : '',
+      tone: site.cleared ? 'success' : site.open ? 'plain' : 'dim',
+      static: true,
+    });
+    if (
+      ui.button(`army.go.${site.id}`, { x: r.x + r.w - bw, y: r.y + 10, w: bw, h: r.h - 20 }, site.open ? '出征' : '未开', {
+        kind: site.cleared ? 'normal' : 'primary',
+        glyph: site.open ? 'flag' : undefined,
+        size: 14,
+        disabled: !site.canGo,
+        reason: site.why || '没人能上阵',
+      })
+    ) {
+      br.armyTrial(site.id);
+    }
+    const rl = f.row(20);
+    ui.label(rl, `缴获 ${site.loot}${site.first ? `　首胜 ${site.first}` : ''}`, { size: 12, color: COLOR.textDim, maxLines: 1 });
   }
-  const rn = f.row(20);
-  if (paint) ui.label(rn, '山贼：四个拿农具的匪兵；打赢有铁、粮与一把剑', { size: 12, color: COLOR.textDim, maxLines: 1 });
   for (const q of a.squads) {
     section(ui, f, q.name, `班长 ${q.leader}`, paint);
     for (const p of q.soldiers) {
@@ -225,7 +246,7 @@ function battleBody(ui: Ui, rep: ArmyLast, br: Bridge, body: Rect, paint: boolea
   const enemyFled = rep.theirs.filter(o => o.outcome !== 'dead').length;
   section(ui, f, '敌方', `歼敌 ${enemyDead.length} 人${enemyFled ? ` · 逃 ${enemyFled}` : ''}`, paint);
   if (rep.loot.length) {
-    section(ui, f, '战利品', '已入库', paint);
+    section(ui, f, '战利品', rep.firstClear ? '首次打下 · 额外缴获' : '已入库', paint);
     for (const l of rep.loot) {
       const r = f.row(40);
       if (paint) {

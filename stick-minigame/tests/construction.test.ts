@@ -42,7 +42,7 @@ describe('核心：施工优先', () => {
     expect(hasInputs(s, mill, step('saw'))).toBe(true);
     enqueue(s, 'shell', 'smelter', '', -1, 'right');
     const reserved = reservedOf(s);
-    expect(reserved.log).toBe(4);
+    expect(reserved.log).toBe(14);
     // 锯解把原木变木材，冶炼坊不要木材——它得给地基让出原木
     expect(hasInputs(s, mill, step('saw'))).toBe(false);
     expect(heldForConstruction(s, mill, step('saw'))).toEqual(reserved);

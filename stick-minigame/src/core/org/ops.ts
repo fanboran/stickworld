@@ -5,14 +5,13 @@
 import { ORGS, ORG_COST, isSquadSlot, type OrgTplId, type SlotDef } from '../catalog/orgs';
 import { orgPanelsOf } from '../catalog/panels';
 import { BUILDINGS, type BuildingId } from '../catalog/buildings';
-import { SKILLS, type SkillId } from '../catalog/skills';
 import type { AttrKey, FeedCls, GameState, Org, Person } from '../state/types';
 import { feed } from '../state/feed';
 import { bus } from '../state/events';
 import { fail, ok, type Result } from '../util/result';
 import { idlePeople, personById } from './people';
 import {
-  allMembers, canPay, lacking, leadSlotId, liveOrgs, membersOf, orgSlotDef, pay, warehouseCount,
+  canPay, lacking, leadSlotId, liveOrgs, membersOf, orgSlotDef, pay, warehouseCount,
 } from './base';
 
 /** 筹建所需时数（一个人跑腿） */
@@ -96,13 +95,10 @@ export function putPerson(s: GameState, org: Org, slotId: string, pid: number, q
   return ok;
 }
 
-/** 适配分：手艺多的优先，采集岗看力气、其余看工艺；要手艺的工序岗，会这门手艺的压倒性优先 */
-function fitScore(p: Person, def: SlotDef, org: Org): number {
+/** 适配分：采集岗看力气、其余看工艺——人本身没有个人手艺门槛 */
+function fitScore(p: Person, def: SlotDef): number {
   const key: AttrKey = def.terrain ? 'str' : 'cft';
-  let sc = p.skills.length * 2 + p.attr[key] / 10;
-  const step = def.step !== undefined ? ORGS[org.tpl].steps?.[def.step] : undefined;
-  if (step?.art && p.skills.includes(step.art)) sc += 100;
-  return sc;
+  return p.attr[key] / 10;
 }
 
 /** 一键派人：从待业者里挑最合适的放进槽 */
@@ -121,7 +117,7 @@ export function putBest(s: GameState, org: Org, slotId: string): Result {
   for (const pid of idle) {
     const p = personById(s, pid);
     if (!p) continue;
-    const sc = fitScore(p, def, org);
+    const sc = fitScore(p, def);
     if (sc > bestScore) {
       bestScore = sc;
       best = pid;
@@ -185,9 +181,6 @@ export function createBlocked(s: GameState, hostOrg: Org, slotId: string, tpl: O
   // 建筑不是建组织的前置：组织可以无建筑在市政厅/上级槽里成立并基础运转；
   // 需要设备/场地的工序等建筑配齐后再开（无建筑 = 空转，不拒绝建立，见 01 §2.5）。
   const cost = ORG_COST[tpl];
-  if (cost?.prereqSkill && !allMembers(s).some(p => p.skills.includes(cost.prereqSkill as SkillId))) {
-    return `明面前提：城里得有人会「${SKILLS[cost.prereqSkill].name}」`;
-  }
   if (cost?.res && !canPay(s, cost.res)) return `缺少：${lacking(s, cost.res).join(' ')}`;
   return null;
 }

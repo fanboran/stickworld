@@ -5,7 +5,7 @@
 import { BUILDINGS, BUILDING_IDS, type BuildingId } from '../core/catalog/buildings';
 import { ITEMS, ITEM_IDS, type ItemId } from '../core/catalog/items';
 import { ORGS, ORG_TPL_IDS, type OrgTplId } from '../core/catalog/orgs';
-import { SKILLS } from '../core/catalog/skills';
+import { orgPanelsOf } from '../core/catalog/panels';
 import { planTotal, buildBlocked } from '../core/sim/plan';
 import { etaText, orderEta } from '../core/sim/eta';
 import { handStatus } from '../core/sim/construct';
@@ -19,8 +19,9 @@ import { RECOMMENDED_JOBS } from '../core/guide/jobs';
 import { Staffer } from '../core/guide/staffing';
 import { collectCrews, hallSlotStaffed, stallFix, stallInfo, tabUnlocked, type TabId } from '../core/org/queries';
 import { orgRollup } from '../core/org/rollup';
+import { marketView } from '../core/sim/market';
 import type { Side } from '../core/api/types';
-import type { AttrKey, GameState, Org, Person } from '../core/state/types';
+import type { AttrKey, GameState, Org } from '../core/state/types';
 import type { BuildingSheet, BuildCard, BuildCrew, FoundOption, HudModel, OrgCard, PersonCard, PersonRow, SlotRow, TabChip, WarehouseRow } from './contracts';
 import { orderPhase, orderProgress, orderWaiting } from './spots';
 
@@ -69,7 +70,6 @@ const card = (s: GameState, pid: number): PersonCard | null => {
   return {
     id: p.id,
     name: p.name || '村民',
-    skills: p.skills.map(k => k),
     injured: p.injured,
     attr: { ...p.attr },
     idle: p.org === 0,
@@ -106,6 +106,13 @@ const orgCard = (s: GameState, org: Org): OrgCard => {
       }];
     }),
     stalls: stallInfo(s, org),
+    panels: orgPanelsOf(org.tpl).map(p => ({
+      key: p.key,
+      label: p.label,
+      value: String(org.settings[p.key] ?? p.choices[0]?.name ?? ''),
+      options: p.choices.map(c => c.name),
+      hint: `${p.label}：${p.choices.map(c => `${c.name}（${c.tip}）`).join('；')}。点一下换下一项。`,
+    })),
     sub: { orgs: roll.orgs, on: roll.on, need: roll.need, stalled: roll.stalled },
     outputs: roll.outputs,
   };
@@ -145,9 +152,12 @@ export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
   const headEta = order ? orderEta(s, o => o === order, drift) : null;
   const hand = order ? handStatus(s) : null;
   const warnTips = tips(s).filter(t => t.cls === 'warn').length;
+  const market = marketView(s);
+  // 总览角标：警告类提示 + 委托板上还没接的单（接了又交不出的不算"待办"）
+  const deals = market.rows.filter(r => !r.taken).length;
   const tabs: TabChip[] = TABS.map(t => {
     const unlocked = tabUnlocked(s, t.id);
-    return { id: t.id, name: t.name, unlocked, why: unlocked ? '' : t.why, badge: t.id === 'overview' && warnTips ? warnTips : 0 };
+    return { id: t.id, name: t.name, unlocked, why: unlocked ? '' : t.why, badge: t.id === 'overview' ? warnTips + deals : 0 };
   });
   return {
     resources: resources.map(c => ({ ...c, icon: ITEMS[c.id].icon, src: ITEMS[c.id].src })),
@@ -177,6 +187,7 @@ export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
     hours: s.hours,
     canStaff: new Staffer(RECOMMENDED_JOBS).step(s, advisorSpare(s)) !== null,
     stamps: milestoneList(s),
+    market,
   };
 }
 
@@ -328,7 +339,6 @@ export function warehouseRows(s: GameState): WarehouseRow[] {
 /** 人员页：先按组织/槽位顺序列出在岗的人（含下辖机构），再列待业。
     槽里坐的是人还是机构一目了然：人挂在自己那个槽上，不是"一个人的组织"。 */
 export function personnelRows(s: GameState): PersonRow[] {
-  const skillNames = (p: Person): string[] => p.skills.map(k => SKILLS[k]?.name ?? k);
   const out: PersonRow[] = [];
   for (const org of liveOrgs(s)) {
     for (const slotId of slotOrder(org)) {
@@ -345,7 +355,6 @@ export function personnelRows(s: GameState): PersonRow[] {
           slotName: def.name,
           orgId: org.id,
           leader: leadSlotId(org) === slotId,
-          skills: skillNames(p),
           injured: p.injured,
           idle: false,
         });
@@ -361,7 +370,6 @@ export function personnelRows(s: GameState): PersonRow[] {
       slotName: '',
       orgId: 0,
       leader: false,
-      skills: skillNames(p),
       injured: p.injured,
       idle: true,
     });

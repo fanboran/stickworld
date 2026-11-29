@@ -160,7 +160,7 @@ describe('城镇场景', () => {
   });
 
   it('工地头顶的进度条单独可点（搭把手），脚手架本身还是开建筑面板', () => {
-    const { town, scene, view } = open(40, WARM);
+    const { town, scene, view } = open(20, WARM);
     const b = view.buildings.find(x => x.build) ?? view.buildings[0];
     if (!b.build) {
       b.build = { progress: 0.35, phase: '立架', waiting: false };

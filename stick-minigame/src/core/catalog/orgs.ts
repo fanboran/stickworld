@@ -6,7 +6,6 @@
 
 import type { Bill, WipId } from './items';
 import type { BuildingId } from './buildings';
-import type { SkillId } from './skills';
 import type { TerrainId } from './terrain';
 
 export type SlotKind = 'must' | 'semi' | 'gain';
@@ -51,8 +50,6 @@ export interface StepDef {
   altCity?: Bill;
   /** 产出入仓库 */
   outCity?: Bill;
-  /** 末道手艺门槛（裁决27）：细活要会艺者把关，粗工序人人可上 */
-  art?: SkillId;
 }
 
 export type OrgTplId =
@@ -90,10 +87,10 @@ const stepSlots = (steps: readonly StepDef[], leadId: string): SlotDef[] =>
 const SAW_STEPS: readonly StepDef[] = [
   { id: 'saw', name: '锯解', equip: 'saw_horse', inCity: { log: 1 }, outCity: { lumber: 1 } },
   { id: 'beam', name: '制梁', equip: 'beam_bench', inCity: { log: 1 }, outCity: { beam: 1 } },
-  { id: 'shingle', name: '制瓦', equip: 'shingle_knife', inCity: { plank: 1 }, outCity: { shingle: 1 }, art: 'carpentry' },
-  { id: 'plane', name: '刨光', equip: 'planer', inCity: { lumber: 1 }, outCity: { plank: 1 }, art: 'carpentry' },
-  { id: 'door', name: '制门', equip: 'door_bench', inCity: { plank: 2 }, outCity: { door: 1 }, art: 'carpentry' },
-  { id: 'window', name: '制窗', equip: 'window_bench', inCity: { plank: 1 }, outCity: { window: 1 }, art: 'carpentry' },
+  { id: 'shingle', name: '制瓦', equip: 'shingle_knife', inCity: { plank: 1 }, outCity: { shingle: 1 } },
+  { id: 'plane', name: '刨光', equip: 'planer', inCity: { lumber: 1 }, outCity: { plank: 1 } },
+  { id: 'door', name: '制门', equip: 'door_bench', inCity: { plank: 2 }, outCity: { door: 1 } },
+  { id: 'window', name: '制窗', equip: 'window_bench', inCity: { plank: 1 }, outCity: { window: 1 } },
 ];
 
 /* 锻造坊工序链：熔炼→锻打→淬火 之后分岔出七种成品；半成品为厂内物品不可离厂 */
@@ -101,41 +98,41 @@ const FORGE_STEPS: readonly StepDef[] = [
   { id: 'melt', name: '熔炼', equip: 'furnace', inCity: { iron_ore: 1, lumber: 1 }, wip: 'molten' },
   { id: 'punch', name: '锻打', equip: 'anvil', wipIn: 'molten', altCity: { ingot: 1 }, wip: 'billet' },
   { id: 'quench', name: '淬火', equip: 'quench_tub', wipIn: 'billet', wip: 'quenched' },
-  { id: 'sharpen', name: '开刃', equip: 'whetstone', wipIn: 'quenched', outCity: { sword: 1 }, art: 'smithing' },
-  { id: 'nail', name: '制钉', equip: 'nail_die', inCity: { ingot: 1 }, outCity: { nail: 4 }, art: 'smithing' },
-  { id: 'roll', name: '轧板', equip: 'roller', inCity: { ingot: 1 }, outCity: { plate: 1 }, art: 'smithing' },
-  { id: 'cast_spear', name: '铸锋', equip: 'spear_mold', wipIn: 'quenched', outCity: { spearhead: 1 }, art: 'smithing' },
-  { id: 'arrow_head', name: '制箭头', equip: 'arrow_die', inCity: { ingot: 1 }, outCity: { arrowhead: 6 }, art: 'smithing' },
-  { id: 'helm', name: '冲盔', equip: 'helm_stake', inCity: { plate: 1 }, outCity: { helm: 1 }, art: 'smithing' },
-  { id: 'scale', name: '裁片', equip: 'scale_anvil', inCity: { plate: 1 }, outCity: { scale: 3 }, art: 'smithing' },
+  { id: 'sharpen', name: '开刃', equip: 'whetstone', wipIn: 'quenched', outCity: { sword: 1 } },
+  { id: 'nail', name: '制钉', equip: 'nail_die', inCity: { ingot: 1 }, outCity: { nail: 4 } },
+  { id: 'roll', name: '轧板', equip: 'roller', inCity: { ingot: 1 }, outCity: { plate: 1 } },
+  { id: 'cast_spear', name: '铸锋', equip: 'spear_mold', wipIn: 'quenched', outCity: { spearhead: 1 } },
+  { id: 'arrow_head', name: '制箭头', equip: 'arrow_die', inCity: { ingot: 1 }, outCity: { arrowhead: 6 } },
+  { id: 'helm', name: '冲盔', equip: 'helm_stake', inCity: { plate: 1 }, outCity: { helm: 1 } },
+  { id: 'scale', name: '裁片', equip: 'scale_anvil', inCity: { plate: 1 }, outCity: { scale: 3 } },
 ];
 
 const PHARMACY_STEPS: readonly StepDef[] = [
   { id: 'prep', name: '炮制', equip: 'herb_knife', inCity: { crop: 1 }, wip: 'herb' },
-  { id: 'brew', name: '熬制', equip: 'brew_stove', wipIn: 'herb', outCity: { potion: 1 }, art: 'alchemy' },
+  { id: 'brew', name: '熬制', equip: 'brew_stove', wipIn: 'herb', outCity: { potion: 1 } },
 ];
 
 const WOODSHOP_STEPS: readonly StepDef[] = [
   { id: 'prep', name: '备料', equip: 'workbench', inCity: { plank: 2, ingot: 1 }, wip: 'cart_parts' },
   { id: 'rope', name: '搓绳', equip: 'rope_rack', inCity: { crop: 2 }, outCity: { rope: 1 } },
-  { id: 'assemble', name: '装配', equip: 'assembly_rack', wipIn: 'cart_parts', outCity: { cart: 1 }, art: 'carpentry' },
+  { id: 'assemble', name: '装配', equip: 'assembly_rack', wipIn: 'cart_parts', outCity: { cart: 1 } },
   { id: 'shaft', name: '车杆', equip: 'lathe', inCity: { lumber: 1 }, outCity: { pole: 1 } },
-  { id: 'bow', name: '制弓', equip: 'bow_bench', inCity: { lumber: 1, rope: 1 }, outCity: { bow: 1 }, art: 'carpentry' },
+  { id: 'bow', name: '制弓', equip: 'bow_bench', inCity: { lumber: 1, rope: 1 }, outCity: { bow: 1 } },
   { id: 'spear', name: '装矛', equip: 'assembly_rack', inCity: { pole: 1, spearhead: 1 }, outCity: { spear: 1 } },
-  { id: 'shield', name: '拼盾', equip: 'assembly_rack', inCity: { plank: 2, rope: 1 }, outCity: { shield: 1 }, art: 'carpentry' },
-  { id: 'arrows', name: '制箭', equip: 'arrow_bench', inCity: { pole: 1, arrowhead: 6 }, outCity: { arrow: 6 }, art: 'carpentry' },
+  { id: 'shield', name: '拼盾', equip: 'assembly_rack', inCity: { plank: 2, rope: 1 }, outCity: { shield: 1 } },
+  { id: 'arrows', name: '制箭', equip: 'arrow_bench', inCity: { pole: 1, arrowhead: 6 }, outCity: { arrow: 6 } },
 ];
 
 // 一炉炭炼双份矿——块炼炉批次配比（裁决53）
 const SMELTER_STEPS: readonly StepDef[] = [
-  { id: 'smelt', name: '冶炼', equip: 'smelting_furnace', inCity: { iron_ore: 2, charcoal: 1 }, outCity: { ingot: 2 }, art: 'smelting' },
+  { id: 'smelt', name: '冶炼', equip: 'smelting_furnace', inCity: { iron_ore: 2, charcoal: 1 }, outCity: { ingot: 2 } },
 ];
 
 const WEAVE_STEPS: readonly StepDef[] = [
   { id: 'spin', name: '纺线', equip: 'spinning_wheel', inCity: { crop: 2 }, outCity: { thread: 1 } },
   { id: 'weave', name: '织布', equip: 'loom', inCity: { thread: 3 }, outCity: { cloth: 1 } },
-  { id: 'sew', name: '缝甲', equip: 'tailor_table', inCity: { cloth: 2, rope: 1 }, outCity: { padded_armor: 1 }, art: 'tailoring' },
-  { id: 'lace', name: '缀甲', equip: 'tailor_table', inCity: { scale: 3, cloth: 1, rope: 1 }, outCity: { lamellar: 1 }, art: 'tailoring' },
+  { id: 'sew', name: '缝甲', equip: 'tailor_table', inCity: { cloth: 2, rope: 1 }, outCity: { padded_armor: 1 } },
+  { id: 'lace', name: '缀甲', equip: 'tailor_table', inCity: { scale: 3, cloth: 1, rope: 1 }, outCity: { lamellar: 1 } },
 ];
 
 /** 市政厅固定槽板（01 §2.6：市长是你；市政厅本身即行政） */
@@ -259,9 +256,9 @@ const ORGS_BASE = {
     S('soldier', '兵', 'must', '听号令上阵', { n: 7, homog: true }) ] },
   training_camp: { id: 'training_camp', name: '训练营', host: 'training', bldg: 'training_ground', desc: '对整只编制施训', slots: [
     S('manager', '训练管理', 'gain', '排训练计划', { lead: true }),
-    S('instructor', '教官', 'must', '施训教官——目标技能须教官自己会', { n: 4, homog: true, req: { b: 'training_ground', item: 'dummy' } }),
+    S('instructor', '教官', 'must', '施训教官——带一个班上操', { n: 4, homog: true, req: { b: 'training_ground', item: 'dummy' } }),
     S('equipment', '器材管理', 'gain', '维护训练器材') ] },
-  research: { id: 'research', name: '科研院', host: 'edu', bldg: 'academy', desc: '研究城里还没有的技能——成果先长在研究员身上', slots: [
+  research: { id: 'research', name: '科研院', host: 'edu', bldg: 'academy', desc: '研究工艺与工法——成果先长在研究员身上', slots: [
     S('topic', '课题管理', 'gain', '选题与立项', { lead: true, req: { b: 'academy', item: 'bookshelf' } }),
     S('lab', '实验', 'must', '做实验攒进度', { n: 3, homog: true, req: { b: 'academy', item: 'lab_bench' } }),
     S('docs', '文献记录', 'gain', '汇总技能台账并呈递给你') ] },
@@ -321,10 +318,10 @@ export function slotCandidates(slot: SlotDef): readonly OrgTplId[] {
   return [...base, ...alias.filter(id => !base.includes(id))];
 }
 
-/** 构筑成军类的实物资费（衍生品须有真实消费端，裁决17）；prereqSkill＝明面前提 */
-export interface OrgCost { res?: Bill; prereqSkill?: SkillId }
+/** 构筑成军类的实物资费（衍生品须有真实消费端，裁决17） */
+export interface OrgCost { res?: Bill }
 export const ORG_COST: Partial<Record<OrgTplId, OrgCost>> = {
   army: { res: { crop: 50, sword: 2 } },
   training_camp: { res: { lumber: 15 } },
-  research: { res: { plank: 10 }, prereqSkill: 'literacy' },
+  research: { res: { plank: 10 } },
 };

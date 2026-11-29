@@ -2,7 +2,7 @@
    目录（物品/建筑/组织模板）会随版本长，旧档读进来先对齐：缺的槽、缺的默认设置、缺的状态字段补齐。 */
 
 import { BUILDING_IDS } from '../catalog/buildings';
-import { ITEM_IDS } from '../catalog/items';
+import { ITEM_IDS, type ItemId } from '../catalog/items';
 import { ORGS, ORG_TPL_IDS } from '../catalog/orgs';
 import { orgPanelsOf } from '../catalog/panels';
 import { ATTR_KEYS, DEFAULT_KNOBS, type GameState, type Knobs } from './types';
@@ -73,6 +73,22 @@ export function alignToCatalog(s: GameState): void {
   }
   s.upgraded = s.upgraded === true;
   if (!isObj(raw.army) || !Array.isArray(s.army.mobilized)) s.army = { mobilized: [] };
+  // 远征战绩是后加的字段：旧档从零算；已清剿表只留字符串 id
+  if (typeof s.army.wins !== 'number' || !Number.isFinite(s.army.wins) || s.army.wins < 0) s.army.wins = 0;
+  if (!Array.isArray(s.army.cleared)) s.army.cleared = [];
+  else s.army.cleared = s.army.cleared.filter((id): id is string => typeof id === 'string');
+  // 委托板：旧档没有就从空板起；单子里的物品必须还在目录里
+  if (!isObj(raw.market)) s.market = { offers: [], nextAt: 6, nextId: 1, done: 0, missed: 0 };
+  if (!Array.isArray(s.market.offers)) s.market.offers = [];
+  s.market.offers = s.market.offers.filter(o => {
+    if (!isObj(o)) return false;
+    return ITEM_IDS.includes(o.want as ItemId) && ITEM_IDS.includes(o.get as ItemId) && typeof o.n === 'number' && typeof o.getN === 'number' && typeof o.until === 'number';
+  });
+  for (const k of ['nextAt', 'nextId', 'done', 'missed'] as const) {
+    if (typeof s.market[k] !== 'number' || !Number.isFinite(s.market[k] as number)) {
+      s.market[k] = k === 'nextAt' ? 6 : k === 'nextId' ? 1 : 0;
+    }
+  }
   if (!isObj(raw.world)) s.world = {};
   if (!isObj(raw.meta)) s.meta = { stats: {}, stamps: {}, tutorial: { step: 0, done: false } };
   if (!isObj(s.meta.stats as unknown)) s.meta.stats = {};
@@ -112,7 +128,6 @@ export function alignToCatalog(s: GameState): void {
     for (const k of ATTR_KEYS) {
       if (typeof p.attr[k] !== 'number' || !Number.isFinite(p.attr[k])) p.attr[k] = 5;
     }
-    if (!Array.isArray(p.skills)) p.skills = [];
     if (!isObj(p.gear)) p.gear = { weapon: null, shield: false, armor: null, helm: false, ammo: 0 };
     if (typeof p.injured !== 'number' || p.injured < 0) p.injured = 0;
     if (typeof p.idleT !== 'number' || p.idleT < 0) p.idleT = 0;

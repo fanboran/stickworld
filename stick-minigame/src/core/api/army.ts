@@ -14,7 +14,7 @@ export function armyCmd(s: GameState, cmd: Command): Result {
     case 'army.release':
       return releaseArmy(s);
     case 'army.trial':
-      return runTrial(s);
+      return runTrial(s, cmd.site);
     default:
       return fail(`不是军备指令：${String((cmd as Command).type)}`);
   }

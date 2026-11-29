@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """块组合器：实例化 + 摆放 + 合法性校验（纯 Python，不进 Blender）。
 
-设计依据：docs/技术/架构/建筑管线/块组合装配器.md §二（模型）、§三（算法第 1~5 步）、§四（六条合法性）。
+设计依据：docs/技术/架构/建筑管线/块组合装配器.md §二（模型）、§三（算法第 1~5 步）、§四（七条合法性）。
 - instantiate(recipe, variant, name)：算法第 1 步——配方块 → 确定的块 dict 列表；
 - place(blocks) / frontage(placement)：算法第 2~3 步——落成摆放表、量临街总面宽。
-- validate(placement, recipe=None)：算法第 4 步——六条合法性逐条判，第一处违例抛
+- validate(placement, recipe=None)：算法第 4 步——七条合法性逐条判，第一处违例抛
   CompositionError；带了配方另查等级规制（`level_rules`：主导块开间数按等级、R2 起奇数
   开间、奇数开间的正门在正中一间）；
 - anchor_parts(recipe, placement, variant, name)：算法第 5 步——部件挂点表（哪个部件挂在哪
@@ -328,15 +328,16 @@ def frontage(placement: list[dict]) -> int:
 
 # ---------------------------------------------------------------------------
 # 合法性校验与顶层 compose（装配器设计 §四、§三第 4~5 步）。
-# 判定次序固定：承重 → 上轻下重 → 连通 → 主从 → 规制；每一条内部按 placement
+# 判定次序固定：承重 → 上轻下重 → 开敞结构 → 连通 → 主从 → 规制；每一条内部按 placement
 # 的输出顺序逐块判。错误信息统一以「违反<条名>：」开头、带违例块的 index 与实际值。
-# 第六条「跨空有撑」本批不实现——bridge / canopy 轮不到这里（place 遇到这两种
-# rel 已先抛 ValueError），等开敞结构/桥屋批次接入时再启用。
+# 「开敞结构」条排在连通之前：canopy 首层必然没有可通行开口，先判它自己那几条（层数 /
+# 材质 / 关系 / 不能当宿主 / 首层不设开口），才不会被连通条笼统报成「没有可通行开口」。
+# 「跨空有撑」条本批不实现——bridge 还没接（place 遇到 bridge 这个 rel 已先抛 ValueError）。
 # ---------------------------------------------------------------------------
 
 
 class CompositionError(ValueError):
-    """组合不合法：六条合法性或体量级断言未过（信息以「违反<条名>：」开头）。"""
+    """组合不合法：七条合法性或体量级断言未过（信息以「违反<条名>：」开头）。"""
 
 
 def _passable(block: dict) -> bool:
@@ -439,6 +440,38 @@ def validate(placement: list[dict], recipe: dict = None) -> None:
                 % (item["block"]["index"], name_self, w_self,
                    host["block"]["index"], name_host, w_host))
 
+    # ── 开敞结构：canopy 只有柱与顶、没有墙（19 §5.5），规制与围合块不同——
+    #    只能 1 层、材质只能是柱棚能做的茅草 / 木、关系只能沿街贴排（abut，本批不做
+    #    front 与悬挑环台）、首层不设开口（没有墙就没有开口，ground 只能是 blank）、
+    #    也不能当宿主：开敞的柱列承不住 attach / crown / recess 压在它上面（front 凸在
+    #    它临街面前是站在地面上、不靠它承重，不在此列）。排在这一条：见上方次序说明。
+    for item in placement:
+        block = item["block"]
+        if block.get("role") != "canopy":
+            continue
+        if block.get("storeys") != 1:
+            raise CompositionError(
+                "违反开敞结构：块 index=%s 是 canopy、storeys=%r，开敞棚只能 1 层"
+                % (block["index"], block.get("storeys")))
+        if block.get("material") not in ("thatch", "wood"):
+            raise CompositionError(
+                "违反开敞结构：块 index=%s 是 canopy、材质 %r，柱棚只能茅草 / 木"
+                % (block["index"], block.get("material")))
+        if item["rel"] != "abut":
+            raise CompositionError(
+                "违反开敞结构：块 index=%s 是 canopy、rel=%r，只能沿街贴排（abut）"
+                % (block["index"], item["rel"]))
+        if any(other["host"] == block["index"]
+               and other["rel"] in ("attach", "crown", "recess")
+               for other in placement):
+            raise CompositionError(
+                "违反开敞结构：块 index=%s 是 canopy、被别的块当宿主——开敞柱列承不住"
+                " attach / crown / recess" % block["index"])
+        if any(kind != "blank" for kind in block.get("ground", ())):
+            raise CompositionError(
+                "违反开敞结构：块 index=%s 是 canopy，首层不设开口（ground 只能是 blank，"
+                "收到 %s）" % (block["index"], "/".join(block.get("ground", ())) or "空"))
+
     # ── 连通：可通行开口＝首层 door / gate / stall 任一。先查每个依赖块
     #    （attach/front/crown/recess）的宿主首层必须可通行；再查地面上的临街排
     #    （row==0 且 z_base==0，按 x0 从小到大）：连续无可通行开口的段长 ≥ 2 违例、
@@ -511,7 +544,8 @@ def validate(placement: list[dict], recipe: dict = None) -> None:
 
     # ── 规制：每一块（含主导块）——材质在材质表里、开间 6/7/8 格、层数落在该
     #    材质的层数范围；有窗＝首层 ground 里有 win，或 2 层以上且 upper 不是
-    #    none（缺 upper 键按 per_bay 算）——role=="porch" 的块免查窗；屋顶在词表里
+    #    none（缺 upper 键按 per_bay 算）——role 是 porch / canopy 的块免查窗
+    #    （开敞结构没有墙，没有墙就没有窗）；屋顶在词表里
     #    （缺 roof 键按 eave 算）。
     #    「部件等级 ≤ 配方等级」等公建配方（带等级的部件）接入后再加。
     for item in placement:
@@ -554,7 +588,7 @@ def validate(placement: list[dict], recipe: dict = None) -> None:
             if why:
                 raise CompositionError(
                     "违反规制：块 index=%s 的逐层材质不合规——%s" % (block["index"], why))
-        if block.get("role") != "porch":
+        if block.get("role") not in ("porch", "canopy"):
             has_win = "win" in block.get("ground", ())
             upper_win = storeys >= 2 and block.get("upper", "per_bay") != "none"
             if not (has_win or upper_win):

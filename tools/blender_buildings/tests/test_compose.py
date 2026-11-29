@@ -528,6 +528,82 @@ class ValidateTests(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
+# PB-8a：开敞结构（role="canopy"）。canopy 只有柱与顶、没有墙——它自己那几条规制
+# （1 层 / 茅草或木 / 只能 abut / 不能当宿主 / 首层不设开口）在「开敞结构」条里判，
+# 免查窗在规制条。每个反例都只被本条约住：主导块 3 层、棚 1 层，主从条放行；棚首层
+# 全 blank 属于合规摆法（ground_rules 的 blank），单独一块无开口也不触发连通条。
+# ---------------------------------------------------------------------------
+
+
+def _canopy(**extra):
+    """开敞结构的块（canopy 的合规基线）：1 层、木、沿街贴排、首层全 blank。"""
+    base = dict(role="canopy", rel="abut", material="wood", bays=2, storeys=1,
+                ground=["blank", "blank"])
+    base.update(extra)
+    return blk(1, **base)
+
+
+class CanopyTests(unittest.TestCase):
+    """compose.validate 的「开敞结构」条：合规两例（木 / 茅草）+ 五例违例。"""
+
+    def _violation(self, *blocks):
+        """place + validate 的第一处违例信息（不管哪条，由调用方断言条名）。"""
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.validate(compose.place(list(blocks)))
+        return str(cm.exception)
+
+    # 合规：木柱棚与茅草棚各一例——1 层、沿街贴排、首层全 blank，只有柱子与顶
+    def test_legal_canopy(self):
+        for mat in ("wood", "thatch"):
+            compose.validate(compose.place([
+                blk(0, role="main", bays=3, storeys=3),
+                _canopy(material=mat),
+            ]))
+
+    # 违例 1：2 层——木族层数范围（1~3）与主从条都放行，只有开敞结构条拦得住
+    def test_canopy_two_storeys(self):
+        msg = self._violation(blk(0, role="main", bays=3, storeys=3),
+                              _canopy(storeys=2))
+        self.assertIn("违反开敞结构", msg)
+        self.assertIn("index=1", msg)
+        self.assertIn("1 层", msg)
+
+    # 违例 2：石造——柱子棚只能茅草 / 木（石族自身 2 层起，本条先报出「材质」）
+    def test_canopy_stone(self):
+        msg = self._violation(blk(0, role="main", bays=3, storeys=3),
+                              _canopy(material="stone"))
+        self.assertIn("违反开敞结构", msg)
+        self.assertIn("index=1", msg)
+        self.assertIn("stone", msg)
+
+    # 违例 3：rel=front——本批不做凸出的悬挑棚，棚只能沿街贴排
+    def test_canopy_front(self):
+        msg = self._violation(blk(0, role="main", bays=3, storeys=3),
+                              _canopy(rel="front"))
+        self.assertIn("违反开敞结构", msg)
+        self.assertIn("index=1", msg)
+        self.assertIn("front", msg)
+
+    # 违例 4：给棚顶上再压一座塔（crown 以棚为宿主）——开敞柱列承不住
+    def test_canopy_as_host(self):
+        tower = blk(2, role="tower", rel="crown", bays=1, storeys=1,
+                    ground=["win"], host=1)
+        msg = self._violation(blk(0, role="main", bays=3, storeys=3),
+                              _canopy(), tower)
+        self.assertIn("违反开敞结构", msg)
+        self.assertIn("index=1", msg)
+        self.assertIn("宿主", msg)
+
+    # 违例 5：首层开出开口——没有墙就没有开口，ground 只能是 blank
+    def test_canopy_ground_opening(self):
+        msg = self._violation(blk(0, role="main", bays=3, storeys=3),
+                              _canopy(ground=["door", "blank"]))
+        self.assertIn("违反开敞结构", msg)
+        self.assertIn("index=1", msg)
+        self.assertIn("blank", msg)
+
+
+# ---------------------------------------------------------------------------
 # 等级规制（19 §六）：主导块开间数按等级、R2 起奇数开间、奇数开间的正门居中。
 # 三条各有一个「只被本条约住」的探针：R3 主块 3 开间只过不了等级区间、R2 主块 4 开间只
 # 过不了奇偶、R2 主块 3 开间门偏置只过不了居中——去掉任一条，都有专门的用例报红。

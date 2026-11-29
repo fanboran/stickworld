@@ -80,7 +80,7 @@ SIZE_BASELINE = {
     "modules/hd2d/scripts/placer/hd2d_street_placer.gd": 454,
     "modules/organization/api.gd": 419,
     "modules/organization/scripts/organization_manager.gd": 734,
-    "modules/organization/ui/command_chain_board.gd": 682,
+    "modules/organization/ui/command_chain_board.gd": 676,
     "modules/organization/ui/command_chain_view.gd": 559,
     "modules/organization/ui/org_panel.gd": 552,
     "modules/organization/ui/strategic_overview_panel.gd": 789,
@@ -127,7 +127,7 @@ SIZE_BASELINE = {
     # 入册理由：完整版聚落经济内核首版——sim.js（1500 行活体草案）逐条回铸，
     # 组织/生产/施工/物流/人口按域分文件后仍略超 400（跨域共享状态与调用链
     # 使边界不可再切）；本批冻结现值，下一轮内容扩容前按域再拆。
-    "modules/economy/scripts/settlement_sim.gd": 407,
+    "modules/economy/scripts/settlement_sim.gd": 404,
     "modules/economy/scripts/sim/sim_orgs.gd": 463,
 }
 

@@ -1,8 +1,8 @@
 {
   "states": {
     "codex_goods": {
-      "blocks": 26,
-      "chars": 232,
+      "blocks": 17,
+      "chars": 41,
       "report": {
         "blocks": 26,
         "chars": 231
@@ -55,8 +55,8 @@
       "note": "报告 17 块 / 88 字；逐块一致"
     },
     "codex_buildings": {
-      "blocks": 26,
-      "chars": 260,
+      "blocks": 17,
+      "chars": 48,
       "report": {
         "blocks": 26,
         "chars": 261
@@ -64,8 +64,8 @@
       "note": "报告 26 块 / 261 字；块数一致，字数差 1（同上，人工核字 vs 控件取字）"
     },
     "codex_orgs": {
-      "blocks": 23,
-      "chars": 164,
+      "blocks": 17,
+      "chars": 55,
       "report": {
         "blocks": 19,
         "chars": 130

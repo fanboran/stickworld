@@ -63,17 +63,26 @@ func _refresh() -> void:
 	var rows := CodexData.entries(_section)
 	for row_v in rows:
 		var row: Dictionary = row_v
+		# 单行紧凑卡：名称是唯一的常驻文字；类别 / 规格（meta）与配方 / 规则（desc）
+		# 拼进整卡悬停——先 meta 后 desc，空行不占位。compact 让行高与面板内
+		# 其它单行条目（ROW_H 量级）一致，不再是三行大卡。
 		var card := StickKit.panel(_list)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var box := VBoxContainer.new()
-		box.add_theme_constant_override("separation", 2)
-		card.add_child(box)
-		StickKit.label(box, String(row.get("title", "")), StickKit.LabelKind.SECTION)
-		var desc := String(row.get("desc", ""))
-		if not desc.is_empty():
-			StickKit.label(box, desc, StickKit.LabelKind.BODY)
+		card.compact = true
+		var tips: Array[String] = []
 		var meta := String(row.get("meta", ""))
 		if not meta.is_empty():
-			StickKit.label(box, meta, StickKit.LabelKind.HINT)
+			tips.append(meta)
+		var desc := String(row.get("desc", ""))
+		if not desc.is_empty():
+			tips.append(desc)
+		if not tips.is_empty():
+			card.tooltip_text = "\n".join(tips)
+		# 名称过长不换行：单行按卡宽省略号裁切（完整名称同样在悬停里可查）。
+		var title := StickKit.label(card, String(row.get("title", "")),
+				StickKit.LabelKind.SECTION)
+		title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		title.clip_text = true
 	if rows.is_empty():
 		StickKit.label(_list, "暂无条目", StickKit.LabelKind.HINT)

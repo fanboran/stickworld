@@ -1,0 +1,324 @@
+extends Node
+## 单元测试：正式界面文字除漏（UT-0）。
+##
+## 钉住五处「不该出现在正式界面上的字」——内部标识 / 开发占位句 / 实现说明：
+##   1) 聚落面板题头「样板」按钮只在显式环境变量门控下出现（STICK_SETTLEMENT_DEMO）；
+##   2) 班组卡组建态只留状态词「征募中」+ 空进度条，不出「待兵营接线」；
+##   3) NPC 对话面板页脚不出实现说明「对话只读」；
+##   4) 指挥链兵牌与悬停不出单位内部 id（▲#<id>），只用人形符号表达；
+##   5) 战斗面板小队段显示班组名（空名回落「小队」），不出内部 squad_id。
+##
+## 构造夹具说明：各 UI 均按生产装配路径造真实节点，系统查询用 duck 桩替代
+## （与 test_command_chain.gd 的 BoardOrgApi 同惯例）；聚落面板只走题头
+## Header.build（整面板需要完整经济 API，题头即本用例的作用范围）。
+
+@warning_ignore("shadowed_global_identifier")
+const TestRunner := preload("res://tests/core/test_runner.gd")
+const SettlementState := preload("res://modules/economy/scripts/settlement_state.gd")
+const HeaderScript := preload("res://modules/economy/ui/settlement_header.gd")
+const SquadCardScene: PackedScene = preload("res://modules/formation/ui/squad_card.tscn")
+const NpcDialogueScript := preload("res://modules/world/ui/npc_dialogue_panel.gd")
+const BoardScript := preload("res://modules/organization/ui/command_chain_board.gd")
+const OrgPanelScript := preload("res://modules/organization/ui/org_panel.gd")
+const BattlePanelScript := preload("res://modules/combat/ui/battle_panel.gd")
+
+const DEMO_ENV := "STICK_SETTLEMENT_DEMO"
+
+signal test_done(code: int)
+
+var _runner: TestRunner
+
+
+# ─────────────────────────── duck 桩 ────────────────────────────
+
+## 经济 API 桩：只覆盖题头渲染所需查询；state 用真 SettlementState（建筑/组织真查询）。
+class FakeEconomyApi extends Node:
+	var state: Variant = null
+
+	func get_org(_id: String) -> Dictionary:
+		return {"name": "聚落"}
+
+	func get_people() -> Array:
+		return []
+
+	func get_hours() -> float:
+		return 8.0
+
+	func get_population() -> int:
+		return 0
+
+	func get_housing_cap() -> int:
+		return int(state.housing_cap())
+
+	func get_stocks() -> Dictionary:
+		return {}
+
+	func get_rates() -> Dictionary:
+		return {}
+
+	func set_mobilized(_v: bool) -> void:
+		pass
+
+	func recruit_soldier() -> void:
+		pass
+
+	func demobilize_soldiers() -> void:
+		pass
+
+	func load_demo() -> void:
+		pass
+
+	func found_settlement() -> void:
+		pass
+
+
+## 聚落面板桩：题头只读 api / header_ops_seen / bind 三件。
+class FakeSettlementPanel extends Control:
+	var api: Node = null
+	var header_ops_seen: Dictionary = {}
+	var _bindings: Array = []
+
+	func bind(updater: Callable) -> void:
+		_bindings.append(updater)
+		updater.call()
+
+
+## 编队桩（班组卡 / 战斗面板共用）。
+class FakeFormation extends Node:
+	var squads: Array = []
+	var names: Dictionary = {}
+	var sizes: Dictionary = {}
+	var units: Dictionary = {}
+
+	func get_all_squads() -> Array:
+		return squads
+
+	func get_squad_units(squad_id: String) -> Array:
+		return units.get(squad_id, [])
+
+	func get_squad_leader(_squad_id: String) -> Node:
+		return null
+
+	func get_squad_name(squad_id: String) -> String:
+		return String(names.get(squad_id, ""))
+
+	func get_squad_size(squad_id: String) -> int:
+		return int(sizes.get(squad_id, 0))
+
+
+## 组织 API 桩（班组卡组织态 / 指挥链 / 组织面板共用）。
+class FakeOrgApi extends Node:
+	var roots: Array = []
+	var orgs: Dictionary = {}
+	var candidates: Dictionary = {}
+
+	func list_root_orgs() -> Array:
+		return roots
+
+	func list_preset_names() -> Array:
+		return []
+
+	func get_organization(org_id: String) -> Dictionary:
+		if not orgs.has(org_id):
+			return {"ok": false}
+		return {"ok": true, "data": orgs[org_id]}
+
+	func get_succession_candidates(org_id: String) -> Array:
+		return candidates.get(org_id, [])
+
+
+## GameRoot 桩（各 UI setup 注入面）。
+class FakeGameRoot extends Node:
+	var org_api: Node = null
+	var formation: Node = null
+
+	func get_organization_api() -> Node:
+		return org_api
+
+	func get_formation_system() -> Node:
+		return formation
+
+	func get_selection_system() -> Node:
+		return null
+
+	func get_tactical_orders() -> Node:
+		return null
+
+
+func _ready() -> void:
+	_runner = TestRunner.new()
+	_runner.add_test("聚落题头: 样板钮默认不出，环境变量门控才出", _test_settlement_demo_gate)
+	_runner.add_test("班组卡: 组建态只留「征募中」", _test_squad_card_forming_text)
+	_runner.add_test("对话面板: 页脚不出「对话只读」", _test_dialogue_footer)
+	_runner.add_test("指挥链: 兵牌与悬停不出内部 id（▲#）", _test_command_chain_no_internal_id)
+	_runner.add_test("组织面板: 自主档下拉只出中文", _test_autonomy_dropdown_zh_only)
+	_runner.add_test("战斗面板: 小队条目显示班组名（空名回落「小队」）", _test_battle_panel_squad_name)
+	_runner.run()
+	print(_runner.summary())
+	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
+
+
+# ─────────────────────────── 用例 ────────────────────────────
+
+func _test_settlement_demo_gate() -> void:
+	# 未设环境变量：即便开发构建（OS.is_debug_build()）也不得出样板钮
+	OS.set_environment(DEMO_ENV, "")
+	var box_a := _build_settlement_header(true)
+	_runner.assert_null(box_a.find_child("Op_demo", true, false),
+			"STICK_SETTLEMENT_DEMO 未设时不得出 Op_demo（开发构建也不行）")
+	# 显式设成 1 且有市政厅：样板钮出现
+	OS.set_environment(DEMO_ENV, "1")
+	var box_b := _build_settlement_header(true)
+	_runner.assert_not_null(box_b.find_child("Op_demo", true, false),
+			"STICK_SETTLEMENT_DEMO=1 且有市政厅时应出 Op_demo")
+	OS.set_environment(DEMO_ENV, "")
+
+
+func _test_squad_card_forming_text() -> void:
+	var card = _runner.track_node(SquadCardScene.instantiate())
+	add_child(card)
+	var formation = _runner.track_node(FakeFormation.new())
+	formation.squads = ["org_forming"]
+	formation.names = {"org_forming": "新兵班"}
+	var org_api = _runner.track_node(FakeOrgApi.new())
+	org_api.orgs = {"org_forming": {"state": 0, "tier": 1, "name": "新兵班"}}
+	card._formation = formation
+	card._org_api = org_api
+	card.show_squad("org_forming")
+	var row: Control = card.get_node("Body/Forming")
+	_runner.assert_true(row.visible, "组建态应显示招兵进度行")
+	var text := _visible_text(row)
+	_runner.assert_false(text.contains("待兵营接线"), "组建态不得出「待兵营接线」（实测：%s）" % text)
+	_runner.assert_true(text.contains("征募中"), "组建态应留状态词「征募中」（实测：%s）" % text)
+
+
+func _test_dialogue_footer() -> void:
+	var dlg = _runner.track_node(NpcDialogueScript.new())
+	add_child(dlg)
+	dlg.setup()
+	dlg.open()
+	var text := _visible_text(dlg)
+	_runner.assert_false(text.contains("对话只读"), "对话面板不得出实现说明「对话只读」（实测：%s）" % text)
+	_runner.assert_true(text.contains("关闭"), "页脚关闭钮应保留（实测：%s）" % text)
+
+
+func _test_command_chain_no_internal_id() -> void:
+	var api = _runner.track_node(FakeOrgApi.new())
+	api.roots = ["root"]
+	api.orgs = {
+		"root": {"id": "root", "name": "第三营", "tier": 2, "tag": 0,
+				"commander_id": "130593851586", "personnel": ["a", "b", "c"],
+				"child_orgs": []},
+	}
+	api.candidates = {"root": [{"id": "a"}, {"id": "b"}, {"id": "c"}]}
+	var board = _runner.track_node(BoardScript.new())
+	add_child(board)
+	board.build_tree(api)
+	var text := _visible_text(board)
+	_runner.assert_false(text.contains("▲#"), "兵牌不得出内部 id（实测：%s）" % text)
+	_runner.assert_true(text.contains("指挥官 ▲"), "兵牌指挥官行应只留人形符号（实测：%s）" % text)
+	_runner.assert_true(text.contains("候补 ▲▲▲"), "候补行符号数应等于候补数（实测：%s）" % text)
+	var tips := _tooltips(board)
+	_runner.assert_false(tips.contains("▲#"), "悬停不得出内部 id（实测：%s）" % tips)
+	_runner.assert_true(tips.contains("指挥官：▲"), "悬停指挥官行应只留人形符号（实测：%s）" % tips)
+
+
+func _test_autonomy_dropdown_zh_only() -> void:
+	var api = _runner.track_node(FakeOrgApi.new())
+	api.roots = ["root"]
+	api.orgs = {
+		"root": {"id": "root", "name": "第三营", "tier": 2, "tag": 0, "state": 1,
+				"parent_org": "", "location": "", "personnel": ["p1"], "child_orgs": [],
+				"commander_id": "p1", "autonomy_level": 1},
+	}
+	var game_root = _runner.track_node(FakeGameRoot.new())
+	game_root.org_api = api
+	var panel = _runner.track_node(OrgPanelScript.new())
+	add_child(panel)
+	panel.setup(game_root)
+	panel._selected_org = "root"
+	panel._refresh_detail()
+	var opt: OptionButton = panel._autonomy_option
+	_runner.assert_not_null(opt, "选中组织后应建出自主档下拉")
+	if opt == null:
+		return
+	var texts: Array[String] = []
+	for i in opt.item_count:
+		texts.append(opt.get_item_text(i))
+	var joined := "|".join(texts)
+	_runner.assert_false(joined.contains("MEDIUM") or joined.contains("HIGH") or joined.contains("LOW"),
+			"自主档下拉不得出英文枚举名（实测：%s）" % joined)
+	_runner.assert_true(joined.contains("中自主"), "自主档下拉应出中文档名（实测：%s）" % joined)
+
+
+func _test_battle_panel_squad_name() -> void:
+	var formation = _runner.track_node(FakeFormation.new())
+	formation.squads = ["org_1", "org_2"]
+	formation.names = {"org_1": "先锋班", "org_2": ""}
+	formation.sizes = {"org_1": 5, "org_2": 3}
+	var game_root = _runner.track_node(FakeGameRoot.new())
+	game_root.formation = formation
+	var panel = _runner.track_node(BattlePanelScript.new())
+	add_child(panel)
+	panel.setup(game_root)
+	var text := _visible_text(panel)
+	_runner.assert_true(text.contains("先锋班"), "小队条目应显示班组名（实测：%s）" % text)
+	_runner.assert_true(text.contains("小队"), "空班组名应回落「小队」（实测：%s）" % text)
+	_runner.assert_false(text.contains("org_1") or text.contains("org_2"),
+			"小队条目不得出内部 squad_id（实测：%s）" % text)
+
+
+# ─────────────────────────── 夹具与取字 ────────────────────────────
+
+## 造聚落题头：真实 Header.build + 真 SettlementState；parent 挂测试节点下。
+func _build_settlement_header(with_hall: bool) -> VBoxContainer:
+	var api = _runner.track_node(FakeEconomyApi.new())
+	var state = SettlementState.new()
+	if with_hall:
+		state.buildings["town_hall"] = [{"id": "hall_1", "type": "town_hall"}]
+	api.state = state
+	var panel = _runner.track_node(FakeSettlementPanel.new())
+	panel.api = api
+	var parent := VBoxContainer.new()
+	add_child(parent)
+	_runner.track_node(parent)
+	panel.name = "FakeSettlementPanel"
+	parent.add_child(panel)
+	HeaderScript.build(panel, parent)
+	return parent
+
+
+## 可见文字（只收可见的 Label / Button 文案；隐藏行不计）。
+func _visible_text(root: Node) -> String:
+	var out: Array[String] = []
+	_collect_text(root, out)
+	return "\n".join(out)
+
+
+func _collect_text(n: Node, out: Array[String]) -> void:
+	if n is CanvasItem and not (n as CanvasItem).is_visible_in_tree():
+		return
+	if n is OptionButton:
+		var opt := n as OptionButton
+		for i in opt.item_count:
+			out.append(opt.get_item_text(i))
+	elif n is Button:
+		out.append((n as Button).text)
+	elif n is Label:
+		out.append((n as Label).text)
+	for child in n.get_children():
+		_collect_text(child, out)
+
+
+## 全部悬停文字（递归收 tooltip_text）。
+func _tooltips(n: Node) -> String:
+	var out: Array[String] = []
+	_collect_tooltips(n, out)
+	return "\n".join(out)
+
+
+func _collect_tooltips(n: Node, out: Array[String]) -> void:
+	if n is Control and not String((n as Control).tooltip_text).is_empty():
+		out.append((n as Control).tooltip_text)
+	for child in n.get_children():
+		_collect_tooltips(child, out)

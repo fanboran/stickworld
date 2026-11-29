@@ -73,6 +73,10 @@ func register_front_card(card: String, x: float, z_off: float, ground: float,
 	var img := tex.get_image()
 	if img == null:
 		return
+	# 卡贴图按导入模板走显存压缩（BPTC）：alpha_bbox 逐像素扫描前必须先解压——
+	# convert 对压缩格式静默无效，只有 decompress 可靠（hd2d_grass._quilt 同款做法）
+	if img.is_compressed():
+		img.decompress()
 	if img.get_format() != Image.FORMAT_RGBA8:
 		img.convert(Image.FORMAT_RGBA8)
 	var bbox_v: Variant = _bbox_cache.get(def)

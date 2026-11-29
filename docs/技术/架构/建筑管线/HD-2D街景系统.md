@@ -58,6 +58,8 @@ Blender 离线端（tools/blender_buildings/）        Godot 运行时端
 | `solid` | 是否挡人（仅 nature.json） |
 
 - 卡落位按 `cards.json` 的 anchor（画面中心对应世界点）；道具/自然物按**卡底贴地**公式（否则卡底入地）。
+- 组合卡（卡名 `shell_<材质>_c_<配方>_v<变体>_w<格>_<开口>`，块组合装配器产物）条目在上述公共字段外另带
+  `recipe`（配方名）/ `variant`（变体号）/ `blocks`（逐块摆放事实）/ `parts`（部件实做表）。
 - 元数据 JSON（cards/props/nature.json）**随包入库 tex/**，加载以 `res://…/tex/` 为准（预览模式才先找烘焙工作区 `temp/`）——新机器 clone 后不跑 Blender 也能玩。
 
 ### 2.2 摆街数据的三种来源（优先级从高到低）
@@ -140,11 +142,17 @@ post（post_hd2d.gdshader）经 hint_screen_texture 整屏拷贝背缓冲，工�
 ```
 # 烘卡（改了建筑/道具/自然物库后；三套脚本每卡出 日版/glow/夜版 三张）
 blender -b --factory-startup -P stick-world/tests/dev/proto_25d/blender_proto.py    # 建筑卡→temp/proto25d/
+#   组合卡先选后烘（入库口径）：择优器挑每配方 4 个面宽铺开的变体，约六十张——
+#   BAKE_COMPOSED=1 SPREAD=4 blender -b --factory-startup -P stick-world/tests/dev/proto_25d/blender_proto.py
+#   （不带 SPREAD 时按 VARIANTS/PER_RECIPE 烘全矩阵，只在排查单变体时用）
 blender -b --factory-startup -P stick-world/tests/dev/proto_hd2d/bake_props.py      # 道具卡
 blender -b --factory-startup -P stick-world/tests/dev/proto_hd2d/bake_nature.py     # 自然物卡
 # 算法村布局
 python tools/blender_buildings/export_city_layout.py --tier village --seed 611036 --name village_b
 # 烘完把 temp/{proto25d,proto_hd2d} 的 png+json 同步进 stick-world/modules/hd2d/assets/tex/（随包入库）；
+#   贴图入库前先套导入参数模板（§3.1）：--headless --import 生成默认 .import →
+#   python tools/dev/apply_card_import.py --template stick-world/tools/dev/card_import_template.txt [--contains _c_]
+#   → 删 .godot/imported/ 里对应 ctex → 再 --headless --import 重建
 # 只补夜版时同步 *_night.png 即可（月夜档，见 §2.3）
 # 出图/调试
 godot --path stick-world res://modules/hd2d/scenes/hd2d_world.tscn -- --shots=c --layout=village_b

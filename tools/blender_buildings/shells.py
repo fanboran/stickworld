@@ -28,6 +28,7 @@
 
 import buildings as B
 import block
+import layer_materials
 # 宽度档表 SHELL_TIERS 与任意块宽的档位行 tier_for 在 tiers.py（纯数据）
 from tiers import SHELL_TIERS
 # 材质表在 shell_materials.py（纯数据）：组合器的合法性校验也要读它，所以不能和要 Blender 的几何
@@ -114,9 +115,18 @@ def shell_spec(material, width_cells, opening, blk, card=None, segment=True):
     返回值），不另算一遍。单块壳体卡与组合卡（`composed.build_composition` 取主导块的事实、
     宽度取总面宽）共用这一份。
 
+    `material` 是材质段：单料块就是材质名；混材块是 `<底料>-<顶料>`（如 stone-wood），材质表
+    里没有这一行——整块取数（墙厚 / 屋顶 / 外挑 / 建造消耗 / 层数范围）走
+    `layer_materials.plan` 的逐层合成。
+
     `card` 缺省按单块卡名规则；`segment=False` 的卡不参与竖向拼接，`joint.segment_source`
     （标准层段的裁段来源）写 None。"""
-    m = SHELL_MATERIALS[material]
+    if blk.get("materials"):
+        m = layer_materials.plan(blk["materials"], len(blk["materials"]),
+                                 SHELL_MATERIALS[blk["materials"][0]],
+                                 blk["materials"][0])
+    else:
+        m = SHELL_MATERIALS[material]
     floors, bays = len(blk["storey_h"]), blk["bays"]
     D, plinth_h, storeys = blk["D"], blk["plinth_h"], blk["storey_h"]
     eave, over, door_w = blk["eave_h"], blk["overhang"], blk["door_w"]
@@ -168,7 +178,8 @@ def shell_spec(material, width_cells, opening, blk, card=None, segment=True):
             "segments": ["base"] + ["storey"] * (floors - 1) + ["top"],
             "segment_source": (shell_name(material, min(3, m["max_floors"]),
                                           width_cells, DEFAULT_OPENING)
-                               if m["max_floors"] > 1 and segment else None),
+                               if m["max_floors"] > 1 and segment
+                               and not blk.get("materials") else None),
         },
     })
     return spec

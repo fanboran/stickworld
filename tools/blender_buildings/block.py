@@ -18,10 +18,18 @@
 块 spec 的字段
     name         str   对象名（`Builder` 名 = Blender 对象名 / 网格名）
     material     str   thatch / wood / stone / brick；只用来判别门框料、铁件、烟囱砖与
-                       「给不给烟囱」，数值一律走 `m`
+                       「给不给烟囱」，数值一律走 `m`。带 `materials` 时它是**底料**，
+                       地面层 / 勒脚 / 墙厚按它取数
+    materials    list  **可选**：逐层材质名（自下而上，长度 = `storeys`），一层一种料。
+                       不写就是现状（整块一种材质）；全层同料归一成 `material`、不走这条路。
+                       逐层 / 整块取法全在 `layer_materials.py`（层高按同料连续段、墙 / 木骨 /
+                       窗形按本层、屋顶与山墙按顶层、腰线按下层、外挑取最大、隅石砌到连续
+                       重料段顶）。不带 `materials` 时本文件传给 `_upper_storey` /
+                       `window_row` / `T.belt` / 屋顶件的仍是同一个 `m`、同样的值、同样的
+                       调用次序——材质槽序与面序靠首次出现序，既有卡逐字节不变
     width_cells  int   块宽（格）；像素宽 W = width_cells × CELL
     bays         int   开间数
-    storeys      int   层数（1 ~ `len(m["storeys"])`）
+    storeys      int   层数（1 ~ 各层材质 `storeys` 段数的最大值）
     ground       list  首层逐开间开口，长度 = `bays`；元素 door / win / forge / gate /
                        stall / blank，各自的几何见 `block_openings.py` 头注。摆法合规性
                        （种类、大门座数与开间宽）由 `ground_rules` 一处判，组合器读同一份
@@ -66,6 +74,7 @@
 import buildings as B
 import block_roofs as R
 import block_trim as T
+import layer_materials as LM
 from block_openings import (check_ground, ground_layout, ground_post, ground_pre,
                             stall_runs, window_row)
 from recipes import ROOF_NAMES
@@ -81,8 +90,14 @@ SIDES = ("left", "right")
 
 def eave_height(blk, m):
     """块 dict（组合器实例化后的那一行）的墙顶高 = 勒脚高 + 逐层净高之和——与 `build_block` 里
-    同一个式子。给组合施工在出几何之前先算邻块的墙顶（单坡高压边的上限 `shed_cap`）用。"""
-    return m["footing_h"] + sum(m["storeys"][:int(blk["storeys"])])
+    同一个式子。给组合施工在出几何之前先算邻块的墙顶（单坡高压边的上限 `shed_cap`）用。
+
+    混材块（带 `materials`）的逐层净高走 `layer_materials.storey_heights` 的同一份取法。"""
+    if blk.get("materials"):
+        heights = LM.storey_heights(blk["materials"], m, blk.get("material"))
+    else:
+        heights = m["storeys"][:int(blk["storeys"])]
+    return m["footing_h"] + sum(heights)
 
 
 def _upper_storey(b, m, W, D, z, h, wins, y_face, y_center, depth, bays):
@@ -100,11 +115,12 @@ def _upper_storey(b, m, W, D, z, h, wins, y_face, y_center, depth, bays):
         B.put_window(b, w, w["cx"], y_face, frame_mat=m["win_frame"])
 
 
-def _check(spec, m, bays, ground, bay_px):
+def _check(spec, m, bays, ground, bay_px, layers=None):
     """块的入参自检：不支持的取值直接报错，不静默降级成别的块。
 
     首层开口列表的规矩（长度 / 种类 / 大门座数与开间宽）在 `check_ground`，规则单一出处在
-    `ground_rules`（组合器读同一份）。"""
+    `ground_rules`（组合器读同一份）。`layers` = 逐层混材的取数视图（`layer_materials.plan`），
+    单料块为 None；层数上限按各层材质层高段数的最大值算（逐层取法超出取末段）。"""
     check_ground(ground, bays, bay_px)
     if spec.get("roof", "eave") not in ROOF_NAMES:
         raise ValueError("未知屋顶 %r（词表：%s）" % (spec.get("roof"), " / ".join(ROOF_NAMES)))
@@ -122,9 +138,10 @@ def _check(spec, m, bays, ground, bay_px):
     if spec.get("upper") not in UPPER_MODES:
         raise ValueError("未知上层布窗方式: %s" % spec.get("upper"))
     floors = int(spec["storeys"])
-    if floors < 1 or floors > len(m["storeys"]):
-        raise ValueError("层数超出材质表给的层高段数（1~%d），收到 %d"
-                         % (len(m["storeys"]), floors))
+    seg = (max(len(row["storeys"]) for row in layers["layer_rows"])
+           if layers is not None else len(m["storeys"]))
+    if floors < 1 or floors > seg:
+        raise ValueError("层数超出材质表给的层高段数（1~%d），收到 %d" % (seg, floors))
 
 
 def build_block(spec, m, t, chimney=True):
@@ -151,21 +168,24 @@ def build_block(spec, m, t, chimney=True):
     bays = int(spec["bays"])
     ground = list(spec["ground"])
     W = int(spec["width_cells"]) * CELL
-    _check(spec, m, bays, ground, W / float(bays))
     floors = int(spec["storeys"])
+    # 逐层混材（spec["materials"]，自下而上）：没写 / 全层同料时返回 None，走原来的单料路径
+    # ——下面传进 `_upper_storey` / `window_row` / `T.belt` / 屋顶件的仍是同一个 `m`。
+    layers = LM.plan(spec.get("materials"), floors, m, material)
+    _check(spec, m, bays, ground, W / float(bays), layers)
     roof = spec.get("roof", "eave")
     closed = tuple(spec.get("closed", ()))
     shed = roof == "shed"
     s = (1.0 if spec.get("shed_side") == "right" else -1.0) if shed else 0.0
 
     D = t["D"]
-    wt = m["wt"]
-    plinth_h = m["footing_h"]
-    storeys = list(m["storeys"][:floors])
+    wt = layers["wt"] if layers is not None else m["wt"]
+    plinth_h = layers["footing_h"] if layers is not None else m["footing_h"]
+    storeys = list(layers["storeys"] if layers is not None else m["storeys"][:floors])
     eave = plinth_h + sum(storeys)
     over = B.eave_over(W)
     door_w = t["door_w"]
-    jt = m["jetty"]
+    jt = layers["jetty"] if layers is not None else m["jetty"]
 
     # 逐层高度（zs[i] = 第 i 层地面；y_face/y_center/depth 为外挑后的外皮/体块中心/进深）
     # **外挑是常数**：地面层 flush，所有上层统一前挑 jetty（不是逐层递进）——
@@ -214,26 +234,37 @@ def build_block(spec, m, t, chimney=True):
                                openings=seg["frame"])
                 T.bay_rails(b, seg["w"], seg["bays"], seg["wins"], yf0, post=15.0,
                             x=seg["x"])
-    if m["quoins"]:
+    # 隅石：混材块只砌到从地面数起连续的重料段顶（石上木＝隅石止于石层顶），料取该重料层；
+    # 单料块 `quoins_h` 为 None，砌到墙顶（与改前同一式）。
+    quoins_mat = layers["quoins"] if layers is not None else m["quoins"]
+    quoins_h = layers["quoins_h"] if layers is not None else None
+    if quoins_mat:
         if shed or closed:
-            hq = max(0.0, (line["zb"] if shed else eave) - plinth_h - 6.0)
-            T.quoins(b, W, D, hq, m["quoins"], yf0, plinth_h + 4.0, wt, closed)
+            zq = line["zb"] if shed else (plinth_h + quoins_h
+                                          if quoins_h is not None else eave)
+            hq = max(0.0, zq - plinth_h - 6.0)
+            T.quoins(b, W, D, hq, quoins_mat, yf0, plinth_h + 4.0, wt, closed)
         else:
-            B.quoins(b, W - 2.0 * wt, D, max(0.0, eave - plinth_h - 6.0),
-                     m["quoins"], 0.0, yf0 + wt / 2.0, plinth_h + 4.0,
+            zq = plinth_h + quoins_h if quoins_h is not None else eave
+            B.quoins(b, W - 2.0 * wt, D, max(0.0, zq - plinth_h - 6.0),
+                     quoins_mat, 0.0, yf0 + wt / 2.0, plinth_h + 4.0,
                      size=22.0, step=46.0, front=True, sides=True)
     if m["footing"]:
         T.footing(b, W, D, plinth_h, m["footing"], gaps=g["gaps"], closed=closed)
 
     # ---- 上层（逐层外挑只给 wood；石/砖 flush）；布窗方式跟 spec["upper"]
+    # 混材块逐层换行：墙 / 木骨 / 窗形与布窗疏密跟该层材质，腰线跟下一层（换材处压重料腰线）。
     alternate = spec["upper"] == "alternate"
     for i in range(1, floors):
         z = zs[i]
         h = storeys[i]
-        wins = window_row(m, W, bays, z, ground=False, alternate=alternate)
-        _upper_storey(b, m, W, D, z, h, wins, y_face[i], y_center[i],
+        row_i = layers["layer_rows"][i] if layers is not None else m
+        alt_i = row_i["win_layout"] == "stone" if layers is not None else alternate
+        wins = window_row(row_i, W, bays, z, ground=False, alternate=alt_i)
+        _upper_storey(b, row_i, W, D, z, h, wins, y_face[i], y_center[i],
                       depth[i], bays)
-        T.belt(b, m, W, depth[i], z, y_center[i], closed)
+        T.belt(b, layers["belt_row"](i) if layers is not None else m,
+               W, depth[i], z, y_center[i], closed)
         if jt > 0.0:
             nbr = 5
             for k in range(nbr):
@@ -242,19 +273,21 @@ def build_block(spec, m, t, chimney=True):
                              z - 14.0, "timber")
 
     # ---- 屋顶（按词表分派；eave 的敞开块沿用抽出的 roof_gable 做法）
+    # 屋顶四项 / 山墙填材 / 山墙木骨取最顶层材质（混材块记在 `roof_row`；单料块就是 `m`）。
+    roof_row = layers["roof_row"] if layers is not None else m
     top_i = floors - 1
     roof_depth = depth[top_i]
     yc = y_center[top_i]
     yf_top = y_face[top_i]
-    gable_mat = m.get("walls_upper") or m["walls"]
+    gable_mat = roof_row.get("walls_upper") or roof_row["walls"]
     if roof == "eave":
         if closed:
-            R.eave_joined(b, m, W, roof_depth, over, eave, yc, (yf_top, D / 2.0),
+            R.eave_joined(b, roof_row, W, roof_depth, over, eave, yc, (yf_top, D / 2.0),
                           not g["stall"] or floors > 1, closed)
         else:
-            B.roof_gable(b, W, roof_depth, m["rise"], over, m["roof"], z=eave,
-                         thickness=m["roof_thickness"], mat_under="wood_dark",
-                         cap_size=m["roof_cap"], board_h=m["roof_board"],
+            B.roof_gable(b, W, roof_depth, roof_row["rise"], over, roof_row["roof"], z=eave,
+                         thickness=roof_row["roof_thickness"], mat_under="wood_dark",
+                         cap_size=roof_row["roof_cap"], board_h=roof_row["roof_board"],
                          eave_ao=(not g["stall"] or floors > 1),
                          ao_faces=(yf_top, D / 2.0), y=yc)
         gable_w = B.win_rect(B.WIN_GABLE, bay_w=roof_depth * 0.5, floor_z=eave)
@@ -264,33 +297,33 @@ def build_block(spec, m, t, chimney=True):
             # 贴建侧的山墙：有墙、不开阁楼窗洞、不加山墙木骨（缘由见 block_roofs.eave 头注）
             for sx in (-1.0, 1.0):
                 shut = (sx < 0.0 and "left" in closed) or (sx > 0.0 and "right" in closed)
-                R.gable_end(b, sx, W, roof_depth, m["rise"], eave, yc, gable_mat,
+                R.gable_end(b, sx, W, roof_depth, roof_row["rise"], eave, yc, gable_mat,
                             None if shut else hole)
                 if shut:
                     continue
-                if m["frame"]:
-                    B.gable_timber(b, roof_depth, m["rise"], m["frame"],
+                if roof_row["frame"]:
+                    B.gable_timber(b, roof_depth, roof_row["rise"], roof_row["frame"],
                                    (sx * (W / 2.0), yc), eave, axis="Y", face_dir=sx,
                                    thick=11.0)
                 B.put_window(b, gable_w, gable_w["u"], sx * (W / 2.0), axis="Y",
-                             face_dir=sx, frame_mat=m["win_frame"])
+                             face_dir=sx, frame_mat=roof_row["win_frame"])
         else:
             # 山墙与顶层同一面墙（木族的山墙是抹灰木骨，不是底层的木板）
-            B.gable_infill(b, W, roof_depth, m["rise"], gable_mat, z=eave,
+            B.gable_infill(b, W, roof_depth, roof_row["rise"], gable_mat, z=eave,
                            thickness=14.0, y=yc, hole=hole)
-            if m["frame"]:
+            if roof_row["frame"]:
                 for sx in (-1.0, 1.0):
-                    B.gable_timber(b, roof_depth, m["rise"], m["frame"],
+                    B.gable_timber(b, roof_depth, roof_row["rise"], roof_row["frame"],
                                    (sx * (W / 2.0), yc), eave, axis="Y", face_dir=sx,
                                    thick=11.0)
             for sx in (-1.0, 1.0):
                 B.put_window(b, gable_w, gable_w["u"], sx * (W / 2.0), axis="Y",
-                             face_dir=sx, frame_mat=m["win_frame"])
+                             face_dir=sx, frame_mat=roof_row["win_frame"])
     elif roof == "gable":
-        R.gable_front(b, m, W, roof_depth, eave, yc, yf_top, D / 2.0, m["win_frame"],
-                      closed)
+        R.gable_front(b, roof_row, W, roof_depth, eave, yc, yf_top, D / 2.0,
+                      roof_row["win_frame"], closed)
     else:
-        R.shed_roof(b, m, W, roof_depth, s, line, yc, yf_top, D / 2.0,
+        R.shed_roof(b, roof_row, W, roof_depth, s, line, yc, yf_top, D / 2.0,
                     ao=not g["stall"] or floors > 1)
 
     # ---- 烟囱（有炉口必有，落在炉体后方；木/石/砖的其余开口给一座；茅草无炉口不设）
@@ -319,8 +352,8 @@ def build_block(spec, m, t, chimney=True):
             ch_top = z_i - 4.0
             ch_roof = z_o + (z_i - z_o) * (W / 2.0 - s * ch_x) / W
         else:
-            ch_top = eave + m["rise"] - 4.0
-            ch_roof = B.gable_roof_z(eave, m["rise"], roof_depth / 2.0 + over,
+            ch_top = eave + roof_row["rise"] - 4.0
+            ch_roof = B.gable_roof_z(eave, roof_row["rise"], roof_depth / 2.0 + over,
                                      ch_y, y_ridge=yc)
         B.chimney(b, ch_w, 28.0, ch_top,
                   "brick" if material in ("wood", "stone", "brick")
@@ -339,4 +372,8 @@ def build_block(spec, m, t, chimney=True):
         # 敞口段柜台的台面高（部件侧架橱窗用；没有敞口开间为 None）
         "stall_counter_top": (g["runs"][0]["counter_top"] if g["runs"] else None),
     }
+    if layers is not None:
+        # 实做事实带上逐层材质（cards.json 的 blocks 与调试读它）；单料块不加这个键，
+        # 卡规格（`shells.shell_spec`）与指纹保持原样。
+        block_spec["materials"] = list(layers["materials"])
     return b.to_object(), block_spec

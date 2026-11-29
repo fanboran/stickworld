@@ -12,6 +12,12 @@ docs/设计/系统/19-建筑规制与模块化拼接.md §六（等级规则表�
     R0~R1）。所以 `ground` 按开间数分别给摆法——同一个配方在 3 开间与 5 开间下摆法不同
     （奇数开间正门居中、两侧对称布窗），`compose.instantiate` 按本变体取到的 `bays` 查表。
     附属块（wing / annex）可以双开间，不受等级开间数与奇偶约束。
+
+逐层混材（`material` 候选里直接写 list）
+    字段值仍是「候选集」：tuple 是二选一 / 多选一，候选取到 **list** 时它表示该块的逐层
+    材质（自下而上，长度按 `storeys` 展开、末层重复到顶）——如 `["stone", "wood"]` 在
+    3 层块上＝石 / 木 / 木。合法性（上轻下重、木上只压木、层数范围）由
+    `layer_materials.violation` / `compose.validate` 判；卡名材质段写 `<底料>-<顶料>`。
 """
 
 #: 体量级 → 总面宽的格数区间（闭区间）：组合出的建筑总面宽必须落进配方的体量级
@@ -64,13 +70,17 @@ RECIPES = {
         parts=[dict(part="chimney", on="main")],
     ),
     # 民宅（R2·S2）：木或砖，两三层，三五开间；一半变体带一间单层低侧翼
+    # 材质候选带两种混造（首层石 / 砖 + 其上木骨层，19 §5.6「上轻下重」）。两种混材写在
+    # 「木 / 砖」之后：变体号按候选序号取料，排在后面的两种让本配方 0-19 的合法变体里
+    # 出得来石上木民居（合法变体由开间 / 面宽定，与材质无关）
     "house": dict(
         name="house",
         level="R2",
         size="S2",
         opening="door_win",
         blocks=[
-            dict(material=("wood", "brick"), bays=OneOf(3, 5), storeys=(2, 3),
+            dict(material=("wood", "brick", ["brick", "wood"], ["stone", "wood"]),
+                 bays=OneOf(3, 5), storeys=(2, 3),
                  roof=("eave", "gable"),
                  ground={3: ["win", "door", "win"],
                          5: ["win", "win", "door", "win", "win"]}),
@@ -81,13 +91,15 @@ RECIPES = {
                dict(part="dormer", on="main", count=(1, 2))],
     ),
     # 店面（R2·S2）：木或砖，两三层，三五开间；门紧邻的一间是敞口店面（门在正中，敞口在门左）
+    # 材质候选同民宅带两种混造（候选序同 house：砖上木 / 石上木排在后两位）
     "shop": dict(
         name="shop",
         level="R2",
         size="S2",
         opening="door_win",
         blocks=[
-            dict(material=("wood", "brick"), bays=OneOf(3, 5), storeys=(2, 3), roof="eave",
+            dict(material=("wood", "brick", ["brick", "wood"], ["stone", "wood"]),
+                 bays=OneOf(3, 5), storeys=(2, 3), roof="eave",
                  ground={3: ["stall", "door", "win"],
                          5: ["win", "stall", "door", "win", "win"]}),
         ],

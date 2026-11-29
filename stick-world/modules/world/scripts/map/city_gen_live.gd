@@ -4,7 +4,8 @@ extends RefCounted
 ## 与档位生成的本质区别：街上每一栋都对应清单里一座真实建成的建筑，**不做同卡去重、不做
 ## 舍弃**。档位生成「同卡全排 ≤ 2 张、落选不补」是为了多样性与一屏不重复，楼是选池给的；
 ## 清单这边一栋楼就是玩家亲手建的一栋，舍弃＝玩家建了的楼街上没有。多样性改由选卡时的
-## 邻楼回避兜（city_gen_cards.card_for_runtime：撞卡 / 三同的候选排后）。
+## 选池上限（只从该档 ZONE_POOLS 的卡里挑，组合卡不上街）与邻楼回避分级兜
+## （city_gen_cards.card_for_runtime：同卡 / 同材质同层 / 同材质或同层的候选依次排后）。
 ##
 ## 增量稳定（进图 / 重建 / 加楼都不挪已有楼）：街心（行政厅）钉在 x=0，两翼按清单序
 ## （下标 0 离街心最近）从街心向外逐栋贴着排——每栋的位置只由「内侧已排的楼」决定，与
@@ -34,17 +35,20 @@ const MIN_WIDTH_CELLS := 112
 ## 步骤 A：清单条目 → 前排落位。
 ## left / right：经济清单的两翼，条目 {type, instance_id[, storeys]}，下标 0 离街心最近；
 ## hall：街心的行政厅（同构条目），空字典＝无厅（两翼仍从原点向外排）。
+## pool：该档选池六区卡名合并去重（card_for_runtime 的候选上限；组合卡只从它上街）；
+##       空＝不限（全库，档位街以前的选卡口径）。
 ## 返回 {"placements": [{def, x, w, zone, instance_id, econ_type, storeys, own}],
 ##       "zones": {分区: 该分区首栋的 x}, "width_cells": int}。
 static func _step_place(left: Array, right: Array, hall: Dictionary,
-		widths: Dictionary, meta: Dictionary) -> Dictionary:
+		widths: Dictionary, meta: Dictionary, pool: Array = []) -> Dictionary:
 	var placements: Array = []
 	var zones: Dictionary = {}
 	var hall_half := 0.0
 	var hall_card := ""
 	if not hall.is_empty():
 		hall_card = Cards.card_for_runtime(str(hall.get("type", "town_hall")),
-				str(hall.get("instance_id", "hall")), int(hall.get("storeys", 1)), [], widths, meta)
+				str(hall.get("instance_id", "hall")), int(hall.get("storeys", 1)), [], widths, meta,
+				pool)
 		var hw := float(widths.get(hall_card, 12.0))
 		hall_half = hw * 0.5
 		placements.append(_entry(hall_card, 0.0, hw, "core", hall, widths))
@@ -56,7 +60,8 @@ static func _step_place(left: Array, right: Array, hall: Dictionary,
 		for e_v: Variant in wing[1]:
 			var e: Dictionary = e_v if e_v is Dictionary else {}
 			var card := Cards.card_for_runtime(str(e.get("type", "")),
-					str(e.get("instance_id", "")), int(e.get("storeys", 1)), neighbor, widths, meta)
+					str(e.get("instance_id", "")), int(e.get("storeys", 1)), neighbor, widths, meta,
+					pool)
 			var w := float(widths.get(card, 8.0))
 			# 中心吸附整格：向上取整——间隙只增不减，保底间隙不会被取整吃掉
 			var x := ceilf(edge + StreetLayout.MIN_GAP + w * 0.5)

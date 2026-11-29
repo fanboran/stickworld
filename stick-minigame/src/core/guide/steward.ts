@@ -3,7 +3,8 @@
    最后在委托板与远征之间找下一件要拍板的事；都齐了才说"城市在转"。 */
 
 import { BUILDINGS, type BuildingId } from '../catalog/buildings';
-import { catRoom, housingCap, liveOrgs, orgsOfTpl } from '../org/base';
+import type { GameState } from '../state/types';
+import { catRoom, canPay, housingCap, liveOrgs, orgsOfTpl } from '../org/base';
 import { idlePeople } from '../org/people';
 import { upgradePlan } from '../org/groups';
 import { expandBlocked } from '../org/expand';
@@ -15,6 +16,48 @@ import { RECOMMENDED_JOBS } from './jobs';
 import type { Stage } from './advisor';
 import { currentPhase, orderEtaText, orderFocus, orderProgress, orderWaiting, pickSide } from './format';
 import { anySeatCommand, Staffer } from './staffing';
+
+/** 优先补的软装：先兵装（盾/甲），再床位与主产线设备，最后才是各种增益件 */
+const GEAR_FIRST: readonly string[] = [
+  'assembly_rack', 'tailor_table', 'bed',
+  'saw_horse', 'planer', 'beam_bench', 'shingle_knife', 'door_bench', 'window_bench',
+  'furnace', 'anvil', 'quench_tub', 'whetstone', 'nail_die', 'spear_mold',
+  'spinning_wheel', 'loom', 'workbench', 'rope_rack', 'bow_bench', 'arrow_bench',
+];
+
+/** 下一件该装的软装：只装已有组织入驻的建筑（民居例外，床位直接加人）。
+    先按 GEAR_FIRST 过一遍，再补其余；料不齐的跳过，免得施工队被一张永远等料的单堵住。 */
+export function nextInstall(s: GameState): { b: BuildingId; idx: number; item: string; name: string } | null {
+  const scan = (item: string): { b: BuildingId; idx: number; item: string; name: string } | null => {
+    for (const [key, list] of Object.entries(s.buildings)) {
+      const b = key as BuildingId;
+      const def = BUILDINGS[b];
+      const part = def?.interior.find(i => i.id === item);
+      if (!def || !part) continue;
+      for (let idx = 0; idx < list.length; idx++) {
+        const inst = list[idx];
+        if (inst.org === 0 && b !== 'house') continue;
+        if (inst.interior[item]) continue;
+        if (!canPay(s, part.cost)) continue;
+        if (buildBlocked(s, 'interior', b, item, idx)) continue;
+        return { b, idx, item, name: part.name };
+      }
+    }
+    return null;
+  };
+  for (const item of GEAR_FIRST) {
+    const hit = scan(item);
+    if (hit) return hit;
+  }
+  // 其余软装（增益件、信息岗设备……）按目录序补
+  for (const def of Object.values(BUILDINGS)) {
+    for (const part of def.interior) {
+      const hit = scan(part.id);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
 
 export const STEWARD_STAGE: Stage = {
   // 长线管家：没有"最后一章"，城市一直有下一件该做的事——扩床位、补仓、编军、盖没盖过的作坊
@@ -55,6 +98,17 @@ export const STEWARD_STAGE: Stage = {
       if (why) continue;
       const side = pickSide(s);
       return { text: `盖${BUILDINGS[b].name}`, progress: null, act: { kind: 'build', b, side }, blocked: '', focus: { kind: 'plot', side } };
+    }
+    // 设备没装完，坊就是空转：先把在驻组织的软装补齐（兵装线优先），再谈扩产
+    const ins = nextInstall(s);
+    if (ins) {
+      return {
+        text: `装${BUILDINGS[ins.b].name}·${ins.name}`,
+        progress: null,
+        act: { kind: 'install', b: ins.b, idx: ins.idx, item: ins.item },
+        blocked: '',
+        focus: { kind: 'building', b: ins.b, idx: ins.idx },
+      };
     }
     // 城市饱和后按人口扩产：每 50 人加一座坊，产能跟着人口长
     const want = 1 + Math.floor(Object.keys(s.people).length / 50);

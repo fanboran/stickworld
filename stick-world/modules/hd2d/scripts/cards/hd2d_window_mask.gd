@@ -33,6 +33,11 @@ const GLOW_LUM_MIN := 0.5
 static func build(glow: Image) -> ImageTexture:
 	if glow == null or glow.is_empty():
 		return null
+	# 卡贴图按导入模板走显存压缩（BPTC）：CPU 侧逐像素扫描前必须先解压——
+	# Image.convert 对压缩格式是静默无效（格式不变、get_pixel 全线报错），只有
+	# decompress 可靠（hd2d_grass._quilt 同款做法）。
+	if glow.is_compressed():
+		glow.decompress()
 	var img := glow.duplicate() as Image
 	if img == null:
 		return null

@@ -64,7 +64,7 @@ ui/
 ├── settlement_tab_strip.gd      # 门控页签条：锁页压暗加锁标、解锁渐变过渡、悬停示因
 ├── settlement_type.gd           # 排印口径：字号阶梯（= StickTokens 四档）/ 按钮 / 说明段 / 清单行与读数格原语
 ├── settlement_model.gd          # 视图模型：结构指纹 / 组织分列 / 芯片聚合 / 构筑候选拒因 / 两步确认
-├── settlement_header.gd         # 顶部操作区：时钟人口 / 库存芯片 / 下一步 / 随组织出现的操作位
+├── settlement_header.gd         # 顶部操作区：时钟人口 / 库存芯片 / 随组织出现的操作位
 ├── settlement_stock_line.gd     # 顶栏库存小字行（整行自绘）：悬停单项见净流量与说明
 ├── settlement_draw.gd           # 自绘小件库：手绘字排版 / 放得下才画与一句话要点 / 状态图形 / 芯片底
 ├── settlement_chip.gd           # 独立芯片控件（容器内摆放的语义色小标签；min_w 定读数列宽）

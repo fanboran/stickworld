@@ -28,8 +28,8 @@
       "note": "报告 8 块 / 46 字（发行版口径）；实测含开发构建限定入口 7 块 / 65 字，«8+7 / 46+65» 与实测一致"
     },
     "settle_org_start": {
-      "blocks": 10,
-      "chars": 124,
+      "blocks": 9,
+      "chars": 89,
       "report": {
         "blocks": 55,
         "chars": 296

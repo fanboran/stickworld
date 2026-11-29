@@ -1,0 +1,126 @@
+extends Node
+## 批量模式完成信号（TestRunner.finish_process 发射，batch_runner 消费）
+signal test_done(code: int)
+## 单元测试：CityGen 卡属性域（city_gen_cards）的归族用例——组合卡按配方名归族。
+##
+## 组合卡卡名形如 `shell_<材质段>_c_<配方>_v<变体>_w<格>_<开口>`：材质段可为混材
+## `<底料>-<顶料>`；配方名自 `_c_` 到 `_v` 之间（town_hall 自带下划线，不能按下划线切）。
+## 归族口径（本套件验收线）：
+##   · 铁匠铺按材质定档（混材取底料）——沿用单块壳卡的「茅草 1 / 木 2 / 石 3 / 砖 4」；
+##   · 客栈配方 inn 借驿站族 inn_post（体量区间表 / 物化映射 / 仓储语义都挂在它名下）；
+##   · 其余配方名就是族名。
+## 另锁三件事：既有归族不回归；family_cards 能从对应族反查到组合卡；chapel 补进
+## 体量区间与分区后，四张 chapel 卡的面宽落在 25~60 米区间内。
+##
+## batch 准入：纯逻辑（CityGen 全静态纯函数读盘元数据），零 autoload 触碰。
+
+@warning_ignore("shadowed_global_identifier")
+const TestRunner := preload("res://tests/core/test_runner.gd")
+const Cards := preload("res://modules/world/scripts/map/city_gen_cards.gd")
+@warning_ignore("shadowed_global_identifier")
+const CityGen := preload("res://modules/world/scripts/map/city_gen.gd")
+
+var _runner: TestRunner
+
+
+func _ready() -> void:
+	_runner = TestRunner.new()
+	_runner.add_test("归族: 十五个配方各一张真实组合卡", _test_combo_recipes)
+	_runner.add_test("归族: 铁匠铺按材质定档（混材取底料）", _test_combo_smithy_material)
+	_runner.add_test("归族: 既有功能卡与单块壳体卡不回归", _test_legacy_families)
+	_runner.add_test("卡库: family_cards 在组合卡族里捞得到卡", _test_family_cards)
+	_runner.add_test("补表: chapel 体量区间 / 分区 / 卡宽合规", _test_chapel_tables)
+	_runner.run()
+	print(_runner.summary())
+	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
+
+
+# ─────────────────────────── 用例 ────────────────────────────
+
+## 十五个配方各一张真实卡名（cards.json）：覆盖混材段与含下划线的配方名。
+func _test_combo_recipes() -> void:
+	var cases := {
+		"shell_thatch_c_cottage_v5_w18_door_win": "cottage",
+		"shell_stone-wood_c_house_v6_w21_door_win": "house",       # 混材段整段归族
+		"shell_brick-wood_c_shop_v8_w30_door_win": "shop",         # 混材段 + 店面
+		"shell_brick_c_tavern_v3_w35_door_win": "tavern",
+		"shell_brick_c_bakery_v5_w36_door_win": "bakery",
+		"shell_wood_c_smithy_v0_w31_door_forge": "smithy2",        # 木造 = 第二档
+		"shell_wood_c_warehouse_v1_w35_gate": "warehouse",
+		"shell_thatch_c_barn_v16_w32_gate": "barn",
+		"shell_brick_c_guildhall_v4_w35_door_win": "guildhall",
+		"shell_brick_c_inn_v10_w32_door_win": "inn_post",          # 配方别名借驿站族
+		"shell_stone_c_town_hall_v0_w88_door_win": "town_hall",    # 配方名自带下划线
+		"shell_stone_c_academy_v0_w75_door_win": "academy",
+		"shell_stone_c_barracks_v2_w73_gate": "barracks",
+		"shell_stone_c_chapel_v0_w64_door_win": "chapel",
+		"shell_stone_c_cathedral_v0_w144_door_win": "cathedral",
+	}
+	for card: String in cases:
+		_runner.assert_equal(Cards.family(card), str(cases[card]), "配方归族: " + card)
+
+
+## 铁匠铺按材质定档，混材取底料。只有木造组合铁匠卡已烘；其余材质按卡名形态验
+## 归族（family 是纯字符串判定，不要求卡在库里）。
+func _test_combo_smithy_material() -> void:
+	var cases := {
+		"shell_thatch_c_smithy_v0_w31_door_forge": "smithy1",
+		"shell_wood_c_smithy_v0_w31_door_forge": "smithy2",
+		"shell_stone_c_smithy_v0_w31_door_forge": "smithy3",
+		"shell_brick_c_smithy_v0_w31_door_forge": "smithy4",
+		"shell_stone-wood_c_smithy_v0_w31_door_forge": "smithy3",  # 混材取底料 stone
+		"shell_brick-wood_c_smithy_v0_w31_door_forge": "smithy4",  # 混材取底料 brick
+	}
+	for card: String in cases:
+		_runner.assert_equal(Cards.family(card), str(cases[card]), "铁匠材质定档: " + card)
+
+
+## 既有归族不回归：旧功能卡去 _wN；单块壳体卡仍按开口 + 材质（材质段没有 _c_）。
+func _test_legacy_families() -> void:
+	_runner.assert_equal(Cards.family("smithy2_w8"), "smithy2", "功能卡按 _wN 去尾")
+	_runner.assert_equal(Cards.family("shell_wood_f2_w18_door_forge"), "smithy2",
+			"单块木造壳卡按开口 + 材质 = 铁匠二档")
+	_runner.assert_equal(Cards.family("shell_thatch_f1_w18"), "cottage",
+			"单块茅草壳卡 = 小宅")
+
+
+## 卡库反查：归族改对之后，各族的已烘卡名单里能捞到对应组合卡。
+func _test_family_cards() -> void:
+	var widths: Dictionary = CityGen.card_widths()
+	_runner.assert_true(_has_card_with(Cards.family_cards("smithy2", widths), "_c_smithy_"),
+			"smithy2 族里有组合铁匠卡")
+	_runner.assert_true(_has_card_with(Cards.family_cards("inn_post", widths), "_c_inn_"),
+			"inn_post 族里有组合客栈卡")
+	_runner.assert_false(Cards.family_cards("chapel", widths).is_empty(),
+			"chapel 族里有已烘卡")
+
+
+## chapel 补表：体量区间第 4 级 25~60 米、归核心分区；四张卡的面宽（画面宽口径）都合规。
+func _test_chapel_tables() -> void:
+	var cls_v: Variant = Cards.SIZE_CLASS.get("chapel")
+	_runner.assert_not_null(cls_v, "体量区间表收录 chapel")
+	if cls_v != null:
+		var cls: Array = cls_v
+		_runner.assert_equal(int(cls[0]), 4, "chapel 体量级 = 4")
+		_runner.assert_approx(float(cls[1]), 25.0, 0.001, "chapel 面宽下限 25 米")
+		_runner.assert_approx(float(cls[2]), 60.0, 0.001, "chapel 面宽上限 60 米")
+	_runner.assert_equal(Cards.zone_of("chapel"), "core", "chapel 归核心分区")
+	_runner.assert_equal(Cards.zone_of("inn_post"), "production", "inn_post 归生产分区")
+	var widths: Dictionary = CityGen.card_widths()
+	var meta: Dictionary = CityGen.card_meta()
+	var chapel_cards: Array = Cards.family_cards("chapel", widths)
+	_runner.assert_equal(chapel_cards.size(), 4, "卡库四张 chapel 组合卡")
+	for card: String in chapel_cards:
+		var m: Dictionary = meta.get(card, {})
+		_runner.assert_true(Cards.size_ok(card, m),
+				"chapel 卡面宽落进 25~60 米: %s（%.1f 米）" % [card, Cards.width_m(m)])
+
+
+# ─────────────────────────── 夹具 ────────────────────────────
+
+## 名单里是否有卡名含子串
+func _has_card_with(cards: Array, needle: String) -> bool:
+	for c: Variant in cards:
+		if str(c).contains(needle):
+			return true
+	return false

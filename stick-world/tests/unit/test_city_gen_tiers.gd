@@ -40,7 +40,7 @@ const SEEDS: Array[int] = [11, 22, 33]
 ## ——要么它本就只做视觉，要么补 `building_gen/api.gd` 的 `_PIPELINE_DEF_MAP`；
 ## 两者都不做，就会重演"行政阶梯换 town_hall 后镇政厅悄悄失去实体"。
 const VISUAL_ONLY_DEFS: Array[String] = [
-	"abbey", "academy", "bakery", "belfry", "cathedral", "coach_house", "flower_shop",
+	"abbey", "academy", "bakery", "belfry", "cathedral", "chapel", "coach_house", "flower_shop",
 	"gatehouse", "library", "mage_tower", "mint", "observatory", "stable", "tavern",
 	"tower", "waystation", "windmill",
 	"shop", "shop_apothecary", "shop_books", "shop_butchery", "shop_carpenter",

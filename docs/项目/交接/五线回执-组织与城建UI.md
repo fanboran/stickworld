@@ -192,3 +192,15 @@
 - 任务书订正：走查状态按代码事实拆成五态（原任务书把 `load_demo()` 同时称作「刚开局」和「全建齐」）；注脚是「空时多一行、有内容即收」而不是「块高不变」；
   「装具」不在聚落面板。
 - 中档长任务再记一笔：约 98 分钟、52M token——「五态走查 + 逐块改」这类活该拆成「只走查出表」与「照表改」两段。
+
+## UT-0 回执（2026-11-29）
+
+- 提交：`5751e2d2` fix(ui)（6 个生产文件 + `tests/unit/test_ui_text_leaks.gd` 与 `.gd.uid`）；本回执 docs(交接)。工位 `.temp/org-civic`（分支 `agent/org-civic`，未并 main / 未 push）。
+- 改动：样板钮门控 `OS.is_debug_build() and OS.get_environment("STICK_SETTLEMENT_DEMO") not in ["", "0"]`、悬停去「（开发工装）」；组建态只留「征募中」+ 置灰空进度条；删对话页脚实现说明；指挥链兵牌/悬停改「指挥官 ▲」「候补 ▲▲▲」；自主档下拉只出中文；战斗面板小队段走 `get_squad_name`（空名回落「小队」）。
+- 新套件先红：`=== 测试汇总: 0 / 6 通过（断言 18 次）===`，六条全 FAIL（`STICK_SETTLEMENT_DEMO 未设时不得出 Op_demo` / `招兵进度 待兵营接线` / `对话只读` / `指挥官 ▲#130593851586` / `高自主（HIGH）|中自主（MEDIUM）|低自主（LOW）` / `org_1 (5人, 排长:无)`）。
+- 改后绿：`=== 测试汇总: 6 / 6 通过（断言 18 次）===`。
+- 变异红：把「征募中」改回「招兵进度 待兵营接线」→ `5 / 6 通过`、FAIL「组建态不得出待兵营接线」；改回 → `6 / 6` 绿。
+- 相关既有套件 31 个全断言通过、`SCRIPT ERROR: 0`；其中 `test_org_prereqs` 4/4 通过但进程退出码 139（Godot 退出期段错误，与 `shot.sh` 头注同现象，非断言失败），其余 exit=0。
+- 图（原尺寸 1920×1080）：聚落题头 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\shots_ut0\settle\01_org.png`；班组卡组建态 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\shots_squadcard\squad_card_forming.png`；对话面板 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\npc_dialogue\01_smith_default.png`；组织管理弹窗（自主档） `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\shots_ut0\orgpanel\orgpanel_02_leaderless_detail.png`；战斗面板小队段 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\shots_squadcard\squad_card_full.png`（底部选中栏放大核对「先锋班 (5人, 排长:战士)」）。
+- 与任务书不一致：无——五处文案前提均与代码相符；聚落面板断言只走题头 `Header.build`（整面板需完整经济 API，非本用例范围），构造的是真题头 + 真 `SettlementState`。
+- 没做的：组织面板树行 / 详情 / 补位候选 / 插入统辖下拉仍出 `▲#<id>`（审计 C1 ×6，任务清单只点了指挥链板与自主档）；战斗面板小队段括号内的人数与排长按任务书未动。

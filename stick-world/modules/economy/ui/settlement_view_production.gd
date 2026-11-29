@@ -51,7 +51,7 @@ static func _gather(panel, parent: VBoxContainer) -> void:
 	var head := StickKit.row(box, 12)
 	TypeFace.label(head, "采集三线", TypeFace.Kind.CARD, Color.TRANSPARENT, "Title")
 	TypeFace.note(head, "产出进场地堆待运——仓库收货政策开着才回运（拉动制）", Color.TRANSPARENT, "Note")
-	# 三线一条人都没有时，块内第一行写一句「为什么全是 0、去哪派人」
+	# 三线一条人都没有时，块内第一行出「无人在编 + 去向钮」（整句进悬停）
 	var note := Notes.attach(box, panel, Notes.GATHER)
 	var lines := VBoxContainer.new()
 	lines.name = "GatherLines"
@@ -98,7 +98,7 @@ static func _gather(panel, parent: VBoxContainer) -> void:
 	panel.bind(func() -> void:
 		sub.text = "耕地副产：茅草 场地堆 %d（收割副产，铺顶料；与农作物同堆同运）" % int(
 				float(api.get_buffers().get("耕地|thatch", 0.0))))
-	# 三条线都没有在编＝整块读数全是 0、收货全关：空态注脚说明「人还没派」，点它去组织页派
+	# 三条线都没有在编＝整块读数全是 0、收货全关：注脚出「无人在编」，点去向钮去组织页派
 	panel.bind(func() -> void:
 		var staffed := 0
 		for line_v in TERRAIN_LINES:
@@ -138,8 +138,8 @@ static func _lines(panel, parent: VBoxContainer) -> void:
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
 	parent.add_child(grid)
-	# 一张厂卡都没有（有生产局、还没建厂）：整块只剩标题——写一句「厂房去哪建」，
-	# 点它去组织页「制造」槽；有厂卡即隐藏，卡片布局与原来一致
+	# 一张厂卡都没有（有生产局、还没建厂）：整块只剩标题——注脚出「未建 + 去向钮」，
+	# 点钮去组织页「制造」槽或建造页；有厂卡即隐藏，卡片布局与原来一致
 	var note := Notes.attach(parent, panel, Notes.FACTORY)
 	Notes.sync(note, api, Notes.FACTORY, stalled.is_empty() and running.is_empty())
 	for o in stalled:

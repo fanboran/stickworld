@@ -233,10 +233,16 @@ static func _soft(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 	head.add_child(cells)
 	panel.bind(func() -> void:
 		cells.text = "室内格 %d/%d" % [CityModel.interior_used(api, btype, idx), CityModel.interior_cap(api, btype, idx)])
+	# 这一型没有软装项（市政厅 / 仓库 / 兵营）：不给「装了分走工时」的通用说明——
+	# 那会让人以为下面还有可装的东西；直接说这一型不设设备，室内格由户型定
+	var entries: Array = def.get("interior", []) as Array
+	if entries.is_empty():
+		TypeFace.note(box, "这一型不设软装设备——室内格由户型定，没有可装可拆的东西", Color.TRANSPARENT, "Note")
+		return
 	TypeFace.note(box, "设备装了就分走在编工人的工时——按需装/拆；拆卸全额返料，拆掉的设备对应工序停摆",
 			Color.TRANSPARENT, "Note")
 	var where := Overview.display_name(api, btype, idx)
-	for entry in (def.get("interior", []) as Array):
+	for entry in entries:
 		var item := String((entry as Dictionary).get("item", ""))
 		var row := SoftRow.new()
 		row.add_theme_constant_override("separation", 6)
@@ -313,6 +319,7 @@ static func _sync_soft(api, btype: String, idx: int, item: String, status: Contr
 ## 产线配置：所驻组织的工序行（配配方与在编工人）。
 static func _line(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 	var api: Node = panel.api
+	var def: Dictionary = CityModel.DB.get_building(btype)
 	var inst: Dictionary = api.state.building(btype, idx)
 	StickKit.separator(box)
 	TypeFace.label(box, "产线配置", TypeFace.Kind.CARD, Color.TRANSPARENT, "Title")
@@ -322,8 +329,10 @@ static func _line(panel, box: VBoxContainer, btype: String, idx: int) -> void:
 		for tpl_v in CityModel.DB.all_orgs():
 			if String((tpl_v as Dictionary).get("bldg", "")) == btype and not ((tpl_v as Dictionary).get("steps", []) as Array).is_empty():
 				need = String((tpl_v as Dictionary).get("name_zh", ""))
+		# 「软装照上面配」只在这一型真有软装项时补——市政厅 / 仓库 / 兵营上面没有可配的东西
+		var soft_hint := "，软装照上面配" if not (def.get("interior", []) as Array).is_empty() else ""
 		TypeFace.note(box, "本座暂无产线：%s" % ("同类组织落成或筹建后自动进驻，再逐道工序派人" % need if not need.is_empty()
-				else "这一型不设工序（居住/办公/屯驻），软装照上面配"), Color.TRANSPARENT, "Note")
+				else "这一型不设工序（居住/办公/屯驻）%s" % soft_hint), Color.TRANSPARENT, "Note")
 		return
 	var card := SketchPanel.new()
 	card.compact = true

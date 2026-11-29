@@ -15,6 +15,7 @@ const Model := preload("res://modules/economy/ui/settlement_model.gd")
 const Chip := preload("res://modules/economy/ui/settlement_chip.gd")
 const Bar := preload("res://modules/economy/ui/settlement_bar.gd")
 const Side := preload("res://modules/economy/ui/settlement_org_side.gd")
+const Notes := preload("res://modules/economy/ui/settlement_empty_notes.gd")
 
 const CATS := [["basic", "基础原料"], ["mat", "材料"], ["prod", "制品"]]
 ## 右栏宽：载具行「手推车磨损」（正文字号 70）+ 读条 + 「库中 2 辆」，与三条运输设置钮
@@ -147,7 +148,8 @@ static func _tiles(panel, left: VBoxContainer) -> void:
 			rate.modulate = StickTokens.TEXT_DIM if absf(flow) > 0.01 else StickTokens.TEXT_FAINT)
 
 
-## 产地场地堆：等搬运的量（矿洞受堆容）。
+## 产地场地堆：等搬运的量（矿洞受堆容）。堆全空时块内第一行写一句空态注脚（是什么 / 为什么空 / 去哪开），
+## 有堆了立刻收起——有内容的块与原来一致，不占位。
 static func _buffers(panel, right: VBoxContainer) -> void:
 	var api: Node = panel.api
 	var card := _card(right, "BufferCard")
@@ -157,6 +159,7 @@ static func _buffers(panel, right: VBoxContainer) -> void:
 	var total := Chip.new("", StickTokens.TEXT)
 	total.name = "Total"
 	head.add_child(total)
+	var note := Notes.attach(card, panel, Notes.BUFFERS)
 	TypeFace.note(card, "树林/耕地无上限；矿洞 40 + 80×卫星仓 + 20×支护 + 10×排水，堆满停采", Color.TRANSPARENT, "Note")
 	var lines := _lines(card, "Lines")
 	var rows := {}
@@ -185,14 +188,17 @@ static func _buffers(panel, right: VBoxContainer) -> void:
 			# 在运＝绿；关着收货还堆过线＝堵（红）；关着没堆起来＝中性
 			state.tone = StickTokens.SUCCESS if hauled else (
 					StickTokens.DANGER if amount > float(api.state.knobs.get("buffer", 40.0)) else StickTokens.TEXT_DIM)
-		total.text = "共 %d" % int(sum))
+		total.text = "共 %d" % int(sum)
+		Notes.sync(note, api, Notes.BUFFERS, sum <= 0.001))
 
 
-## 厂内半成品：不可出厂，堆到 20 本道满料停机。
+## 厂内半成品：不可出厂，堆到 20 本道满料停机。没工序在转时块里只有栏头——
+## 给一句「工序在转才有」，别让玩家以为坏了。
 static func _wip(panel, right: VBoxContainer) -> void:
 	var api: Node = panel.api
 	var card := _card(right, "WipCard")
 	TypeFace.label(card, "厂内半成品", TypeFace.Kind.CARD, Color.TRANSPARENT, "Title")
+	var note := Notes.attach(card, panel, Notes.WIP)
 	var box := _lines(card, "Lines")
 	var rows := {}
 	panel.bind(func() -> void:
@@ -213,17 +219,21 @@ static func _wip(panel, right: VBoxContainer) -> void:
 					rows[key] = chip
 				var chip2: Control = rows[key]
 				chip2.text = "%.1f / 20" % amount
-				chip2.tone = StickTokens.DANGER if amount >= 18.0 else StickTokens.TEXT)
+				chip2.tone = StickTokens.DANGER if amount >= 18.0 else StickTokens.TEXT
+		Notes.sync(note, api, Notes.WIP, rows.is_empty()))
 
 
 ## 运输队：载具（库中手推车）与磨损、装卸规则、运输计划。
+## 没成编制时整个块只有一句空态注脚（点它去组织页「运输」槽筹建，O6b 的直达做法）；
+## 三条设置钮看着灰（中性按钮），悬停里连「现在缺什么 / 等什么」一起说——灰不是坏了。
 static func _transport(panel, right: VBoxContainer) -> void:
 	var api: Node = panel.api
 	var card := _card(right, "TeamCard")
 	TypeFace.label(card, "运输队", TypeFace.Kind.CARD, Color.TRANSPARENT, "Title")
 	var team: Dictionary = api.state.first_org_of_template("transport_team")
 	if team.is_empty():
-		TypeFace.note(card, "尚未筹建运输队——组织页「运输」槽任命后筹建", Color.TRANSPARENT, "Note")
+		var note := Notes.attach(card, panel, Notes.TEAM)
+		Notes.sync(note, api, Notes.TEAM, true)
 		return
 	var row := TypeFace.row(card, "Wear")
 	TypeFace.cell(TypeFace.label(row, "手推车磨损", TypeFace.Kind.BODY, Color.TRANSPARENT, "Name"), 84.0)
@@ -258,6 +268,25 @@ static func _transport(panel, right: VBoxContainer) -> void:
 			api.set_setting(org_id, k, String(choices[(idx + 1) % choices.size()]) if idx >= 0 else String(choices[0]))
 			panel.request_refresh())
 		btn.name = "Set_" + k
-		btn.tooltip_text = String(tips[k])
-		# 现值：设置缺键取 sim 默认档（画面不出「装卸规则：」这种空值）
-		panel.bind(func() -> void: btn.text = "%s：%s" % [k, Model.setting_of(team, k, choices)])
+		# 现值：设置缺键取 sim 默认档（画面不出「装卸规则：」这种空值）；悬停随库存 / 在编逐拍补
+		# 「现在缺什么、等什么」——这三枚是中性按钮，看着灰，但不是坏了
+		panel.bind(func() -> void:
+			btn.text = "%s：%s" % [k, Model.setting_of(team, k, choices)]
+			btn.tooltip_text = _setting_tip(api, k, String(tips[k])))
+
+
+## 设置钮的悬停全文：这档改什么 + 眼下生效要什么（缺车 / 缺调度就明说，别让灰按钮读成故障）。
+static func _setting_tip(api, key: String, base: String) -> String:
+	match key:
+		"载具":
+			var carts := int(float(api.get_stocks().get("handcart", 0.0)))
+			return base + ("\n库中还没有手推车（木器坊出品）——换到这档也还是人力搬" if carts <= 0
+					else "\n库中 %d 辆——一队一车，换上这档运力 ×1.5" % carts)
+		"运输计划":
+			var team: Dictionary = api.state.first_org_of_template("transport_team")
+			var slots: Dictionary = team.get("slots", {})
+			var staffed := not ((slots.get("调度", {}) as Dictionary).get("persons", []) as Array).is_empty()
+			return base + ("\n调度岗无人在编——现在换偏重也不生效" if not staffed else "\n调度在岗——被偏重线运力翻倍")
+		"装卸规则":
+			return base + "\n随时可换，没有前提：改的只是搬运先后次序"
+	return base

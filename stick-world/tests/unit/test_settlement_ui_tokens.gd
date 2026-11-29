@@ -48,6 +48,7 @@ const CityModel := preload("res://modules/economy/ui/settlement_city_model.gd")
 const CityOverview := preload("res://modules/economy/ui/settlement_city_overview.gd")
 const CityRow := preload("res://modules/economy/ui/settlement_city_row.gd")
 const NextRows := preload("res://modules/economy/ui/settlement_next_rows.gd")
+const StockView := preload("res://modules/economy/ui/settlement_view_stock.gd")
 const SketchSep := preload("res://modules/ui_global/scripts/sketch/sketch_separator.gd")
 const ApiScript := preload("res://modules/economy/api.gd")
 const UI_DIR := "res://modules/economy/ui/"
@@ -195,11 +196,40 @@ func _scenarios() -> Array:
 					_panel.request_refresh()
 					_scope = _panel.find_child("Veil", true, false) as Control},
 			]},
+		# 空态注脚：只派「运输」「情报」槽的人（两页解锁、运输队 / 情报局都还没有）——
+		# 每块一句淡字（是什么 / 为什么空 / 去哪开），也得过不出框 / 不相叠 / 不出界
+		{"name": "开局·运输页 / 情报页空态注脚: 同七条规则", "fixture": "fresh",
+			"steps": [
+				{"label": "开局·运输页空态（产地堆 0 / 半成品空 / 无运输队）", "do": func() -> void:
+					_api.put_best("o001", "运输")
+					_go("haul").call()
+					_check_haul_notes()},
+				{"label": "开局·情报页空态（十六线都还没有组织）", "do": func() -> void:
+					_api.put_best("o001", "情报")
+					_go("intel").call()
+					var n := _panel.find_child("Empty_lines", true, false) as Control
+					_runner.assert_true(n != null and n.is_visible_in_tree(), "夹具：情报页应出「各线全空」注脚")},
+			]},
 	]
+
+
+## 运输页三块空板的注脚：要真的挂着，且一句话放得进右栏（卡内宽 = SIDE_W − 内衬 32）。
+## 注脚把整栏一起撑宽时 ⑥（控件不出界）量不出（卡片与父栏同步变宽），所以这里按字宽直接守。
+func _check_haul_notes() -> void:
+	for id in ["buffers", "wip", "team"]:
+		var n := _panel.find_child("Empty_" + String(id), true, false) as Label
+		_runner.assert_true(n != null and n.is_visible_in_tree(), "夹具：运输页应出「%s」空态注脚" % id)
+		if n == null:
+			continue
+		var w: float = Draw.text_w(n.text, n.get_theme_font_size("font_size"))
+		_runner.assert_true(w <= StockView.SIDE_W - 32.0 + EPS,
+				"夹具：空态注脚要一句话放进右栏（%s 实测 %d px > 卡内 %d px）" % [
+						id, int(w), int(StockView.SIDE_W - 32.0)])
 
 
 ## 回到某页的干净态（清选中与页面自有状态后切页）
 func _go(tab_id: String) -> Callable:
+
 	return func() -> void:
 		_panel.selection = NO_SELECTION.duplicate()
 		_panel.ui_state = NO_UI_STATE.duplicate()

@@ -163,7 +163,10 @@ static func _build_ops(panel, box: VBoxContainer, org: Dictionary, slot_name: St
 				else "%s·无手艺" % String(p.get("name", "村民")))
 		pick.set_item_metadata(pick.item_count - 1, String(p.get("id", "")))
 	pick.disabled = full or idles.is_empty()
-	pick.tooltip_text = "点名任命：从待业者里挑一位进这个槽"
+	# 置灰的两因各写各的悬停（为什么灰、等什么）：坑位满了要撤人，没待业者要么撤人要么等移民
+	pick.tooltip_text = "坑位已满：先撤下一位再派人" if full else (
+			"无待业者：先从别的槽撤下，或等移民来投（床位多、闲置久会来人）" if idles.is_empty()
+			else "点名任命：从待业者里挑一位进这个槽")
 	pick.item_selected.connect(func(index: int) -> void:
 		var pid := String(pick.get_item_metadata(index))
 		pick.select(0)

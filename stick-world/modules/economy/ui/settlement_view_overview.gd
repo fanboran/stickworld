@@ -14,6 +14,7 @@ const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
 const DB := preload("res://modules/economy/scripts/economy_db.gd")
 const Sim := preload("res://modules/economy/scripts/settlement_sim.gd")
 const Chip := preload("res://modules/economy/ui/settlement_chip.gd")
+const Notes := preload("res://modules/economy/ui/settlement_empty_notes.gd")
 
 const LINE_TEMPLATES := [
 	["lumber_team", "伐木队"], ["mining_team", "采矿队"], ["farming_team", "农垦队"],
@@ -118,6 +119,13 @@ static func _population(panel, parent: VBoxContainer) -> void:
 		beds.text = "床位 %d / 民居 %d 座" % [api.get_housing_cap(), api.state.count_buildings("house")]
 		coin.text = "铜币 %d · 人望 %d" % [int(float(api.get_stocks().get("coin", 0.0))), int(api.state.renown)])
 	# 每行九对（名 + 数）：左栏约 1000 宽放得下九对，十六对排两行；行高 36——六列排六行要 216 高
+	# 十六线全无组织时整片都是「-」：先写一句「还没组织，去哪起」，别让 - 读成没数据
+	var staffed := 0
+	for pair_v in LINE_TEMPLATES:
+		for org in api.state.orgs_of_template(String((pair_v as Array)[0])):
+			staffed += api.state.members_of(org)
+	var note := Notes.attach(parent, panel, Notes.LINES)
+	Notes.sync(note, api, Notes.LINES, staffed == 0)
 	var grid := GridContainer.new()
 	grid.name = "Lines"
 	grid.columns = 18

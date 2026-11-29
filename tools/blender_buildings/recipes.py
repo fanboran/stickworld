@@ -3,7 +3,7 @@
 
 设计依据：docs/技术/架构/建筑管线/块组合装配器.md §2.4（配方）、
 docs/设计/系统/19-建筑规制与模块化拼接.md §六（等级规则表）。
-本文件是纯数据，不含逻辑；RECIPES 现填有十个功能配方与五个公建配方（parts 由 compose.anchor_parts
+本文件是纯数据，不含逻辑；RECIPES 现填有十个功能配方、五个公建配方与四个乱石琢石配方（parts 由 compose.anchor_parts
 读成部件挂点表）。
 
 等级（`level`）与开间数（`bays`、`ground`）
@@ -386,5 +386,75 @@ RECIPES = {
                dict(part="dome", on="tower", rel="abut", style="spire"),
                dict(part="dome", on="tower", rel="crown", style="cap"),
                dict(part="pilasters", on="main", count=8)],
+    ),
+    # ── 乱石琢石（城镇主流，19 §5.7；PB-11m）：民居 / 铁匠铺 / 仓库 / 市政各一个。做法照各自的功能原型
+    # （house / smithy / warehouse / town_hall），只把主导块换成 rubble 材质——墙、腰线、窗形、层高全由
+    # 材质行给（shell_materials 的 rubble 行：层高 267 / 257，蓝灰腰线 66 高）。附属块仍是木造。
+    # 乱石民居（R2·S2）：一到三层、三五开间；一半变体带一间木造单层侧翼（同 house）
+    "rubble_house": dict(
+        name="rubble_house",
+        level="R2",
+        size="S2",
+        opening="door_win",
+        blocks=[
+            dict(material="rubble", bays=OneOf(3, 5), storeys=(1, 3),
+                 roof=("eave", "gable"),
+                 ground={3: ["win", "door", "win"],
+                         5: ["win", "win", "door", "win", "win"]}),
+            dict(material="wood", role="wing", rel="abut", side="right", bays=1,
+                 storeys=1, roof="eave", ground={1: ["win"]}, chance=0.5),
+        ],
+        parts=[dict(part="chimney", on="main"),
+               dict(part="dormer", on="main", count=(1, 2))],
+    ),
+    # 乱石铁匠铺（R2·S3）：单层、三五开间，门一侧是炉口——样例实景就是这种石造铁匠铺；一半变体带附属
+    "rubble_smithy": dict(
+        name="rubble_smithy",
+        level="R2",
+        size="S3",
+        opening="door_forge",
+        blocks=[
+            dict(material="rubble", bays=OneOf(3, 5), storeys=1, roof="eave",
+                 ground={3: ["forge", "door", "win"],
+                         5: ["win", "forge", "door", "win", "win"]}),
+            dict(material="wood", role="annex", rel="abut", bays=1, storeys=1, roof="shed",
+                 ground={1: ["win"]}, chance=0.5),
+        ],
+        parts=[dict(part="chimney", on="main", at="forge")],
+    ),
+    # 乱石仓库（R2·S3）：一到三层、五开间，正中一间车马门
+    "rubble_warehouse": dict(
+        name="rubble_warehouse",
+        level="R2",
+        size="S3",
+        opening="gate",
+        blocks=[
+            dict(material="rubble", bays=5, storeys=(1, 3), roof="eave",
+                 ground={5: ["win", "win", "gate", "win", "win"]}),
+        ],
+        parts=[dict(part="flag", on="main")],
+    ),
+    # 乱石市政厅（R4·S4）：主体 + 两翼 + crown 钟楼，做法同 town_hall，通体乱石琢石
+    "rubble_town_hall": dict(
+        name="rubble_town_hall",
+        level="R4",
+        size="S4",
+        opening="door_win",
+        blocks=[
+            dict(material="rubble", bays=7, bay_cells=7, storeys=(3, 4), roof=("eave", "gable"),
+                 ground={7: ["win", "win", "win", "door", "win", "win", "win"]}),
+            dict(material="main", role="wing", rel="abut", side="left", bays=3, storeys=2, roof="eave",
+                 ground={3: ["win", "win", "win"]}),
+            dict(material="main", role="wing", rel="abut", side="right", bays=3, storeys=2, roof="eave",
+                 ground={3: ["win", "win", "win"]}),
+            dict(material="main", role="tower", rel="crown", bays=1, storeys=(2, 3), roof="eave",
+                 ground={1: ["win"]}),
+        ],
+        parts=[dict(part="pilasters", on="main", count=6),
+               dict(part="flag", on="tower"),
+               dict(part="clock", on="tower"),
+               dict(part="lantern", on="tower", style="arcade"),
+               dict(part="dome", on="tower", style="cap"),
+               dict(part="arch", on="main", at="door")],
     ),
 }

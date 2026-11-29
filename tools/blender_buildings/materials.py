@@ -23,9 +23,13 @@ key 家族（个数以 `_BUILDERS` / `ORDER` 为准；`ORDER` 即注册顺序，
 * **暖色灰泥**（六轮追加）：`plaster_<色名>` 有色灰泥六色（`_b_plaster` 换底色；缺省色 cream
   不另立 key，就是 `plaster`）+ 剥落灰泥 `stucco[…]`（七色 × 砖 / 乱石两种底料，3 米见方
   2~3 处缺口）。构建器与登记表在 `materials_plaster.py`，色表与 key 拼法在 `plaster_colors.py`。
-* **倒角磨白层**（五轮追加，非新 key）：`EDGE_WEAR` 登记的 16 个 key 会用 Attribute
+* **倒角磨白层**（五轮追加，非新 key）：`EDGE_WEAR` 登记的 key 会用 Attribute
   节点读几何属性 `edge`（倒角面 = 1），在倒角带混入磨白/掉漆/抛光金属色 —— EEVEE
   下替代 Cycles `Bevel` 节点。属性缺失时掩码恒 0 → **既有 key 行为逐像素不变**。
+* **贴图材质 2**（乱石琢石族 `rubble`）：`limestone`（暖米白石灰岩 = 主墙 / 窗框窗拱石）/
+  `bluestone`（蓝灰挑檐扁石 = 腰线 / 勒脚 / 檐口压条）——全库仅有的两个**贴图**材质：贴图由
+  `masonry_bake/bake.js` 用创始人给的砖石材质样例的生成器烘出（算法、参数、调色板一字不改，
+  见 `MASONRY_TEX` 一节），这里只取坐标、接通道，不在节点里另造一套石头。
 
 尺度契约（本轮重定标，一切 feature 尺寸都必须走这里的换算）
 --------------------------------------------------------
@@ -76,8 +80,9 @@ NodeGroup 参数：`Scale`（尺度倍率，>1 = 纹理更大）、`Tint`、`Wea
 """
 import bpy
 import math
+import os
 
-import materials_masonry as _MA      # 圆润乱石琢石（砌块场 / 圆角 SDF / 三档凹凸），不依赖 bpy
+import materials_masonry as _MA      # 石砖砌体（方石料的砌块场 / 圆角 SDF / 三档凹凸），不依赖 bpy
 import materials_plaster as _MP      # 暖色灰泥有色六色 + 剥落灰泥 stucco 的构建器与登记表（登记段见 FEATURES 之后）
 
 PX_PER_UNIT = 32.0
@@ -502,6 +507,10 @@ OBJ_VAR = {
     # 玻璃窗格若逐 Object 偏色会让同一面墙的窗子不同色；地砖逐块偏色会在接缝处露硬色阶。
     'bronze':      (0.032, 0.055),
     'patina':      (0.038, 0.070),
+    # 贴图材质（乱石琢石族）：同是墙体结构材质，幅度同石砌——逐栋一点点冷暖 / 明暗差不匀，
+    # 免得整条街一个米黄
+    'limestone':   (0.030, 0.050),
+    'bluestone':   (0.030, 0.045),
 }
 
 
@@ -652,6 +661,9 @@ EDGE_WEAR = {
     'iron':        ((0.620, 0.630, 0.660), 0.62, 0.24),
     'bronze':      ((0.800, 0.640, 0.380), 0.52, 0.30),
     'patina':      ((0.700, 0.620, 0.520), 0.40, 0.42),
+    # 贴图材质（乱石琢石族）→ 腰线 / 勒脚 / 檐口压条 / 窗台石的倒角棱：比贴图底色略亮略暖
+    'limestone':   ((0.940, 0.900, 0.820), 0.30, None),
+    'bluestone':   ((0.720, 0.760, 0.810), 0.30, None),
 }
 
 
@@ -1242,8 +1254,9 @@ def _b_masonry(b, gi, cfg):
 
     两套砌法，按 cfg 分路：
     * `round` 缺省 0 —— **直边矩形料石**（`white_stone` 等）：矩形格 + 砂浆缝带，节点与分路前逐一相同；
-    * `round` > 0 —— **圆润乱石琢石**（`stone`）：转 `_MA.masonry_rounded`，圆角 SDF、崩角、
-      逐块三档凹凸、缝位一致的乱石格与干砌深缝，逻辑在 `materials_masonry.py`。
+    * `round` > 0 —— **石砖砌体（方石料）**（`stone`）：转 `_MA.masonry_rounded`，圆角 SDF、崩角、
+      逐块三档凹凸、缝位一致的错缝格与干砌深缝，逻辑在 `materials_masonry.py`。城镇主流的乱石琢石
+      不在这里——那是贴图材质 `limestone` / `bluestone`（见文件末「贴图材质」一节）。
 
     石砌的读法靠三件事：
       1) 料石 + 错缝 → 不规则但读得出层；
@@ -1308,9 +1321,10 @@ def _b_masonry(b, gi, cfg):
 
 
 def _b_stone(b, gi, bsdf):
-    """米黄圆润乱石琢石（城镇主墙）：层高 34 cm、块长 60~110 cm、缝 1.0 cm 干砌深缝、
-    四角圆 3.5 cm、约 22% 的块崩一角（半径再加 3~6 cm）、逐块三档凹凸（凸 / 平 / 凹 ≈ 22 / 56 / 22）。
-    勒脚 `stone_dark` 是同一材质压暗（`buildings.MATERIAL_ALIAS` 的 tint）。"""
+    """石砖砌体（方石料）：层高 34 cm、块长 60~110 cm、缝 1.0 cm 干砌深缝、四角圆 3.5 cm、约 22% 的块
+    崩一角（半径再加 3~6 cm）、逐块三档凹凸（凸 / 平 / 凹 ≈ 22 / 56 / 22）——规整长条料石、错缝，
+    是与乱石琢石混排的**点缀类型**（19 §5.7），不是城镇主墙。勒脚 `stone_dark` 是同一材质压暗
+    （`buildings.MATERIAL_ALIAS` 的 tint）。"""
     return _b_masonry(b, gi, dict(
         cw=uv_cm(85.0), ch=uv_cm(34.0), jw=uv_cm(1.0), jitter=0.60, seed=1.0,
         lo=(0.57, 0.46, 0.32), hi=(0.86, 0.80, 0.70),
@@ -3350,6 +3364,112 @@ def _b_grass_band(b, gi, bsdf):
                 sheen=0.08, sheen_rough=0.70)
 
 
+# ============================================================ 贴图材质（乱石琢石族）
+# 全库唯二的贴图材质。贴图来自创始人给的砖石材质样例（程序化写实砖石 PBR 实验室，单文件 HTML）：
+# 样例里的生成器逐字抽在同目录 `masonry_bake/pbr_stone.js`，`masonry_bake/bake.js` 用 Node 烘成
+# 五通道 PNG（albedo / normal / height / roughness / ao）落到 `masonry_bake/out/`（gitignored，
+# 可再生——新克隆先跑一遍 bake.js 再烘卡）。算法、参数、调色板一律以样例为准：城镇主流的墙与
+# 腰线必须「与样例贴图是同一种石头」，所以这里**不在节点里另造石头**，只做四件事——
+# 取坐标、把贴图接到 Principled 的对应输入、乘 tint、叠一层轻度做旧。
+# 换样子 = 改 HTML 再重抽（`masonry_bake/extract.py`），不是改本节。
+
+#: 贴图登记：key → 文件前缀（= `pbr_stone.js` 里 `DEFAULT_MATS[*].filePrefix`，单测核对两处一致）
+#: 与「一张贴图铺多少米」（样例实景 `createWorldUVBox` 的 tileWorldSize：主墙 / 腰线都是 2.45 米——
+#: 材质 A 五层 → 每层约 49 cm、块宽 34~83 cm 的近方形大石；材质 B 九层 → 每层约 27 cm 的扁石）。
+MASONRY_TEX = {
+    'limestone': dict(prefix='limestone_A', tile_m=2.45),     # 材质 A 暖米白石灰岩：主墙 / 窗框窗拱石
+    'bluestone':  dict(prefix='bluestone_B', tile_m=2.45),    # 材质 B 蓝灰挑檐扁石：腰线 / 勒脚 / 檐口压条
+}
+#: 贴图目录（本文件同级的 masonry_bake/out/）
+MASONRY_TEX_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'masonry_bake', 'out')
+#: AO 乘进 Base Color 的力度（0 = 不乘，1 = 按贴图全压）。样例里 aoMap 只压间接光；乘基色会把
+#: 直射光一起压暗，整墙发灰——取 0.7：缝底与凹石读得出，凸凹靠它分明（卡面没有真置换）。
+MASONRY_AO_MIX = 0.7
+#: 法线贴图 xy 偏离的预放大。样例实景给墙的 normalScale = normalStrength(2.30) × 0.88 ≈ 2.0；
+#: Blender 的 Normal Map 节点 Strength 只能在 0~1 里「取多少贴图」，放大要在喂进去之前做。
+MASONRY_NORMAL_K = 2.0
+#: 缺图提示只打一次（同一进程里多个探针各建一遍节点图，别刷屏）
+_TEX_WARNED = set()
+
+
+def _tex_image(b, fname, srgb):
+    """取一张贴图节点（同名复用 bpy.data 里的 Image）；`srgb` = 颜色贴图走 sRGB，数据贴图走 Non-Color。
+
+    文件缺失（新克隆没跑 bake.js）：节点留着、不挂 image——渲出来是 Blender 的缺图洋红，一眼看得出；
+    提示只打一次，不让 audit / 样片总表这类要遍历全部 key 的探针在别的 key 上整批崩掉。"""
+    path = os.path.join(MASONRY_TEX_DIR, fname)
+    img = None
+    try:
+        img = bpy.data.images.load(path, check_existing=True)
+    except RuntimeError:
+        if fname not in _TEX_WARNED:
+            _TEX_WARNED.add(fname)
+            print("[materials] 贴图缺失 %s——先跑 node tools/blender_buildings/masonry_bake/bake.js"
+                  % path.replace("\\", "/"))
+    n = b.nd('ShaderNodeTexImage')
+    if img is not None:
+        img.colorspace_settings.name = 'sRGB' if srgb else 'Non-Color'
+        n.image = img
+    n.extension = 'REPEAT'                 # 四边无缝（生成器是环绕采样的），平铺不见缝
+    n.interpolation = 'Linear'
+    n.label = fname
+    return n
+
+
+def _b_textured_masonry(b, gi, key):
+    """贴图材质的节点（`MASONRY_TEX` 登记）：albedo × 轻度做旧 × AO → Base Color；roughness 贴图 →
+    Roughness；normal 贴图 → Normal Map；height 不接（卡面用不上置换，留档）。
+
+    坐标取 UV：`Builder.poly()` 给每张面写的是世界坐标 / 32 的盒式投影（U = 水平轴、V = 竖直轴，
+    水平面取另一水平轴），相邻构件天然对齐——贴图跟着世界走，腰线压条与墙面上的层线连得上。
+    一张贴图铺 tile_m 米：贴图坐标 = UV ÷ Scale ÷ uv_m(tile_m)（Scale > 1 = 纹理更大，同其它材质）。
+    tint 由 `_get_group` 统一乘（同其它 key），这里不重复乘。"""
+    cfg = MASONRY_TEX[key]
+    u, v = _uv(b, gi)
+    k = b.div(1.0, uv_m(cfg['tile_m']))
+    vec = b.vec(b.mul(u, k), b.mul(v, k), 0.0)
+    pre = cfg['prefix'] + '_'
+    albedo = _tex_image(b, pre + 'albedo.png', True)
+    rough_n = _tex_image(b, pre + 'roughness.png', False)
+    ao_n = _tex_image(b, pre + 'ao.png', False)
+    nor_n = _tex_image(b, pre + 'normal.png', False)
+    for n in (albedo, rough_n, ao_n, nor_n):
+        b._in(n.inputs['Vector'], vec)
+
+    # 轻度做旧：沿用 stone 的低频脏斑配方（55 cm 以上的明暗不匀，25% 门禁下仍是「不匀」不是「脏」），
+    # 强度收到约三分之一——样例是干净墙，Wear 拉满也只压一成半明度
+    wear = gi.outputs['Wear']
+    col = albedo.outputs['Color']
+    wea = b.noise(b.vec(b.mul(u, 1.8), b.mul(v, 2.2), 29.0), 1.0, 5.0, 0.5)
+    col = b.mixc(b.mul(b.ss(wea, 0.50, 0.80), b.lin(wear, 0.0, 1.0, 0.02, 0.09)),
+                 col, b.mul_c(col, 0.66))
+    # AO 乘进基色：1 − mix × (1 − ao)
+    ao_f = b.add(1.0 - MASONRY_AO_MIX, b.mul(ao_n.outputs['Color'], MASONRY_AO_MIX))
+    col = b.mul_c(col, ao_f)
+    # 法线：xy 偏离 0.5 的量乘 k，z 不动，再过 Normal Map（切线空间、OpenGL 约定——与贴图一致）
+    r, g, bl = b.sep_c(nor_n.outputs['Color'])
+    if MASONRY_NORMAL_K != 1.0:
+        r = b.add(0.5, b.mul(b.sub(r, 0.5), MASONRY_NORMAL_K))
+        g = b.add(0.5, b.mul(b.sub(g, 0.5), MASONRY_NORMAL_K))
+    nm = b.nd('ShaderNodeNormalMap')
+    b._in(nm.inputs['Color'], b.comb(r, g, bl))
+    b._in(nm.inputs['Strength'], 1.0)
+    col = _aged(b, u, v, col, key)          # 做旧层（现行下线）+ 逐体色变
+    return dict(color=col, rough=rough_n.outputs['Color'], normal=nm.outputs['Normal'], spec=0.24)
+
+
+def _b_limestone(b, gi, bsdf):
+    """暖米白石灰岩（样例材质 A）：近方形大石、圆角大、边缘弯带咬缺、窄深干砌缝——乱石琢石族的主墙料。
+    窗框窗拱石是同一张贴图按 2.1 米铺（样例 jamb / 券石的 tileSize）：装配层名 `limestone_trim`
+    （`buildings.MATERIAL_ALIAS` 的 scale 调谐），不另立 key。"""
+    return _b_textured_masonry(b, gi, 'limestone')
+
+
+def _b_bluestone(b, gi, bsdf):
+    """蓝灰挑檐扁石（样例材质 B）：九层扁石、同色深缝——乱石琢石族的腰线 / 勒脚 / 檐口压条 / 山墙压顶料。"""
+    return _b_textured_masonry(b, gi, 'bluestone')
+
+
 # ============================================================ 注册表
 _BUILDERS = {
     # ---- 原有 12 个（名字与语义不变）----
@@ -3360,7 +3480,7 @@ _BUILDERS = {
     'plank_wall':   (_b_plank_wall, '横向木板墙'),
     'timber':       (_b_timber, '深色木骨梁'),
     'plaster':      (_b_plaster, '暖白抹灰'),
-    'stone':        (_b_stone, '米黄乱石琢石砌'),
+    'stone':        (_b_stone, '石砖砌体（方石料）'),
     'white_stone':  (_b_white_stone, '白石细料'),
     'brick':        (_b_brick, '暖橙红砖'),
     'iron':         (_b_iron, '深色锻铁'),
@@ -3425,6 +3545,9 @@ _BUILDERS = {
     'glazing_win':  (_b_glazing_win, '真透明窗玻璃（alpha 透视）'),
     # ---- 五轮追加（硬边品控：端头封端；既有 64 key 全部未改动）----
     'wood_end':     (_b_wood_end, '木料端面（年轮+干裂；木梁/板端封端）'),
+    # ---- 贴图材质（乱石琢石族；样例贴图，见「贴图材质」一节；追加在末尾）----
+    'limestone':    (_b_limestone, '暖米白石灰岩（样例贴图 A）'),
+    'bluestone':    (_b_bluestone, '蓝灰挑檐扁石（样例贴图 B）'),
 }
 
 ORDER = ['thatch', 'thatch_old', 'tile_roof', 'slate_roof',
@@ -3445,7 +3568,9 @@ ORDER = ['thatch', 'thatch_old', 'tile_roof', 'slate_roof',
          'bark', 'leaf_card', 'rock', 'copper_ore', 'gold_ore', 'grass_band',
          'glazing_win',
          # 五轮追加（端头封端；同样追加在末尾）
-         'wood_end']
+         'wood_end',
+         # 贴图材质（乱石琢石族；同样追加在末尾）
+         'limestone', 'bluestone']
 
 #: 需要 alpha 混合的 key（裁切用贴片）
 ALPHA_KEYS = {'grass_tuft', 'leaf_card', 'glazing_win'}
@@ -3553,6 +3678,11 @@ FEATURES = {
     # ---- 五轮追加：端头封端（倒角面宽 = r√2 → BEV_BIG 2.0 ≈ 3.7 cm）----
     'wood_end':     [("年轮间距", 3.0), ("放射干裂", 40.0), ("锯痕弧距", 9.0),
                      ("倒角磨白带", 3.7)],
+    # ---- 贴图材质（乱石琢石族）：尺寸 = 一张 2.45 米贴图里的层高 / 块长 / 缝宽（样例 DEFAULT_MATS）----
+    'limestone':    [("层高", 49.0), ("块长 34~83（取中）", 58.0), ("石缝", 1.4),
+                     ("一张贴图", 245.0)],
+    'bluestone':    [("层高", 27.0), ("块长 34~83（取中）", 58.0), ("石缝", 1.4),
+                     ("一张贴图", 245.0)],
 }
 
 _GROUP_CACHE = {}
@@ -3807,6 +3937,9 @@ mat_wood_end = _mk('wood_end')
 for _k in _MP.ORDER:
     globals()["mat_" + _k] = _mk(_k)
 del _k
+
+mat_limestone = _mk('limestone')
+mat_bluestone = _mk('bluestone')
 
 
 def make(key, **kw):

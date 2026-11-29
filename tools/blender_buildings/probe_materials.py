@@ -241,7 +241,7 @@ def build(only=None, zoom=1.0, solo=False, raytracing=True):
 # 尺度规范（px @ 1 格 = 32px），用于自检"纹理尺度是否与平面尺寸匹配"
 SPEC_PX = {
     'brick':       dict(h=(16, 24), v=(8, 12)),
-    'stone':       dict(h=(55, 80), v=(23, 29)),      # 米黄乱石琢石：块长 85 / 层高 34 cm
+    'stone':       dict(h=(55, 80), v=(23, 29)),      # 米黄石砖砌体：块长 85 / 层高 34 cm
     'white_stone': dict(h=(12, 22), v=(7, 14)),
     'plank_wall':  dict(h=None, v=(16, 22)),
     'timber':      dict(h=None, v=None),

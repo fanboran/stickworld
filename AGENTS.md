@@ -133,7 +133,8 @@
   ```
   git -c protocol.file.allow=always -c submodule.stick-world/config/strategic_map.url="F:/VSCode/stickworld/stick-world/config/strategic_map" submodule update --init -- stick-world/config/strategic_map
   ```
-  主仓 bump 了子模块指针之后，各 worktree 跟进用同一条命令去掉 `--init`。
+  主仓 bump 了子模块指针之后，各 worktree 跟进用同一条命令去掉 `--init`。已初始化的子模块用 `submodule update` 跟进时走的是它自己的远端：新提交只在另一个本地检出里（比如在工位的子模块里做出、还没推）时，在目标检出里直接取——
+  `git -C <目标子模块路径> fetch <另一个检出的路径> <分支名>` 再 `git checkout --detach <提交>`（主工作区的检出再 `git branch -f main <提交>`）。
 - 背景（瘦身动机/历史去向）见 `docs/技术/仓库瘦身与历史去向.md`。
 
 ### 建筑组合卡图 submodule（stickworld-carddata）

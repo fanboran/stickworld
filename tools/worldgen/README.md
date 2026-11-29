@@ -20,6 +20,9 @@ tools/worldgen/
 │   ├── region_split.py             # 地区划分（watershed 沿地形切分）
 │   ├── region_preview_annotated.py # 地区标注预览
 │   ├── state_expand_lite.py        # 政权简化版（P7：文化圈锚点 flood-fill + 都城扩张 → political_data.json + 政权底图，--dry-run 免写）
+│   ├── palette.py                  # 政权色板：OKLCH 候选色 + 城块邻接贪心分配（相邻国 ΔE ≥ 阈值；可带同组同色相带）
+│   ├── kingdom_bands.py            # 王国同色族：政权归王国 / 王国色相中心 / 色带（单测在 l3/tests/）
+│   ├── state_recolor.py            # 政权配色重排（只改颜色；默认按王国同色族）——生成器跑完必跑，再 l_world_bake.gd 刷 bin
 │   ├── state_params.json           # 政权参数（V2 链共用：fields_v2 / settlements / states_v2 全段外置可调）
 │   ├── fields_common.py            # V2 公共件（路径常量 / 2048 场读取 / FBM / 预览 colormap）
 │   ├── fields_build.py             # A1 场（宜居度/资源/进攻成本 → fields/*.npy + 场预览）
@@ -145,6 +148,7 @@ $PY l3/refine_city_labels.py --write
 $PY l3/city_preview_from_refined.py   # city_preview_8192.png（locked 海岸线口径，附灰区统计）
 $PY l3/settle_preview_v2.py           # settlements_preview_locations_2048.png（撒点 + 灰点）
 $PY l3/state_build_v2.py              # 政权 + states_v2_preview_{political,spectrum}_2048.png
+$PY l3/state_recolor.py               # 政权色按同一王国同色族重排（--dry-run 先看指标；生成器与注入跑完后必跑，再 l_world_bake.gd 刷 bin）
 
 # ④ blob 验收图（现行 R5 场叠加管线——与游戏内 Tab 城区图同源；只出预览不写游戏包）
 $PY l1/blob_v2_generate.py            # blob_v2_preview_2048.png + blob_v2_closeup.png

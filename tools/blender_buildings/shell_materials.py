@@ -9,8 +9,24 @@
 四族材质的外观识别（同宽并排必须一眼可辨）：
 * thatch 茅草：无石勒脚、做旧抹灰编壁 + 木柱木骨、低平茅草顶；只允许 1 层。
 * wood 木板：深色石勒脚 + 底层横向木板；上层抹灰填充的露明木骨、前挑（jetty）、木瓦顶。
-* stone 石：厚墙（wt 28）+ 白石隅石/腰线、窄窗、石板顶；层数 2~4。
+* stone 石砖：厚墙（wt 28）+ 白石隅石/腰线、窄窗、石板顶；层数 2~4。方石料、错缝的**石砖砌体**，
+  是与乱石琢石混排的点缀类型。
 * brick 砖：红砖墙 + 白石腰线/隅石、陶瓦顶；层数 2~5。
+* rubble 乱石琢石：**城镇主流**（19 §5.7）。米黄近方形大石的主墙 + 蓝灰小石的腰线 / 勒脚 / 檐口压条，
+  石板顶；不出隅石，窗框窗拱石与主墙同料；层数 1~4。墙与腰线是贴图材质（`materials.MASONRY_TEX`，
+  贴图取自创始人给的砖石材质样例）。
+
+材质行里「只有部分族才写」的可选键（没写 = 既有做法，逐一见 `block.py` / `block_trim.py` / `block_openings.py`）：
+* `belt_h` / `belt_out` / `belt_side_out`   腰线的高、正面外扩、侧面外扩（缺省 14 / 5 / 上限 5 px；
+  侧面外扩的带顶在烘卡俯角下读成贴着墙边的竖带，不出隅石的族给 0）；
+* `footing_side_out`       勒脚的侧面外扩（缺省 5 px；道理同上，乱石琢石给 0）；
+* `cornice` / `cornice_h` 檐口压条的料与高：墙顶与屋顶之间一道薄带，出屋顶前落笔（缺省不出）；
+* `rake`                  山墙压顶的料（山墙朝街的屋顶用；缺省回落 `quoins`）；
+* `win_lintel` / `win_trim` / `win_sill` / `win_lip`  窗的楣石 / 洞外压边 / 窗台 / 窗台薄唇的料
+  （缺省取窗规格表 `WINDOW_SPEC` 里的写法）；
+* `door_sill`             门槛石的料（缺省 `stone`）；
+* `chimney_mat` / `chimney_cap`  烟囱柱身 / 压顶的料（缺省按材质名分：茅草 `stone_dark`、其余 `brick` + 白石压顶）；
+* `pilaster`              壁柱的料（缺省：砖石宿主白石、木宿主木料）。
 """
 
 #: 墙体/屋顶/木骨按材质族取值。`storeys` 是逐层净高（从地面层起），层数变体取前 n 段。
@@ -75,8 +91,34 @@ SHELL_MATERIALS = {
         build_materials={"brick": 10, "tile": 4, "lime": 2},
         desc="红砖墙+白石腰线 / 陶瓦顶",
     ),
+    # 乱石琢石（城镇主流，19 §5.7）：主墙 = 样例材质 A（暖米白石灰岩，一张贴图 2.45 米 → 每层约 49 cm、
+    # 块宽 34~83 cm），腰线 / 勒脚 / 檐口压条 / 山墙压顶 = 材质 B（蓝灰挑檐扁石）。尺度换算
+    # 1 px ≈ 1.31 cm：腰线 66 px = 0.86 米、外扩 17 px = 22 厘米；檐口压条 10 px = 0.14 米；勒脚 9 px = 12 厘米。
+    "rubble": dict(
+        max_floors=4, min_floors=1,
+        walls="limestone", roof="slate", frame=None,
+        # 窗框窗拱石与主墙同料（样例 trimStoneMat = matA）：装配名 limestone_trim = 同一张石灰岩贴图
+        # 按 2.1 米铺（样例 jamb / 券石的 tileSize）
+        win_frame="limestone_trim", win_layout="stone",
+        win_ground="stone_arch", win_upper="stone_arch",
+        win_lintel="limestone_trim", win_trim="limestone_trim",
+        win_sill="limestone_trim", win_lip="limestone_trim",
+        door_sill="limestone_trim",
+        footing="bluestone", footing_h=9.0, footing_side_out=0.0, wt=28.0,
+        # 层高 = 楼板到楼板：腰线（66）挂在下一层顶部，其下要装得下整扇拱窗（窗台 62 + 矩形段 77 +
+        # 拱头 37 = 176）再留余量 → 66 + 176 + 15 = 257；首层比标准层高 10（同石砖族 215 / 205 的关系）
+        storeys=(267.0, 257.0, 257.0, 257.0), rise=110.0,
+        win_scale=0.95, upper_win_scale=0.9,
+        quoins=None, belt="bluestone", belt_h=66.0, belt_out=17.0, belt_side_out=0.0, jetty=0.0,
+        rake="bluestone", cornice="bluestone", cornice_h=10.0,
+        # 烟囱通体主墙同料、蓝灰压顶（样例塔顶烟囱的做法）；壁柱同窗框料
+        chimney_mat="limestone", chimney_cap="bluestone", pilaster="limestone_trim",
+        roof_thickness=14.0, roof_cap=(28.0, 12.0), roof_board=8.0,
+        build_materials={"stone": 10, "lime": 2},
+        desc="乱石琢石+蓝灰腰线 / 石板顶",
+    ),
 }
 
 #: 上轻下重的材质权重（装配器设计 §四；19 §5.6）：垂直堆叠的块自下而上权重不增——
-#: 茅草 1 < 木 2 < 石 3 = 砖 3。
-MATERIAL_WEIGHT = {"thatch": 1, "wood": 2, "stone": 3, "brick": 3}
+#: 茅草 1 < 木 2 < 乱石琢石 3 = 石砖 3 = 砖 3。
+MATERIAL_WEIGHT = {"thatch": 1, "wood": 2, "stone": 3, "brick": 3, "rubble": 3}

@@ -940,6 +940,65 @@ class AnchorTests(unittest.TestCase):
 
 
 # ---------------------------------------------------------------------------
+# PB-11m：乱石琢石族 rubble 的四个配方。组合器的合法性读材质行（层数范围 / 权重 / 首层摆法），
+# 新族进了 shell_materials 就自动过——这组用例卡的是「放行 = 建得出来」的前提：每个合法变体里
+# 主导块确实是 rubble、层数落进材质行的范围、首层摆法合规，且同一变体两次 compose 相等。
+# ---------------------------------------------------------------------------
+RUBBLE_RECIPES = ("rubble_house", "rubble_smithy", "rubble_warehouse", "rubble_town_hall")
+
+
+def _compose_ok(recipe, variant):
+    try:
+        compose.compose(recipe, variant)
+    except compose.CompositionError:
+        return False
+    return True
+
+
+class RubbleRecipeTests(unittest.TestCase):
+    def test_every_rubble_recipe_has_legal_variants(self):
+        """四个配方都放得出合法变体；每个合法变体的主导块材质是 rubble、层数在材质行的范围内。"""
+        row = compose.SHELL_MATERIALS["rubble"]
+        for key in RUBBLE_RECIPES:
+            recipe = recipes.RECIPES[key]
+            legal = [v for v in range(20) if _compose_ok(recipe, v)]
+            self.assertGreaterEqual(len(legal), 6, key)
+            for v in legal:
+                out = compose.compose(recipe, v)
+                main = next(p["block"] for p in out["blocks"] if p["block"].get("role") == "main")
+                self.assertEqual(main["material"], "rubble", (key, v))
+                self.assertTrue(row["min_floors"] <= main["storeys"] <= row["max_floors"], (key, v))
+                for p in out["blocks"]:
+                    why = ground_rules.violation(
+                        p["block"]["ground"], p["block"]["bays"],
+                        p["block"]["bay_cells"] * ground_rules.CELL_PX)
+                    self.assertEqual(why, "", (key, v, p["block"]["index"]))
+
+    def test_rubble_house_spans_one_to_three_storeys(self):
+        """乱石民居的合法变体里 1 / 2 / 3 层都出得来（乱石砌不受层数下限约束，19 §5.7）。"""
+        recipe = recipes.RECIPES["rubble_house"]
+        seen = {compose.instantiate(recipe, v)[0]["storeys"] for v in range(20)
+                if _compose_ok(recipe, v)}
+        self.assertTrue({1, 2, 3} <= seen, seen)
+
+    def test_rubble_compose_deterministic(self):
+        for key in RUBBLE_RECIPES:
+            recipe = recipes.RECIPES[key]
+            v = next(v for v in range(20) if _compose_ok(recipe, v))
+            self.assertEqual(compose.compose(recipe, v), compose.compose(recipe, v), key)
+
+    def test_rubble_weight_rules_in_mixed_blocks(self):
+        """混材：乱石与石砖 / 砖同重——石上压乱石、乱石上压砖都合法，乱石在下压木（底商上覆木骨层）
+        也合法；木上压乱石犯上轻下重；乱石 5 层超出材质行的层数范围。"""
+        import layer_materials
+        self.assertEqual(layer_materials.violation(["rubble", "wood", "wood"], 3), "")
+        self.assertIn("上轻下重", layer_materials.violation(["wood", "rubble"], 2))
+        self.assertEqual(layer_materials.violation(["stone", "rubble"], 2), "")
+        self.assertEqual(layer_materials.violation(["rubble", "brick"], 2), "")
+        self.assertIn("层数范围", layer_materials.violation(["rubble"] * 5, 5))
+
+
+# ---------------------------------------------------------------------------
 # PB-12c：公建屋顶的铜绿变体（块 spec 的可选字段 roof_mat，按变体号轮转）。
 # 轮转表 `recipes.PATINA_ROOF` = Rotate(None, "patina")：偶数变体不写字段（走材质行的现行
 # 屋顶——石 = 石板瓦、砖 = 陶瓦），奇数变体换铜绿。轮转按变体号走、不掷随机：20 个变体里

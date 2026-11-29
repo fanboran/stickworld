@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
-"""materials_masonry.py —— 圆润乱石琢石的砌块场与石形（纯逻辑 + 节点片段）。
+"""materials_masonry.py —— 石砖砌体（方石料）的砌块场与石形（纯逻辑 + 节点片段）。
 
 `materials._b_masonry` 的旧格（`_cells`）出的是**直边矩形料石**：缝位抖动按「格」取值，相邻两格
 各抖各的，缝会时宽时窄、时而整条消失；也没有圆角、崩角与逐块凹凸。本文件给
-`_b_masonry(cfg['round'] > 0)` 的调用方（`stone` 主墙，勒脚经 tint 派生；腰线小石同一条路）另一套砌法：
+`_b_masonry(cfg['round'] > 0)` 的调用方（`stone` 石砖墙，勒脚经 tint 派生）另一套砌法——出的是
+圆角长条料石、错缝的**石砖**，是与乱石琢石混排的点缀类型；城镇主流的乱石琢石是贴图材质
+`limestone` / `bluestone`（`materials.MASONRY_TEX`），不在本文件：
 
-* **缝位一致的乱石格**（`stone_field`）：竖缝位置只由「缝的整数序号 × 层号」决定——缝两侧的石块
+* **缝位一致的砌块场**（`stone_field`）：竖缝位置只由「缝的整数序号 × 层号」决定——缝两侧的石块
   读到同一个位置，缝宽处处等于规格；块长 = 名义块长 × (1 ± jitter/2)。层间错缝 = 奇数层错半块 +
   每层微扰：相邻层的缝天然隔开 ≥ stagger − ROW_PHASE_JITTER − jitter/2 倍块长，不必逐缝查邻层。
 * **圆角矩形 SDF**（`rounded_sdf`）：到石块轮廓的内向距离（< 0 = 在缝里）——矩形四边各让开半缝宽后
@@ -274,7 +276,7 @@ def h2(x, y, seed):
 
 # ---------------------------------------------------------------- 砌块场
 def stone_field(u, v, cw, ch, stagger, jitter, seed):
-    """缝位一致的乱石砌块场。u / v 是 E（UV），cw / ch / stagger / jitter / seed 是数值。
+    """缝位一致的错缝砌块场。u / v 是 E（UV），cw / ch / stagger / jitter / seed 是数值。
 
     * 层：`sv = v/ch`，层号 row = floor(sv)，层内高 fv ∈ [0,1)；
     * 层相位：偶数层 0、奇数层错 `stagger` 块，每层再 ±ROW_PHASE_JITTER/2 微扰；
@@ -335,7 +337,7 @@ def chip_mask(col, row, X, Y, seed, prob):
 
 # ---------------------------------------------------------------- Blender 侧：整套材质节点
 def masonry_rounded(b, gi, cfg, wear, u, v):
-    """圆润乱石琢石的整套节点（`materials._b_masonry` 在 `cfg['round'] > 0` 时转来这里）。
+    """石砖砌体（圆角方石料、错缝）的整套节点（`materials._b_masonry` 在 `cfg['round'] > 0` 时转来这里）。
 
     cfg 长度项与 cw / ch / jw 同为 UV：`round` 圆角半径 / `jw` 缝宽 / `bevel` 倒角带宽（缺省
     2.6×jw）；`chip` 崩角概率（加成半径 3~6 cm）/ `relief` 凹凸幅度 / `dirt` 风化脏斑倍率；

@@ -25,7 +25,8 @@
     * 屋顶（`rise` / `roof` / `roof_thickness` / `roof_cap` / `roof_board`）、山墙填材
       （`walls_upper`）与山墙木骨（`frame`）、山墙窗框：取最顶层。
     * 腰线：每个上层取**下一层**（楼板下那一层）的 `belt`——换材处压一道重料的腰线（石上木压
-      白石腰线）；下一层没有腰线（茅草）才取本层的。
+      白石腰线）；下一层没有腰线（茅草）才取本层的。腰线的高 / 外扩跟着给料的那一行走
+      （`belt_h` / `belt_out`，只有乱石琢石族写了这两个键；没写的行不带键，缺省 14 / 5 不变）。
     * 外挑 `jetty`：所有上层共用一个常数，取各层 `jetty` 的最大值。木层之上压非木层（木 8 挑、
       石 0 挑）会在这里被拉平成一个常数，视觉上说不通（退台 / 悬挑石墙），所以
       `violation` 单独禁止「木层之上压非木层」。
@@ -44,7 +45,7 @@
 import shell_materials
 
 #: 重料（砌石活的材质）：隅石只砌到从地面数起连续的重料段顶
-HEAVY_MATERIALS = ("stone", "brick")
+HEAVY_MATERIALS = ("stone", "brick", "rubble")
 
 
 def expand(materials, floors):
@@ -152,7 +153,8 @@ def plan(materials, floors, base_m, base_name=None, roof_mat=None):
         quoins = bottom["quoins"]
         quoins_h = 0.0
         for i, name in enumerate(mats):
-            if name not in HEAVY_MATERIALS:
+            # 重料段止于第一行「不配隅石」的层（乱石琢石是重料但不出隅石）：石砖上压乱石时隅石只到乱石层脚下
+            if name not in HEAVY_MATERIALS or not rows[i]["quoins"]:
                 break
             quoins_h += storeys[i]
 
@@ -166,9 +168,17 @@ def plan(materials, floors, base_m, base_name=None, roof_mat=None):
             descs.append(row["desc"])
 
     def belt_row(i):
-        """第 i 层地面处腰线的取数行：下一层（i-1）的 belt，没有才本层（i）的。"""
-        belt = rows[i - 1]["belt"] or rows[i]["belt"]
-        return {"belt": belt}
+        """第 i 层地面处腰线的取数行：下一层（i-1）的 belt，没有才本层（i）的。
+
+        给料的那一行若写了 `belt_h` / `belt_out` / `belt_side_out`，一并带上（高与外扩跟着料走）；
+        没写就不带这些键。"""
+        src = rows[i - 1] if rows[i - 1]["belt"] else rows[i]
+        belt = src["belt"] or rows[i]["belt"]
+        out = {"belt": belt}
+        for key in ("belt_h", "belt_out", "belt_side_out"):
+            if key in src:
+                out[key] = src[key]
+        return out
 
     return {
         "materials": tuple(mats),

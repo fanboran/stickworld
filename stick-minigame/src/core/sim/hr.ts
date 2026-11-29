@@ -110,11 +110,27 @@ function autoExpand(ctx: TickCtx): void {
   report(s, '仓库·自动加建');
 }
 
-/** 移民一波：余房越多来得越多。没有空床位没人来 */
+/** 有没有空着的岗位：必须/增益岗都算，前提已满足且还没坐满。
+    移民先看岗位再看床位——没有活干，来的人只会蹲在城里 */
+function hasVacancy(s: GameState): boolean {
+  for (const org of liveOrgs(s)) {
+    for (const sl of ORGS[org.tpl].slots) {
+      const slot = org.slots[sl.id];
+      if (!slot || slot.inst !== 0) continue;
+      if (reqMet(s, org, sl)) continue;
+      if (slot.persons.length < slotCap(s, org, sl)) return true;
+    }
+  }
+  return false;
+}
+
+/** 移民一波：有房、有空岗才来；岗位满了先消化现有人手。没有空床位更没人来 */
 function immigration(ctx: TickCtx): void {
   const { s } = ctx;
   const free = housingCap(s) - Object.keys(s.people).length;
   if (free <= 0) return;
+  // 留两三个闲人当筹建/从军的机动，别让移民把城塞成一片待业
+  if (!hasVacancy(s) && idlePeople(s).length >= 3) return;
   const n = Math.min(IMMIGRANT_MAX, 1 + Math.floor(free / 4));
   if (n >= 2) report(s, `来投 ${n}`, 'good');
   for (let i = 0; i < n; i++) {

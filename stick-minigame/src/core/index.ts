@@ -24,6 +24,8 @@ export {
 export type { TabId, Crews, InteriorCell, StallFix } from './org/queries';
 export { orgOutputs, orgRollup } from './org/rollup';
 export type { OrgRollup } from './org/rollup';
+export { upgradePlan, upgradeOrg } from './org/groups';
+export type { UpgradePlan } from './org/groups';
 export { personById, idlePeople, newPerson, addImmigrant, removePerson, reindexPeople } from './org/people';
 export {
   addOrgRaw, addOrgSlot, createOrgAt, createBlocked, startOrgTask, delOrg, seatHomelessOrg, putPerson, putBest,
@@ -33,7 +35,8 @@ export { isMilitaryOrg, staffOnce } from './sim/hr';
 export { intakeOn } from './sim/notify';
 export { tick, advance, TICK_H } from './sim/tick';
 export { armyOf, squadsOf, armyView, muster, equipArmy, releaseArmy, runTrial, SITES } from './sim/army';
-export type { ArmyView, SquadView, SoldierView, SiteView, SiteDef, TrialOutcome } from './sim/army';
+export type { ArmyView, SquadView, SoldierView, SiteView, TrialOutcome } from './sim/army';
+export type { SiteDef } from './sim/sites';
 export { BOARD, TAKEN_MAX, marketView, runMarket, takeOffer, dropOffer, deliverOffer } from './sim/market';
 export type { MarketView, MarketRow } from './sim/market';
 export { buildBlocked, planShell, planFloor, planInterior, planTotal, BUILDABLE } from './sim/plan';

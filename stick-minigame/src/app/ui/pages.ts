@@ -126,6 +126,22 @@ export function orgCard(ui: Ui, o: OrgCard, br: Bridge, y: number, w: number, ga
       }
     }
   }
+  // 扩编：单厂/单队升成总坊/总队。原班人马整体迁过去，岗位与产能翻上去——
+  // 组织形态本身就是核心构筑点，不能只在数据里有模板、界面上没有入口
+  if (o.upgrade) {
+    const up = o.upgrade;
+    const r: Rect = { x: 0, y: cy, w, h: 46 };
+    const clicked = ui.row(`up.${o.id}`, r, {
+      title: `扩编为${up.name}`,
+      sub: up.why || `总管＋三株${o.tplName}：岗位与产能都翻上去`,
+      value: up.why ? '未满足' : '扩编',
+      tone: up.why ? 'dim' : 'accent',
+      chevron: true,
+      hint: up.why || `解散这株${o.tplName}，成立${up.name}，原班人马按岗位分进三株；三株各要一座自己的建筑`,
+    });
+    cy += 46 + 2;
+    if (clicked) br.command({ type: 'org.upgrade', org: o.id });
+  }
   // 运行策略：库存目标、运输计划、兵役制度……每点一下换一项，是本作主要的"调参"决策
   for (const p of o.panels) {
     const r: Rect = { x: 0, y: cy, w, h: 42 };

@@ -229,6 +229,8 @@ export interface OrgCard {
   sub: { orgs: number; on: number; need: number; stalled: number };
   /** 这条线产什么（自己＋下辖的工序仓产出与采集地形产出）——组织页上看一眼就知道这条线通向哪 */
   outputs: ItemId[];
+  /** 可扩编成的总坊/总队：没满足条件时 why 写原因；null＝这株没有扩编路径 */
+  upgrade: { tpl: string; name: string; why: string } | null;
 }
 
 export interface FoundOption {

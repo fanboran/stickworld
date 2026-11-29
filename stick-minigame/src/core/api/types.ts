@@ -20,6 +20,7 @@ export type Command =
   | { type: 'org.foundNow'; host: number; slot: string; tpl: OrgTplId }
   | { type: 'org.cancelTask'; host: number; slot: string }
   | { type: 'org.dissolve'; org: number }
+  | { type: 'org.upgrade'; org: number }
   | { type: 'org.setting'; org: number; key: string; value: string }
   | { type: 'build.queue'; kind: OrderKind; b: BuildingId; item?: string; idx?: number; side?: Side }
   | { type: 'build.cancel'; index: number }

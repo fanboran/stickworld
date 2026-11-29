@@ -292,6 +292,8 @@ export class Shell {
     } else if (f.kind === 'build') {
       // 扩产：建造菜单里把该盖的那座排到第一张；不动镜头
       this.sheet = { kind: 'buildMenu', cards: buildMenu(s, f.b), crew: buildCrew(s), prefer: f.b };
+    } else if (f.kind === 'tab') {
+      this.openTab(f.id);
     } else {
       this.parts.scene.focusOn('hall#0');
     }

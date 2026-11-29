@@ -8,24 +8,29 @@
    它自己也是无头验证的对象：照着"下一步"一步步做，必须走到第一把铁剑（tests/guide.test.ts）。 */
 
 import { BUILDINGS, type BuildingId } from '../catalog/buildings';
-import { type ItemId } from '../catalog/items';
 import { ORGS, type OrgTplId } from '../catalog/orgs';
-import { type BuildOrder, type GameState, type Org } from '../state/types';
-import { dispatch } from '../api/dispatch';
+import type { GameState } from '../state/types';
 import type { Side } from '../api/types';
-import { fail, ok, type Result } from '../util/result';
 import { EPS } from '../util/math';
 import { catRoom, housingCap, liveOrgs, orgsOfTpl, resOf } from '../org/base';
-import { createBlocked } from '../org/ops';
 import { idlePeople } from '../org/people';
 import { QUIET, stallInfo } from '../org/queries';
 import { buildBlocked } from '../sim/plan';
-import { aboutHours, etaText, orderEta } from '../sim/eta';
-import { armyView, equipArmy, muster, runTrial, squadsOf } from '../sim/army';
+import { aboutHours } from '../sim/eta';
+import { armyView, squadsOf } from '../sim/army';
 import { RECOMMENDED_JOBS } from './jobs';
 import { stallFocus } from './stall';
-import { PARENT } from './chain';
-import { anySeatCommand, Staffer } from './staffing';
+import { Staffer } from './staffing';
+import { INTAKE_ITEMS } from './actions';
+import { orgLink } from './links';
+import { currentPhase, foundingEta, orderEtaText, orderFocus, orderProgress, orderWaiting, pickSide, type Drift } from './format';
+import { STEWARD_STAGE } from './steward';
+
+export { applyAct } from './actions';
+export { chainOf, orgLink } from './links';
+export type { Link } from './links';
+export { pickSide } from './format';
+export type { Drift } from './format';
 
 export type Act =
   | { kind: 'ensureOrg'; tpl: OrgTplId }
@@ -35,7 +40,10 @@ export type Act =
   | { kind: 'pullLead'; org: number; slot: string }
   | { kind: 'armyMuster' }
   | { kind: 'armyEquip' }
-  | { kind: 'armyTrial' }
+  | { kind: 'armyTrial'; site?: string }
+  | { kind: 'orgUpgrade'; org: number }
+  | { kind: 'marketTake'; id: number }
+  | { kind: 'marketDeliver'; id: number }
   | { kind: 'staff' }
   | { kind: 'staffAny' };
 
@@ -46,7 +54,9 @@ export type Focus =
   | { kind: 'org'; id: number; first?: boolean }
   | { kind: 'hall' }
   /** 开建造菜单；给了 b 就把那张卡排到第一张（扩产） */
-  | { kind: 'build'; b?: BuildingId };
+  | { kind: 'build'; b?: BuildingId }
+  /** 直接切到管理页（委托备货看总览、查库存看仓库） */
+  | { kind: 'tab'; id: 'overview' | 'warehouse' };
 
 export interface Step {
   id: string;
@@ -66,75 +76,10 @@ export interface Step {
   focus: Focus | null;
 }
 
-/** 成立链上离根最近、还没成立的那一环：现在能不能筹建、卡在哪 */
-export interface Link {
-  tpl: OrgTplId;
-  state: 'ready' | 'running' | 'blocked';
-  why: string;
-  progress: number | null;
-  host: Org | null;
-}
-
-/** 从最上层的待成立组织到它自己（聚落永远在，不算） */
-export function chainOf(tpl: OrgTplId): OrgTplId[] {
-  const out: OrgTplId[] = [];
-  const seen = new Set<OrgTplId>();
-  for (let t: OrgTplId | undefined = tpl; t && t !== 'hall' && !seen.has(t); t = PARENT[t]) {
-    seen.add(t);
-    out.unshift(t);
-  }
-  return out;
-}
-
-export function orgLink(s: GameState, tpl: OrgTplId): Link | null {
-  for (const t of chainOf(tpl)) {
-    if (orgsOfTpl(s, t).length) continue;
-    const parent = PARENT[t] as OrgTplId;
-    const host = orgsOfTpl(s, parent)[0] ?? null;
-    if (!host) return { tpl: t, state: 'blocked', why: `先成立${ORGS[parent].name}`, progress: null, host };
-    const slot = ORGS[t].host;
-    const task = s.orgTasks.find(k => k.hostOrg === host.id && k.slot === slot);
-    if (task) return { tpl: t, state: 'running', why: '', progress: task.prog / task.need, host };
-    const why = createBlocked(s, host, slot, t);
-    return { tpl: t, state: why ? 'blocked' : 'ready', why: why ?? '', progress: null, host };
-  }
-  return null;
-}
-
-/** 盖在街的短的那一翼，城两头匀着长 */
-export function pickSide(s: GameState): Side {
-  return s.cityLeft.length <= s.cityRight.length ? 'left' : 'right';
-}
-
-const orderProgress = (o: BuildOrder): number => {
-  const vol = o.phases.reduce((a, p) => a + p.vol, 0);
-  return vol > 0 ? o.phases.reduce((a, p) => a + Math.min(p.done, p.vol), 0) / vol : 0;
-};
-const currentPhase = (o: BuildOrder): string => o.phases.find(p => !p.finished)?.name ?? '收尾';
-const orderWaiting = (o: BuildOrder): boolean => o.phases.some(p => p.waiting && !p.finished);
-const orderFocus = (o: BuildOrder): Focus => (o.idx >= 0 ? { kind: 'building', b: o.b, idx: o.idx } : { kind: 'plot', side: o.side });
-
-/** 各料近期每时的库存涨落（界面从采样里量出来传进来）：估计等料时用它 */
-type Drift = Partial<Record<ItemId, number>>;
-
-/** 一张施工单还要等多久，写成一句话；不在队列里为空串 */
-const orderEtaText = (s: GameState, o: BuildOrder | undefined, drift: Drift): string => {
-  if (!o) return '';
-  const e = orderEta(s, x => x === o, drift);
-  return e ? etaText(e) : '';
-};
-
-/** 筹建跑腿还要多久：经办人的筹建单按固定时限走 */
-const foundingEta = (s: GameState, link: Link): string => {
-  const host = link.host;
-  const task = host ? s.orgTasks.find(k => k.hostOrg === host.id && k.slot === ORGS[link.tpl].host) : undefined;
-  return task ? aboutHours(task.need - task.prog) : '';
-};
-
 /** 一步此刻的样子：eta 可以不带（没得等就没话说） */
-type StageView = Omit<Step, 'id' | 'goal' | 'eta'> & { eta?: string };
+export type StageView = Omit<Step, 'id' | 'goal' | 'eta'> & { eta?: string };
 
-interface Stage {
+export interface Stage {
   id: string;
   goal: string;
   done: (s: GameState) => boolean;
@@ -215,8 +160,6 @@ const LOGS_FOR_HOUSE = 20;
     不然原木一掉到二十以下，后面每一步都得给"攒木头"让路 */
 const firstHouseOrdered = (s: GameState): boolean =>
   s.buildings.house.length > 0 || s.buildOrders.some(o => o.b === 'house' && o.kind === 'shell');
-/** 开局要打开收货的三种场地货 */
-const INTAKE_ITEMS = ['log', 'crop', 'iron_ore'] as const;
 
 const STAGES: readonly Stage[] = [
   // 生产槽开局已坐着人：生产局是槽里的组织升级，不是"一个人的组织"
@@ -369,71 +312,7 @@ const STAGES: readonly Stage[] = [
   orgStage('weaverOrg', '织坊开张', 'weaver'),
   buildStage('house6', '更多床位，更多移民', 'house', 6),
   buildStage('house8', '更多床位，更多移民', 'house', 8),
-  {
-    // 长线管家：没有"最后一章"，城市一直有下一件该做的事——扩床位、补仓、编军、盖没盖过的作坊
-    id: 'steward',
-    goal: '把城继续做大',
-    done: () => false,
-    view: (s, drift) => {
-      const idle = idlePeople(s).length;
-      const cmd = new Staffer(RECOMMENDED_JOBS).step(s, 0);
-      if (cmd && idle > 0) return { text: `派工 ${idle}`, progress: null, act: { kind: 'staff' }, blocked: '', focus: null };
-      if (!cmd && idle > 0 && anySeatCommand(s)) return { text: `补岗 ${idle}`, progress: null, act: { kind: 'staffAny' }, blocked: '', focus: null };
-      const house = s.buildOrders.find(o => o.b === 'house' && o.kind === 'shell');
-      if (house) return { text: '盖民居', progress: orderProgress(house), eta: orderEtaText(s, house, drift), act: null, blocked: '', focus: orderFocus(house) };
-      // 一次只排一张单：长线管家不把施工队埋进几十张单里
-      const first = s.buildOrders[0];
-      if (first) return { text: `盖${BUILDINGS[first.b].name}·${currentPhase(first)}`, progress: orderProgress(first), eta: orderEtaText(s, first, drift), act: null, blocked: orderWaiting(first) ? '等料' : '', focus: orderFocus(first) };
-      if (housingCap(s) - Object.keys(s.people).length < 4) {
-        const side = pickSide(s);
-        return { text: '盖民居', progress: null, act: { kind: 'build', b: 'house', side }, blocked: '', focus: { kind: 'plot', side } };
-      }
-      // 仓容紧：先加仓库
-      if ((['basic', 'mat', 'prod'] as const).some(c => catRoom(s, c) < 40)) {
-        const side = pickSide(s);
-        if (!buildBlocked(s, 'shell', 'warehouse')) return { text: '盖仓库', progress: null, act: { kind: 'build', b: 'warehouse', side }, blocked: '', focus: { kind: 'plot', side } };
-      }
-      // 常备军：班不够就编，没武器就配，歇够了就打
-      if (orgsOfTpl(s, 'army').length) {
-        const v = armyView(s);
-        if (squadsOf(s).length < 3 && v.canMuster) return { text: '扩班', progress: null, act: { kind: 'armyMuster' }, blocked: '', focus: { kind: 'building', b: 'barracks', idx: 0 } };
-        // 伤兵不能配装：先让他们养伤，管家去干别的
-        if (v.total > v.armed && v.injured === 0 && v.canEquip) return { text: '配装', progress: null, act: { kind: 'armyEquip' }, blocked: '', focus: { kind: 'building', b: 'barracks', idx: 0 } };
-      }
-      // 没盖过的作坊/设施按序补；都齐了就继续扩民居
-      const nextB: BuildingId[] = ['pharmacy', 'woodshop', 'weavery', 'training_ground', 'office', 'lumber_camp', 'sawmill', 'forge', 'smelter', 'charcoal_kiln'];
-      for (const b of nextB) {
-        if (s.buildings[b].length) continue;
-        const why = buildBlocked(s, 'shell', b);
-        if (why) continue;
-        const side = pickSide(s);
-        return { text: `盖${BUILDINGS[b].name}`, progress: null, act: { kind: 'build', b, side }, blocked: '', focus: { kind: 'plot', side } };
-      }
-      // 城市饱和后按人口扩产：每 50 人加一座坊，产能跟着人口长
-      const want = 1 + Math.floor(Object.keys(s.people).length / 50);
-      for (const b of ['sawmill', 'forge', 'smelter', 'lumber_camp', 'warehouse'] as BuildingId[]) {
-        if (s.buildings[b].length >= want) continue;
-        const why = buildBlocked(s, 'shell', b);
-        if (why) continue;
-        const side = pickSide(s);
-        return { text: `盖${BUILDINGS[b].name}`, progress: null, act: { kind: 'build', b, side }, blocked: '', focus: { kind: 'plot', side } };
-      }
-      // 还有闲人：加一座产房把人吃进去（不设上限，按需扩）
-      if (idle >= 4) {
-        for (const b of ['sawmill', 'forge', 'smelter', 'lumber_camp', 'warehouse'] as BuildingId[]) {
-          const why = buildBlocked(s, 'shell', b);
-          if (why) continue;
-          const side = pickSide(s);
-          return { text: `盖${BUILDINGS[b].name}·扩产`, progress: null, act: { kind: 'build', b, side }, blocked: '', focus: { kind: 'plot', side } };
-        }
-      }
-      if (housingCap(s) - Object.keys(s.people).length < 4) {
-        const side = pickSide(s);
-        return { text: '盖民居', progress: null, act: { kind: 'build', b: 'house', side }, blocked: '', focus: { kind: 'plot', side } };
-      }
-      return { text: '城市在转', progress: null, act: null, blocked: '', focus: { kind: 'building', b: 'hall', idx: 0 } };
-    },
-  },
+  STEWARD_STAGE,
 ];
 
 /** 此刻该做的下一件事；一路走到第一把铁剑之后返回 null（之后看 tips）。
@@ -524,53 +403,3 @@ export function tips(s: GameState): Tip[] {
 }
 
 /** 照做：把一个动作落成指令。spare＝派工时要留住的待业者数 */
-export function applyAct(s: GameState, act: Act, spare = 0): Result {
-  switch (act.kind) {
-    case 'ensureOrg': {
-      const link = orgLink(s, act.tpl);
-      if (!link) return ok;
-      if (link.state !== 'ready' || !link.host) return fail(link.why || '还在筹建');
-      return dispatch(s, { type: 'org.found', host: link.host.id, slot: ORGS[link.tpl].host, tpl: link.tpl });
-    }
-    case 'build':
-      return dispatch(s, { type: 'build.queue', kind: 'shell', b: act.b, side: act.side });
-    case 'install':
-      return dispatch(s, { type: 'build.queue', kind: 'interior', b: act.b, item: act.item, idx: act.idx });
-    case 'intake': {
-      for (const item of INTAKE_ITEMS) {
-        if (s.intake[item]) continue;
-        const r = dispatch(s, { type: 'policy.intake', item, on: true });
-        if (!r.ok) return r;
-      }
-      return ok;
-    }
-    case 'pullLead': {
-      const org = s.orgs[act.org];
-      if (!org?.slots[act.slot]) return fail('没有这个岗位');
-      for (const pid of [...org.slots[act.slot].persons]) {
-        const r = dispatch(s, { type: 'slot.pull', org: org.id, slot: act.slot, pid });
-        if (!r.ok) return r;
-      }
-      return ok;
-    }
-    case 'armyMuster':
-      return muster(s);
-    case 'armyEquip':
-      return equipArmy(s);
-    case 'armyTrial':
-      return runTrial(s);
-    case 'staffAny': {
-      const cmd = anySeatCommand(s);
-      return cmd ? dispatch(s, cmd) : ok;
-    }
-    case 'staff': {
-      const staffer = new Staffer(RECOMMENDED_JOBS);
-      for (let guard = 0; guard < 200; guard++) {
-        const cmd = staffer.step(s, spare);
-        // 被拒就停：指令是照着当前状态算的，硬发下去只会一条条错
-        if (!cmd || !dispatch(s, cmd).ok) break;
-      }
-      return ok;
-    }
-  }
-}

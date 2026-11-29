@@ -290,6 +290,10 @@ for (const m of MIDDLES) {
   ORG_TPL_IDS.push(m.id);
 }
 
+/** 单株 → 可扩编成的总坊/总队：组织页的"扩编"与长线管家共用这张表 */
+export const GROUP_OF: Partial<Record<OrgTplId, OrgTplId>> = {};
+for (const m of MIDDLES) GROUP_OF[m.leaf] = m.id;
+
 /* 班槽可随兵营座数增长（每多一座兵营多养两个班）：squadN 的显示名在这里解析 */
 const CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
 export const isSquadSlot = (slotId: string): boolean => /^squad\d+$/.test(slotId);

@@ -19,6 +19,7 @@ import { RECOMMENDED_JOBS } from '../core/guide/jobs';
 import { Staffer } from '../core/guide/staffing';
 import { collectCrews, hallSlotStaffed, stallFix, stallInfo, tabUnlocked, type TabId } from '../core/org/queries';
 import { orgRollup } from '../core/org/rollup';
+import { upgradePlan } from '../core/org/groups';
 import { marketView } from '../core/sim/market';
 import type { Side } from '../core/api/types';
 import type { AttrKey, GameState, Org } from '../core/state/types';
@@ -115,6 +116,10 @@ const orgCard = (s: GameState, org: Org): OrgCard => {
     })),
     sub: { orgs: roll.orgs, on: roll.on, need: roll.need, stalled: roll.stalled },
     outputs: roll.outputs,
+    upgrade: (() => {
+      const up = upgradePlan(s, org);
+      return up ? { tpl: up.tpl, name: up.name, why: up.why } : null;
+    })(),
   };
 };
 

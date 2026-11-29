@@ -18,6 +18,12 @@ docs/设计/系统/19-建筑规制与模块化拼接.md §六（等级规则表�
     材质（自下而上，长度按 `storeys` 展开、末层重复到顶）——如 `["stone", "wood"]` 在
     3 层块上＝石 / 木 / 木。合法性（上轻下重、木上只压木、层数范围）由
     `layer_materials.violation` / `compose.validate` 判；卡名材质段写 `<底料>-<顶料>`。
+
+灰泥色（块的可选字段 `plaster`）
+    写法同别的候选字段：`plaster=("butter", "ochre")` 按变体号取定一个色名（七色见
+    `plaster_colors.PLASTER_NAMES`）。只对上层是灰泥填充的块有效（wood 与木层的混材）；
+    写在主导块上，没自己写的块都跟它——一栋楼一种灰泥色。同一配方的变体轮转着取色，
+    街上一排木楼才不会是一色的奶白。
 """
 
 #: 体量级 → 总面宽的格数区间（闭区间）：组合出的建筑总面宽必须落进配方的体量级
@@ -73,6 +79,8 @@ RECIPES = {
     # 材质候选带两种混造（首层石 / 砖 + 其上木骨层，19 §5.6「上轻下重」）。两种混材写在
     # 「木 / 砖」之后：变体号按候选序号取料，排在后面的两种让本配方 0-19 的合法变体里
     # 出得来石上木民居（合法变体由开间 / 面宽定，与材质无关）
+    # 灰泥色按变体轮转（19 §5.7 半木粉墙的暖色灰泥：奶白 / 鹅黄 / 淡赭 / 奶油杏 / 暖米白五色）；
+    # 写在主导块上，木翼楼没自己写就跟主楼同色。取到砖 / 石作主块时上层没有灰泥，这个色不显
     "house": dict(
         name="house",
         level="R2",
@@ -82,6 +90,7 @@ RECIPES = {
             dict(material=("wood", "brick", ["brick", "wood"], ["stone", "wood"]),
                  bays=OneOf(3, 5), storeys=(2, 3),
                  roof=("eave", "gable"),
+                 plaster=("cream", "butter", "ochre", "apricot", "sand"),
                  ground={3: ["win", "door", "win"],
                          5: ["win", "win", "door", "win", "win"]}),
             dict(material="wood", role="wing", rel="abut", side="right", bays=1,
@@ -131,6 +140,7 @@ RECIPES = {
                dict(part="chimney", on="wing")],
     ),
     # 面包房（R2·S3）：木或砖，两层；必带一间木造单层烤炉附属
+    # 灰泥色取偏暖的四色（鹅黄 / 淡赭 / 奶油杏 / 陶土红），与民居的浅色拉开；烤炉附属跟主块同色
     "bakery": dict(
         name="bakery",
         level="R2",
@@ -138,6 +148,7 @@ RECIPES = {
         opening="door_win",
         blocks=[
             dict(material=("wood", "brick"), bays=OneOf(3, 5), storeys=2, roof="eave",
+                 plaster=("butter", "ochre", "apricot", "terracotta"),
                  ground={3: ["win", "door", "win"],
                          5: ["win", "win", "door", "win", "win"]}),
             dict(material="wood", role="annex", rel="abut", bays=1, storeys=1, roof="shed",
@@ -194,6 +205,8 @@ RECIPES = {
         parts=[dict(part="porch", on="main", at="gate")],
     ),
     # 客栈（R2·S3）：砖造两三层；必带左侧木造单层双开间翼
+    # 灰泥色落在左侧木翼楼的山墙三角（主块是砖，没有灰泥面；色写在主块上，翼楼跟它）——
+    # 奶白 / 奶油杏 / 褪色粉橘 / 暖米白
     "inn": dict(
         name="inn",
         level="R2",
@@ -201,6 +214,7 @@ RECIPES = {
         opening="door_win",
         blocks=[
             dict(material="brick", bays=OneOf(3, 5), storeys=(2, 3), roof="eave",
+                 plaster=("cream", "apricot", "rose", "sand"),
                  ground={3: ["win", "door", "win"],
                          5: ["win", "win", "door", "win", "win"]}),
             dict(material="wood", role="wing", rel="abut", side="left", bays=2, storeys=1,

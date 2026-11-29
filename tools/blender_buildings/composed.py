@@ -145,12 +145,14 @@ def _block_record(row):
     """cards.json 的逐块条目：材质 / 层数 / 开间 / 落位（§五 的 `blocks`）。
 
     混材块多带 `materials`（逐层材质，自下而上）——经济侧按层建房间、城市侧查料都读它；
-    单料块不出这个键，既有卡元数据保持原样。"""
+    单料块不出这个键，既有卡元数据保持原样。写了灰泥色的块多带 `plaster`（同理，缺省不出）。"""
     blk = row["block"]
     out = {"material": blk["material"], "floors": int(blk["storeys"]),
            "bays": int(blk["bays"]), "x0": row["x0"], "w": row["w"], "rel": row["rel"]}
     if blk.get("materials"):
         out["materials"] = list(blk["materials"])
+    if blk.get("plaster"):
+        out["plaster"] = blk["plaster"]       # 灰泥色（七色之一）；缺省色的块不出这个键
     return out
 
 
@@ -195,6 +197,9 @@ def build_composition(comp, recipe=None, variant=0):
             if blk.get("materials"):
                 # 逐层材质原样传给块生成器（逐层取法在 block / layer_materials）
                 spec["materials"] = list(blk["materials"])
+            if blk.get("plaster"):
+                # 灰泥色原样传给块生成器（上层 / 山墙那面灰泥墙换色，几何不动；见 plaster_colors）
+                spec["plaster"] = blk["plaster"]
             if fact["shed_side"] is not None:
                 spec["shed_side"] = fact["shed_side"]
                 spec["shed_cap"] = fact["shed_cap"]

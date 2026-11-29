@@ -82,7 +82,7 @@ func _render_org_detail(d: Dictionary) -> void:
 	var current_auto: int = int(d.autonomy_level)  # HIGH=0/MEDIUM=1/LOW=2 与宿主 AUTONOMY_LEVELS 同序
 	for i in _host.AUTONOMY_LEVELS.size():
 		var lv := String(_host.AUTONOMY_LEVELS[i])
-		_host._autonomy_option.add_item("%s（%s）" % [_host.AUTONOMY_TO_ZH[lv], lv])
+		_host._autonomy_option.add_item(String(_host.AUTONOMY_TO_ZH[lv]))
 		_host._autonomy_option.set_item_metadata(i, lv)
 	_host._autonomy_option.select(current_auto)
 	_host._autonomy_option.item_selected.connect(_host._on_autonomy_selected)

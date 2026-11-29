@@ -194,8 +194,13 @@ func _refresh_squad_list() -> void:
 		var squad_size: int = _formation.get_squad_size(squad_id) if _formation.has_method("get_squad_size") else 0
 		var leader: Node = _formation.get_squad_leader(squad_id) if _formation.has_method("get_squad_leader") else null
 		var leader_str: String = "无" if leader == null else _role_zh(leader.get_role() if leader.has_method("get_role") else "")
+		var squad_name := ""
+		if _formation.has_method("get_squad_name"):
+			squad_name = String(_formation.get_squad_name(squad_id))
+		if squad_name.is_empty():
+			squad_name = "小队"
 		var entry := Label.new()
-		entry.text = "%s (%d人, 排长:%s)" % [squad_id, squad_size, leader_str]
+		entry.text = "%s (%d人, 排长:%s)" % [squad_name, squad_size, leader_str]
 		_squad_container.add_child(entry)
 
 

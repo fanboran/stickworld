@@ -4,7 +4,7 @@ extends StickWindow
 ##
 ## 骨架 = StickWindow FLOATING（与聚落管理面板同族：可拖、无全屏遮罩、ESC 关）。
 ## 数据与条件筛选在 world 的 StreetDialogueService；本窗只渲染 view 字典：
-##   {name, identity, status, lines: Array[String], readonly_hint}
+##   {name, identity, status, lines: Array[String]}
 ##
 ## 设计口径：不做分支选项、不写数值、不进入剧情状态机——世界里的人说世界的事。
 
@@ -32,7 +32,6 @@ func _build_content() -> void:
 	_content.add_theme_constant_override("separation", 10)
 	_scroll.add_child(_content)
 	var foot := StickKit.row(_body, 8)
-	StickKit.label(foot, "对话只读：不改变任何数值。", StickKit.LabelKind.HINT)
 	StickKit.auto_button(foot, "关闭（ESC）", close, StickKit.ButtonKind.NORMAL, 26.0)
 
 

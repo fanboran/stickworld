@@ -480,7 +480,7 @@ func _refresh_forming() -> void:
 		_forming_row.visible = false
 		return
 	_forming_row.visible = true
-	_forming_label.text = "招兵进度 待兵营接线"
+	_forming_label.text = "征募中"
 	_forming_bar.value = 0.0
 	_forming_bar.modulate.a = 0.4
 

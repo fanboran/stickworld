@@ -420,7 +420,7 @@ func _make_plaque(n: Dictionary) -> Dictionary:
 		cmd_text = "群龙无首"
 		cmd_color = StickTokens.DANGER
 	elif not String(n.get("commander", "")).is_empty():
-		cmd_text = "指挥官 ▲#%s" % String(n.get("commander", ""))
+		cmd_text = "指挥官 ▲"
 	_slim(StickKit.label(vb, cmd_text, StickKit.LabelKind.TINY, cmd_color), PLAQUE_TEXT_W)
 	# ③ 层级 + 统辖规模
 	var scale_text := "L%d · 统辖 %d 人" % [int(n.get("tier", 0)), int(n.get("people", 0))]
@@ -430,11 +430,8 @@ func _make_plaque(n: Dictionary) -> Dictionary:
 	# ④ 补位候选前三
 	var cands: Array = n.get("candidates", [])
 	if not cands.is_empty():
-		var shown: Array[String] = []
-		for i in mini(cands.size(), 3):
-			shown.append("%d.▲#%s" % [i + 1, String(cands[i])])
-		_slim(StickKit.label(vb, "候补 " + " ".join(shown), StickKit.LabelKind.TINY),
-				PLAQUE_TEXT_W)
+		_slim(StickKit.label(vb, "候补 " + "▲".repeat(mini(cands.size(), 3)),
+				StickKit.LabelKind.TINY), PLAQUE_TEXT_W)
 	# 停驻徽标（dropped_leaderless 时点亮）
 	var hold := StickKit.label(vb, "命令停驻", StickKit.LabelKind.TINY, StickTokens.DANGER)
 	_slim(hold, PLAQUE_TEXT_W)
@@ -464,17 +461,14 @@ func _tag_color(tag: int) -> Color:
 func _tooltip(n: Dictionary) -> String:
 	var lines: Array[String] = []
 	lines.append("%s · L%d" % [String(n.get("name", "")), int(n.get("tier", 0))])
-	lines.append("指挥官：%s" % ("▲#%s" % String(n.get("commander", ""))
-			if not String(n.get("commander", "")).is_empty() else "（空缺）"))
+	lines.append("指挥官：%s" % ("▲" if not String(n.get("commander", "")).is_empty()
+			else "（空缺）"))
 	lines.append("统辖 %d 人" % int(n.get("people", 0)))
 	if bool(n.get("leaderless", false)):
 		lines.append("群龙无首：命令停驻此层，不续传")
 	var cands: Array = n.get("candidates", [])
 	if not cands.is_empty():
-		var shown: Array[String] = []
-		for i in cands.size():
-			shown.append("%d.▲#%s" % [i + 1, String(cands[i])])
-		lines.append("补位候选序：" + "  ".join(shown))
+		lines.append("补位候选序：" + "▲".repeat(cands.size()))
 	return "\n".join(lines)
 
 

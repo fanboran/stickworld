@@ -17,7 +17,9 @@
   贴图取自创始人给的砖石材质样例）。
 
 材质行里「只有部分族才写」的可选键（没写 = 既有做法，逐一见 `block.py` / `block_trim.py` / `block_openings.py`）：
-* `belt_h` / `belt_out`   腰线的高与外扩（缺省 14 / 5 px）；
+* `belt_h` / `belt_out` / `belt_side_out`   腰线的高、正面外扩、侧面外扩（缺省 14 / 5 / 上限 5 px；
+  侧面外扩的带顶在烘卡俯角下读成贴着墙边的竖带，不出隅石的族给 0）；
+* `footing_side_out`       勒脚的侧面外扩（缺省 5 px；道理同上，乱石琢石给 0）；
 * `cornice` / `cornice_h` 檐口压条的料与高：墙顶与屋顶之间一道薄带，出屋顶前落笔（缺省不出）；
 * `rake`                  山墙压顶的料（山墙朝街的屋顶用；缺省回落 `quoins`）；
 * `win_lintel` / `win_trim` / `win_sill` / `win_lip`  窗的楣石 / 洞外压边 / 窗台 / 窗台薄唇的料
@@ -100,12 +102,12 @@ SHELL_MATERIALS = {
         win_lintel="limestone_trim", win_trim="limestone_trim",
         win_sill="limestone_trim", win_lip="limestone_trim",
         door_sill="limestone_trim",
-        footing="bluestone", footing_h=9.0, wt=28.0,
+        footing="bluestone", footing_h=9.0, footing_side_out=0.0, wt=28.0,
         # 层高 = 楼板到楼板：腰线（66）挂在下一层顶部，其下要装得下整扇拱窗（窗台 62 + 矩形段 77 +
         # 拱头 37 = 176）再留余量 → 66 + 176 + 15 = 257；首层比标准层高 10（同石砖族 215 / 205 的关系）
         storeys=(267.0, 257.0, 257.0, 257.0), rise=110.0,
         win_scale=0.95, upper_win_scale=0.9,
-        quoins=None, belt="bluestone", belt_h=66.0, belt_out=17.0, jetty=0.0,
+        quoins=None, belt="bluestone", belt_h=66.0, belt_out=17.0, belt_side_out=0.0, jetty=0.0,
         rake="bluestone", cornice="bluestone", cornice_h=10.0,
         # 烟囱通体主墙同料、蓝灰压顶（样例塔顶烟囱的做法）；壁柱同窗框料
         chimney_mat="limestone", chimney_cap="bluestone", pilaster="limestone_trim",

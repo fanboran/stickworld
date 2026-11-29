@@ -16,7 +16,7 @@ import buildings as B
 from block_roofs.kit import CAM_TILT_TAN
 
 
-def footing(b, W, D, h, mat, gaps=(), closed=()):
+def footing(b, W, D, h, mat, gaps=(), closed=(), side=None):
     """石勒脚：贴地深色石带（不是灰白台基平台）。
 
     HD-2D 烘卡端关了 `buildings.plinth()`（创始人：地面灰白台基别烘进卡），
@@ -25,11 +25,14 @@ def footing(b, W, D, h, mat, gaps=(), closed=()):
 
     `gaps` = 门口 / 大门口的 (x0, x1) 让位段（给踏步留口）；空 = 整圈不断。
     `closed` = 贴建侧：那一侧不外扩（外扩的 5 px 会探到邻块立面上，成一个小凸头）。
+    `side` = 墙两端的外扩（缺省同 lip）；勒脚顶面的侧沿在烘卡俯角下也是一条贴墙边的竖带
+    （同 `BAND_SIDE_OUT`），材质行写 `footing_side_out` 的族给 0（乱石琢石：带端与墙角齐平）。
     """
     if h <= 0.0:
         return
     lip = 5.0
-    span = (-W / 2.0 - lip, W / 2.0 + lip)
+    s = lip if side is None else side
+    span = (-W / 2.0 - s, W / 2.0 + s)
     if closed:                                  # 贴建侧收到墙皮
         span = (-W / 2.0 if "left" in closed else span[0],
                 W / 2.0 if "right" in closed else span[1])
@@ -38,7 +41,7 @@ def footing(b, W, D, h, mat, gaps=(), closed=()):
             b.box_bottom((span[1] - span[0], D + 2.0 * lip, h),
                          ((span[0] + span[1]) / 2.0, 0.0), 0.0, mat, bevel=B.BEV_BIG)
             return
-        b.box_bottom((W + 2.0 * lip, D + 2.0 * lip, h), (0.0, 0.0), 0.0, mat,
+        b.box_bottom((W + 2.0 * s, D + 2.0 * lip, h), (0.0, 0.0), 0.0, mat,
                      bevel=B.BEV_BIG)
         return
     for (x0, x1) in B._solid_segments(span, list(gaps)):
@@ -47,19 +50,22 @@ def footing(b, W, D, h, mat, gaps=(), closed=()):
 
 
 #: 石带在墙两端（侧面）的外扩上限：正面 / 背面的外扩按材质行走，侧面收到这里。
-#: 正视俯角的烘卡里侧墙是侧棱、看不见，侧面那点外扩只读成带顶沿侧墙向后延伸的一条竖带——
-#: 乱石琢石族的腰带正面外扩 17 px，侧面也外扩 17 的话就是一条 34 px 宽的蓝灰竖条挂在墙角，
-#: 像加了隅石。既有族外扩本来就 ≤ 5 px，不受这个上限影响。
+#: 烘卡俯角下侧墙本身是侧棱、看不见，但侧面外扩出来的那一条带顶看得见：它沿侧墙向后延伸，
+#: 透视成一条贴着墙边的竖带（从带顶往上约六成层高，到块进深尽头断掉）。侧面外扩 17 px 时它是
+#: 34 px 宽的蓝灰竖条挂在墙角，像加了隅石——所以设上限；既有族外扩本来就 ≤ 5 px，不受影响。
+#: 5 px 宽的竖带仍在：砖石族的腰线料是白石，同隅石一个颜色，看不出来；不出隅石的族
+#: （乱石琢石）在材质行写 `belt_side_out=0` 让带端与墙角齐平，竖带就没了。
 BAND_SIDE_OUT = 5.0
 
 
-def band(b, mat, W, depth, z, yc, h, out, closed=()):
-    """一圈外扩的石带（顶落在 z、高 h；正面 / 背面外扩 out，两侧外扩 min(out, BAND_SIDE_OUT)）：
+def band(b, mat, W, depth, z, yc, h, out, closed=(), side=None):
+    """一圈外扩的石带（顶落在 z、高 h；正面 / 背面外扩 out，两侧外扩 side，缺省 min(out, BAND_SIDE_OUT)）：
     腰线与檐口压条共用这一个画法。
 
     矩形墙体的四面都读得到（正面 / 背面 / 两侧），贴建侧那一侧不外扩（同 `footing`）。
     `yc` = 带的中心 y：木族的腰线随外挑后的体块中心走，石带一律给 0（墙体外皮对称）。"""
-    side = min(out, BAND_SIDE_OUT)
+    if side is None:
+        side = min(out, BAND_SIDE_OUT)
     lo = -W / 2.0 - (0.0 if "left" in closed else side)
     hi = W / 2.0 + (0.0 if "right" in closed else side)
     b.box_bottom((hi - lo, depth + 2.0 * out, h), ((lo + hi) / 2.0, yc), z - h, mat,
@@ -70,14 +76,16 @@ def belt(b, m, W, depth, z, yc, closed=()):
     """层间腰线：一整套外扩压条（正面/背面/两侧都能读到）。贴建侧不外扩（同 `footing`）。
 
     木族是深色木带（中心随外挑后的体块），石 / 砖是白石压条；都倒角。高与外扩缺省 14 / 5 px；
-    材质行写了 `belt_h` / `belt_out` 就按行走（乱石琢石族 66 / 17：蓝灰小石的大腰带）。"""
+    材质行写了 `belt_h` / `belt_out` / `belt_side_out` 就按行走（乱石琢石族 66 / 17 / 0：蓝灰小石的
+    大腰带，带端与墙角齐平）。"""
     if m["belt"] == "timber":
         mat, out = "timber", 4.0
     elif m["belt"]:
         mat, out, yc = m["belt"], 5.0, 0.0
     else:
         return
-    band(b, mat, W, depth, z, yc, m.get("belt_h", 14.0), m.get("belt_out", out), closed)
+    band(b, mat, W, depth, z, yc, m.get("belt_h", 14.0), m.get("belt_out", out), closed,
+         m.get("belt_side_out"))
 
 
 def cornice(b, m, W, depth, eave, yc, over=None, closed=()):
@@ -87,13 +95,15 @@ def cornice(b, m, W, depth, eave, yc, over=None, closed=()):
     `出檐 × tan(俯角)` 高的一条墙面挡在檐后——压条要是贴着墙顶放，整条都被屋面吃掉。
     所以让它挂在遮挡线之下：带顶 = 墙顶 − (出檐 − 外扩) × tan26° − 10（压条自己外扩 out，
     离檐口近了 (out) 这么多；10 = 檐口断面厚 5 + 余量 5）。山墙朝街的屋顶（`over=None`）
-    正面没有出檐，压条贴墙顶放。高缺省 10 px，外扩同腰线（`belt_out`，没写就 5）。"""
+    正面没有出檐，压条贴墙顶放。高缺省 10 px，外扩与侧面外扩同腰线（`belt_out` / `belt_side_out`，
+    没写就 5 / 上限）。"""
     mat = m.get("cornice")
     if not mat:
         return
     out = m.get("belt_out", 5.0)
     z_top = eave if over is None else eave - (max(0.0, over - out) * CAM_TILT_TAN + 10.0)
-    band(b, mat, W, depth, z_top, yc, m.get("cornice_h", 10.0), out, closed)
+    band(b, mat, W, depth, z_top, yc, m.get("cornice_h", 10.0), out, closed,
+         m.get("belt_side_out"))
 
 
 def quoins(b, W, D, h, mat, yf0, z, wt, closed):

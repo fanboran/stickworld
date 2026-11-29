@@ -154,11 +154,12 @@ def plan(materials, floors, base_m, base_name=None):
     def belt_row(i):
         """第 i 层地面处腰线的取数行：下一层（i-1）的 belt，没有才本层（i）的。
 
-        给料的那一行若写了 `belt_h` / `belt_out`，一并带上（高与外扩跟着料走）；没写就不带这两个键。"""
+        给料的那一行若写了 `belt_h` / `belt_out` / `belt_side_out`，一并带上（高与外扩跟着料走）；
+        没写就不带这些键。"""
         src = rows[i - 1] if rows[i - 1]["belt"] else rows[i]
         belt = src["belt"] or rows[i]["belt"]
         out = {"belt": belt}
-        for key in ("belt_h", "belt_out"):
+        for key in ("belt_h", "belt_out", "belt_side_out"):
             if key in src:
                 out[key] = src[key]
         return out

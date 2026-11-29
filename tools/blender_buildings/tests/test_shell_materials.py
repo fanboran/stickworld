@@ -92,8 +92,9 @@ class RubbleRowTests(unittest.TestCase):
     def test_other_families_have_no_optional_band_keys(self):
         """可选键只有 rubble 行写了：既有四族不带 belt_h / cornice / rake 等，做法不变；
         rubble 行的这些键齐全。"""
-        optional = ("belt_h", "belt_out", "cornice", "cornice_h", "rake", "win_lintel", "win_trim",
-                    "win_sill", "win_lip", "door_sill", "chimney_mat", "chimney_cap", "pilaster")
+        optional = ("belt_h", "belt_out", "belt_side_out", "footing_side_out", "cornice", "cornice_h", "rake",
+                    "win_lintel", "win_trim", "win_sill", "win_lip", "door_sill", "chimney_mat", "chimney_cap",
+                    "pilaster")
         for name in ("thatch", "wood", "stone", "brick"):
             self.assertEqual([k for k in optional if k in shell_materials.SHELL_MATERIALS[name]], [],
                              "%s 行不该带 rubble 的可选键" % name)

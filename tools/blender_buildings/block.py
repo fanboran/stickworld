@@ -250,7 +250,8 @@ def build_block(spec, m, t, chimney=True):
                      quoins_mat, 0.0, yf0 + wt / 2.0, plinth_h + 4.0,
                      size=22.0, step=46.0, front=True, sides=True)
     if m["footing"]:
-        T.footing(b, W, D, plinth_h, m["footing"], gaps=g["gaps"], closed=closed)
+        T.footing(b, W, D, plinth_h, m["footing"], gaps=g["gaps"], closed=closed,
+                  side=m.get("footing_side_out"))
 
     # ---- 上层（逐层外挑只给 wood；石/砖 flush）；布窗方式跟 spec["upper"]
     # 混材块逐层换行：墙 / 木骨 / 窗形与布窗疏密跟该层材质，腰线跟下一层（换材处压重料腰线）。

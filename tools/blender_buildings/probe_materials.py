@@ -22,8 +22,11 @@ if _HERE not in sys.path:
 
 import materials as M  # noqa: E402
 
-OUT = "F:/VSCode/game-2/.temp/building-pipeline-v2/stick-world/temp/pbr_materials.png"
-OUT_SMALL = "F:/VSCode/game-2/.temp/building-pipeline-v2/stick-world/temp/pbr_materials_25pct.png"
+#: 产物目录 = 本工位的 stick-world/temp/（`PROBE_OUT_DIR` 可覆盖）；旧写法钉死在已删除的工位路径上
+OUT_DIR = os.environ.get("PROBE_OUT_DIR") or os.path.join(
+    _HERE, "..", "..", "stick-world", "temp")
+OUT = os.path.join(OUT_DIR, "pbr_materials.png")
+OUT_SMALL = os.path.join(OUT_DIR, "pbr_materials_25pct.png")
 
 PXU = M.PX_PER_UNIT          # 32 px / 单位
 SW, SH = 400, 300            # 样片像素（= 12.5 x 9.375 单位）
@@ -238,7 +241,7 @@ def build(only=None, zoom=1.0, solo=False, raytracing=True):
 # 尺度规范（px @ 1 格 = 32px），用于自检"纹理尺度是否与平面尺寸匹配"
 SPEC_PX = {
     'brick':       dict(h=(16, 24), v=(8, 12)),
-    'stone':       dict(h=(20, 40), v=(12, 24)),
+    'stone':       dict(h=(55, 80), v=(23, 29)),      # 米黄乱石琢石：块长 85 / 层高 34 cm
     'white_stone': dict(h=(12, 22), v=(7, 14)),
     'plank_wall':  dict(h=None, v=(16, 22)),
     'timber':      dict(h=None, v=None),

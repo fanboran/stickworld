@@ -26,6 +26,7 @@ export { orgOutputs, orgRollup } from './org/rollup';
 export type { OrgRollup } from './org/rollup';
 export { upgradePlan, upgradeOrg } from './org/groups';
 export type { UpgradePlan } from './org/groups';
+export { SHIFT_MAX, shiftCost, expandBlocked, expandOrg } from './org/expand';
 export { personById, idlePeople, newPerson, addImmigrant, removePerson, reindexPeople } from './org/people';
 export {
   addOrgRaw, addOrgSlot, createOrgAt, createBlocked, startOrgTask, delOrg, seatHomelessOrg, putPerson, putBest,

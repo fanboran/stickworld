@@ -142,6 +142,23 @@ export function orgCard(ui: Ui, o: OrgCard, br: Bridge, y: number, w: number, ga
     cy += 46 + 2;
     if (clicked) br.command({ type: 'org.upgrade', org: o.id });
   }
+  // 扩岗：同一株组织再加一层班组，所有班组岗各多一人；料随层数涨，是长线最常用的"再买一个"
+  if (o.expand) {
+    const e = o.expand;
+    const cost = billText(e.cost);
+    const r: Rect = { x: 0, y: cy, w, h: 46 };
+    const clicked = ui.row(`xp.${o.id}`, r, {
+      title: `扩岗 +1（第 ${e.lv + 1} 班）`,
+      sub: e.why || cost.text,
+      value: e.why ? (e.lv >= e.max ? '满编' : '料不齐') : '扩岗',
+      tone: e.why ? 'dim' : cost.lacking ? 'warn' : 'accent',
+      chevron: !e.why,
+      hint: e.why || `加一层班组：这株所有班组岗各多一个坑位，产出等人来坐。${cost.lacking ? '仓库料还不齐' : '料齐，点了就扣'}`,
+    });
+    cy += 46 + 2;
+    if (clicked && !e.why) br.command({ type: 'org.expand', org: o.id });
+    else if (clicked && e.why) ui.toast(e.why, 'warn');
+  }
   // 运行策略：库存目标、运输计划、兵役制度……每点一下换一项，是本作主要的"调参"决策
   for (const p of o.panels) {
     const r: Rect = { x: 0, y: cy, w, h: 42 };

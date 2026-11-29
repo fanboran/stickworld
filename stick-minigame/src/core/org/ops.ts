@@ -23,10 +23,12 @@ export const report = (s: GameState, text: string, cls: FeedCls = ''): void => {
 };
 
 export function slotCap(s: GameState, org: Org, slot: SlotDef): number {
-  // 搬运坑位随仓库座数长；班槽只放一个班
-  if (org.tpl === 'transport' && slot.id === 'hauler') return 5 * Math.max(1, warehouseCount(s));
+  const shift = org.capLv ?? 0;
+  // 搬运坑位随仓库座数长；班槽只放一个班；工序岗与班组岗随扩岗层数各加一人
+  if (org.tpl === 'transport' && slot.id === 'hauler') return 5 * Math.max(1, warehouseCount(s)) + shift;
   if (isSquadSlot(slot.id)) return 1;
-  return slot.n ?? 1;
+  const grow = slot.step !== undefined || slot.homog === true;
+  return (slot.n ?? 1) + (grow ? shift : 0);
 }
 
 /** 槽的剩余坑位 */
@@ -144,6 +146,7 @@ export function addOrgRaw(s: GameState, tpl: OrgTplId, isHall = false): Org {
     slots: {},
     bldg: null,
     settings: {},
+    capLv: 0,
     trainLv: 0,
     trainProg: 0,
   };

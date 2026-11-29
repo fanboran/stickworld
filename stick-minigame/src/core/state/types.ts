@@ -58,6 +58,8 @@ export interface Org {
   bldg: { b: BuildingId; idx: number } | null;
   /** 指令面板当前选项（选项名）与训练/科研设置 */
   settings: Record<string, string | number>;
+  /** 扩岗层数：每加一层，本组织所有班组岗（homog）各多一个坑位 */
+  capLv: number;
   trainLv: number;
   trainProg: number;
 }

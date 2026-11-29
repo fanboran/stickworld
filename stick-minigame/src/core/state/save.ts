@@ -117,6 +117,7 @@ export function alignToCatalog(s: GameState): void {
     }
     if (typeof org.trainLv !== 'number') org.trainLv = 0;
     if (typeof org.trainProg !== 'number') org.trainProg = 0;
+    if (typeof org.capLv !== 'number' || !Number.isFinite(org.capLv) || org.capLv < 0) org.capLv = 0;
   }
   s.orgOrder = s.orgOrder.filter(id => s.orgs[id] !== undefined);
   for (const id of Object.keys(s.orgs).map(Number)) {

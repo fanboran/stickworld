@@ -20,6 +20,7 @@ export function dispatch(s: GameState, cmd: Command): Result {
     case 'org.cancelTask':
     case 'org.dissolve':
     case 'org.upgrade':
+    case 'org.expand':
     case 'org.setting':
       return orgCmd(s, cmd);
     case 'build.queue':

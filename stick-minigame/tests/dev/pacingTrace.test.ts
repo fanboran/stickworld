@@ -8,7 +8,7 @@
    可用 PACE_SEED 换一局。 */
 
 import { describe, expect, it } from 'vitest';
-import { advise, advisorSpare, applyAct, newGame, tips, advance, type GameState } from '@/core';
+import { advise, advisorSpare, applyAct, checkMilestones, idlePeople, newGame, tips, advance, type GameState } from '@/core';
 
 const HOURS = Number(process.env.PACE_HOURS ?? 540);
 const SEED = Number(process.env.PACE_SEED ?? 7);
@@ -50,11 +50,13 @@ describe('节奏追踪', () => {
         steps.push([h, step?.id ?? '—', `${step?.goal ?? ''}｜${step?.text ?? ''}${step?.blocked ? `｜${step.blocked}` : ''}`]);
       }
       for (let f = 0; f < 10; f++) advance(s, 0.1);
+      checkMilestones(s);
     }
     const sword = s.feed.findIndex(() => false);
     void sword;
     const lines: string[] = [];
-    lines.push(`种子 ${SEED}，走到第 ${HOURS} 时：人口 ${Object.keys(s.people).length}，组织 ${s.orgOrder.length - 1}，图章 ${Object.keys(s.meta.stamps).length}`);
+    const shifts = Object.values(s.orgs).reduce((n, o) => n + (o.capLv ?? 0), 0);
+    lines.push(`种子 ${SEED}，走到第 ${HOURS} 时：人口 ${Object.keys(s.people).length}（待业 ${idlePeople(s).length}），组织 ${s.orgOrder.length - 1}（扩岗 ${shifts} 层），委托 ${s.market?.done ?? 0} 单，远征 ${s.army.wins ?? 0} 胜，图章 ${Object.keys(s.meta.stamps).length}`);
     lines.push('— 每一时花在什么上 —');
     for (const [k, v] of [...spent].sort((a, b) => b[1] - a[1])) lines.push(`  ${String(v).padStart(4)} 时  ${k}`);
     lines.push('— 最长的六段空等（同一种状态连着） —');

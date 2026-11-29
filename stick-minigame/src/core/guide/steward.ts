@@ -6,6 +6,7 @@ import { BUILDINGS, type BuildingId } from '../catalog/buildings';
 import { catRoom, housingCap, liveOrgs, orgsOfTpl } from '../org/base';
 import { idlePeople } from '../org/people';
 import { upgradePlan } from '../org/groups';
+import { expandBlocked } from '../org/expand';
 import { buildBlocked } from '../sim/plan';
 import { armyView, squadsOf } from '../sim/army';
 import { marketView } from '../sim/market';
@@ -69,6 +70,13 @@ export const STEWARD_STAGE: Stage = {
         const up = upgradePlan(s, org);
         if (!up || up.why) continue;
         return { text: `扩编${up.name}`, progress: null, act: { kind: 'orgUpgrade', org: org.id }, blocked: '', focus: { kind: 'org', id: org.id } };
+      }
+    }
+    // 扩岗是人口泵：加一层就多出几个岗位，移民才有地方来。只要有一个闲人就值得加
+    if (idle >= 1) {
+      for (const org of liveOrgs(s)) {
+        if (expandBlocked(s, org)) continue;
+        return { text: `扩岗·${org.name}`, progress: null, act: { kind: 'orgExpand', org: org.id }, blocked: '', focus: { kind: 'org', id: org.id } };
       }
     }
     if (housingCap(s) - Object.keys(s.people).length < 4) {

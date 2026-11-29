@@ -42,6 +42,7 @@ export type Act =
   | { kind: 'armyEquip' }
   | { kind: 'armyTrial'; site?: string }
   | { kind: 'orgUpgrade'; org: number }
+  | { kind: 'orgExpand'; org: number }
   | { kind: 'marketTake'; id: number }
   | { kind: 'marketDeliver'; id: number }
   | { kind: 'staff' }

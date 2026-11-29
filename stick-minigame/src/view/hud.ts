@@ -20,6 +20,7 @@ import { Staffer } from '../core/guide/staffing';
 import { collectCrews, hallSlotStaffed, stallFix, stallInfo, tabUnlocked, type TabId } from '../core/org/queries';
 import { orgRollup } from '../core/org/rollup';
 import { upgradePlan } from '../core/org/groups';
+import { expandBlocked, shiftCost, SHIFT_MAX } from '../core/org/expand';
 import { marketView } from '../core/sim/market';
 import type { Side } from '../core/api/types';
 import type { AttrKey, GameState, Org } from '../core/state/types';
@@ -119,6 +120,10 @@ const orgCard = (s: GameState, org: Org): OrgCard => {
     upgrade: (() => {
       const up = upgradePlan(s, org);
       return up ? { tpl: up.tpl, name: up.name, why: up.why } : null;
+    })(),
+    expand: (() => {
+      if (org.hall || ORGS[org.tpl]?.middle || !ORGS[org.tpl]?.slots.some(sl => sl.step !== undefined || sl.homog)) return null;
+      return { lv: org.capLv ?? 0, max: SHIFT_MAX, cost: bill(s, shiftCost(org)), why: expandBlocked(s, org) ?? '' };
     })(),
   };
 };

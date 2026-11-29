@@ -101,6 +101,16 @@ export const MILESTONES: readonly Milestone[] = [
   { id: 'first_contract', title: '头一笔买卖', blurb: '交付了第一张商会委托', how: '在总览页接一张单，凑齐货再点交货', done: s => (s.market?.done ?? 0) >= 1 },
   { id: 'contracts_10', title: '商路通了', blurb: '交付十张商会委托', how: '总览页的委托板一直有单来——接单、交货', done: s => (s.market?.done ?? 0) >= 10, progress: s => (s.market?.done ?? 0) / 10 },
   { id: 'contracts_50', title: '老主顾', blurb: '交付五十张商会委托', how: '商队认你的货：接单交货，攒到五十张', done: s => (s.market?.done ?? 0) >= 50, progress: s => (s.market?.done ?? 0) / 50 },
+  {
+    id: 'shift_5', title: '加开班次', blurb: '全城组织一共加了五层班组', how: '组织页每株组织都能「扩岗 +1」，料够了就加',
+    done: s => Object.values(s.orgs).reduce((n, o) => n + (o.capLv ?? 0), 0) >= 5,
+    progress: s => Object.values(s.orgs).reduce((n, o) => n + (o.capLv ?? 0), 0) / 5,
+  },
+  {
+    id: 'shift_20', title: '昼夜不停', blurb: '全城组织一共加了二十层班组', how: '把主要产线一株株扩到多班，人手与料都要跟上',
+    done: s => Object.values(s.orgs).reduce((n, o) => n + (o.capLv ?? 0), 0) >= 20,
+    progress: s => Object.values(s.orgs).reduce((n, o) => n + (o.capLv ?? 0), 0) / 20,
+  },
   { id: 'pop_40', title: '人丁兴旺', blurb: '人口到了四十', how: MORE_HOUSES, done: s => population(s) >= 40, progress: s => population(s) / 40 },
   { id: 'town_15', title: '两条街', blurb: '城里有了十五座建筑', how: BUILD_MORE, done: s => ownBuildings(s) + 2 >= 15, progress: s => (ownBuildings(s) + 2) / 15 },
   { id: 'wood_shop', title: '木器坊开张', blurb: '长矛、木弓、木盾从这里出来', how: '盖一座木工房，在里面成立木器坊', done: s => hasOrgs(s, 'woodshop') },

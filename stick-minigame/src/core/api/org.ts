@@ -11,11 +11,12 @@ import {
   cancelOrgTask, createBlocked, createOrgAt, delOrg, putBest, putPerson, removeMember, startOrgTask,
 } from '../org/ops';
 import { upgradeOrg } from '../org/groups';
+import { expandOrg } from '../org/expand';
 import type { Command } from './types';
 
 export type OrgCmd = Extract<
   Command,
-  { type: 'slot.putBest' | 'slot.put' | 'slot.pull' | 'person.pull' | 'org.found' | 'org.foundNow' | 'org.cancelTask' | 'org.dissolve' | 'org.upgrade' | 'org.setting' }
+  { type: 'slot.putBest' | 'slot.put' | 'slot.pull' | 'person.pull' | 'org.found' | 'org.foundNow' | 'org.cancelTask' | 'org.dissolve' | 'org.upgrade' | 'org.expand' | 'org.setting' }
 >;
 
 const orgOf = (s: GameState, id: number): Org | null => s.orgs[id] ?? null;
@@ -80,6 +81,8 @@ export function orgCmd(s: GameState, c: OrgCmd): Result {
     }
     case 'org.upgrade':
       return upgradeOrg(s, c.org);
+    case 'org.expand':
+      return expandOrg(s, c.org);
     case 'org.setting': {
       const org = orgOf(s, c.org);
       if (!org) return fail('没有这个组织');

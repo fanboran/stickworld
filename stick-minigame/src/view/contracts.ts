@@ -231,6 +231,8 @@ export interface OrgCard {
   outputs: ItemId[];
   /** 可扩编成的总坊/总队：没满足条件时 why 写原因；null＝这株没有扩编路径 */
   upgrade: { tpl: string; name: string; why: string } | null;
+  /** 扩岗：下一层班组要的料与能不能加；null＝这株没有可扩的班组岗 */
+  expand: { lv: number; max: number; cost: { id: string; name: string; need: number; have: number }[]; why: string } | null;
 }
 
 export interface FoundOption {

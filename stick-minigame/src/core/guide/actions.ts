@@ -53,6 +53,8 @@ export function applyAct(s: GameState, act: Act, spare = 0): Result {
       return runTrial(s, act.site);
     case 'orgUpgrade':
       return dispatch(s, { type: 'org.upgrade', org: act.org });
+    case 'orgExpand':
+      return dispatch(s, { type: 'org.expand', org: act.org });
     case 'marketTake':
       return takeOffer(s, act.id);
     case 'marketDeliver':

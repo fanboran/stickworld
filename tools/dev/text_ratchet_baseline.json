@@ -1,0 +1,49 @@
+{
+  "states": {
+    "codex_goods": {
+      "blocks": 26,
+      "chars": 232,
+      "report": {
+        "blocks": 26,
+        "chars": 231
+      },
+      "note": "报告 26 块 / 231 字；块数一致，字数差 1（报告逐句人工核字，量数取控件 get_parsed_text，个别标点计法不同）"
+    },
+    "inventory_overview": {
+      "blocks": 103,
+      "chars": 406,
+      "report": {
+        "blocks": 101,
+        "chars": 400
+      },
+      "note": "报告 101 块 / 400 字；实测接近。差额来自热键角标与「背包 N 项」件数随夹具不同（本工装 23 项同报告）"
+    },
+    "main_menu": {
+      "blocks": 15,
+      "chars": 111,
+      "report": {
+        "blocks": 8,
+        "chars": 46
+      },
+      "note": "报告 8 块 / 46 字（发行版口径）；实测含开发构建限定入口 7 块 / 65 字，«8+7 / 46+65» 与实测一致"
+    },
+    "settle_org_start": {
+      "blocks": 11,
+      "chars": 126,
+      "report": {
+        "blocks": 55,
+        "chars": 296
+      },
+      "note": "报告 55 块 / 296 字；实测只量到 Label/Button 面（题头 / 页脚 / 右栏说明），左树槽行与待业名册行由 settlement_slot_row.gd 整行 draw_string 自绘，遍历不到——差额即自绘文字"
+    },
+    "skill_ledger": {
+      "blocks": 32,
+      "chars": 377,
+      "report": {
+        "blocks": 35,
+        "chars": 371
+      },
+      "note": "报告 35 块 / 371 字（截图态人口 10）；本工装用 load_demo 人口 57。报告把统计行拆成 3 块，面板实渲染为一行——块数 -3、字数随人口 +6"
+    }
+  }
+}

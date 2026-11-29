@@ -65,7 +65,7 @@ func _render_org_detail(d: Dictionary) -> void:
 	var info := Label.new()
 	info.text = "「%s」 L%d · %s · %s\n指挥官：%s ｜ 成员：%d 人 ｜ 子组织：%d 个\n父组织：%s ｜ 驻地：%s" % [
 		String(d.name), tier, tag_zh, String(_host.STATE_INT_TO_ZH.get(int(d.state), "?")),
-		"▲#%s" % cmd if not cmd.is_empty() else "（无）",
+		"▲" if not cmd.is_empty() else "（无）",
 		(d.personnel as Array).size(), (d.child_orgs as Array).size(),
 		parent_name, String(d.location) if not String(d.location).is_empty() else "（未设）"]
 	_host._detail_box.add_child(info)
@@ -184,7 +184,8 @@ func _render_org_detail(d: Dictionary) -> void:
 		_host._detail_box.add_child(row)
 		var m_label := Label.new()
 		var is_cmd := String(member_id) == cmd
-		m_label.text = "%s成员 #%s" % ["▲" if is_cmd else "", String(member_id)]
+		# 成员行不出单位内部 id（无取名接口，指挥官用 ▲ 标出，其余只留「成员」）
+		m_label.text = "▲成员" if is_cmd else "成员"
 		m_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(m_label)
 		if _host._choosing_commander and not is_cmd:
@@ -231,8 +232,7 @@ func _render_org_vitals(d: Dictionary) -> void:
 	if not cands.is_empty():
 		StickKit.label(box, "补位候选序（%d）" % cands.size(), StickKit.LabelKind.SECTION)
 		for i in cands.size():
-			StickKit.label(box, "%d. ▲#%s" % [i + 1, String((cands[i] as Dictionary).get("id", ""))],
-					StickKit.LabelKind.HINT)
+			StickKit.label(box, "%d. ▲" % [i + 1], StickKit.LabelKind.HINT)
 
 
 ## 插入层级流程（任命统辖）：新层级 > 1 须同时指定指挥官；L1 叶层仅命名
@@ -261,7 +261,8 @@ func _render_insert_flow() -> void:
 		_host._insert_commander_option = OptionButton.new()
 		var candidates = _host.vitals.succession_candidates(d)
 		for i in candidates.size():
-			_host._insert_commander_option.add_item("▲#%s" % String(candidates[i]))
+			# 下拉项只出序号 + 人形符号（取值走 item metadata，不受显示文案影响）
+			_host._insert_commander_option.add_item("%d. ▲" % (i + 1))
 			_host._insert_commander_option.set_item_metadata(i, candidates[i])
 		if candidates.is_empty():
 			_host._insert_commander_option.disabled = true

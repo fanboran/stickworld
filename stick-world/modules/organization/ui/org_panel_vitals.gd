@@ -45,7 +45,8 @@ func is_leaderless(d: Dictionary) -> bool:
 	return int(d.tier) > 1 and String(d.commander_id).is_empty()
 
 
-## 节点行文案：主干 = [L1] 名称 · 标签 [N人] [▲#id]——「N人」= 本层在册直属成员（personnel），
+## 节点行文案：主干 = [L1] 名称 · 标签 [N人] [▲]——「N人」= 本层在册直属成员（personnel），
+## 指挥官只出人形符号不出单位内部 id（单位无取名接口，符号即身份占位）；
 ## 为 0 时整段省略（不显示 0 人，也不造孤零零的分隔点；L2+ 直属通常为 0）。
 ## 其后按显示序追加徽标：状态 / 统辖规模 / 群龙无首（恒末尾）。
 ## 除「群龙无首」外逐项做宽度准入——树列不换行，超宽即被裁，宁可少显示也不挤爆行宽。
@@ -57,7 +58,7 @@ func compose_node_text(d: Dictionary, people: Array[String]) -> String:
 	if direct > 0:
 		text += " %d人" % direct
 	if not cmd.is_empty():
-		text += " ▲#%s" % cmd
+		text += " ▲"
 	var leaderless := is_leaderless(d)
 	var parts: Array[String] = [" · %s" % String(_host.STATE_INT_TO_ZH.get(int(d.state), "?"))]
 	if people.size() > (d.personnel as Array).size():
@@ -80,7 +81,7 @@ func compose_node_tooltip(d: Dictionary, people: Array[String]) -> String:
 		String(d.name), int(d.tier), String(_host.TAG_INT_TO_ZH.get(int(d.tag), "?")),
 		String(_host.STATE_INT_TO_ZH.get(int(d.state), "?"))])
 	var cmd := String(d.commander_id)
-	lines.append("指挥官：%s" % ("▲#%s" % cmd if not cmd.is_empty() else "（空缺）"))
+	lines.append("指挥官：%s" % ("▲" if not cmd.is_empty() else "（空缺）"))
 	lines.append("直属成员 %d 人 · 统辖 %d 人" % [(d.personnel as Array).size(), people.size()])
 	if is_leaderless(d):
 		lines.append("群龙无首：命令将停驻此层，等待任命或补位")
@@ -88,7 +89,7 @@ func compose_node_tooltip(d: Dictionary, people: Array[String]) -> String:
 	if not cands.is_empty():
 		var shown: Array[String] = []
 		for i in mini(cands.size(), _host.TOOLTIP_CANDIDATE_LIMIT):
-			shown.append("%d. ▲#%s" % [i + 1, String(cands[i].get("id", ""))])
+			shown.append("%d. ▲" % [i + 1])
 		lines.append("补位候选序：" + "  ".join(shown))
 	return "\n".join(lines)
 

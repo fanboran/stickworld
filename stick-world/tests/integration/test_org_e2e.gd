@@ -318,7 +318,9 @@ func _test_company_succession() -> void:
 		var item_a: TreeItem = _find_item(_company_a)
 		_runner.assert_not_null(item_a, "面板树应仍含连甲")
 		if item_a != null:
-			_runner.assert_true(String(item_a.get_text(0)).contains("▲#%s" % str(successor.get_instance_id())), "补位后面板树应刷新连甲指挥官标记")
+			_runner.assert_true(String(item_a.get_text(0)).contains("▲")
+					and not String(item_a.get_text(0)).contains("▲#"),
+					"补位后面板树应刷新连甲指挥官标记（▲，不出内部 id）")
 		_panel.close()
 
 

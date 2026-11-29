@@ -492,7 +492,7 @@ func _on_assign_commander(member_id: String) -> void:
 	if r.get("ok", false):
 		_choosing_commander = false
 		_refresh_detail()
-		_notify("已任命 ▲#%s 为指挥官" % member_id, "info")
+		_notify("已任命 ▲ 为指挥官", "info")
 	else:
 		_notify("任命失败：%s" % str(r.get("error", "")), "error")
 

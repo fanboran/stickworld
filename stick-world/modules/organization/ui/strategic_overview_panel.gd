@@ -428,7 +428,7 @@ func _begin_member_drag(from_org: String, stickman_id: String) -> Variant:
 	_drag_from_org = from_org
 	_drag_stickman = stickman_id
 	if _tray_hint != null:
-		_tray_hint.text = "调动中 ▲#%s：「%s」→ 丢到目标组织行" % [stickman_id, _org_name(from_org)]
+		_tray_hint.text = "调动中 ▲：「%s」→ 丢到目标组织行" % _org_name(from_org)
 		_tray_hint.modulate = StickTokens.ACCENT
 	_apply_drag_targets(true)
 	return {"kind": TRANSFER_DRAG_KIND, "stickman_id": stickman_id, "from_org": from_org}
@@ -471,7 +471,7 @@ func _on_member_dropped(data: Variant, to_org: String) -> void:
 		return
 	var r: Dictionary = _org_api.transfer_stickman(stickman_id, from_org, to_org)
 	if r.get("ok", false):
-		_notify("已调动 ▲#%s：「%s」→「%s」" % [stickman_id, _org_name(from_org), _org_name(to_org)], "info")
+		_notify("已调动 ▲：「%s」→「%s」" % [_org_name(from_org), _org_name(to_org)], "info")
 		_refresh_all()
 		_refresh_member_tray()
 	else:
@@ -520,9 +520,9 @@ func _make_member_chip(stickman_id: String) -> void:
 	chip.tone = SketchPanel.Tone.LIGHT
 	chip.compact = true
 	chip.mouse_filter = Control.MOUSE_FILTER_STOP
-	chip.tooltip_text = "拖动 ▲#%s 到目标组织行（跨组织调人）" % stickman_id
+	chip.tooltip_text = "拖动 ▲ 到目标组织行（跨组织调人）"
 	_tray_box.add_child(chip)
-	var l := StickKit.label(chip, "▲#%s" % stickman_id, StickKit.LabelKind.TINY)
+	var l := StickKit.label(chip, "▲", StickKit.LabelKind.TINY)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	l.modulate = StickTokens.TEXT
 
@@ -554,7 +554,7 @@ func _on_report_filed(org_id: String, report: Dictionary) -> void:
 func _on_commander_assigned(org_id: String, unit_id: int) -> void:
 	if unit_id <= 0:
 		return
-	_push_entry(org_id, "commander_assigned", "任命 ▲#%d" % unit_id)
+	_push_entry(org_id, "commander_assigned", "任命 ▲")
 
 
 func _push_entry(org_id: String, type: String, text: String) -> void:
@@ -632,9 +632,9 @@ func _text_commander_lost(payload: Dictionary) -> String:
 	var succ := String(payload.get("successor_id", ""))
 	var line := "指挥官阵亡"
 	if not prev.is_empty():
-		line = "指挥官 ▲#%s 阵亡" % prev
+		line = "指挥官 ▲ 阵亡"
 	if filled and not succ.is_empty():
-		return "%s → ▲#%s 接任" % [line, succ]
+		return "%s → ▲ 接任" % line
 	return "%s（无人补位·群龙无首）" % line
 
 
@@ -714,7 +714,7 @@ func _row_tooltip(d: Dictionary, people: Array[String]) -> String:
 	lines.append("%s · L%d · %s · %s" % [String(d.name), int(d.tier),
 			String(TAG_INT_TO_ZH.get(int(d.tag), "?")), String(STATE_INT_TO_ZH.get(int(d.state), "?"))])
 	var cmd := String(d.commander_id)
-	lines.append("指挥官：%s" % ("▲#%s" % cmd if not cmd.is_empty() else "（空缺）"))
+	lines.append("指挥官：%s" % ("▲" if not cmd.is_empty() else "（空缺）"))
 	lines.append("直属 %d 人 · 统辖 %d 人" % [(d.personnel as Array).size(), people.size()])
 	if int(d.tier) > 1 and cmd.is_empty():
 		lines.append("群龙无首：命令将停驻此层")

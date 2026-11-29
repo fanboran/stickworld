@@ -182,3 +182,13 @@
 - 图（完整路径）：`F:\VSCode\stickworld\.temp\org-civic\temp\o8_compare\o8_before_5pages.png` / `o8_after_5pages.png`（开局样板五页前后两张）；`o8_zoom_1_haul_right.png`（运输页右栏三块空板 1:1 前后并排）、`o8_zoom_2_dept_prod.png`（只建生产局·生产页 1:1 前后）；五态原图 `…\temp\o8_before\<态>\` / `…\temp\o8_after\<态>\`；工装出图 `…\stick-world\temp\org-civic\03a_haul_empty_notes.png`、`07e_hall_detail.png`。
 - 与任务书不一致：①「三种状态」与夹具描述互斥（`load_demo` 既称「刚开局」又与「全建齐（现有夹具）」同义）——按代码事实拆五态：start / dept / demo（现有夹具 t=0）/ live（样板 +24 时）/ bare（只派运输情报岗）；②「块高不因此变化」不能字面成立（440 宽右栏的标题行放不下这句，注脚只能占块内一行）；有内容即收起，有内容的块与改前逐像素一致；③「装具」不在聚落面板（属班组 / 装备面板），本面板灰钮是点名任命下拉与运输三钮；④点击链工装不认 `--out`，产物固定写 `stick-world/temp/org-civic/`。
 - 没做的：integration / smoke 批未跑（本批只碰 economy UI 与 tests/dev 工装）；「装具」面板未动；未造「全建齐且全装完」夹具（右栏候选表恒非空，不存在空块）。
+
+## O8 主协调验收（并入 main `374dee04`）
+
+- 亲看图（`F:/VSCode/stickworld/.temp/创始人验收-2026-11-28/O8/`）：运输页右栏两块空板各多一行淡字说明去哪开，读数与「回运中」芯片原样；
+  只建生产局的生产页两块各多一行；有内容的块与改前一致。
+- 工位重跑（合并 main 后，`.temp/org-civic`）：unit 批 `[PASS] unit 批量（141 套）`、`SCRIPT ERROR` 0；`ORG-CIVIC-EXIT checks=31 fails=0`；
+  棘轮 `[PASS]`；依赖审计 `[PASS]`。本批只动 `modules/economy/ui` 与 `tests/dev` 工装，集成批留给 main 的全量回归。
+- 任务书订正：走查状态按代码事实拆成五态（原任务书把 `load_demo()` 同时称作「刚开局」和「全建齐」）；注脚是「空时多一行、有内容即收」而不是「块高不变」；
+  「装具」不在聚落面板。
+- 中档长任务再记一笔：约 98 分钟、52M token——「五态走查 + 逐块改」这类活该拆成「只走查出表」与「照表改」两段。

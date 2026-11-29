@@ -1,6 +1,6 @@
 extends RefCounted
 ## 城市生成·街具与组装域（city_gen 管线第 6~7 段，由 CityGen.generate 编排）。
-## 职责：街具/道具落位（功能理由制 + 同带互斥登记表 + 门脸避让）→
+## 职责：街具/道具落位（功能理由制 + 同带互斥登记表 + 门脸避让 + 主街楼脚杂物）→
 ## 前排/背景组装成 layout_data 契约 → 产物级重叠修复。
 ## 纯静态纯函数：入参状态、出参结果；街具语义口径（FURNITURE_*/门脸/地面
 ## 卡名单）属主在本文件。
@@ -37,12 +37,23 @@ const FURNITURE_Z_ROAD_FAR := 5.8
 const FURNITURE_Z_ROAD_NEAR := 7.0
 ## 同带互斥的 z 差阈值（格）：|Δz|<1.5 视觉必叠须互斥；≥1.5 前后遮挡合法
 const PROP_EXCL_BAND := 1.5
+## 楼脚杂物（仓储 / 生产两带每栋楼脚一件，2026-09-16 创始人定案的两类体量件）：
+## 仓储带箱 / 桶 / 麻袋堆、生产带草垛 / 柴堆 / 料槽。名单与档位街「杂物占格」段
+## （city_gen_seq._step_build_sequences 的 3.5 段同名单）一致——那边是随建筑序列整格
+## 排布的占格件，这边是主街按楼落的楼脚件（主街不走占格段，见 city_gen_live 头注）。
+const PLAT_CLUTTER := {
+	"storage": ["crate", "barrel", "sack_stack"],
+	"production": ["haystack", "log_pile", "trough"],
+}
 
 
 ## 步骤 6：街具/道具落位（props 数组，layout_data 契约的 props 字段）。
+## clutter_at：楼脚杂物清单（元素 {x, w, zone, iid}——前排楼的中心 / 画面宽 / 分区 / 座号），
+## 由主街清单生成整理（city_gen_live._step_props）；档位街不传（它的杂物走「杂物占格」段，
+## 随建筑序列整格排布）。不传时本函数与改前逐件相同。
 static func _step_street_props(tier: String, pools: Dictionary, prop_fp: Dictionary,
 		prop_set: Dictionary, placements: Array, zone_anchor: Dictionary,
-		width_cells: int, rng: RandomNumberGenerator) -> Array:
+		width_cells: int, rng: RandomNumberGenerator, clutter_at: Array = []) -> Array:
 	# ── 6. 道具（2026-09-16 创始人定案：小件全撤、常识重摆）────────────
 	# 每件道具必须有功能理由（见 PROP 注）：铁砧/磨刀石=铁匠工位（贴楼）、
 	# 井=市集聚点、摊/桌/果篮=市集面、旗帜=行政楼前（贴楼）、长椅=井旁
@@ -89,6 +100,27 @@ static func _step_street_props(tier: String, pools: Dictionary, prop_fp: Diction
 		add_prop.call(card, fx, py, plat)
 		prop_reg.append([fx - half, fx + half, py])
 		return fx
+	# 楼脚杂物（clutter_at，见函数头注）：仓储 / 生产带每栋楼脚一件——选卡与偏移方向
+	# 都只吃座号 hash（同一座楼每次重建同一件、同一位置；加楼不改已有楼 → 已有杂物不挪）。
+	# 选中的卡未烘时按名单轮换取下一张（缺一张不整栋空）；落位走 add_prop_free——
+	# 贴楼脚带 FURNITURE_Z_PLAT（1.55），与后面功能件同带互斥。
+	for c: Dictionary in clutter_at:
+		var choices: Array = PLAT_CLUTTER.get(str(c.get("zone", "")), [])
+		if choices.is_empty():
+			continue
+		var h := absi(hash(str(c.get("iid", ""))))
+		var card := ""
+		for k in choices.size():
+			var cand: String = str(choices[(h + k) % choices.size()])
+			if prop_set.is_empty() or prop_set.has(cand):
+				card = cand
+				break
+		if card == "":
+			continue
+		# 偏移方向取 hash 的另一段（与选卡错开：选卡吃低位的余数，方向吃除后的偶奇）
+		var side2 := 1.0 if (h / choices.size()) % 2 == 0 else -1.0
+		add_prop_free.call(card, float(c.get("x", 0.0)) + side2 * float(c.get("w", 0.0)) * 0.3,
+				FURNITURE_Z_PLAT, true, 4.0)
 	# 功能件：工坊件/旗帜踩台面（贴建筑门脸），市集件铺路面（开敞读法）。
 	# 顺序=主件先于填充件：井→井旁椅→摊/桌/果篮→旗帜→喷泉→灯→街口件，
 	# 后放者避让先放者（喷泉若 +9 侧放不下试 −9 侧——广场件择空而居）。

@@ -12,7 +12,8 @@ extends RefCounted
 ## 外侧后来的楼无关。间距恒为贴墙保底间隙 MIN_GAP（楼挨着楼往外长），不走成街规则的
 ## 随机开间：那套按整段预算校正贴建率，段尾多一栋会改动段内每一处间距。
 ##
-## 不走的前排步骤（都是凑街）：档位选池、浮动建筑、杂物占格、刻意留白、前排 2 层补额。
+## 不走的前排步骤（都是凑街）：档位选池、浮动建筑、杂物占格（主街改按楼脚件摆：
+## 仓储 / 生产带每栋楼脚一件，见 _step_props）、刻意留白、前排 2 层补额。
 ## 保留的布景只有背景两层（天际线剪影，复用 _step_background_rows）：它是这套街景的地平线
 ## 机制——bg1 整排是主天际线、bg2/bg3 吸缝补洞到地平线，缺了 bg1 后两层会悬空透天
 ## （实测穿帮）。剪影不是聚落的楼：不物化、不上小地图，跨度随前排真实楼收（「后景只比
@@ -100,6 +101,9 @@ static func _step_backdrop(tier: String, placements: Array, widths: Dictionary,
 ## 步骤 C：街具落位——复用档位生成的 _step_street_props（每件道具都有功能理由：旗帜在
 ## 行政楼前、铁砧磨石跟铁匠、灯沿街、路标里程碑守街口）。分区锚点只认该分区**首栋**
 ## （最靠街心）：清单往外长时已有街具不挪。空街不摆（灯与街口件都因楼而起）。
+## 楼脚杂物（档位街走「杂物占格」随建筑序列整格排布，主街没有那一段）：仓储 / 生产带
+## 每栋楼脚一件，按楼整理成 clutter_at 传下去——位置只由该楼的 x / 面宽 / 座号决定，
+## 已有楼不挪 → 已有杂物不挪（加楼只增不改）。
 static func _step_props(tier: String, placed: Dictionary, prop_fp: Dictionary,
 		prop_set: Dictionary, rng: RandomNumberGenerator) -> Array:
 	var placements: Array = placed["placements"]
@@ -108,8 +112,18 @@ static func _step_props(tier: String, placed: Dictionary, prop_fp: Dictionary,
 	var pools: Dictionary = {}
 	for zone: String in placed["zones"]:
 		pools[zone] = []
+	var clutter_at: Array = []
+	for p: Dictionary in placements:
+		var zone2 := str(p.get("zone", ""))
+		if not StreetDress.PLAT_CLUTTER.has(zone2):
+			continue
+		# 只认真楼：占格空档与占格杂物件（档位街专用条目）不是楼，楼脚没处摆
+		if bool(p.get("clutter", false)) or bool(p.get("gap", false)):
+			continue
+		clutter_at.append({"x": float(p["x"]), "w": float(p["w"]), "zone": zone2,
+			"iid": str(p.get("instance_id", ""))})
 	return StreetDress._step_street_props(tier, pools, prop_fp, prop_set, placements,
-			placed["zones"], int(placed["width_cells"]), rng)
+			placed["zones"], int(placed["width_cells"]), rng, clutter_at)
 
 
 ## 步骤 D：组装——复用 _step_assemble，再把前排条目与落位一一对位回填经济身份。兜底

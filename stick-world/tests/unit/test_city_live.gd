@@ -20,6 +20,7 @@ const Cards := preload("res://modules/world/scripts/map/city_gen_cards.gd")
 const LiveGen := preload("res://modules/world/scripts/map/city_gen_live.gd")
 const StreetLayout := preload("res://modules/world/scripts/map/city_gen_layout.gd")
 const SeqPlan := preload("res://modules/world/scripts/map/city_gen_seq.gd")
+const StreetDress := preload("res://modules/world/scripts/map/city_gen_dress.gd")
 const EconomyDB := preload("res://modules/economy/scripts/economy_db.gd")
 const HD2D_WORLD := preload("res://modules/hd2d/api.gd").WORLD_SCENE
 
@@ -40,6 +41,7 @@ func _ready() -> void:
 	_runner.add_test("契约: 行政厅钉街心，两翼按清单序由内向外贴着排", _test_hall_and_wings)
 	_runner.add_test("覆盖: 全部经济建筑类型落到已烘卡，兜底表不多不少", _test_card_coverage)
 	_runner.add_test("成街: 同型连排不撞卡（邻楼回避）", _test_adjacent_distinct)
+	_runner.add_test("楼脚杂物: 仓储/生产带每栋一件，加楼不挪已有杂物", _test_plat_clutter)
 	_runner.add_test("重建: relayout 连续 10 次节点数不增长，清场不伤外部节点", _test_relayout_nodes)
 	_runner.run()
 	print(_runner.summary())
@@ -246,6 +248,88 @@ func _test_adjacent_distinct() -> void:
 	_runner.assert_equal(row.size(), 4, "四座民居全部上街（不做同卡去重）")
 	for i in range(1, row.size()):
 		_runner.assert_not_equal(row[i], row[i - 1], "右翼第 %d 栋与内侧邻楼不同卡" % i)
+
+
+## 楼脚杂物（C8b）：仓储带箱/桶/麻袋堆、生产带草垛/柴堆/料槽——每座楼脚一件。
+## 清单与 city_live_shot 的 c_plus_8 档逐条一致（同一座号、同一顺序）；按 x 最近归属把
+## 杂物对回各楼（相邻两栋的楼脚件可能落进彼此的粗略半径，最近者才算自己的）。
+## 增量稳定：b_plus_3 → c_plus_8 加楼后，已有楼（b002 仓库 / b004 锯木厂）的杂物卡与
+## 位置逐点不变。
+func _test_plat_clutter() -> void:
+	var left_b: Array = [
+		{"type": "house", "instance_id": "b003", "storeys": 1},
+		{"type": "sawmill", "instance_id": "b004", "storeys": 1},
+	]
+	var right_b: Array = [{"type": "warehouse", "instance_id": "b002", "storeys": 1},
+		{"type": "house", "instance_id": "b005", "storeys": 1}]
+	var left_c: Array = left_b + [
+		{"type": "lumber_camp", "instance_id": "b006", "storeys": 1},
+		{"type": "barracks", "instance_id": "b007", "storeys": 1},
+		{"type": "house", "instance_id": "b008", "storeys": 1},
+		{"type": "charcoal_kiln", "instance_id": "b009", "storeys": 1},
+	]
+	var right_c: Array = right_b + [
+		{"type": "smithy", "instance_id": "b010", "storeys": 1},
+		{"type": "house", "instance_id": "b011", "storeys": 1},
+		{"type": "woodshop", "instance_id": "b012", "storeys": 1},
+		{"type": "smelter", "instance_id": "b013", "storeys": 1},
+	]
+	var plan_b := _gen(left_b, right_b)
+	var plan_c := _gen(left_c, right_c)
+	var at_b := _clutter_at_buildings(plan_b)
+	var at_c := _clutter_at_buildings(plan_c)
+	_runner.assert_equal(at_b.size(), 2, "b_plus_3 档仓储/生产带 2 栋各得一件楼脚杂物（实 %d）" % at_b.size())
+	_runner.assert_true(at_c.size() >= 3, "c_plus_8 档楼脚杂物 ≥ 3 件（实 %d）" % at_c.size())
+	_runner.assert_equal(at_c.size(), 4, "c_plus_8 档仓储/生产带 4 栋各得一件（实 %d）" % at_c.size())
+	# 卡名归区：仓储栋只摆箱/桶/麻袋堆、生产栋只摆草垛/柴堆/料槽；z 在贴楼脚带内
+	for plan: Dictionary in [plan_b, plan_c]:
+		var at := _clutter_at_buildings(plan)
+		for iid: String in at:
+			var hit: Array = at[iid]
+			var zone := str(hit[2])
+			_runner.assert_true((StreetDress.PLAT_CLUTTER[zone] as Array).has(str(hit[0])),
+				"%s（%s 带）楼脚件 %s 属于本区名单" % [iid, zone, str(hit[0])])
+	# 增量稳定：加楼后已有楼的杂物卡与位置逐点不变
+	for iid: String in at_b:
+		_runner.assert_true(at_c.has(iid), "加楼后 %s 仍有楼脚杂物" % iid)
+		if at_c.has(iid):
+			_runner.assert_equal(at_c[iid], at_b[iid],
+				"%s 的楼脚杂物卡与位置不变（%s）" % [iid, str(at_b[iid])])
+
+
+## 楼脚杂物归楼：储物/生产带的每栋前排楼 → [卡, x, 分区]。
+## 杂物的判定用 dress 的 PLAT_CLUTTER 名单 + plat=true + z 落在贴楼脚带；归属取
+## 「|杂物 x − 楼中心| 最近」且不超出该楼半宽 + 楼宽 0.3 + 4 格落位预算的那一栋。
+func _clutter_at_buildings(plan: Dictionary) -> Dictionary:
+	var names: Dictionary = {}   # 杂物卡 → 所在分区名单
+	for zone: String in StreetDress.PLAT_CLUTTER:
+		for c: String in StreetDress.PLAT_CLUTTER[zone]:
+			names[c] = zone
+	var hosts: Array = []   # [iid, x, w, zone]
+	for b: Variant in plan["buildings"]:
+		if int(b.get("row", 0)) != 0:
+			continue
+		var zone := Cards.zone_of(Cards.family(str(b["card"])))
+		if StreetDress.PLAT_CLUTTER.has(zone):
+			hosts.append([str(b.get("instance_id", "")), float(b["x"]), float(b["cells"]), zone])
+	var out: Dictionary = {}
+	for pr: Variant in plan["props"]:
+		var p: Dictionary = pr
+		if not names.has(str(p["card"])) or not bool(p.get("plat", false)):
+			continue
+		if absf(float(p["z"]) - StreetDress.FURNITURE_Z_PLAT) > 0.01:
+			continue
+		var best_i := -1
+		var best_d := INF
+		for i in hosts.size():
+			var d: float = absf(float(p["x"]) - float(hosts[i][1]))
+			if d <= float(hosts[i][2]) * 0.3 + 4.0 + 0.6 and d < best_d:
+				best_d = d
+				best_i = i
+		if best_i < 0:
+			continue
+		out[str(hosts[best_i][0])] = [str(p["card"]), float(p["x"]), str(hosts[best_i][3])]
+	return out
 
 
 func _test_relayout_nodes() -> void:

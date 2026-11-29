@@ -45,12 +45,22 @@ const PLAT_CLUTTER := {
 	"storage": ["crate", "barrel", "sack_stack"],
 	"production": ["haystack", "log_pile", "trough"],
 }
+## 落地面卡（GROUND_DEFS：谷仓 / 村舍）的楼位 z：它们摆在 z=2.4 路面带（比台面带更靠前），
+## 其余楼在台面带 z=0.45~1.3（按 x 哈希散开，避免同带卡面共面互挤）。
+const GROUND_Z := 2.4
+
+
+## 前排楼的落位 z（第 7 步出卡与主街楼脚杂物共用同一公式/常量——楼脚件按楼的真实落位
+## z 决定自己摆在哪一带：路面楼要落到楼卡之前，见 _step_street_props 的杂物段）
+static func building_z(card: String, x: float) -> float:
+	var base: String = card.rsplit("_w", true, 1)[0]
+	return GROUND_Z if base in GROUND_DEFS else 0.45 + fposmod(absf(x) * 0.618, 0.85)
 
 
 ## 步骤 6：街具/道具落位（props 数组，layout_data 契约的 props 字段）。
-## clutter_at：楼脚杂物清单（元素 {x, w, zone, iid}——前排楼的中心 / 画面宽 / 分区 / 座号），
-## 由主街清单生成整理（city_gen_live._step_props）；档位街不传（它的杂物走「杂物占格」段，
-## 随建筑序列整格排布）。不传时本函数与改前逐件相同。
+## clutter_at：楼脚杂物清单（元素 {x, w, zone, iid, z, ground}——前排楼的中心 / 画面宽 /
+## 分区 / 座号 / 楼卡落位 z / 是否落地面楼），由主街清单生成整理（city_gen_live._step_props）；
+## 档位街不传（它的杂物走「杂物占格」段，随建筑序列整格排布）。不传时本函数与改前逐件相同。
 static func _step_street_props(tier: String, pools: Dictionary, prop_fp: Dictionary,
 		prop_set: Dictionary, placements: Array, zone_anchor: Dictionary,
 		width_cells: int, rng: RandomNumberGenerator, clutter_at: Array = []) -> Array:
@@ -102,8 +112,11 @@ static func _step_street_props(tier: String, pools: Dictionary, prop_fp: Diction
 		return fx
 	# 楼脚杂物（clutter_at，见函数头注）：仓储 / 生产带每栋楼脚一件——选卡与偏移方向
 	# 都只吃座号 hash（同一座楼每次重建同一件、同一位置；加楼不改已有楼 → 已有杂物不挪）。
-	# 选中的卡未烘时按名单轮换取下一张（缺一张不整栋空）；落位走 add_prop_free——
-	# 贴楼脚带 FURNITURE_Z_PLAT（1.55），与后面功能件同带互斥。
+	# 选中的卡未烘时按名单轮换取下一张（缺一张不整栋空）；落位走 add_prop_free。
+	# **落位分带**：台面楼踩贴楼脚带 FURNITURE_Z_PLAT（1.55）且 plat=true；路面楼
+	# （GROUND_DEFS 的 barn / cottage，楼卡在 z=2.4 路面带、比台面带更靠前）的楼脚件
+	# 落在楼卡之前（z = 楼 z + 0.35）且踩路面——z≥2 渲染端本就强制回路面，不这么落会被
+	# 楼卡整件挡住（实测谷仓楼脚的台面件完全不可见）。
 	for c: Dictionary in clutter_at:
 		var choices: Array = PLAT_CLUTTER.get(str(c.get("zone", "")), [])
 		if choices.is_empty():
@@ -119,8 +132,11 @@ static func _step_street_props(tier: String, pools: Dictionary, prop_fp: Diction
 			continue
 		# 偏移方向取 hash 的另一段（与选卡错开：选卡吃低位的余数，方向吃除后的偶奇）
 		var side2 := 1.0 if (h / choices.size()) % 2 == 0 else -1.0
-		add_prop_free.call(card, float(c.get("x", 0.0)) + side2 * float(c.get("w", 0.0)) * 0.3,
-				FURNITURE_Z_PLAT, true, 4.0)
+		var cx := float(c.get("x", 0.0)) + side2 * float(c.get("w", 0.0)) * 0.3
+		if bool(c.get("ground", false)):
+			add_prop_free.call(card, cx, float(c.get("z", GROUND_Z)) + 0.35, false, 4.0)
+		else:
+			add_prop_free.call(card, cx, FURNITURE_Z_PLAT, true, 4.0)
 	# 功能件：工坊件/旗帜踩台面（贴建筑门脸），市集件铺路面（开敞读法）。
 	# 顺序=主件先于填充件：井→井旁椅→摊/桌/果篮→旗帜→喷泉→灯→街口件，
 	# 后放者避让先放者（喷泉若 +9 侧放不下试 −9 侧——广场件择空而居）。
@@ -202,7 +218,7 @@ static func _step_assemble(tier: String, seed_v: int, prop_fp: Dictionary,
 				"z": snappedf(cz, 0.01), "plat": true, "occ_cells": float(p["w"])})
 			continue
 		var base: String = d.rsplit("_w", true, 1)[0]
-		var z: float = 2.4 if base in GROUND_DEFS else 0.45 + fposmod(absf(float(p["x"])) * 0.618, 0.85)
+		var z: float = building_z(d, float(p["x"]))
 		# 壳体卡的功能由开口决定（door_win→cottage/house、door_forge→smithy1~4、
 		# gate→warehouse、open_stall→shop）：物化/归族用的 def 取 family(完整卡名)
 		# ——同张壳体卡在不同开口下是不同功能，def 不能只去 _wN（那样 door_forge

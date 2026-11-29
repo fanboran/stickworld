@@ -103,7 +103,8 @@ static func _step_backdrop(tier: String, placements: Array, widths: Dictionary,
 ## （最靠街心）：清单往外长时已有街具不挪。空街不摆（灯与街口件都因楼而起）。
 ## 楼脚杂物（档位街走「杂物占格」随建筑序列整格排布，主街没有那一段）：仓储 / 生产带
 ## 每栋楼脚一件，按楼整理成 clutter_at 传下去——位置只由该楼的 x / 面宽 / 座号决定，
-## 已有楼不挪 → 已有杂物不挪（加楼只增不改）。
+## 已有楼不挪 → 已有杂物不挪（加楼只增不改）。落位分带交给 dress：台面楼踩 1.55，
+## 路面楼（GROUND_DEFS 的 barn / cottage，楼卡在 z=2.4）落到楼卡之前（z = 楼 z + 0.35）。
 static func _step_props(tier: String, placed: Dictionary, prop_fp: Dictionary,
 		prop_set: Dictionary, rng: RandomNumberGenerator) -> Array:
 	var placements: Array = placed["placements"]
@@ -120,8 +121,13 @@ static func _step_props(tier: String, placed: Dictionary, prop_fp: Dictionary,
 		# 只认真楼：占格空档与占格杂物件（档位街专用条目）不是楼，楼脚没处摆
 		if bool(p.get("clutter", false)) or bool(p.get("gap", false)):
 			continue
+		# 楼的落位 z 与第 7 步出卡同源（dress.building_z）：路面楼（GROUND_DEFS 的
+		# barn / cottage）的楼脚件要落到楼卡之前，档里带上 z 与 ground 让 dress 分带
+		var card := str(p["def"])
 		clutter_at.append({"x": float(p["x"]), "w": float(p["w"]), "zone": zone2,
-			"iid": str(p.get("instance_id", ""))})
+			"iid": str(p.get("instance_id", "")),
+			"z": StreetDress.building_z(card, float(p["x"])),
+			"ground": StreetDress.GROUND_DEFS.has(card.rsplit("_w", true, 1)[0])})
 	return StreetDress._step_street_props(tier, pools, prop_fp, prop_set, placements,
 			placed["zones"], int(placed["width_cells"]), rng, clutter_at)
 

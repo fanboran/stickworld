@@ -250,9 +250,12 @@ func _test_adjacent_distinct() -> void:
 		_runner.assert_not_equal(row[i], row[i - 1], "右翼第 %d 栋与内侧邻楼不同卡" % i)
 
 
-## 楼脚杂物（C8b）：仓储带箱/桶/麻袋堆、生产带草垛/柴堆/料槽——每座楼脚一件。
+## 楼脚杂物（C8b / C8b2）：仓储带箱/桶/麻袋堆、生产带草垛/柴堆/料槽——每座楼脚一件。
 ## 清单与 city_live_shot 的 c_plus_8 档逐条一致（同一座号、同一顺序）；按 x 最近归属把
 ## 杂物对回各楼（相邻两栋的楼脚件可能落进彼此的粗略半径，最近者才算自己的）。
+## 落位分带：台面楼贴楼脚带（z=1.55、plat=true）；路面楼（GROUND_DEFS 的 barn/cottage，
+## 楼卡 z=2.4 在台面带之前）的杂物须落到楼卡之前（z = 楼 z + 0.35、plat=false），
+## 否则被楼卡挡住。
 ## 增量稳定：b_plus_3 → c_plus_8 加楼后，已有楼（b002 仓库 / b004 锯木厂）的杂物卡与
 ## 位置逐点不变。
 func _test_plat_clutter() -> void:
@@ -281,7 +284,8 @@ func _test_plat_clutter() -> void:
 	_runner.assert_equal(at_b.size(), 2, "b_plus_3 档仓储/生产带 2 栋各得一件楼脚杂物（实 %d）" % at_b.size())
 	_runner.assert_true(at_c.size() >= 3, "c_plus_8 档楼脚杂物 ≥ 3 件（实 %d）" % at_c.size())
 	_runner.assert_equal(at_c.size(), 4, "c_plus_8 档仓储/生产带 4 栋各得一件（实 %d）" % at_c.size())
-	# 卡名归区：仓储栋只摆箱/桶/麻袋堆、生产栋只摆草垛/柴堆/料槽；z 在贴楼脚带内
+	# 卡名归区 + 分带落位：台面楼（ground=false）贴楼脚带；路面楼（GROUND_DEFS 的
+	# barn/cottage，楼卡 z=2.4 在台面带之前）的杂物落在楼卡之前，否则被楼卡挡住
 	for plan: Dictionary in [plan_b, plan_c]:
 		var at := _clutter_at_buildings(plan)
 		for iid: String in at:
@@ -289,6 +293,17 @@ func _test_plat_clutter() -> void:
 			var zone := str(hit[2])
 			_runner.assert_true((StreetDress.PLAT_CLUTTER[zone] as Array).has(str(hit[0])),
 				"%s（%s 带）楼脚件 %s 属于本区名单" % [iid, zone, str(hit[0])])
+			if bool(hit[4]):
+				_runner.assert_false(bool(hit[5]),
+					"%s 路面楼的楼脚件不走台面带（实 plat=%s）" % [iid, str(hit[5])])
+				_runner.assert_approx(float(hit[6]), float(hit[3]) + 0.35, 0.011,
+					"%s 路面楼脚件在楼卡之前（z %.2f = 楼 z %.2f + 0.35）" % [
+						iid, float(hit[6]), float(hit[3])])
+				_runner.assert_gt(float(hit[6]), float(hit[3]), "%s 路面楼脚件的 z 大于楼卡 z" % iid)
+			else:
+				_runner.assert_true(bool(hit[5]), "%s 台面楼的楼脚件踩台面（plat=true）" % iid)
+				_runner.assert_approx(float(hit[6]), StreetDress.FURNITURE_Z_PLAT, 0.001,
+					"%s 台面楼脚件在贴楼脚带（z %.2f）" % [iid, float(hit[6])])
 	# 增量稳定：加楼后已有楼的杂物卡与位置逐点不变
 	for iid: String in at_b:
 		_runner.assert_true(at_c.has(iid), "加楼后 %s 仍有楼脚杂物" % iid)
@@ -297,27 +312,28 @@ func _test_plat_clutter() -> void:
 				"%s 的楼脚杂物卡与位置不变（%s）" % [iid, str(at_b[iid])])
 
 
-## 楼脚杂物归楼：储物/生产带的每栋前排楼 → [卡, x, 分区]。
-## 杂物的判定用 dress 的 PLAT_CLUTTER 名单 + plat=true + z 落在贴楼脚带；归属取
-## 「|杂物 x − 楼中心| 最近」且不超出该楼半宽 + 楼宽 0.3 + 4 格落位预算的那一栋。
+## 楼脚杂物归楼：仓储 / 生产带的每栋前排楼 → [卡, x, 分区, 楼 z, ground, plat, 杂物 z]。
+## 归属取「|杂物 x − 楼中心| 最近」且不超出该楼半宽 + 楼宽 0.3 + 4 格落位预算的那一栋。
+## 带不进筛选条件：台面楼与路面楼的楼脚件带不同（1.55 vs 楼 z+0.35），由用例按楼分带判。
 func _clutter_at_buildings(plan: Dictionary) -> Dictionary:
 	var names: Dictionary = {}   # 杂物卡 → 所在分区名单
 	for zone: String in StreetDress.PLAT_CLUTTER:
 		for c: String in StreetDress.PLAT_CLUTTER[zone]:
 			names[c] = zone
-	var hosts: Array = []   # [iid, x, w, zone]
+	var hosts: Array = []   # [iid, x, w, zone, 楼 z, ground]
 	for b: Variant in plan["buildings"]:
 		if int(b.get("row", 0)) != 0:
 			continue
-		var zone := Cards.zone_of(Cards.family(str(b["card"])))
+		var card := str(b["card"])
+		var zone := Cards.zone_of(Cards.family(card))
 		if StreetDress.PLAT_CLUTTER.has(zone):
-			hosts.append([str(b.get("instance_id", "")), float(b["x"]), float(b["cells"]), zone])
+			hosts.append([str(b.get("instance_id", "")), float(b["x"]), float(b["cells"]), zone,
+				float(b.get("z", 0.0)),
+				StreetDress.GROUND_DEFS.has(card.rsplit("_w", true, 1)[0])])
 	var out: Dictionary = {}
 	for pr: Variant in plan["props"]:
 		var p: Dictionary = pr
-		if not names.has(str(p["card"])) or not bool(p.get("plat", false)):
-			continue
-		if absf(float(p["z"]) - StreetDress.FURNITURE_Z_PLAT) > 0.01:
+		if not names.has(str(p["card"])):
 			continue
 		var best_i := -1
 		var best_d := INF
@@ -328,7 +344,9 @@ func _clutter_at_buildings(plan: Dictionary) -> Dictionary:
 				best_i = i
 		if best_i < 0:
 			continue
-		out[str(hosts[best_i][0])] = [str(p["card"]), float(p["x"]), str(hosts[best_i][3])]
+		out[str(hosts[best_i][0])] = [str(p["card"]), float(p["x"]), str(hosts[best_i][3]),
+			float(hosts[best_i][4]), bool(hosts[best_i][5]), bool(p.get("plat", false)),
+			float(p["z"])]
 	return out
 
 

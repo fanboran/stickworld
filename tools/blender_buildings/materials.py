@@ -74,6 +74,8 @@ NodeGroup 参数：`Scale`（尺度倍率，>1 = 纹理更大）、`Tint`、`Wea
 import bpy
 import math
 
+import materials_masonry as _MA      # 圆润乱石琢石（砌块场 / 圆角 SDF / 三档凹凸），不依赖 bpy
+
 PX_PER_UNIT = 32.0
 #: 1 UV 单位（= 1 格 = 32 世界单位 = 32 px）对应的现实长度
 M_PER_UV = 0.42
@@ -636,7 +638,7 @@ EDGE_WEAR = {
     'plaster':     ((0.520, 0.400, 0.300), 0.45, None),
     'wattle':      ((0.480, 0.400, 0.300), 0.42, None),
     # 石/砖 → 被摸亮的石棱（比底色略亮略暖，砖走高饱和砖芯色）
-    'stone':       ((0.720, 0.700, 0.640), 0.46, None),
+    'stone':       ((0.900, 0.850, 0.750), 0.38, None),      # 米黄墙：棱上磨出更浅的暖白
     'white_stone': ((0.900, 0.880, 0.830), 0.42, None),
     'brick':       ((0.620, 0.300, 0.190), 0.42, None),
     # 屋面：瓦口/脊瓦棱磨白
@@ -1226,15 +1228,25 @@ def _b_plaster(b, gi, bsdf):
 
 # ============================================================ 石砌
 def _b_masonry(b, gi, cfg):
-    """石砌通用：**大块料石 + 深砂浆缝 + 上缘受光/下缘暗的倒角读法**。
+    """石砌通用：**大块料石 + 深缝 + 上缘受光/下缘暗的倒角读法**。
+
+    两套砌法，按 cfg 分路：
+    * `round` 缺省 0 —— **直边矩形料石**（`white_stone` 等）：矩形格 + 砂浆缝带，节点与分路前逐一相同；
+    * `round` > 0 —— **圆润乱石琢石**（`stone`）：转 `_MA.masonry_rounded`，圆角 SDF、崩角、
+      逐块三档凹凸、缝位一致的乱石格与干砌深缝，逻辑在 `materials_masonry.py`。
 
     石砌的读法靠三件事：
-      1) 矩形料石 + 错缝 + 缝位逐块抖动 → 不规则但边是直的；
+      1) 料石 + 错缝 → 不规则但读得出层；
       2) 逐块明暗/冷暖差（整数格哈希，可靠、确定性）；
       3) 缝要**深**：缝内 AO + 缝底比石面暗得多 + 上缘一圈受光倒角。
+
+    cfg 可选：`mortar=None` 干砌无砂浆带（缝底 = 深褐黑常数 `_MA.SEAM_COL`）；`dirt` 风化脏斑倍率
+    （缺省 1）。
     """
     wear = gi.outputs['Wear']
     u, v = _uv(b, gi)
+    if cfg.get('round', 0.0):
+        return _MA.masonry_rounded(b, gi, cfg, wear, u, v)
     cw, ch, jw = cfg['cw'], cfg['ch'], cfg['jw']
     c = _cells(b, u, v, cw, ch, stagger=0.5, seed=cfg['seed'], jitter=cfg['jitter'])
     fu, fv, r1, r2, r3, d = c['fu'], c['fv'], c['rand'], c['rand2'], c['rand3'], c['d']
@@ -1252,14 +1264,18 @@ def _b_masonry(b, gi, cfg):
     col = b.mixc(b.lin(mott, 0.28, 0.78, 0.0, 0.45), col, b.mul_c(col, 0.78))  # 石面斑驳
     col = b.shade(col, top_hi, 1.0, cfg['top_light'])
     col = b.shade(col, bot_dk, cfg['bot_dark'], 1.0)
-    # 砂浆缝（缝底深、缝内 AO）
-    mort = b.mixc(b.noise(b.vec(b.mul(u, 12.0), b.mul(v, 12.0), 11.0), 1.0, 4.0),
-                  b.mul_c(cfg['mortar'], 0.72), cfg['mortar'])
+    # 砂浆缝（缝底深、缝内 AO）；`mortar=None` = 干砌：不出砂浆带，缝底是深褐黑常数
+    if cfg['mortar'] is None:
+        mort = _MA.SEAM_COL
+    else:
+        mort = b.mixc(b.noise(b.vec(b.mul(u, 12.0), b.mul(v, 12.0), 11.0), 1.0, 4.0),
+                      b.mul_c(cfg['mortar'], 0.72), cfg['mortar'])
     col = b.mixc(face, mort, col)
     col = b.mixc(b.mul(seam, 0.85), b.mul_c(col, cfg['ao']), col)
-    # 风化脏斑（压明度）
+    # 风化脏斑（压明度；dirt 是倍率）
+    dirt = cfg.get('dirt', 1.0)
     wea = b.noise(b.vec(b.mul(u, 1.8), b.mul(v, 2.2), 29.0), 1.0, 5.0, 0.5)
-    col = b.mixc(b.mul(b.ss(wea, 0.50, 0.80), b.lin(wear, 0.0, 1.0, 0.12, 0.55)),
+    col = b.mixc(b.mul(b.ss(wea, 0.50, 0.80), b.lin(wear, 0.0, 1.0, 0.12 * dirt, 0.55 * dirt)),
                  col, b.mul_c(col, 0.66))
     # 缝内苔藓
     if cfg['moss'] > 0.0:
@@ -1282,12 +1298,15 @@ def _b_masonry(b, gi, cfg):
 
 
 def _b_stone(b, gi, bsdf):
-    """粗料石：块长 45~70 cm、层高 28 cm、缝 2.6 cm（大块 + 深缝 + 上缘受光倒角）。"""
+    """米黄圆润乱石琢石（城镇主墙）：层高 34 cm、块长 60~110 cm、缝 1.0 cm 干砌深缝、
+    四角圆 3.5 cm、约 22% 的块崩一角（半径再加 3~6 cm）、逐块三档凹凸（凸 / 平 / 凹 ≈ 22 / 56 / 22）。
+    勒脚 `stone_dark` 是同一材质压暗（`buildings.MATERIAL_ALIAS` 的 tint）。"""
     return _b_masonry(b, gi, dict(
-        cw=uv_cm(56.0), ch=uv_cm(28.0), jw=uv_cm(2.6), jitter=0.52, seed=1.0,
-        lo=(0.175, 0.167, 0.150), hi=(0.492, 0.470, 0.428),
-        warm=(0.432, 0.338, 0.228), mortar=(0.078, 0.073, 0.066),
-        top_light=1.16, bot_dark=0.78, ao=0.50, moss=0.55, age='stone', warm_hi=0.68))
+        cw=uv_cm(85.0), ch=uv_cm(34.0), jw=uv_cm(1.0), jitter=0.60, seed=1.0,
+        lo=(0.57, 0.46, 0.32), hi=(0.86, 0.80, 0.70),
+        warm=(0.79, 0.65, 0.52), mortar=None,
+        top_light=1.16, bot_dark=0.78, ao=0.50, moss=0.0, age='stone', warm_hi=0.68,
+        round=uv_cm(3.5), chip=0.22, relief=0.35, dirt=0.5, bevel=uv_cm(2.6)))
 
 def _b_white_stone(b, gi, bsdf):
     """白石细料（线脚/雕饰/首府立面）：块长 30~45 cm、层高 16 cm、缝 1.6 cm，暖奶油色。"""
@@ -3331,7 +3350,7 @@ _BUILDERS = {
     'plank_wall':   (_b_plank_wall, '横向木板墙'),
     'timber':       (_b_timber, '深色木骨梁'),
     'plaster':      (_b_plaster, '暖白抹灰'),
-    'stone':        (_b_stone, '粗料石砌'),
+    'stone':        (_b_stone, '米黄乱石琢石砌'),
     'white_stone':  (_b_white_stone, '白石细料'),
     'brick':        (_b_brick, '暖橙红砖'),
     'iron':         (_b_iron, '深色锻铁'),
@@ -3439,8 +3458,8 @@ FEATURES = {
                     ("近地溅泥带", 35.0), ("日照褪色斑", 140.0)],
     'plaster':     [("砂粒", 2.5), ("灰浆厚薄斑", 12.0), ("抹刀弧", 30.0), ("剥落片", 25.0),
                     ("细裂", 2.0), ("近地溅泥带", 45.0), ("雨渍", 55.0)],
-    'stone':       [("块长", 56.0), ("层高", 28.0), ("砂浆缝", 2.6), ("倒角带", 4.0),
-                    ("近地溅泥带", 35.0), ("雨渍", 55.0)],
+    'stone':       [("块长", 85.0), ("层高", 34.0), ("石缝", 1.0), ("圆角", 4.0),
+                    ("风化脏斑", 55.0)],
     'white_stone': [("块长", 38.0), ("层高", 16.0), ("砂浆缝", 1.6), ("倒角带", 2.6),
                     ("近地溅泥带", 30.0)],
     'brick':       [("砖长", 23.0), ("砖高", 8.0), ("灰浆缝", 1.6), ("砖面颗粒", 2.6),

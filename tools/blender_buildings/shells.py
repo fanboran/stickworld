@@ -190,7 +190,7 @@ def shell_spec(material, width_cells, opening, blk, card=None, segment=True):
                                if m["max_floors"] > 1 and segment
                                and not blk.get("materials") else None),
         },
-        })
+    })
     if blk.get("plaster"):
         # 灰泥色进卡规格（cards.json 的元数据 / 调试读它）；缺省色的块不带这个键
         spec["plaster"] = blk["plaster"]

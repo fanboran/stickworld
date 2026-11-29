@@ -214,7 +214,10 @@ def build_block(spec, m, t, chimney=True):
     y_center = [(y_face[i] + D / 2.0) / 2.0 for i in range(floors)]
 
     b = B.Builder(spec["name"])
-    B.contact_shadow(b, W, D + jt, spread=30.0)
+    # 接地阴影踏板（烘卡前 `_strip_shadow_faces` 一律删掉，只影响装配期几何指纹）：进深盖住最深
+    # 投影 = 有外挑时的 D + jt；单层块没有外挑，用 D——与 `buildings` 里同类块的用法同一口径，
+    # 单层木楼的指纹不跟着 wood 族的外挑常数走
+    B.contact_shadow(b, W, D + (jt if floors > 1 else 0.0), spread=30.0)
     g = ground_layout(m, W, bays, plinth_h, door_w, ground, storeys[0])
     ground_pre(b, W, plinth_h, door_w, g["items"], yf0)
 

@@ -8,7 +8,7 @@ extends Node
 ##   - 状态徽标（org state 字段 → 中文）
 ##   - 「群龙无首」空缺标记（L2+ 指挥官空缺；L1 空架不算）
 ##   - 补位候选序（悬停提示 + 详情卡只读展示）
-##   - 既有主干文案不变（[L1] 名称 · 标签 N人 ▲#id）
+##   - 既有主干文案不变（[L1] 名称 · 标签 N人 ▲）
 ##   - 直属为 0 时省略「N人」段（L2+ 不显示 0人、不留空段/孤分隔点）
 
 @warning_ignore("shadowed_global_identifier")
@@ -153,9 +153,10 @@ func _test_trunk_and_state() -> void:
 	if item == null:
 		return
 	var text := String(item.get_text(0))
-	# 主干格式不回归（既有测试断言依赖：▲#id 指挥官标记）
+	# 主干格式不回归（指挥官标记只出人形符号，不出单位内部 id）
 	_runner.assert_true(text.contains("[L2] 连甲 · 军事 1人"), "主干文案应保持，实际：%s" % text)
-	_runner.assert_true(text.contains("▲#7001"), "指挥官标记应保持 ▲#id，实际：%s" % text)
+	_runner.assert_true(text.contains("▲") and not text.contains("▲#7001"),
+			"指挥官标记应只出 ▲，实际：%s" % text)
 	# 状态徽标（新建组织默认 state=FORMING=0 → 组建中）
 	_runner.assert_true(text.contains("组建中"), "应带组织状态徽标，实际：%s" % text)
 
@@ -231,7 +232,8 @@ func _test_tooltip_candidates() -> void:
 	if item != null:
 		var tip := String(item.get_tooltip_text(0))
 		_runner.assert_true(tip.contains("补位候选序"), "悬停提示应含补位候选序，实际：%s" % tip)
-		_runner.assert_true(tip.contains("▲#7101"), "候选序应含下级指挥官（排长候选）")
+		_runner.assert_true(tip.contains("1. ▲") and not tip.contains("7101"),
+				"候选序应含下级指挥官且不出单位内部 id，实际：%s" % tip)
 	_api.disband_organization(org_id)
 
 
@@ -334,8 +336,8 @@ func _test_overview_assign() -> void:
 		return
 	var top: Dictionary = _overview._report_cache[0]
 	_runner.assert_equal(String(top.get("kind", "")), "任命", "分组名应为任命")
-	_runner.assert_true(String(top.get("text", "")).contains("▲#9001"),
-			"文案应含受任者 id，实际：%s" % String(top.get("text", "")))
+	_runner.assert_true(String(top.get("text", "")).contains("任命 ▲"),
+			"文案应只出人形符号不出受任者 id，实际：%s" % String(top.get("text", "")))
 
 
 ## 标签过滤复用 OrgPanel 语义：非匹配组织不生成行。

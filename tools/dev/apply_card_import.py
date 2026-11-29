@@ -22,8 +22,9 @@ ctex 原样进包（AGENTS.md 的坑）。
         --dir stick-world/temp/proto25d/cards                            # 也可点名烘焙工作区
 
 `--contains` 按卡文件名（不含 .import 后缀）子串过滤，如 `_c_` 只动组合卡。
-缺省目标是随包卡目录 `stick-world/modules/hd2d/assets/tex/proto25d/cards`；
-`--dir` 可重复，点名其他卡目录（烘焙工作区的旁车同口径套模板）。
+缺省目标是随包卡目录两处：`stick-world/modules/hd2d/assets/tex/proto25d/cards`（功能卡）与
+`.../proto25d/composed`（组合卡，submodule）；`--dir` 可重复，点名其他卡目录
+（烘焙工作区的旁车同口径套模板，工作区不分流仍只有 `cards/` 一处）。
 """
 import argparse
 import sys
@@ -31,6 +32,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent.parent
 DEFAULT_DIR = REPO / "stick-world" / "modules" / "hd2d" / "assets" / "tex" / "proto25d" / "cards"
+## 缺省扫的两处随包卡目录：功能卡 cards/ + 组合卡 composed/（组合卡子模块没检出时该目录为空，扫不到就不动）
+DEFAULT_DIRS = [DEFAULT_DIR, DEFAULT_DIR.parent / "composed"]
 
 
 def read_params(template_path: Path) -> str:
@@ -77,15 +80,21 @@ def main() -> int:
     ap.add_argument("--template", required=True, help="模板文件（取其 [params] 段到文件尾）")
     ap.add_argument("--contains", default="", help="只改卡文件名含该子串的 .import（如 _c_ 只动组合卡）；缺省全量")
     ap.add_argument("--dir", action="append", default=[],
-                    help="卡目录（可重复）；缺省随包卡目录 %s" % DEFAULT_DIR)
+                    help="卡目录（可重复）；缺省扫随包卡目录两处 %s 与 %s"
+                    % (DEFAULT_DIRS[0], DEFAULT_DIRS[1]))
     ap.add_argument("--dry", action="store_true", help="只列会改哪些文件，不改")
     args = ap.parse_args()
 
     params = read_params(Path(args.template))
-    dirs = [Path(d) for d in args.dir] or [DEFAULT_DIR]
+    dirs = [Path(d) for d in args.dir] or DEFAULT_DIRS
     total_changed, total_same = 0, 0
     for d in dirs:
         if not d.is_dir():
+            # 组合卡 submodule 没检出时 composed/ 是空目录（甚至在盘上都不存在）——
+            # 缺省扫描跳过它，点名 --dir 才当错误
+            if not args.dir:
+                print("[APPLY] 跳过（无此目录）%s" % d)
+                continue
             print("[APPLY] FAIL 找不到卡目录 %s" % d)
             return 1
         n_changed, n_same, lines = apply_dir(d, params, args.contains, args.dry)

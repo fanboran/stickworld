@@ -109,7 +109,7 @@
 
 ### 3.1 现状盘点
 
-**OrgPanel 现状**（[org_panel.gd](../../../stick-world/modules/organization/ui/org_panel.gd)）：820×520 StickWindow FLOATING（org_panel.gd:90-92），标签过滤树 + 左树右详情；详情区十项操作（新建子编制/插入上下层/删除层级/解散/换指挥官/移除成员/自主权限/改名/预设创建/导出蓝图，[org_panel.gd:298-440](../../../stick-world/modules/organization/ui/org_panel.gd) 详情区）。树节点一行式文案 `[L1] 名称 · 军事 4人 ▲#id`（org_panel.gd:257-259）。**能力底座扎实（十项操作全通），但呈现是纯数据结构视角。**
+**OrgPanel 现状**（[org_panel.gd](../../../stick-world/modules/organization/ui/org_panel.gd)）：820×520 StickWindow FLOATING（org_panel.gd:90-92），标签过滤树 + 左树右详情；详情区十项操作（新建子编制/插入上下层/删除层级/解散/换指挥官/移除成员/自主权限/改名/预设创建/导出蓝图，[org_panel.gd:298-440](../../../stick-world/modules/organization/ui/org_panel.gd) 详情区）。树节点一行式文案 `[L1] 名称 · 军事 4人 ▲`（org_panel.gd:257-259，指挥官只出人形符号、不出单位内部 id）。**能力底座扎实（十项操作全通），但呈现是纯数据结构视角。**
 
 **缺口五条**：
 
@@ -159,7 +159,7 @@
 ### 3.3 与 AI 联动的界面表达（「组织活起来」的乐趣点）
 
 1. **权威值择班可视化**：班组卡显示权威值与相邻班对比、「N 人有意转投 X 班」提示条。R4 评分内核已落地（A9：`get_squad_authority`/`should_switch_squad`），但自主跳槽行为本身不做（A9 决策：玩家预期风险）——界面先行表达倾向。是否剧透见开放问题 §五.4。
-2. **补位事件叙事**：连长阵亡 → toast「▲#id 阵亡——排长 ▲#xx 自动接任」。双信号消费：`EventBus.commander_assigned`（[event_bus.gd:69](../../../stick-world/core/autoload/event_bus.gd)，补位成功也发）+ `report_filed(commander_lost)`（payload `prev_commander_id`/`filled`/`successor_id` 现成）。补位瞬间是指挥链戏剧性的高光时刻，值得一个仪式感呈现（战果横幅级，FONT_BANNER 待定）。
+2. **补位事件叙事**：连长阵亡 → toast「▲ 阵亡——排长 ▲ 自动接任」（单位无取名接口，只出人形符号）。双信号消费：`EventBus.commander_assigned`（[event_bus.gd:69](../../../stick-world/core/autoload/event_bus.gd)，补位成功也发）+ `report_filed(commander_lost)`（payload `prev_commander_id`/`filled`/`successor_id` 现成）。补位瞬间是指挥链戏剧性的高光时刻，值得一个仪式感呈现（战果横幅级，FONT_BANNER 待定）。
 3. **相位计划徽标**：班组卡常驻「跃进中/核心组先行/两翼跟进」——AI 内部计划（A5）的第一处玩家可见表达；配合成员角色角标，玩家能看懂「谁先冲谁后跟」。
 4. **命令旅程演播**：§3.2.B 动画层——传播延迟不是隐藏成本而是**看得见的戏剧**；玩家学会「下令要打提前量」本身就是玩法教学。
 

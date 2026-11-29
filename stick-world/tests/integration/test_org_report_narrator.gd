@@ -90,7 +90,8 @@ func _test_succession_filled() -> void:
 	_runner.assert_equal(_notices.size(), 1, "应恰发一条补位叙事（不重复刷屏）")
 	var body := _last_body()
 	_runner.assert_true(body.contains("连长阵亡"), "应说明损失的是连长（tier 称谓），实际：%s" % body)
-	_runner.assert_true(body.contains("排长 ▲#7001"), "接任者应带出身称谓排长，实际：%s" % body)
+	_runner.assert_true(body.contains("排长 ▲") and not body.contains("7001"),
+			"接任者应带出身称谓排长且不出内部 id，实际：%s" % body)
 	_runner.assert_true(body.contains("自动接任"), "filled=true 才说自动接任，实际：%s" % body)
 	_runner.assert_false(body.contains("群龙无首"), "补位成功不得出现空缺文案")
 	_api.disband_organization(org_id)

@@ -126,7 +126,8 @@ func _test_detail_fields() -> void:
 	_runner.assert_true(info.contains("甲师"), "详情应含组织名")
 	_runner.assert_true(info.contains("L5"), "详情应含层级")
 	_runner.assert_true(info.contains("军事"), "详情应含标签中文")
-	_runner.assert_true(info.contains("▲#1001"), "详情应含指挥官标识")
+	_runner.assert_true(info.contains("指挥官：▲") and not info.contains("1001"),
+			"详情应只出指挥官人形符号、不出单位内部 id")
 	_api.disband_organization(org_id)
 	_selected_clear()
 

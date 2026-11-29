@@ -84,9 +84,7 @@ func _ready() -> void:
 		return
 
 	var props: Dictionary = CityGen.prop_names()
-	var meta: Dictionary = {}
-	for c: Variant in CityGen._read_meta("proto25d/cards.json"):
-		meta[str(c["card"])] = c
+	var meta: Dictionary = CityGen.card_meta()   # 功能卡 + 组合卡合并清单
 	var streets: Array = []
 	for j: Dictionary in jobs:
 		var plan: Dictionary = _gen.generate(str(j["tier"]), int(j["seed"]), props)

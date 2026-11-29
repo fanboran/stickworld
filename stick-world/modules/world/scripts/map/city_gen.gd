@@ -47,9 +47,11 @@ static func _read_meta(rel: String) -> Array:
 
 ## 卡元数据表（卡 → cards.json 条目）：成街规则排前后比「像不像」查它（层数/
 ## 材质/开间以卡库为准；旧功能卡没写这两项的，由 city_gen_cards 的推算表兜底）。
+## 清单是功能卡 + 组合卡两份合并（Hd2dAPI.load_card_meta：卡名去重先到先留；
+## 组合卡子模块没检出时只有功能卡）。
 static func card_meta() -> Dictionary:
 	var out: Dictionary = {}
-	for c: Variant in _read_meta("proto25d/cards.json"):
+	for c: Variant in _Hd2dAPI.load_card_meta():
 		out[str(c["card"])] = c
 	return out
 
@@ -64,11 +66,11 @@ static func prop_names() -> Dictionary:
 	return out
 
 
-## 卡画面宽表（格）：读 cards.json（以随包镜像为准，预览模式才读烘焙工作区），全缺才落
-## 硬编码近似表（=旧 26 def × w+2.0，只够老池兜底——正常以随包镜像为准）
+## 卡画面宽表（格）：读合并卡清单（功能卡 + 组合卡；以随包镜像为准，预览模式才读烘焙工作区），
+## 全缺才落硬编码近似表（=旧 26 def × w+2.0，只够老池兜底——正常以随包镜像为准）
 static func card_widths() -> Dictionary:
 	var out: Dictionary = {}
-	for c: Variant in _read_meta("proto25d/cards.json"):
+	for c: Variant in _Hd2dAPI.load_card_meta():
 		var name: String = str(c["card"])
 		out[name] = float(c["units"][0]) / 32.0
 	if out.is_empty():   # 兜底：全按 8 格

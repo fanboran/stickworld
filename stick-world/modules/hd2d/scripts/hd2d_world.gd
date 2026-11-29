@@ -63,6 +63,7 @@ const Hd2dLightRig := preload("res://modules/hd2d/scripts/hd2d_light_rig.gd")
 const Hd2dShotsHarness := preload("res://modules/hd2d/scripts/diagnostics/hd2d_shots_harness.gd")
 
 const CARDS_JSON := "proto25d/cards.json"
+## 建筑卡在烘焙工作区里的相对目录（工作区分流前混放）；镜像侧按卡名分流，判据在 Hd2dAPI.card_rel_dir
 const CARD_DIR := "proto25d/cards/"
 const PROPS_JSON := "proto_hd2d/props.json"
 const PROP_DIR := "proto_hd2d/props/"
@@ -362,7 +363,7 @@ func _load_meta_json(rel: String) -> Array:
 
 
 func _load_cards() -> void:
-	for c: Variant in _load_meta_json(CARDS_JSON):
+	for c: Variant in cards.load_card_meta():
 		_cards[str(c["card"])] = c
 	for c: Variant in _load_meta_json(PROPS_JSON):
 		_props[str(c["card"])] = c
@@ -414,11 +415,12 @@ static func _black_mask() -> ImageTexture:
 	return _black_mask_tex
 
 
-func _tex_abs(p: String) -> Texture2D:
+## 取贴图：p 是烘焙工作区绝对路径；mirror_res 缺省由 p 按 "temp/" 映射推，组合卡（镜像在 composed/）由调用方显式给
+func _tex_abs(p: String, mirror_res: String = "") -> Texture2D:
 	if _tex_cache.has(p):
 		return _tex_cache[p]
 	# 来源顺序：默认 工程内副本 → 烘焙工作区实文件；预览模式（Hd2dAPI.bake_preview）反过来
-	var mirror := Hd2dAPI.mirror_res_path(p)
+	var mirror := mirror_res if not mirror_res.is_empty() else Hd2dAPI.mirror_res_path(p)
 	var order := PackedStringArray([mirror, p])
 	if Hd2dAPI.bake_preview():
 		order = PackedStringArray([p, mirror])
@@ -443,16 +445,13 @@ func _tex_abs(p: String) -> Texture2D:
 ## 软探测贴图：缺失返回 null 不报错。高清 src/<key>_alb/_nrm 变体是
 ## "烘卡机上有则用之"的增强档，缺失属常态（回退游戏档贴图），不该
 ## 每次启动都往报错日志里灌"纹理缺失"污染报错自检。
-## 解析优先级与 _tex_abs 一致（默认 工程 tex/ 副本 → temp 实文件；预览模式反过来）。
-func _tex_abs_soft(p: String) -> Texture2D:
-	var mirror := Hd2dAPI.mirror_res_path(p)
-	if Hd2dAPI.bake_preview() and FileAccess.file_exists(p):
-		return _tex_abs(p)
-	if mirror != "" and ResourceLoader.exists(mirror):
-		return _tex_abs(p)
-	if FileAccess.file_exists(p):
-		return _tex_abs(p)
-	return null
+## 解析优先级与 _tex_abs 一致（默认 工程 tex/ 副本 → temp 实文件；预览模式反过来）；mirror_res 缺省同 _tex_abs。
+func _tex_abs_soft(p: String, mirror_res: String = "") -> Texture2D:
+	var mirror := mirror_res if not mirror_res.is_empty() else Hd2dAPI.mirror_res_path(p)
+	var hit: bool = (Hd2dAPI.bake_preview() and FileAccess.file_exists(p)) \
+			or (mirror != "" and ResourceLoader.exists(mirror)) \
+			or FileAccess.file_exists(p)
+	return _tex_abs(p, mirror) if hit else null
 
 
 ## 卡装配与背景卡落位随卡/摆街组件（cards._spawn_card / placer._spawn_bg_card）；

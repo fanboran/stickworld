@@ -20,8 +20,9 @@ const WORLD_SCENE: PackedScene = preload("res://modules/hd2d/scenes/hd2d_world.t
 ## 来源：随包镜像 modules/hd2d/assets/tex/（入库的，真相）与烘焙工作区 temp/（烘卡机上的最新产物，
 ## gitignored——各检出里那份常常是旧的）。**默认随包镜像优先**；设环境变量 STICK_BAKE_PREVIEW=1
 ## 才进入预览模式、烘焙工作区优先（烘完还没入库，先看效果）。
-## 元数据（hd2d_world._load_meta_json、CityGen 布局生成的卡宽/道具表）与贴图（hd2d_world._tex_abs、
-## hd2d_cards._card_image）同受这一个开关控制、同序——「谁优先」只在本文件判，两条链都从这里走。
+## 元数据（hd2d_world._load_meta_json、CityGen 布局生成的卡宽/道具表；建筑卡清单是功能卡 +
+## 组合卡两份合并，见 load_card_meta）与贴图（hd2d_world._tex_abs、hd2d_cards._card_image）
+## 同受这一个开关控制、同序——「谁优先」只在本文件判，两条链都从这里走。
 ## 新机器没有 temp/ 时自然只读镜像。
 const BAKE_PREVIEW_ENV: String = "STICK_BAKE_PREVIEW"
 
@@ -35,15 +36,29 @@ static func bake_preview() -> bool:
 	return OS.get_environment(BAKE_PREVIEW_ENV) == "1"
 
 
-## 元数据 JSON 检索链（相对 tex 根的路径，如 "proto25d/cards.json"），首个命中即用：
-## 默认 随包镜像 → 烘焙工作区；预览模式反过来
-static func meta_json_paths(rel: String) -> PackedStringArray:
+## 贴图 / 元数据两候选（工作区相对路径 + 镜像相对路径），首个命中即用：默认 随包镜像 → 烘焙工作区；
+## 预览模式反过来。工作区那份拼在 `res://temp/` 下（烘焙产物，gitignored），镜像那份拼在
+## `res://modules/hd2d/assets/tex/` 下。两条链（元数据 / 贴图）共用本函数定先后。
+static func asset_paths(ws_rel: String, mirror_rel: String) -> PackedStringArray:
 	var root := ProjectSettings.globalize_path("res://")
-	var workspace := root.path_join("temp/" + rel)
-	var mirror := "res://modules/hd2d/assets/tex/" + rel
+	var workspace := root.path_join("temp/" + ws_rel)
+	var mirror := "res://modules/hd2d/assets/tex/" + mirror_rel
 	if bake_preview():
 		return PackedStringArray([workspace, mirror])
 	return PackedStringArray([mirror, workspace])
+
+
+## 卡名 → 随包镜像里的子目录：组合卡（卡名含 `_c_`）住 `proto25d/composed/`（独立 submodule），
+## 功能卡住 `proto25d/cards/`。**烘焙工作区不分流**（`temp/proto25d/cards/` 混放全量）——所以贴图
+## 检索的工作区候选恒是 `cards/`，只有镜像候选按本函数分流。判据只此一处，贴图与清单都走它。
+static func card_rel_dir(card: String) -> String:
+	return "proto25d/composed/" if "_c_" in card else "proto25d/cards/"
+
+
+## 元数据 JSON 检索链（相对 tex 根的路径，如 "proto25d/cards.json"），首个命中即用：
+## 默认 随包镜像 → 烘焙工作区；预览模式反过来
+static func meta_json_paths(rel: String) -> PackedStringArray:
+	return asset_paths(rel, rel)
 
 
 ## 读元数据 JSON 数组：走 meta_json_paths，首个命中即用；有文件但解析不出数组 → push_error、返回空数组；
@@ -76,6 +91,30 @@ static func load_meta(rel: String) -> Array:
 static func _parse_json(p: String) -> Variant:
 	var f := FileAccess.open(p, FileAccess.READ)
 	return null if f == null else JSON.parse_string(f.get_as_text())
+
+
+## 建筑卡清单：功能卡清单 `proto25d/cards.json` 全量在前，再并入组合卡清单
+## `proto25d/composed/cards.json` 里 `card` 不重复的条目（卡名去重、先出现的保留）。
+## 两种命中情形：
+##   ① 默认模式读随包镜像 → 功能卡条数固定，加上组合卡子模块里的条目；
+##   ② 预览模式下烘焙工作区的全量清单 `temp/proto25d/cards.json` 先命中（工作区不分流，
+##      它本就含组合卡）→ 合并结果与它相同。
+## 组合卡子模块没检出时 `composed/cards.json` 读不到 → 只剩功能卡，不报错（不许出空楼）。
+static func load_card_meta() -> Array:
+	var out: Array = load_meta("proto25d/cards.json")
+	var seen: Dictionary = {}
+	for c: Variant in out:
+		if c is Dictionary:
+			seen[str(c.get("card", ""))] = true
+	for c: Variant in load_meta("proto25d/composed/cards.json"):
+		if not c is Dictionary:
+			continue
+		var name := str(c.get("card", ""))
+		if name.is_empty() or seen.has(name):
+			continue
+		seen[name] = true
+		out.append(c)
+	return out
 
 
 ## 烘焙工作区的绝对路径 → 工程内副本的 res:// 路径（按 "temp/" 之后的部分映射）；不是 temp 路径返回空串。

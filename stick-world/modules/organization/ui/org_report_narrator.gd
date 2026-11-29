@@ -83,8 +83,8 @@ func _narrate_commander_lost(org_id: String, payload: Dictionary) -> void:
 	var line1 := "「%s」%s阵亡" % [org_name, lost_rank]
 	# filled 是唯一权威：true 才说「自动接任」，false 直说空缺（与树标记同一套语义）
 	if filled and not successor.is_empty():
-		_notify("指挥链", "%s\n%s ▲#%s 自动接任" % [
-				line1, _successor_rank(org_id, successor), successor], "warn")
+		_notify("指挥链", "%s\n%s ▲ 自动接任" % [
+				line1, _successor_rank(org_id, successor)], "warn")
 	else:
 		_notify("指挥链", "%s\n补位无人——群龙无首，命令停驻" % line1, "error")
 	_assign_trace.erase(org_id)

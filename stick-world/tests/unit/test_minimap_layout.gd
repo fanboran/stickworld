@@ -19,8 +19,8 @@ const PainterScript := preload("res://modules/ui_global/scripts/hud/minimap_pain
 const ZoneScript := preload("res://modules/ui_global/scripts/hud/hud_zone_layout.gd")
 const MapBaseScript := preload("res://modules/world/scripts/map/map_base.gd")
 
-## HD-2D 卡表（管线烘卡清单，新卡加进来必须同步登记样式）
-const CARDS_JSON := "res://modules/hd2d/assets/tex/proto25d/cards.json"
+## HD-2D 卡表（功能卡 + 组合卡合并清单，走 Hd2dAPI 契约；新卡加进来必须同步登记样式）
+const Hd2dAPI := preload("res://modules/hd2d/api.gd")
 
 var _runner: TestRunner
 
@@ -127,17 +127,15 @@ func _test_style_fallback() -> void:
 ## 管线新加一张卡（cards.json）却没登记样式 → 小地图上就是个灰点，没人会发现。
 ## 故这里直接核对实际卡表：每个 def 都必须命中（不是 FALLBACK）。
 func _test_style_covers_cards() -> void:
-	var f := FileAccess.open(CARDS_JSON, FileAccess.READ)
-	if f == null:
-		_runner.assert_true(false, "读不到卡表 %s" % CARDS_JSON)
-		return
-	var data: Variant = JSON.parse_string(f.get_as_text())
-	if not (data is Array):
-		_runner.assert_true(false, "卡表格式异常（期望 JSON 数组）")
+	var data: Array = Hd2dAPI.load_card_meta()
+	if data.is_empty():
+		_runner.assert_true(false, "读不到卡表（功能卡 %s）" % "proto25d/cards.json")
 		return
 	var missing: Array = []
 	var seen: Dictionary = {}
-	for entry: Dictionary in data:
+	for entry: Variant in data:
+		if not entry is Dictionary:
+			continue
 		var def: String = str(entry.get("def", ""))
 		if def.is_empty() or seen.has(def):
 			continue

@@ -6,7 +6,8 @@ extends Node
 ##   2) 班组卡组建态只留状态词「征募中」+ 空进度条，不出「待兵营接线」；
 ##   3) NPC 对话面板页脚不出实现说明「对话只读」；
 ##   4) 指挥链兵牌与悬停不出单位内部 id（▲#<id>），只用人形符号表达；
-##   5) 战斗面板小队段显示班组名（空名回落「小队」），不出内部 squad_id。
+##   5) 战斗面板小队段显示班组名（空名回落「小队」），不出内部 squad_id；
+##   6) 组织管理面板的树行 / 详情 / 补位候选 / 插入统辖下拉不出单位内部 id（▲#<id>）。
 ##
 ## 构造夹具说明：各 UI 均按生产装配路径造真实节点，系统查询用 duck 桩替代
 ## （与 test_command_chain.gd 的 BoardOrgApi 同惯例）；聚落面板只走题头
@@ -153,6 +154,7 @@ func _ready() -> void:
 	_runner.add_test("指挥链: 兵牌与悬停不出内部 id（▲#）", _test_command_chain_no_internal_id)
 	_runner.add_test("组织面板: 自主档下拉只出中文", _test_autonomy_dropdown_zh_only)
 	_runner.add_test("战斗面板: 小队条目显示班组名（空名回落「小队」）", _test_battle_panel_squad_name)
+	_runner.add_test("组织面板: 树行/详情/候选/下拉不出单位内部 id（▲#）", _test_org_panel_no_internal_id)
 	_runner.run()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
@@ -268,6 +270,57 @@ func _test_battle_panel_squad_name() -> void:
 			"小队条目不得出内部 squad_id（实测：%s）" % text)
 
 
+## 组织面板：给定带单位 id 的组织数据，树行 / 详情 / 补位候选 / 插入统辖下拉
+## 的可见文字与悬停都不得出 ▲#<id>（单位无取名接口，只用人形符号 ▲ 占位）。
+func _test_org_panel_no_internal_id() -> void:
+	var api = _runner.track_node(FakeOrgApi.new())
+	api.roots = ["root"]
+	api.orgs = {
+		"root": {"id": "root", "name": "第三营", "tier": 3, "tag": 0, "state": 1,
+				"parent_org": "", "location": "营部", "personnel": ["130593851586", "130593851587"],
+				"child_orgs": ["child"], "commander_id": "130593851586", "autonomy_level": 1},
+		"child": {"id": "child", "name": "一排", "tier": 2, "tag": 0, "state": 1,
+				"parent_org": "root", "location": "", "personnel": [], "child_orgs": [],
+				"commander_id": ""},
+	}
+	api.candidates = {"root": [{"id": "130593851586"}, {"id": "130593851587"}]}
+	var game_root = _runner.track_node(FakeGameRoot.new())
+	game_root.org_api = api
+	var panel = _runner.track_node(OrgPanelScript.new())
+	add_child(panel)
+	panel.setup(game_root)
+	panel._selected_org = "root"
+	panel.open()
+	var tree_text: Array[String] = []
+	var tree_tips: Array[String] = []
+	_collect_tree_text(panel._tree, tree_text, tree_tips)
+	var visible := _visible_text(panel) + "\n" + "\n".join(tree_text)
+	_runner.assert_false(visible.contains("▲#"), "组织面板可见文字不得出「▲#」（实测：%s）" % visible)
+	_runner.assert_false(visible.contains("130593851586"),
+			"组织面板可见文字不得出单位内部 id（实测：%s）" % visible)
+	_runner.assert_true(visible.contains("指挥官：▲") or visible.contains("▲成员"),
+			"组织面板应以 ▲ 表达指挥官（实测：%s）" % visible)
+	var tips := _tooltips(panel) + "\n" + "\n".join(tree_tips)
+	_runner.assert_false(tips.contains("▲#"), "组织面板悬停不得出「▲#」（实测：%s）" % tips)
+	_runner.assert_false(tips.contains("130593851586"), "组织面板悬停不得出单位内部 id（实测：%s）" % tips)
+	# 插入统辖流程：指挥官下拉项只出序号 + ▲，取值仍走 item metadata
+	panel._insert_position = "below"
+	panel._refresh_detail()
+	var opt: OptionButton = panel._insert_commander_option
+	_runner.assert_not_null(opt, "插入中层应建出指挥官下拉")
+	if opt == null:
+		return
+	var items: Array[String] = []
+	for i in opt.item_count:
+		items.append(opt.get_item_text(i))
+	var joined := "|".join(items)
+	_runner.assert_false(joined.contains("▲#"), "插入统辖下拉不得出「▲#」（实测：%s）" % joined)
+	_runner.assert_false(joined.contains("130593851586"), "插入统辖下拉不得出单位内部 id（实测：%s）" % joined)
+	_runner.assert_true(joined.contains("▲"), "插入统辖下拉应保留人形符号（实测：%s）" % joined)
+	_runner.assert_equal(String(opt.get_item_metadata(0)), "130593851586",
+			"下拉取值应仍走 metadata（显示文案不影响功能）")
+
+
 # ─────────────────────────── 夹具与取字 ────────────────────────────
 
 ## 造聚落题头：真实 Header.build + 真 SettlementState；parent 挂测试节点下。
@@ -322,3 +375,21 @@ func _collect_tooltips(n: Node, out: Array[String]) -> void:
 		out.append((n as Control).tooltip_text)
 	for child in n.get_children():
 		_collect_tooltips(child, out)
+
+
+## 树条目文字与逐项悬停（TreeItem 的 tooltip 不在 Control.tooltip_text 上，单独收）。
+func _collect_tree_text(tree: Tree, texts: Array[String], tips: Array[String]) -> void:
+	if tree == null:
+		return
+	var root := tree.get_root()
+	if root != null:
+		_collect_tree_item(root, texts, tips)
+
+
+func _collect_tree_item(item: TreeItem, texts: Array[String], tips: Array[String]) -> void:
+	texts.append(String(item.get_text(0)))
+	tips.append(String(item.get_tooltip_text(0)))
+	var child := item.get_first_child()
+	while child != null:
+		_collect_tree_item(child, texts, tips)
+		child = child.get_next()

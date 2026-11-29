@@ -64,11 +64,15 @@ def window_row(m, W, bays, floor_z, ground=False, skip=(), alternate=False):
     * thatch：乡舍小方窗（2×2），一开间一扇；
     * wood：城镇住宅十字窗（2×3，瘦高），一开间一扇、逐层齐；
     * stone：石砌圆拱窗，上层隔一间开窗（窗位疏、与木/砖不同）——`alternate`；
-    * brick：砖砌弧拱 + 横楣，一开间一扇。
+    * brick：砖砌弧拱 + 横楣，一开间一扇；
+    * rubble：同石砌的圆拱窗、隔间开窗（19 §5.4「石砌用弧拱或圆拱、条石窗楣」）。
 
     `skip` = 不布窗的开间号（首层里不是 `win` 的开间）；`alternate` = 隔间开窗，
     只在上层传（首层布窗只看 `ground` 列表）。
-    """
+
+    窗的石料件（楣石 / 洞外压边 / 窗台 / 窗台薄唇）缺省取窗规格表里的写法；材质行用
+    `win_lintel` / `win_trim` / `win_sill` / `win_lip` 改写（`_stone_of`）——乱石琢石族要窗框窗拱石
+    与主墙同料：几何不动，只换料。"""
     cs = B.bay_centers(W, bays)
     bw = W / float(bays)
     wins = []
@@ -81,8 +85,21 @@ def window_row(m, W, bays, floor_z, ground=False, skip=(), alternate=False):
         scale = m["win_scale"] if ground else m["upper_win_scale"]
         w = B.win_rect(kind, bay_w=bw, floor_z=floor_z, w_scale=scale)
         w["cx"] = cx
+        _stone_of(w, m)
         wins.append(w)
     return wins
+
+
+#: 材质行里改写窗石料件的键 → 窗 dict 的键
+_WIN_STONE_KEYS = (("win_lintel", "lintel"), ("win_trim", "trim_mat"),
+                   ("win_sill", "sill_mat"), ("win_lip", "lip_mat"))
+
+
+def _stone_of(w, m):
+    """按材质行改写一扇窗的石料件（行里没写的键不动窗规格表的缺省）。"""
+    for row_key, win_key in _WIN_STONE_KEYS:
+        if m.get(row_key):
+            w[win_key] = m[row_key]
 
 
 def ground_layout(m, W, bays, plinth_h, door_w, ground, storey_h):
@@ -199,14 +216,20 @@ def ground_pre(b, W, plinth_h, door_w, items, yf0):
                          "stone_dark", bevel=B.BEV_MID)
 
 
+#: 石造立面（门框取窗框料、门扇带铁件）：石砖 / 砖 / 乱石琢石
+_STONE_FRONTS = ("stone", "brick", "rubble")
+
+
 def ground_post(b, m, material, door_w, items, wins, yf0):
-    """立墙**后**落的开口件：门扇、首层窗（窗框画在洞口内侧，晚于墙才不被墙埋掉）。"""
+    """立墙**后**落的开口件：门扇、首层窗（窗框画在洞口内侧，晚于墙才不被墙埋掉）。
+
+    石造立面的门框取材质行的 `win_frame`、门扇带铁件；门槛石料取 `door_sill`（没写 = `stone`）。"""
+    stone = material in _STONE_FRONTS
     for (kind, x, _ow, _z0, _z1) in items:
         if kind == "door":
             B.door(b, h=DOOR_H, w=door_w, mat="wood_door", x=x, y=yf0,
-                   z=DOOR_SILL, frame_mat=m["win_frame"] if material in
-                   ("stone", "brick") else m["frame"],
-                   frame=8.0, planks=4, iron=(material in ("stone", "brick")))
+                   z=DOOR_SILL, frame_mat=m["win_frame"] if stone else m["frame"],
+                   frame=8.0, planks=4, iron=stone, sill_mat=m.get("door_sill"))
     for w in wins:
         B.put_window(b, w, w["cx"], yf0, frame_mat=m["win_frame"])
 

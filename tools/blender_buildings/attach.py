@@ -33,12 +33,13 @@ lantern / dome / clock / bell）的定位与几何分别在 `portal.py`、`belfr
     chimney      炉口（`forge`）开间的落在炉体后肩（`buildings` 的炉口烟囱口径）；其余落在屋面里侧、
                  挂点开间的窗间墙正上方（x 取开间的左界线，夹进墙内不让柱身悬出墙皮），柱顶压到屋脊
                  之下 4。单坡宿主没有屋脊、高压边又压在邻块墙顶之下，柱顶压到高压边就整根埋掉——改挂
-                 低檐那一端的界线（同样夹进墙内）。材质：茅草宿主 `stone_dark`，其余 `brick`。
+                 低檐那一端的界线（同样夹进墙内）。材质：茅草宿主 `stone_dark`，其余 `brick`；材质行写了
+                 `chimney_mat` / `chimney_cap` 的族（乱石琢石）柱身 / 压顶按行。
     flag         `flag_pole` 立在屋脊线上、挂点开间中心处（山墙朝街的屋脊沿 Y、在块心）；杆脚埋进屋面 24。
                  单坡宿主没有屋脊（最高一条高压边正贴着邻块），不挂并记原因。宿主塔块上挂着灯亭 /
                  顶帽时（`belfry.stack_top`）改立到顶帽的顶尖上——留在屋脊上会和灯亭穿在一起。
     pilasters    `pilaster_strip` 每条挂点界线一根，从勒脚顶到檐口；砖石宿主 `white_stone`、木宿主
-                 `timber`。宿主贴建侧的最外一条界线不挂（会插进邻块）。有外挑（jetty）的宿主按层
+                 `timber`（材质行写了 `pilaster` 的族按行，如乱石琢石的石灰岩）。宿主贴建侧的最外一条界线不挂（会插进邻块）。有外挑（jetty）的宿主按层
                  分段贴各自的墙皮，不整根按一层墙皮走。
     arch        拱门 + 大台阶，挂在 `at` 点名的 door / gate 开口上、贴在墙前盖掉旧的平楣门套；尺寸 / 拱形
                  / 台阶见 `portal.py` 头注。门开间前立着柱廊门厅时不画（拱头会被它的檐枋挡掉）。
@@ -228,7 +229,8 @@ def _dormer(h, a, px, ctx=None):
 
 def _chimney(h, a, px, ctx=None):
     sp, m = h["spec"], h["m"]
-    mat = "stone_dark" if h["material"] == "thatch" else "brick"
+    # 柱身料：材质行给了 chimney_mat 的族按行（乱石琢石族 = 主墙同料的石灰岩），其余茅草宿主 stone_dark、砖
+    mat = m.get("chimney_mat") or ("stone_dark" if h["material"] == "thatch" else "brick")
     y = _y_face(h, -1) + sp["depth"] * 0.24    # 屋面里侧（block.py 自动烟囱同口径）
     op = _opening(h, px)
     if op is not None and op[0] == "forge":
@@ -300,9 +302,11 @@ def _pilaster(h, a, px, ctx=None):
     closed = h["row"].get("closed", ())
     if (b == 0 and "left" in closed) or (b == h["bays"] and "right" in closed):
         return None, "贴建侧最外一条界线不挂（会插进邻块）"
+    # 壁柱料：材质行给了 pilaster 的族按行（乱石琢石族 = 窗框同料的石灰岩），其余砖石宿主白石、木宿主木料
     return dict(px=px, y0=_y_face(h), y1=_y_face(h, -1), z0=sp["plinth_h"],
                 z1=sp["eave_h"], z_split=_f1(sp),
-                mat="white_stone" if h["material"] in ("stone", "brick") else "timber"), ""
+                mat=h["m"].get("pilaster")
+                or ("white_stone" if h["material"] in ("stone", "brick") else "timber")), ""
 
 
 _SITE.update(porch=_porch, sign=_sign, awning=_awning, shop_window=_shop_window,
@@ -377,8 +381,10 @@ def attach_parts(b, comp, built, cell):
                           mat=it["mat"], wall_mat=it["wall_mat"],
                           frame_mat=it["frame_mat"])
         elif k == "chimney":
+            # 压顶料同柱身一样跟材质行（chimney_cap；没写 = 白石，同块生成器的自动烟囱）
             B.chimney(b, CHIMNEY_W, CHIMNEY_D, it["top"], it["mat"], it["px"], it["y"],
-                      foot=0.0, cap_mat="white_stone", cap=12.0, roof=it["roof"])
+                      foot=0.0, cap_mat=hs[it["block"]]["m"].get("chimney_cap") or "white_stone",
+                      cap=12.0, roof=it["roof"])
         elif k == "flag":
             B.flag_pole(b, it["px"], it["y"], it["z"], h=it["h"])
         elif k == "pilasters":

@@ -1,14 +1,19 @@
 # -*- coding: utf-8 -*-
-"""block_trim.py —— 块生成器的块体收边件：石勒脚 `footing` / 层间腰线 `belt` / 隅石 `quoins` /
-窗顶横楣 `bay_rails`（`block.build_block` 调）。
+"""block_trim.py —— 块生成器的块体收边件：石勒脚 `footing` / 层间腰线 `belt` / 檐口压条 `cornice` /
+隅石 `quoins` / 窗顶横楣 `bay_rails`（`block.build_block` 调）。
 
-带 `closed`（贴建侧）入参的三样（勒脚 / 腰线 / 隅石）：abut 的相邻块零缝相接，收边件在贴建侧**不外扩**
-——外扩的 4~6 px 会探到邻块立面上，成一个小凸头；同材质两块的隅石还在缝上共面重叠（屋面的收法在
-`block_roofs.eave`）。`closed` 为空的敞开块，几何与 `buildings` 里的同名件逐一对应（`buildings.quoins`
+带 `closed`（贴建侧）入参的几样（勒脚 / 腰线 / 檐口压条 / 隅石）：abut 的相邻块零缝相接，收边件在贴建侧
+**不外扩**——外扩的 4~6 px 会探到邻块立面上，成一个小凸头；同材质两块的隅石还在缝上共面重叠（屋面的
+收法在 `block_roofs.eave`）。`closed` 为空的敞开块，几何与 `buildings` 里的同名件逐一对应（`buildings.quoins`
 是 front + sides 两端同画，这里逐侧照搬一遍，好跳过贴建侧）。
+
+腰线与檐口压条的高 / 外扩 / 料从材质行取（`shell_materials.py` 头注列了可选键）；没写那些键的族
+一切照旧。
 """
 
 import buildings as B
+#: 烘卡俯角（26°）的正切：出檐在墙面上遮掉的高度 = 出檐 × 本值（同 `block_roofs.kit.CAM_TILT_TAN`）
+from block_roofs.kit import CAM_TILT_TAN
 
 
 def footing(b, W, D, h, mat, gaps=(), closed=()):
@@ -41,20 +46,54 @@ def footing(b, W, D, h, mat, gaps=(), closed=()):
                      mat, bevel=B.BEV_BIG)
 
 
+#: 石带在墙两端（侧面）的外扩上限：正面 / 背面的外扩按材质行走，侧面收到这里。
+#: 正视俯角的烘卡里侧墙是侧棱、看不见，侧面那点外扩只读成带顶沿侧墙向后延伸的一条竖带——
+#: 乱石琢石族的腰带正面外扩 17 px，侧面也外扩 17 的话就是一条 34 px 宽的蓝灰竖条挂在墙角，
+#: 像加了隅石。既有族外扩本来就 ≤ 5 px，不受这个上限影响。
+BAND_SIDE_OUT = 5.0
+
+
+def band(b, mat, W, depth, z, yc, h, out, closed=()):
+    """一圈外扩的石带（顶落在 z、高 h；正面 / 背面外扩 out，两侧外扩 min(out, BAND_SIDE_OUT)）：
+    腰线与檐口压条共用这一个画法。
+
+    矩形墙体的四面都读得到（正面 / 背面 / 两侧），贴建侧那一侧不外扩（同 `footing`）。
+    `yc` = 带的中心 y：木族的腰线随外挑后的体块中心走，石带一律给 0（墙体外皮对称）。"""
+    side = min(out, BAND_SIDE_OUT)
+    lo = -W / 2.0 - (0.0 if "left" in closed else side)
+    hi = W / 2.0 + (0.0 if "right" in closed else side)
+    b.box_bottom((hi - lo, depth + 2.0 * out, h), ((lo + hi) / 2.0, yc), z - h, mat,
+                 bevel=B.BEV_BIG)
+
+
 def belt(b, m, W, depth, z, yc, closed=()):
     """层间腰线：一整套外扩压条（正面/背面/两侧都能读到）。贴建侧不外扩（同 `footing`）。
 
-    木族是深色木带（中心随外挑后的体块），石 / 砖是白石压条；都倒角。"""
+    木族是深色木带（中心随外挑后的体块），石 / 砖是白石压条；都倒角。高与外扩缺省 14 / 5 px；
+    材质行写了 `belt_h` / `belt_out` 就按行走（乱石琢石族 66 / 17：蓝灰小石的大腰带）。"""
     if m["belt"] == "timber":
         mat, out = "timber", 4.0
     elif m["belt"]:
         mat, out, yc = m["belt"], 5.0, 0.0
     else:
         return
-    lo = -W / 2.0 - (0.0 if "left" in closed else out)
-    hi = W / 2.0 + (0.0 if "right" in closed else out)
-    b.box_bottom((hi - lo, depth + 2.0 * out, 14.0), ((lo + hi) / 2.0, yc), z - 14.0, mat,
-                 bevel=B.BEV_BIG)
+    band(b, mat, W, depth, z, yc, m.get("belt_h", 14.0), m.get("belt_out", out), closed)
+
+
+def cornice(b, m, W, depth, eave, yc, over=None, closed=()):
+    """檐口压条：墙顶与屋顶之间一道薄带（材质行写了 `cornice` 的族才出；复用腰线的画法）。
+
+    位置按「出檐遮挡线」定。檐口朝街的屋顶（`over` = 出檐）在烘卡俯角下会把墙顶
+    `出檐 × tan(俯角)` 高的一条墙面挡在檐后——压条要是贴着墙顶放，整条都被屋面吃掉。
+    所以让它挂在遮挡线之下：带顶 = 墙顶 − (出檐 − 外扩) × tan26° − 10（压条自己外扩 out，
+    离檐口近了 (out) 这么多；10 = 檐口断面厚 5 + 余量 5）。山墙朝街的屋顶（`over=None`）
+    正面没有出檐，压条贴墙顶放。高缺省 10 px，外扩同腰线（`belt_out`，没写就 5）。"""
+    mat = m.get("cornice")
+    if not mat:
+        return
+    out = m.get("belt_out", 5.0)
+    z_top = eave if over is None else eave - (max(0.0, over - out) * CAM_TILT_TAN + 10.0)
+    band(b, mat, W, depth, z_top, yc, m.get("cornice_h", 10.0), out, closed)
 
 
 def quoins(b, W, D, h, mat, yf0, z, wt, closed):

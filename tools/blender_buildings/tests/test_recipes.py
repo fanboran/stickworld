@@ -40,6 +40,12 @@ EXPECTED_TABLE = {
     "barracks": (20, 73, 81),
     "chapel": (20, 64, 64),
     "cathedral": (20, 144, 144),
+    # 乱石琢石（PB-11m）：做法照 house / smithy / warehouse / town_hall，主导块换 rubble 材质；
+    # 配方名不同 → 各字段的随机源不同，合法变体数与面宽范围按实测登记
+    "rubble_house": (10, 21, 30),
+    "rubble_smithy": (8, 35, 48),
+    "rubble_warehouse": (16, 35, 40),
+    "rubble_town_hall": (20, 85, 97),
 }
 
 #: 面宽换算：每格折算的米数（格 × 0.42）

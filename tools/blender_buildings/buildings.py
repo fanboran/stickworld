@@ -250,6 +250,8 @@ def put_window(b, w, u, face, axis="X", face_dir=-1.0, frame_mat="timber"):
               head=w.get("head", 0.0))
     if w.get("shutters"):
         kw.update(shutters=True, shutter_mat="wood_light")
+    if w.get("lip_mat"):
+        kw["lip_mat"] = w["lip_mat"]          # 窗台薄唇 / 端面的料：只有材质行点名的族才带这个键
     if axis == "X":
         return window(b, x=u, y=face, **kw)
     return window(b, x=face, y=u, **kw)
@@ -275,9 +277,13 @@ SPEC_COLOR = {
     "thatch_old":  ((0.42, 0.30, 0.12), 0.95, 0.0),
     "tile":        ((0.45, 0.16, 0.08), 0.75, 0.0),
     "slate":       ((0.28, 0.30, 0.34), 0.70, 0.0),
-    "stone":       ((0.72, 0.64, 0.50), 0.82, 0.0),      # 米黄乱石琢石（materials.py 缺席时的回退）
+    "stone":       ((0.72, 0.64, 0.50), 0.82, 0.0),      # 米黄石砖砌体（materials.py 缺席时的回退）
     "stone_dark":  ((0.43, 0.37, 0.27), 0.85, 0.0),
     "white_stone": ((0.85, 0.82, 0.74), 0.86, 0.0),
+    # 乱石琢石族（贴图材质缺席 / 贴图未烘时的回退）：主墙取样例调色板的均值（线性），腰线取材质 B 的均值
+    "limestone":   ((0.585, 0.503, 0.381), 0.84, 0.0),
+    "limestone_trim": ((0.585, 0.503, 0.381), 0.84, 0.0),
+    "bluestone":   ((0.119, 0.147, 0.192), 0.84, 0.0),
     "brick":       ((0.45, 0.16, 0.09), 0.80, 0.0),
     "iron":        ((0.08, 0.08, 0.09), 0.45, 0.9),
     "canvas":      ((0.72, 0.66, 0.52), 0.95, 0.0),
@@ -321,9 +327,14 @@ MATERIAL_ALIAS = {
     "tile":        ("tile_roof", {}),
     "slate":       ("slate_roof", {}),
     "stone":       ("stone", {}),
-    # 勒脚 / 基座 / 烟囱 = 主墙同款米黄乱石琢石压暗约 40%、略偏褐（不是另调一种深灰石）
+    # 勒脚 / 基座 / 烟囱 = 主墙同款米黄石砖砌体压暗约 40%、略偏褐（不是另调一种深灰石）
     "stone_dark":  ("stone", dict(tint=(0.60, 0.575, 0.52))),
     "white_stone": ("white_stone", {}),
+    # 乱石琢石族（贴图材质）：主墙 / 腰线一张贴图 2.45 米；窗框窗拱石 / 窗台 / 壁柱是同一张石灰岩
+    # 贴图按 2.1 米铺（样例 jamb / 券石的 tileSize）——同一个注册 key，靠 scale 调谐分成另一个装配名
+    "limestone":   ("limestone", {}),
+    "limestone_trim": ("limestone", dict(scale=2.45 / 2.1)),
+    "bluestone":   ("bluestone", {}),
     "brick":       ("brick", {}),
     "iron":        ("iron", {}),
     "canvas":      ("canvas", {}),
@@ -1205,10 +1216,11 @@ def gable_infill(b, w, span, rise, mat, z=0.0, thickness=12.0, y=0.0, hole=None)
 
 def door(b, h=DOOR_H, w=50.0, mat="wood_dark", x=0.0, y=0.0, z=DOOR_SILL,
          frame_mat="timber", frame=8.0, depth=6.0, leaf_depth=5.0, iron=True,
-         planks=3, sill=True):
+         planks=3, sill=True, sill_mat="stone"):
     """门：净高 h（默认 150）× 净宽 w 的门洞 + 门框 + 门扇（凹进 depth）。
 
     约定：门洞底面 z（默认 DOOR_SILL=8，门槛），洞口净高 h 即从 z 到 z+h。
+    `sill_mat` = 门槛石材质（缺省 `stone`；石造立面可给与窗台同料的石料）。
     """
     if not (DOOR_W_RANGE[0] <= w <= DOOR_W_RANGE[1]):
         print("[warn] door width %.1f 超出规范 %s" % (w, DOOR_W_RANGE))
@@ -1234,7 +1246,7 @@ def door(b, h=DOOR_H, w=50.0, mat="wood_dark", x=0.0, y=0.0, z=DOOR_SILL,
         b.cylinder((x + w * 0.24, yl - leaf_depth * 0.55, z + h * 0.5), 4.5, 3.0,
                    "iron", segments=10, axis="Y")
     if sill:
-        b.box_bottom((w + 2 * frame, 8.0, DOOR_SILL), (x, y), z - DOOR_SILL, "stone",
+        b.box_bottom((w + 2 * frame, 8.0, DOOR_SILL), (x, y), z - DOOR_SILL, sill_mat or "stone",
                      bevel=BEV_MID)
     return {"clear_w": w, "clear_h": h, "z0": z, "z1": z + h, "frame": frame}
 
@@ -1244,7 +1256,7 @@ def window(b, ow=52.0, oh=58.0, x=0.0, y=0.0, z=0.0, mat="glass",
            shutter_mat="wood", muntins=1, bars=False, axis="X", face_dir=-1.0,
            grid=None, transom=0.0, arch=None, lintel=None, trim=0.0,
            trim_mat="white_stone", sill_mat="stone", muntin_w=2.0, head=0.0,
-           muntin_mat="wood_light"):
+           muntin_mat="wood_light", lip_mat=None):
     """窗：洞口净尺寸 ow×oh（z 为洞口底；拱头窗的 oh 不含拱头），带窗框、凹进玻璃、
     窗台石、窗棂分格。
 
@@ -1402,12 +1414,14 @@ def window(b, ow=52.0, oh=58.0, x=0.0, y=0.0, z=0.0, mat="glass",
                 z1 - 2.0, z1 + 8.0, arch_mat, bevel=BEV_MID)
 
     # ---- 窗台板：厚石台 + 白石薄唇（高光带来源，真倒角）
+    # `lip_mat`：薄唇与台板端面的料（缺省白石；石造立面可给与台板同料的石料——样例的窗台通体一料）
+    lip = lip_mat or "white_stone"
     if sill:
         sw = half + frame + 4.0
         seg(u0 - sw, u0 + sw, fi, fo + 1.5, z - 8.0, z, sill_mat, bevel=BEV_MID,
-            ends=("u", "white_stone"))
+            ends=("u", lip))
         seg(u0 - sw - 2.0, u0 + sw + 2.0, fi, fo + 2.0, z - 10.0, z - 8.0,
-            "white_stone", bevel=BEV_SMALL)
+            lip, bevel=BEV_SMALL)
     if shutters:
         for sx in (-1.0, 1.0):
             uu = u0 + sx * (half + ow * 0.22 + 2.0)

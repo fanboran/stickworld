@@ -41,13 +41,15 @@ def gable_front(b, m, W, roof_depth, eave, yc, yf, yb, win_frame, closed=()):
     `closed` 的贴建侧：那一侧檐口出檐取消、屋面收进邻块墙里 `GABLE_EMBED`（邻块比本块高时出檐
     会横穿邻块立面）；草檐卷也不落笔。
     山墙收边按材质：木族（`m["frame"]`）前脸加 `B.gable_timber`（系梁 + 两腰戗檐 + 领梁 + 领梁以上
-    的中柱——整根中柱会从阁楼窗中间穿过去，所以下半截不画）；砖石（`m["quoins"]`）沿两腰压白石
-    （同隅石、腰线的料，也盖住屋面下皮与山墙斜边之间的楔形缝）。"""
+    的中柱——整根中柱会从阁楼窗中间穿过去，所以下半截不画）；砖石沿两腰压顶石，料取材质行的 `rake`
+    （没写回落 `m["quoins"]`——石砖 / 砖族的隅石料是白石，压顶也是白石，行为不变；乱石琢石族不出隅石，
+    压顶是蓝灰小石，所以单独给 `rake`），也盖住屋面下皮与山墙斜边之间的楔形缝。"""
     rise, t, over = m["rise"], m["roof_thickness"], B.eave_over(W)
     over_l = -GABLE_EMBED if "left" in closed else over
     over_r = -GABLE_EMBED if "right" in closed else over
     mat, fam = m["roof"], B._roof_family(m["roof"])
     gable_mat = m.get("walls_upper") or m["walls"]
+    rake_mat = m.get("rake") or m["quoins"]       # 山墙压顶料：两腰都没有就不画
     ridge = eave + rise
     span_y = roof_depth + 2.0 * VERGE
     kw = dict(thickness=t, over_y=VERGE, mat_under="wood_dark", cap_size=m["roof_cap"],
@@ -87,9 +89,9 @@ def gable_front(b, m, W, roof_depth, eave, yc, yf, yb, win_frame, closed=()):
         if hgt > 4.0:                            # 领梁以上的中柱（`gable_timber` 的 king 下半截会让窗洞，自己补上半截）
             b.box_bottom((11.0, 7.0, hgt), (0.0, yf - 0.5), zc + 11.0 * 0.7, m["frame"],
                          bevel=B.BEV_MID)
-    elif m["quoins"]:
-        for sx in (-1.0, 1.0):                   # 白石压顶，顺两腰
+    elif rake_mat:
+        for sx in (-1.0, 1.0):                   # 压顶石，顺两腰
             B.strut(b, (sx * (W / 2.0 - 12.0), yf - 1.0,
                         ridge - rise * (W / 2.0 - 12.0) / (W / 2.0) + 3.0),
-                    (0.0, yf - 1.0, ridge - 2.0), 19.0, "white_stone")
+                    (0.0, yf - 1.0, ridge - 2.0), 19.0, rake_mat)
     return {"ridge_z": ridge, "gable_w": gw}

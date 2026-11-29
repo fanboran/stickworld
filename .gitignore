@@ -180,6 +180,9 @@ stick-world/Godot/
 # 音乐管线的中间产物（分轨 WAV / 母带 WAV / MIDI / 报告，体积极大）
 # 交付件在 stick-world/assets/audio/bgm/ 与 ambience/，那些要进版本库
 tools/music/out/
+# 建筑管线砖石贴图的烘焙产物（masonry_bake/bake.js 可再生，十张各几 MB，不入库）
+# materials.py 的贴图材质（limestone / bluestone）读这里；新克隆先跑一遍 bake.js 再烘卡
+tools/blender_buildings/masonry_bake/out/
 
 # 导出构建产物（export/ 下的说明文档仍入库，只忽略二进制产物）
 export/**/*.exe

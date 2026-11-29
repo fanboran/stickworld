@@ -280,6 +280,11 @@ def build_block(spec, m, t, chimney=True):
     yc = y_center[top_i]
     yf_top = y_face[top_i]
     gable_mat = roof_row.get("walls_upper") or roof_row["walls"]
+    # ---- 檐口压条（材质行给了 cornice 的族才有）：墙顶与屋顶之间的薄带，出屋顶前落笔。檐口朝街的
+    # 屋顶把出檐给它（压条按出檐遮挡线挂在墙顶之下，否则整条被屋面吃掉）；山墙朝街的屋顶正面没有
+    # 出檐，贴墙顶放；单坡的墙顶顺坡、不出这条压条。混材块取顶层那行（同屋顶四项）。
+    if roof in ("eave", "gable"):
+        T.cornice(b, roof_row, W, roof_depth, eave, yc, over if roof == "eave" else None, closed)
     if roof == "eave":
         if closed:
             R.eave_joined(b, roof_row, W, roof_depth, over, eave, yc, (yf_top, D / 2.0),
@@ -337,7 +342,8 @@ def build_block(spec, m, t, chimney=True):
         # 烟囱落在炉体**后方**（yf0+92）：不挡炉口视线，只在屋面以上露出
         ch_y = yf0 + 92.0
         ch_foot = 0.0
-    elif material in ("wood", "stone", "brick"):
+    # 给烟囱的材质（茅草不设）；乱石琢石族同列——柱身 / 压顶的料由材质行的 chimney_mat / chimney_cap 给
+    elif material in ("wood", "stone", "brick", "rubble"):
         # 烟囱立在屋面**里侧**（顶层前墙之后、前坡靠前的位置），柱身从地面砌起、藏在楼体里，
         # 只从屋面上露出来。不许贴前脸：贴前脸会读成立面上的一根壁柱，还会挡窗。
         # 取前坡约 1/4 进深处——再靠屋脊，露在屋面以上的高度就不够了。
@@ -356,10 +362,10 @@ def build_block(spec, m, t, chimney=True):
             ch_roof = B.gable_roof_z(eave, roof_row["rise"], roof_depth / 2.0 + over,
                                      ch_y, y_ridge=yc)
         B.chimney(b, ch_w, 28.0, ch_top,
-                  "brick" if material in ("wood", "stone", "brick")
-                  else "stone_dark",
-                  ch_x, ch_y, foot=ch_foot, cap_mat="white_stone", cap=12.0,
-                  roof=ch_roof)
+                  roof_row.get("chimney_mat") or (
+                      "brick" if material in ("wood", "stone", "brick") else "stone_dark"),
+                  ch_x, ch_y, foot=ch_foot, cap_mat=roof_row.get("chimney_cap") or "white_stone",
+                  cap=12.0, roof=ch_roof)
 
     block_spec = {
         "W": W, "D": D, "depth": depth[top_i], "jetty": jt, "bays": bays,

@@ -77,10 +77,10 @@ static func _build_ops(panel, ops: HBoxContainer) -> void:
 	if has_hall:
 		entries.append(["mobilize", "", StickKit.ButtonKind.NORMAL,
 				func() -> void: api.set_mobilized(not bool(api.state.mobilized)), "动员"])
-	if OS.is_debug_build():
+	if OS.is_debug_build() and OS.get_environment("STICK_SETTLEMENT_DEMO") not in ["", "0"]:
 		entries.append(["demo", "样板", StickKit.ButtonKind.NORMAL, func() -> void:
 			StickKit.confirm(panel, "载入完全体样板", "将替换当前聚落为满编样板，确定？",
-					func() -> void: api.load_demo()), "载入完全体样板（开发工装）：满编全树"])
+					func() -> void: api.load_demo()), "载入完全体样板"])
 	# 逆序插到操作组最左：越晚出现的越靠左，既有操作位不挪窝
 	for i in range(entries.size() - 1, -1, -1):
 		var e: Array = entries[i]

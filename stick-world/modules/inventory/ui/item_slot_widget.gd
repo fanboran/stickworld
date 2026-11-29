@@ -13,7 +13,7 @@ const CAPTION_H: float = 15.0
 
 ## 动作格图标（图标管线成品，母题中文名）；缺图回退 null 走程序简笔
 const ACTION_ICONS := {
-	"interact": "res://assets/icons/按按钮小手_64.png",
+	"interact": "res://assets/icons/钥匙串_64.png",
 	"inventory": "res://assets/icons/背包_64.png",
 }
 

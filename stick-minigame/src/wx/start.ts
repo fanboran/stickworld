@@ -13,7 +13,7 @@ import { MINIGAME_MAX_DPR, setCanvasFactory, setDeviceDpr } from '@/render/canva
 import { loadFonts, setAssetBase, setFontLoader } from '@/render/fonts';
 import { wxPlatform, type WxApi, type WxTouchEvent } from '@/platform/wx';
 import type { SafeInsets } from '@/ui/core/frame';
-import type { IconCanvasFactory, IconLoader } from '@/ui/draw/icons';
+import { setAsciiIconNames, type IconCanvasFactory, type IconLoader } from '@/ui/draw/icons';
 
 /** 帧循环：小游戏基础库提供全局 requestAnimationFrame；没有就退回 60Hz 定时器 */
 function framesOf(): Frames {
@@ -74,6 +74,8 @@ export interface StartWxOpts {
   adUnitId?: string;
   /** 自己驱动帧循环（验收演示页用）；缺省 true＝启动 rAF 循环 */
   start?: boolean;
+  /** 包内图标用 ASCII 哈希文件名（真机包用；浏览器假体仍用中文名） */
+  asciiIcons?: boolean;
 }
 
 /** 启动微信小游戏。返回句柄（真机调试时挂到全局，方便在控制台看状态） */
@@ -99,6 +101,7 @@ export async function startWxGame(wx: WxApi, o: StartWxOpts = {}): Promise<GameH
 
   // 包内相对路径：wx.createImage 的 src 直接写 assets/...
   setAssetBase('');
+  setAsciiIconNames(!!o.asciiIcons);
   setFontLoader(async (_role, url) => {
     try {
       return wx.loadFont?.(url) || null;

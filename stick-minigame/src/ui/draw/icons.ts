@@ -69,9 +69,28 @@ export function registerVectorIcon(name: string, draw: VectorIcon): void {
   vector.set(name, draw);
 }
 
-// 包内图标是本地文件（中文名），不能先 encodeURIComponent：wx.createImage 按文件路径
-// 找图，百分号编码后的名字找不到文件（网页端浏览器自己会编码，raw 名同样可用）
-export const iconUrl = (name: string): string => assetUrl(`assets/icons/${name}_64.png`);
+/** 微信包内图标用 ASCII 文件名：中文名做稳定哈希，scripts/build-wx.mjs 用同一算法拷文件。
+    wx.createImage 对中文/百分号编码路径的兼容不稳，raw 名在开发者工具里也可能找不到；
+    包内全用 ASCII 最稳。哈希走 UTF-16 code unit 的 FNV-1a，Node 与运行时逐位一致。 */
+export function iconKey(name: string): string {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < name.length; i++) {
+    h ^= name.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return `i${h.toString(36)}`;
+}
+
+let asciiNames = false;
+
+/** 微信包内资源用 ASCII 文件名；web 端保持中文名。须在启动装配前调用。 */
+export function setAsciiIconNames(on: boolean): void {
+  asciiNames = on;
+  cache.clear();
+}
+
+export const iconUrl = (name: string): string =>
+  assetUrl(`assets/icons/${asciiNames ? `${iconKey(name)}.png` : `${name}_64.png`}`);
 
 /** 原图的像素尺寸：网页图片量 naturalWidth，平台给的图片对象量 width */
 function sizeOf(img: IconImage): { w: number; h: number } {

@@ -89,7 +89,19 @@ function subsetFont(src, dest, textFile) {
   return false;
 }
 
-/** 拷 64 档图标（小游戏的画布封顶 2 倍、图标最大 30 逻辑像素，64 档够用） */
+/** 与 src/ui/draw/icons.ts 的 iconKey 同算法：UTF-16 code unit 的 FNV-1a。
+    微信包内不能依赖中文文件名——wx.createImage 对中文/编码路径兼容不稳，包内全用 ASCII。 */
+function iconKey(name) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < name.length; i++) {
+    h ^= name.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return `i${h.toString(36)}`;
+}
+
+/** 拷 64 档图标（小游戏的画布封顶 2 倍、图标最大 30 逻辑像素，64 档够用）。
+    包内文件名换成 iconKey 哈希，运行时同一哈希拼路径；碰撞直接报错，不静默覆盖。 */
 function copyIcons() {
   const dst = join(out, "assets", "icons");
   mkdirSync(dst, { recursive: true });
@@ -99,9 +111,15 @@ function copyIcons() {
     return 0;
   }
   let n = 0;
+  const seen = new Map();
   for (const f of readdirSync(from)) {
     if (!f.endsWith("_64.png")) continue;
-    copyFileSync(join(from, f), join(dst, f));
+    const name = f.slice(0, -7);
+    const key = iconKey(name);
+    const hit = seen.get(key);
+    if (hit) throw new Error(`[build-wx] 图标哈希碰撞：${hit} / ${name} → ${key}`);
+    seen.set(key, name);
+    copyFileSync(join(from, f), join(dst, `${key}.png`));
     n++;
   }
   return n;

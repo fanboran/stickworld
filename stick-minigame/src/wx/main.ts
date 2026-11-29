@@ -7,7 +7,7 @@ const g = globalThis as unknown as { wx?: WxApi; GameGlobal?: { wx?: WxApi } };
 const wx = g.wx ?? g.GameGlobal?.wx;
 
 if (wx) {
-  void startWxGame(wx).then(handle => {
+  void startWxGame(wx, { asciiIcons: true }).then(handle => {
     // 真机调试时在控制台敲 __stick 看状态
     (g as { __stick?: unknown }).__stick = handle;
   });

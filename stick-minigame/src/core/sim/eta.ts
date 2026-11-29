@@ -9,6 +9,7 @@ import { TRADE_ATTR } from '../catalog/buildings';
 import { type Bill, type ItemId } from '../catalog/items';
 import { attrMult, resOf } from '../org/base';
 import { collectCrews } from '../org/queries';
+import { BUILD_PACE } from './construct';
 import type { BuildOrder, GameState } from '../state/types';
 import { EPS } from '../util/math';
 
@@ -73,9 +74,9 @@ const DRIFT = (s: GameState, drift: Partial<Record<ItemId, number>>): Policy => 
 function crewRates(s: GameState): Rates {
   const crews = collectCrews(s);
   return {
-    laborer: crews.laborer.length * attrMult(crews.laborer, TRADE_ATTR.laborer),
-    carpenter: crews.carpenter.length * attrMult(crews.carpenter, TRADE_ATTR.carpenter),
-    roofer: crews.roofer.length * attrMult(crews.roofer, TRADE_ATTR.roofer),
+    laborer: crews.laborer.length * attrMult(crews.laborer, TRADE_ATTR.laborer) * BUILD_PACE,
+    carpenter: crews.carpenter.length * attrMult(crews.carpenter, TRADE_ATTR.carpenter) * BUILD_PACE,
+    roofer: crews.roofer.length * attrMult(crews.roofer, TRADE_ATTR.roofer) * BUILD_PACE,
   };
 }
 

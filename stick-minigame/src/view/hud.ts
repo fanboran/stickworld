@@ -10,17 +10,17 @@ import { planTotal, buildBlocked } from '../core/sim/plan';
 import { etaText, orderEta } from '../core/sim/eta';
 import { handStatus } from '../core/sim/construct';
 import { advise, tips, orgLink, pickSide, advisorSpare } from '../core/guide/advisor';
-import { catRoom, housingCap, liveOrgs, resOf } from '../core/org/base';
+import { catRoom, housingCap, liveOrgs, orgsOfTpl, resOf } from '../core/org/base';
 import { idlePeople, personById } from '../core/org/people';
 import { orgSlotDef, slotOrder } from '../core/org/base';
 import { slotCap } from '../core/org/ops';
 import { milestoneList } from '../core/guide/milestones';
 import { RECOMMENDED_JOBS } from '../core/guide/jobs';
 import { Staffer } from '../core/guide/staffing';
-import { stallFix, stallInfo, tabUnlocked, type TabId } from '../core/org/queries';
+import { collectCrews, stallFix, stallInfo, tabUnlocked, type TabId } from '../core/org/queries';
 import type { Side } from '../core/api/types';
 import type { AttrKey, GameState, Org } from '../core/state/types';
-import type { BuildingSheet, BuildCard, FoundOption, HudModel, OrgCard, PersonCard, SlotRow, TabChip, WarehouseRow } from './contracts';
+import type { BuildingSheet, BuildCard, BuildCrew, FoundOption, HudModel, OrgCard, PersonCard, SlotRow, TabChip, WarehouseRow } from './contracts';
 import { orderPhase, orderProgress, orderWaiting } from './spots';
 
 /** 顶部资源条一直显示的基础原料；其余的见过才出现 */
@@ -237,9 +237,26 @@ export function buildingSheet(s: GameState, key: string): BuildingSheet | null {
   };
 }
 
+/** 施工队现状：建造菜单把单子交给工程队，没成立/没大匠/没人时把原因说清。
+    工程队挂在生产局的"建造"岗；没有生产局时退回聚落。 */
+export function buildCrew(s: GameState): BuildCrew {
+  const eng = orgsOfTpl(s, 'engineers')[0];
+  const prod = orgsOfTpl(s, 'prod_bureau')[0];
+  const crews = collectCrews(s);
+  const total = crews.carpenter.length + crews.roofer.length + crews.laborer.length;
+  const leader = eng?.slots.master?.persons.map(pid => s.people[pid]?.name ?? '').find(Boolean) ?? '';
+  const target = eng?.id ?? prod?.id ?? orgsOfTpl(s, 'hall')[0]?.id ?? null;
+  let why = '';
+  if (!eng) why = prod ? '工程队未立' : '先立生产局';
+  else if (!leader) why = '缺大匠';
+  else if (!total) why = '缺匠人';
+  return { ok: !!eng && !!leader && total > 0, leader, total, why, target };
+}
+
 /** 建造菜单：每种建筑一张卡——要什么料、库里有多少、盖好能干什么。
     prefer＝从停摆提示点进来要扩的那座：排到第一张，标"推荐" */
 export function buildMenu(s: GameState, prefer?: BuildingId): BuildCard[] {
+  const crew = buildCrew(s);
   const cards = BUILDING_IDS.filter(b => b !== 'hall').map((b): BuildCard => {
     const def = BUILDINGS[b];
     const why = buildBlocked(s, 'shell', b) ?? '';
@@ -252,11 +269,12 @@ export function buildMenu(s: GameState, prefer?: BuildingId): BuildCard[] {
       b,
       name: def.name,
       desc: def.desc,
-      unlocks: orgs.length ? `可成立：${orgs.map(t => ORGS[t].name).join('、')}` : def.housing ? `居住位 +${def.housing * def.floors}（住满才来移民）` : '仓库容量与搬运坑位',
+      unlocks: orgs.length ? `→${orgs.map(t => ORGS[t].name).join('、')}` : def.housing ? `床位+${def.housing * def.floors}` : '容量·搬运',
       cost,
-      // 料是各环节开工时才付的：料不够也能排队，缺的料标红，施工会等料
-      canBuild: !why,
-      why: why || (lacking ? '料还不齐，开工后会等料' : ''),
+      // 施工队没起来时先别让人下单：单子排进去也没人干，只会变得莫名其妙
+      canBuild: !why && crew.ok,
+      // 施工队未立是全局原因，只在菜单顶部说一次；卡上不再逐张重复
+      why: why || (crew.ok && lacking ? '料不齐' : ''),
       owned: s.buildings[b].length,
       side,
       queued: s.buildOrders.filter(o => o.b === b).length,

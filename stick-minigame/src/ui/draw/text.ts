@@ -18,11 +18,13 @@ const NO_END = "（【《「『([{";
 
 type Ctx = CanvasRenderingContext2D;
 
-/** 设字体：StickHand 打头，站酷快乐体与系统字体兜底（小游戏平台缺字时不至于开天窗）。
-    字重恒写 400——StickHand 只有 Regular 一个字重，写 700 浏览器会合成粗体（把字横向抹糊），
-    再叠一层伪粗就彻底糊死。强调一律走 drawText 里那一丝描边 */
-export function setFont(ctx: Ctx, size: number): void {
-  ctx.font = `400 ${Math.round(size * 100) / 100}px ${FONT_FAMILY.hand}, ${FONT_FAMILY.round}, ${FONT_FAMILY.fallback}`;
+/** 设字体：正文 StickHand；强调（bold）换站酷快乐体，不再给手写体叠伪粗——
+    伪粗在小字号会糊笔画（创始人反馈"加粗的字可读性低"），圆体本身笔画更清楚。
+    字重恒写 400，两个字体都只有 Regular；缺字时互相兜底。 */
+export function setFont(ctx: Ctx, size: number, bold = false): void {
+  const first = bold ? FONT_FAMILY.round : FONT_FAMILY.hand;
+  const second = bold ? FONT_FAMILY.hand : FONT_FAMILY.round;
+  ctx.font = `400 ${Math.round(size * 100) / 100}px ${first}, ${second}, ${FONT_FAMILY.fallback}`;
 }
 
 /** 测宽（缓存）。同字号同文本第二次起不再碰画布 */
@@ -30,7 +32,7 @@ export function measure(ctx: Ctx, text: string, size: number, bold = false): num
   const key = `${size}|${bold ? 1 : 0}|${text}`;
   let w = widthCache.get(key);
   if (w !== undefined) return w ?? 0;
-  setFont(ctx, size);
+  setFont(ctx, size, bold);
   w = ctx.measureText(text).width;
   // 文本里带不断变化的数字（计时器、资源数），缓存封顶后整体重置
   if (widthCache.size > 8000) widthCache.clear();
@@ -65,17 +67,12 @@ export interface TextStyle {
 /** 画一行。x 按对齐方式解释；y＝行的竖直中心。返回实际画出的宽度 */
 export function drawText(ctx: Ctx, text: string, x: number, y: number, o: TextStyle, dpr = 1): number {
   const t = o.maxWidth !== undefined ? clipText(ctx, text, o.size, o.maxWidth, o.bold) : text;
-  setFont(ctx, o.size);
+  setFont(ctx, o.size, o.bold);
   ctx.textAlign = o.align ?? "left";
   ctx.fillStyle = o.color;
   const sx = Math.round(x * dpr) / dpr;
   const sy = Math.round(y * dpr) / dpr;
-  if (o.bold) {
-    ctx.strokeStyle = o.color;
-    ctx.lineWidth = Math.max(0.45, o.size * 0.04);
-    ctx.lineJoin = "round";
-    ctx.strokeText(t, sx, sy);
-  }
+  // 强调靠换圆体，不再描边伪粗：小字上描边会把笔画糊在一起
   ctx.fillText(t, sx, sy);
   ctx.textAlign = "left";
   return measure(ctx, t, o.size, o.bold);

@@ -69,7 +69,9 @@ export function registerVectorIcon(name: string, draw: VectorIcon): void {
   vector.set(name, draw);
 }
 
-export const iconUrl = (name: string): string => assetUrl(`assets/icons/${encodeURIComponent(name)}_64.png`);
+// 包内图标是本地文件（中文名），不能先 encodeURIComponent：wx.createImage 按文件路径
+// 找图，百分号编码后的名字找不到文件（网页端浏览器自己会编码，raw 名同样可用）
+export const iconUrl = (name: string): string => assetUrl(`assets/icons/${name}_64.png`);
 
 /** 原图的像素尺寸：网页图片量 naturalWidth，平台给的图片对象量 width */
 function sizeOf(img: IconImage): { w: number; h: number } {

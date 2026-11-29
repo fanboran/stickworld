@@ -215,7 +215,8 @@ export class TownScene implements ScenePort {
     drawGround(p);
     for (const site of v.sites) {
       drawSite(p, site);
-      this.pickables.push({ key: `site:${site.kind}`, rect: { x: cam.x(site.x), y: cam.gy - SITE_H * cam.k, w: site.w * cam.px, h: SITE_H * cam.k } });
+      // 名字牌写在街面以下（gy+39/46），命中也得盖到牌子；只到墙脚的话点牌子没反应
+      this.pickables.push({ key: `site:${site.kind}`, rect: { x: cam.x(site.x), y: cam.gy - SITE_H * cam.k, w: site.w * cam.px, h: SITE_H * cam.k + 56 * cam.k } });
     }
     // 建筑的墙脚线比街面退后一点：人走在它们前面
     const base = cam.gy - 14 * cam.k;
@@ -224,7 +225,8 @@ export class TownScene implements ScenePort {
       const w = (b.w - 0.6) * cam.px;
       if (x0 > s.w + 60 * cam.k || x0 + w < -60 * cam.k) continue;
       const top = b.build ? drawConstruction(p, b, x0, base, w) : drawBuilding(p, b, x0, base, w);
-      this.pickables.push({ key: b.key, rect: { x: cam.x(b.x), y: top, w: b.w * cam.px, h: base + 12 * cam.k - top } });
+      // 点建筑：从屋顶一直盖到名字牌的第二行（gy+53），牌子和墙脚都能点开面板
+      this.pickables.push({ key: b.key, rect: { x: cam.x(b.x), y: top, w: b.w * cam.px, h: cam.gy + 58 * cam.k - top } });
       // 工地头顶的进度条单独算一块：点它就是搭把手（点脚手架本身还是开建筑面板）
       if (b.build) {
         const barY = cam.gy - 14 * cam.k - 3.6 * cam.px;

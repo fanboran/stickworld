@@ -77,6 +77,6 @@ export function newGame(seed: number): GameState {
   seat('动员官', 'military', { str: 6, int: 4, agi: 5, cft: 4, cmd: 6 }, []);
   for (let i = 0; i < START_POP - 2; i++) newPerson(s, '', { skills: [...START_SKILLS] });
 
-  feed(s, '十个人在林边落下脚。先派人伐木，再把木头搬回仓。', 'good');
+  feed(s, '十个人落脚林边', 'good');
   return s;
 }

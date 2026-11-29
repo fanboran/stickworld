@@ -266,6 +266,18 @@ export interface BuildCard {
   rec: boolean;
 }
 
+/** 施工队的现状：建造菜单把单子交给工程队，没成立/没大匠/没人时把原因说清 */
+export interface BuildCrew {
+  ok: boolean;
+  /** 大匠名字；没大匠为空串 */
+  leader: string;
+  /** 木作/泥瓦/小工总人数 */
+  total: number;
+  why: string;
+  /** 去组织页时优先打开哪支组织（工程队 → 生产局 → 聚落） */
+  target: number | null;
+}
+
 export interface HudModel {
   resources: ResChip[];
   pop: { now: number; cap: number; idle: number };

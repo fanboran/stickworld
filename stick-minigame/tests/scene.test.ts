@@ -49,6 +49,9 @@ describe('城镇场景', () => {
 
   it('点选：市政厅身上是市政厅，小人身上是人（在人身上优先于建筑），产地是产地', () => {
     const { town, scene, view } = open(40, WARM);
+    // 镜头平时跟着活动中心，先把市政厅带进屏里再点
+    scene.focusOn('hall#0');
+    run(scene, 90);
     // 市政厅：沿墙找一段没被人挡着的位置
     const hall = town.layout.byKey.get('hall#0')!;
     let hit: string | null = null;
@@ -79,7 +82,8 @@ describe('城镇场景', () => {
   });
 
   it('镜头跟着干活的人走；玩家一拖就归玩家，不再自己漂', () => {
-    const { town, scene, view } = open(40, WARM);
+    // 用成型的城镇：街比屏宽，拖拽才有可挪的余量（开局街短，镜头本来就快贴满屏）
+    const { town, scene, view } = open(300, WARM);
     const act = activityOf(view.agents, null);
     expect(act).not.toBeNull();
     run(scene, 600);
@@ -125,7 +129,8 @@ describe('城镇场景', () => {
     const canvas = { ...fakeCanvas(), getContext: () => ctx } as unknown as HTMLCanvasElement;
     setCanvasFactory({ main: () => canvas, offscreen: () => fakeCanvas() });
     try {
-      const { town, scene } = open(40, WARM);
+      // 用成型的城镇：名牌多几块，"收起来/淡回来"才数得清
+      const { town, scene } = open(300, WARM);
       const frame = (): number => {
         const before = texts;
         scene.render(1 / 30);

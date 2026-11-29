@@ -1,11 +1,12 @@
 /* 开局引导——"下一步"只读状态，告诉玩家此刻该做的一件事，能一键照做的给出动作。
-   路线与黄金路径是同一条（tests/helpers/bootstrap.ts）：生产局 → 工程队 → 伐木小屋与伐木队 → 运输队与收货 →
-   民居 → 农垦队 → 锯木坊 → 炭窑 → 采矿队 → 冶炼坊 → 锻造坊 → 第一把铁剑。
+   路线：生产局 → 工程队 → 伐木小屋与伐木队 → 运输队与收货 → 民居 → 农垦队 → 锯木坊 → 采矿队 →
+   锻造坊 → 第一把铁剑。锻造坊的熔炉直接化铁矿出铁水，第一把剑不经过冶炼坊；炭窑与冶炼坊留给剑之后的
+   铁锭建材线（图章墙的"四坊齐鸣/铁锭出炉"接着指路），不拿剑用不上的建筑占住新手引导。
    成立一个组织时，界面只说"成立伐木队"；它挂在哪条上级链上（生产局 → 采集中心 → 伐木队）由 applyAct 逐级补齐。
    它自己也是无头验证的对象：照着"下一步"一步步做，必须走到第一把铁剑（tests/guide.test.ts）。 */
 
 import { BUILDINGS, type BuildingId } from '../catalog/buildings';
-import { ITEMS, type ItemId } from '../catalog/items';
+import { type ItemId } from '../catalog/items';
 import { ORGS, type OrgTplId } from '../catalog/orgs';
 import { type BuildOrder, type GameState, type Org } from '../state/types';
 import { dispatch } from '../api/dispatch';
@@ -171,12 +172,12 @@ const buildStage = (id: string, goal: string, b: BuildingId): Stage => ({
     const name = BUILDINGS[b].name;
     const order = s.buildOrders.find(o => o.b === b && o.kind === 'shell');
     if (order) {
-      return { text: `正在盖${name}：${currentPhase(order)}`, progress: orderProgress(order), eta: orderEtaText(s, order, drift), act: null, blocked: orderWaiting(order) ? '施工等料' : '', focus: orderFocus(order) };
+      return { text: `盖${name}·${currentPhase(order)}`, progress: orderProgress(order), eta: orderEtaText(s, order, drift), act: null, blocked: orderWaiting(order) ? '等料' : '', focus: orderFocus(order) };
     }
     const side = pickSide(s);
     const why = buildBlocked(s, 'shell', b);
-    if (why) return { text: `${name}还排不了队`, progress: null, act: null, blocked: why, focus: { kind: 'plot', side } };
-    return { text: `盖一座${name}`, progress: null, act: { kind: 'build', b, side }, blocked: '', focus: { kind: 'plot', side } };
+    if (why) return { text: `${name}排不了`, progress: null, act: null, blocked: why, focus: { kind: 'plot', side } };
+    return { text: `盖${name}`, progress: null, act: { kind: 'build', b, side }, blocked: '', focus: { kind: 'plot', side } };
   },
 });
 
@@ -266,13 +267,7 @@ const STAGES: readonly Stage[] = [
   installStage('shingleKnife', '梁柱构的房屋要梁、瓦、门窗', 'sawmill', 'shingle_knife'),
   installStage('doorBench', '梁柱构的房屋要梁、瓦、门窗', 'sawmill', 'door_bench'),
   installStage('windowBench', '梁柱构的房屋要梁、瓦、门窗', 'sawmill', 'window_bench'),
-  buildStage('kiln', '炼铁要炭', 'charcoal_kiln'),
-  installStage('kilnCore', '炼铁要炭', 'charcoal_kiln', 'kiln'),
-  orgStage('kilnCrew', '炭窑要有人守', 'kiln_crew'),
   orgStage('mining', '铁剑从铁矿开始', 'mining_crew'),
-  buildStage('smelter', '把矿石炼成铁锭', 'smelter'),
-  installStage('smeltFurnace', '把矿石炼成铁锭', 'smelter', 'smelting_furnace'),
-  orgStage('smelterOrg', '冶炼坊要有人开炉', 'smelter'),
   buildStage('forge', '兵器从这里打出来', 'forge'),
   installStage('furnace', '锻造坊开工', 'forge', 'furnace'),
   installStage('anvil', '锻造坊开工', 'forge', 'anvil'),
@@ -306,8 +301,8 @@ function staffFirst(s: GameState, wait: Step): Step {
   const idle = idlePeople(s).length;
   return {
     id: `staff:${wait.id}`,
-    goal: '把手头闲着的人派上工',
-    text: idle > 0 ? `${idle} 个人没活干，先派到缺人的岗位上` : '有空着的岗位，调整一下人手',
+    goal: '派人上工',
+    text: idle > 0 ? `派工 ${idle}` : '派工',
     progress: null,
     eta: '',
     act: { kind: 'staff' },
@@ -339,7 +334,7 @@ export function tips(s: GameState): Tip[] {
   const cmd = new Staffer(RECOMMENDED_JOBS).step(s, step?.act?.kind === 'ensureOrg' ? 1 : 0);
   // "下一步"已经是派工的时候，提示行不再重复一枚——两张卡写同一句话，等于白占一行
   if (cmd && step?.act?.kind !== 'staff') {
-    out.push({ id: 'staff', cls: 'info', text: idle > 0 ? `${idle} 个人没活干，一键派工` : '有空着的岗位，调整人手', act: { kind: 'staff' }, focus: null });
+    out.push({ id: 'staff', cls: 'info', text: idle > 0 ? `派工 ${idle}` : '派工', act: { kind: 'staff' }, focus: null });
   }
   // 刚成立还没派人的，交给"一键派工"；没驻建筑的，等它自己的成立步骤
   for (const org of liveOrgs(s)) {
@@ -351,24 +346,21 @@ export function tips(s: GameState): Tip[] {
     // 刚成立还没派人的，交给"一键派工"；没驻建筑的，等它自己的成立步骤
     if (cmd && info.every(i => i === '没人上工')) continue;
     if (info[0] === '未驻建筑') continue;
-    out.push({ id: `stall:${org.id}`, cls: 'warn', text: `${org.name}：${info.join('，')}`, act: null, focus: stallFocus(s, org) });
+    out.push({ id: `stall:${org.id}`, cls: 'warn', text: `${org.name}·${info[0]}`, act: null, focus: stallFocus(s, org) });
   }
   // 引导走过了收货那一步之后，收货又被关掉：货堆在场地上进不了仓
   const off = INTAKE_ITEMS.filter(item => !s.intake[item]);
   if (off.length && firstHouseOrdered(s)) {
-    out.push({ id: 'intake', cls: 'warn', text: `收货关着：${off.map(item => ITEMS[item].name).join('、')}进不了仓`, act: { kind: 'intake' }, focus: null });
+    out.push({ id: 'intake', cls: 'warn', text: '收货关', act: { kind: 'intake' }, focus: null });
   }
   // 仓库哪一类快满了就提示再盖一座（料装不进仓，全线停产）
   if ((['basic', 'mat', 'prod'] as const).some(c => catRoom(s, c) < 60) && !buildBlocked(s, 'shell', 'warehouse')) {
-    out.push({ id: 'warehouse', cls: 'warn', text: '仓库快满了，再盖一座', act: { kind: 'build', b: 'warehouse', side: pickSide(s) }, focus: null });
+    out.push({ id: 'warehouse', cls: 'warn', text: '仓库快满', act: { kind: 'build', b: 'warehouse', side: pickSide(s) }, focus: null });
   }
   for (const o of s.buildOrders) {
     const p = o.phases.find(x => x.waiting && !x.finished);
     if (!p) continue;
-    const need = Object.entries(p.cost)
-      .map(([id, n]) => `${id}×${n}`)
-      .join(' ');
-    out.push({ id: `wait:${o.b}:${o.idx}:${o.item}`, cls: 'warn', text: `${BUILDINGS[o.b].name}的${currentPhase(o)}在等料：${need}`, act: null, focus: orderFocus(o) });
+    out.push({ id: `wait:${o.b}:${o.idx}:${o.item}`, cls: 'warn', text: `${BUILDINGS[o.b].name}等料`, act: null, focus: orderFocus(o) });
   }
   return out;
 }

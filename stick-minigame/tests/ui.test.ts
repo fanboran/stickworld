@@ -107,8 +107,9 @@ describe('界面适配器', () => {
     shell.dispose();
   });
 
-  it('建造：点建造钮开菜单，点一张卡就排进施工队列', () => {
-    const { shell, ui, tap, frame } = setup();
+  it('建造：没有工程队时卡锁着；工程队成立后点卡就排进施工队列', () => {
+    const { shell, ui, tap, frame, drive } = setup();
+    const s = () => shell.parts.game.s;
     expect(tap('hud.build')).toBe(true);
     expect(shell.sheet?.kind).toBe('buildMenu');
     // 菜单开着：整屏都归界面，街景摸不到
@@ -116,8 +117,18 @@ describe('界面适配器', () => {
     // 抽屉升到位，卡片才停在它最终的位置上
     frame(SHEET_FRAMES);
     expect(ui.rectOf('bc.house')).not.toBeNull();
+    // 开局没有工程队：卡是锁的，点下去不排队（免得玩家以为点了就会盖）
+    tap('bc.house');
+    expect(s().buildOrders.some(o => o.b === 'house')).toBe(false);
+    // 关上菜单，照引导跑到工程队有人
+    shell.bridge.closeSheet();
+    frame(30);
+    drive(15);
+    expect(Object.values(s().orgs).some(o => o.tpl === 'engineers')).toBe(true);
+    expect(tap('hud.build')).toBe(true);
+    frame(SHEET_FRAMES);
     expect(tap('bc.house')).toBe(true);
-    expect(shell.parts.game.s.buildOrders.some(o => o.b === 'house')).toBe(true);
+    expect(s().buildOrders.some(o => o.b === 'house')).toBe(true);
     shell.dispose();
   });
 

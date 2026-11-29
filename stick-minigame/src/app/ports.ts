@@ -2,7 +2,7 @@
    子系统交付后各写一个薄适配器把自己接上来；测试用假端口把外壳整个无头跑一遍。 */
 
 import type { BuildingId } from '../core/catalog/buildings';
-import type { BuildCard, BuildingSheet, HudModel, OfflineReport, OrgCard, TownView, WarehouseRow } from '../view/contracts';
+import type { BuildCard, BuildCrew, BuildingSheet, HudModel, OfflineReport, OrgCard, TownView, WarehouseRow } from '../view/contracts';
 import type { ArmyView } from '../core/sim/army';
 import type { ArmyLast } from '../core/state/types';
 
@@ -35,7 +35,7 @@ export interface ScenePort {
 export type SheetModel =
   | { kind: 'building'; sheet: BuildingSheet }
   /** prefer＝从停摆提示点进来要扩的那座/那支：排到最前并标推荐 */
-  | { kind: 'buildMenu'; cards: BuildCard[]; prefer?: BuildingId }
+  | { kind: 'buildMenu'; cards: BuildCard[]; crew: BuildCrew; prefer?: BuildingId }
   | { kind: 'org'; orgs: OrgCard[]; prefer?: number }
   | { kind: 'warehouse'; rows: WarehouseRow[] }
   | { kind: 'army'; sheet: ArmyView }

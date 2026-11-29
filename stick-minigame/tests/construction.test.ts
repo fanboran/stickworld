@@ -102,9 +102,11 @@ describe('核心：引导篇的节奏', () => {
 
   it('冶炼坊排上队之后，六十时之内落成', () => {
     const s = newGame(7);
-    const queued = until(s, () => s.buildOrders.some(o => o.b === 'smelter'), 400);
-    expect(queued).toBeLessThan(400);
-    expect(until(s, () => s.buildings.smelter.length > 0, 400) - queued).toBeLessThanOrEqual(60);
+    // 引导只走到第一把铁剑（剑由锻造坊直接化铁矿打出）；冶炼坊是剑之后的建材线，这里手动排上队验施工节奏
+    expect(until(s, () => resOf(s, 'sword') >= 1, 500)).toBeLessThan(500);
+    const queued = s.hours;
+    enqueue(s, 'shell', 'smelter', '', -1, 'right');
+    expect(until(s, () => s.buildings.smelter.length > 0, 120) - queued).toBeLessThanOrEqual(60);
   });
 
   it('照着"下一步"点，四百六十时之内打到第一把铁剑', () => {

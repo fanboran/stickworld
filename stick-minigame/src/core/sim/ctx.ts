@@ -3,7 +3,7 @@
 
 import type { ItemId, WipId } from '../catalog/items';
 import type { GameState, Org, Person } from '../state/types';
-import { onDuty } from '../org/base';
+import { notePeak, onDuty } from '../org/base';
 
 /** 借调：谁、从哪个岗、被借去做什么（表现层据此画小人跑动） */
 export interface Borrow {
@@ -53,6 +53,7 @@ export function borrow(ctx: TickCtx, b: Borrow): void {
 /** 仓库库存增减（不负责容量/非负检查——调用方先算好转多少） */
 export function addRes(ctx: TickCtx, item: ItemId, delta: number): void {
   ctx.s.res[item] = (ctx.s.res[item] ?? 0) + delta;
+  if (delta > 0) notePeak(ctx.s, item);
   flow(ctx, `res|${item}`, delta);
 }
 

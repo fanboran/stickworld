@@ -66,10 +66,10 @@ function topBar(ui: Ui, m: HudModel, st: UiState): void {
       amount: 0,
       // 有空岗位才亮红灯：点了就能派。岗位都满时闲着几个人是常事，亮红灯却不给杆，玩家只会学会无视它
       badge: m.canStaff ? m.pop.idle : 0,
-      sub: m.pop.idle ? (m.canStaff ? `${m.pop.idle} 人待业` : `${m.pop.idle} 人闲着`) : '都有活干',
+      sub: m.pop.idle ? `${m.pop.idle} 闲` : '都有活',
       tone: m.canStaff ? COLOR.warn : COLOR.textDim,
       hint: `人口：城里的人／床位，现在 ${m.pop.now} 人、${m.pop.cap} 个床位。${
-        m.pop.idle ? (m.canStaff ? `${m.pop.idle} 人待业——有空着的岗位，派下去就干活。` : `${m.pop.idle} 人闲着——岗位都满了，等盖了新房、成立了新组织才有活干。`) : ''
+        m.pop.idle ? (m.canStaff ? `${m.pop.idle} 闲 · 点一下派工` : `${m.pop.idle} 闲 · 岗位满`) : ''
       }有空床位才有移民来投。`,
     },
     ...m.resources.map(c => ({
@@ -147,7 +147,7 @@ function nextStep(ui: Ui, m: HudModel, st: UiState, br: Bridge, top: number): nu
   // 引导走完：拿下一枚没拿的图章当目标——它自带"怎么拿"，数得出来的画进度
   const stamp = m.stamps.find(s => s.at === null) ?? null;
   // 图章也拿齐了：有卡住的地方就直说，别写着"都在转"
-  const settled = m.tips.some(t => t.cls === 'warn') ? '有几处卡住了，看下面提示行' : '各个组织都在转。点街上的建筑看看谁在干什么';
+  const settled = m.tips.some(t => t.cls === 'warn') ? '有卡住' : '都在转';
   const ratio = Math.max(0, Math.min(1, step?.progress ?? stamp?.progress ?? 0));
   const hasBar = step !== null ? step.progress !== null : stamp !== null && stamp.progress !== null;
   const ctx = ui.ctx;
@@ -176,15 +176,11 @@ function nextStep(ui: Ui, m: HudModel, st: UiState, br: Bridge, top: number): nu
     { size: 12, color: live ? COLOR.accent : COLOR.textDim, bold: true, maxWidth: r.w - 24 },
     ui.dpr,
   );
-  drawText(ctx, step?.goal ?? stamp?.title ?? '想干点什么都行', r.x + 12, r.y + 38, { size: 17, color: COLOR.text, bold: true, maxWidth: textW }, ui.dpr);
-  drawText(
-    ctx,
-    step?.text ?? (stamp ? `${stamp.how}${stamp.progress !== null ? `（${Math.round(ratio * 100)}%）` : ''}` : settled),
-    r.x + 12,
-    r.y + 58,
-    { size: 13, color: blocked ? COLOR.warn : COLOR.textDim, maxWidth: textW },
-    ui.dpr,
-  );
+  // 主行只放"要做的那件事"（短语），长目标不进横幅；卡住时才补一行
+  const main = step?.text ?? stamp?.title ?? '上了正轨';
+  const sub = step ? (blocked ? `卡：${blocked}` : '') : stamp ? `${stamp.how}${stamp.progress !== null ? `（${Math.round(ratio * 100)}%）` : ''}` : settled;
+  drawText(ctx, main, r.x + 12, r.y + 38, { size: 17, color: COLOR.text, bold: true, maxWidth: textW }, ui.dpr);
+  if (sub) drawText(ctx, sub, r.x + 12, r.y + 58, { size: 13, color: blocked ? COLOR.warn : COLOR.textDim, maxWidth: textW }, ui.dpr);
   if (hasBar) {
     const pct = Math.round(ratio * 100);
     // 百分比后面跟一句"还要约 N 时"；进度条让出写这句的地方

@@ -29,9 +29,18 @@ export function pay(s: GameState, bill: Bill): void {
   }
 }
 
+/** 记库存峰值（里程碑的"第一次"靠它）：每次进料都记，不靠每小时采样。
+    铁锭这类中间品可能在一拍里被下游吃掉，采样会漏，"铁锭出炉"就永远不亮 */
+export function notePeak(s: GameState, id: ItemId): void {
+  const key = `peak.${id}`;
+  const v = resOf(s, id);
+  if (v > (s.meta.stats[key] ?? 0)) s.meta.stats[key] = v;
+}
+
 export function gain(s: GameState, bill: Bill, mult = 1): void {
   for (const [id, n] of Object.entries(bill)) {
     s.res[id as ItemId] = resOf(s, id as ItemId) + (n ?? 0) * mult;
+    notePeak(s, id as ItemId);
   }
 }
 

@@ -11,7 +11,7 @@ import { drawText, measure } from '@/ui/draw/text';
 import { KIT } from '@/ui/draw/theme';
 import { sketchBox } from '@/ui/draw/sketch';
 import { vflow, type VFlow } from '@/ui/layout/flow';
-import type { BuildCard, BuildingSheet } from '@/view/contracts';
+import type { BuildCard, BuildCrew, BuildingSheet } from '@/view/contracts';
 import type { ArmyView } from '@/core/sim/army';
 import type { ArmyLast } from '@/core/state/types';
 import type { SheetModel } from '../ports';
@@ -74,7 +74,7 @@ function buildCard(ui: Ui, c: BuildCard, r: Rect, br: Bridge): void {
     hint: `${c.desc}。${c.unlocks}`,
     onTap: () => {
       if (c.canBuild && c.side) br.act({ kind: 'build', b: c.b, side: c.side });
-      else ui.toast(c.why || '两边的扩建位都占着', 'warn');
+      else if (c.why) ui.toast(c.why, 'warn');
     },
   });
   const p = 10;
@@ -95,14 +95,29 @@ function buildCard(ui: Ui, c: BuildCard, r: Rect, br: Bridge): void {
     x += 30 + measure(ctx, num, 14, true) + 10;
   }
   if (c.cost.length > shown.length) drawText(ctx, '…', x, ly + 9, { size: 14, color: COLOR.textDim }, ui.dpr);
-  const status = (c.rec ? '推荐先盖 · ' : '') + (c.queued ? `已排队 ${c.queued}` : off ? c.why : ready ? '点一下开工' : '料不齐，到了料再开工');
+  const status = (c.rec ? '推荐 · ' : '') + (c.queued ? `已排 ${c.queued}` : off ? c.why : ready ? '开工' : '料不齐');
   drawText(ctx, status, r.x + p, r.y + r.h - 14, { size: 12, color: c.queued || ready ? COLOR.accent : off ? COLOR.warn : COLOR.textDim, maxWidth: r.w - p * 2 }, ui.dpr);
 }
 
-function buildMenu(ui: Ui, cards: BuildCard[], br: Bridge, body: Rect, paint: boolean): number {
+function buildMenu(ui: Ui, cards: BuildCard[], crew: BuildCrew, br: Bridge, body: Rect, paint: boolean): number {
   const f = vflow({ x: 0, y: 4, w: body.w, h: 1e5 }, 10);
-  const lead = f.row(22);
-  if (paint) ui.label(lead, '点一张卡排进施工队列；缺的料标红，到了料再开工', { size: 13, color: COLOR.textDim, maxLines: 1 });
+  const lead = f.row(crew.ok ? 22 : 42);
+  if (paint) {
+    if (crew.ok) {
+      ui.label(lead, `工程队 · ${crew.leader} · ${crew.total}人`, { size: 13, color: COLOR.textDim, maxLines: 1 });
+    } else {
+      const bw = 64;
+      ui.label({ x: lead.x, y: lead.y + 2, w: lead.w - bw - 10, h: lead.h - 4 }, crew.why, {
+        size: 13,
+        color: COLOR.warn,
+        maxLines: 1,
+      });
+      if (crew.target !== null && ui.button('bm.crew', { x: lead.x + lead.w - bw, y: lead.y + 4, w: bw, h: 34 }, '组织', { kind: 'accent', size: 13 })) {
+        br.focus({ kind: 'org', id: crew.target });
+      }
+    }
+  }
+  f.space(4);
   for (let i = 0; i < cards.length; i += 2) {
     const [a, b] = f.pair(CARD_H);
     if (paint) {
@@ -349,7 +364,7 @@ function battleBody(ui: Ui, rep: ArmyLast, br: Bridge, body: Rect, paint: boolea
 
 /** 画抽屉。组织页与仓库页是整页面板（见 pages.ts），不从这里走 */
 export function drawSheet(ui: Ui, sheet: SheetModel, o: ShellOpts, br: Bridge): void {
-  if (sheet.kind === 'buildMenu') shell(ui, o, '建造', '房屋', (body, paint) => buildMenu(ui, sheet.cards, br, body, paint));
+  if (sheet.kind === 'buildMenu') shell(ui, o, '建造', '房屋', (body, paint) => buildMenu(ui, sheet.cards, sheet.crew, br, body, paint));
   else if (sheet.kind === 'building') {
     const sh = sheet.sheet;
     const at = sh.key.indexOf('#');

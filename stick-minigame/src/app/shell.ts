@@ -5,7 +5,7 @@
 
 import { armyView, dispatch, personById, runTrial, tabUnlocked, type Act, type Command, type Focus, type HandOut, type Result, type TabId } from '../core';
 import type { Platform } from '../platform/types';
-import { buildHud, buildMenu, buildingSheet, orgCards, warehouseRows } from '../view/hud';
+import { buildCrew, buildHud, buildMenu, buildingSheet, orgCards, warehouseRows } from '../view/hud';
 import { buildTownView } from '../view/townView';
 import { Game } from './game';
 import { Gestures, type GestureSink } from './gestures';
@@ -109,7 +109,8 @@ export class Shell {
         return r;
       },
       buildMenu: () => {
-        this.sheet = { kind: 'buildMenu', cards: buildMenu(this.parts.game.s) };
+        const s = this.parts.game.s;
+        this.sheet = { kind: 'buildMenu', cards: buildMenu(s), crew: buildCrew(s) };
       },
       help: () => {
         const r = this.parts.game.help();
@@ -229,7 +230,7 @@ export class Shell {
       const key = cur.sheet.key;
       this.sheet = { kind: 'building', sheet: buildingSheet(s, key) ?? { ...cur.sheet, note: '这座建筑已经不在了' } };
     } else if (cur.kind === 'buildMenu') {
-      this.sheet = { kind: 'buildMenu', cards: buildMenu(s, cur.prefer), prefer: cur.prefer };
+      this.sheet = { kind: 'buildMenu', cards: buildMenu(s, cur.prefer), crew: buildCrew(s), prefer: cur.prefer };
     } else if (cur.kind === 'org') {
       this.sheet = { kind: 'org', orgs: orgCards(s, cur.prefer), prefer: cur.prefer };
     } else if (cur.kind === 'warehouse') {
@@ -268,7 +269,7 @@ export class Shell {
     if (!f) return;
     if (f.kind === 'plot') {
       this.parts.scene.focusOn(`plot:${f.side}`);
-      this.sheet = { kind: 'buildMenu', cards: buildMenu(s) };
+      this.sheet = { kind: 'buildMenu', cards: buildMenu(s), crew: buildCrew(s) };
     } else if (f.kind === 'building') {
       this.openBuilding(`${f.b}#${f.idx}`);
     } else if (f.kind === 'org') {
@@ -280,7 +281,7 @@ export class Shell {
       this.sheet = { kind: 'org', orgs: orgCards(s, first), prefer: first };
     } else if (f.kind === 'build') {
       // 扩产：建造菜单里把该盖的那座排到第一张；不动镜头
-      this.sheet = { kind: 'buildMenu', cards: buildMenu(s, f.b), prefer: f.b };
+      this.sheet = { kind: 'buildMenu', cards: buildMenu(s, f.b), crew: buildCrew(s), prefer: f.b };
     } else {
       this.parts.scene.focusOn('hall#0');
     }

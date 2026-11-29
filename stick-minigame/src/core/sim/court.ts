@@ -84,7 +84,7 @@ const DEFS: readonly PetitionDef[] = [
       title: '游方匠人求收留',
       text: '一个会打铁也会做木工的匠人愿意留下，条件是给他一間作坊和一份口粮。',
       choices: [
-        { id: 'take', label: '留下他', hint: '多一个劳力，出点安置料', cost: { lumber: amt(s, 8), crop: amt(s, 6) }, pop: 1 },
+        { id: 'take', label: '留下他', hint: '多一个劳力，出点安置料', cost: { log: amt(s, 8), crop: amt(s, 6) }, pop: 1 },
         { id: 'gift', label: '送份盘缠', hint: '不留人，换他留下一把好刀', cost: { crop: amt(s, 4) }, gain: { sword: 1 } },
         { id: 'no', label: '让他走', hint: '不添人也不添料' },
       ],
@@ -118,8 +118,8 @@ const DEFS: readonly PetitionDef[] = [
       title: '旧窖里像是有货',
       text: '老人说后山有个塌了半边的旧窖，底下埋着早年存下的铁器。挖不挖？',
       choices: [
-        { id: 'dig', label: '整窖挖开', hint: '费一批木料，底下东西不少', cost: { lumber: amt(s, 18) }, gain: { iron_ore: amt(s, 45) } },
-        { id: 'probe', label: '先探一探', hint: '少费点料，拿多少算多少', cost: { lumber: amt(s, 6) }, gain: { iron_ore: amt(s, 12) } },
+        { id: 'dig', label: '整窖挖开', hint: '费一批木料，底下东西不少', cost: { log: amt(s, 18) }, gain: { iron_ore: amt(s, 45) } },
+        { id: 'probe', label: '先探一探', hint: '少费点料，拿多少算多少', cost: { log: amt(s, 6) }, gain: { iron_ore: amt(s, 12) } },
         { id: 'no', label: '不动', hint: '不费料也不冒险' },
       ],
     }),
@@ -130,8 +130,8 @@ const DEFS: readonly PetitionDef[] = [
       title: '要不要办一场集市',
       text: '几支商队想凑个集市，让城里热闹一天。办要搭棚备货，但来的人会在城里落脚。',
       choices: [
-        { id: 'hold', label: '办', hint: '出粮出板，添几个人口', cost: { crop: amt(s, 15), plank: amt(s, 5) }, pop: 4 },
-        { id: 'no', label: '不办', hint: '省下粮板，城里照旧' },
+        { id: 'hold', label: '办', hint: '出粮出木，添几个人口', cost: { crop: amt(s, 15), log: amt(s, 5) }, pop: 4 },
+        { id: 'no', label: '不办', hint: '省下粮木，城里照旧' },
       ],
     }),
   },
@@ -141,7 +141,7 @@ const DEFS: readonly PetitionDef[] = [
       title: '军械匠想接活',
       text: '一个军械匠说能把手头的铁料打成兵器，只要给他木料搭个架子。',
       choices: [
-        { id: 'hire', label: '给他料', hint: '出木板，换两把铁剑', cost: { plank: amt(s, 10) }, gain: { sword: 2 } },
+        { id: 'hire', label: '给他料', hint: '出木料与铁矿，换两把铁剑', cost: { log: amt(s, 10), iron_ore: amt(s, 4) }, gain: { sword: 2 } },
         { id: 'no', label: '不接', hint: '料留着' },
       ],
     }),

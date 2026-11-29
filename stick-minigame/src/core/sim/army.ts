@@ -62,6 +62,8 @@ export interface ArmyView {
   squads: SquadView[];
   total: number;
   armed: number;
+  /** 有盾的人：打寨堡/城镇前看这个，光有刀不够 */
+  shielded: number;
   injured: number;
   /** 累计打赢的场数 */
   wins: number;
@@ -160,6 +162,7 @@ export function armyView(s: GameState): ArmyView {
     squads: views,
     total: all.length,
     armed: all.filter(p => !!p.gear.weapon).length,
+    shielded: all.filter(p => p.gear.shield).length,
     injured: all.filter(p => p.injured > 0).length,
     wins: s.army.wins ?? 0,
     train: trainOrg ? { lv: trainOrg.trainLv, prog: trainOrg.trainProg } : null,

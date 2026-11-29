@@ -26,12 +26,6 @@ export const STEWARD_STAGE: Stage = {
     const cmd = new Staffer(RECOMMENDED_JOBS).step(s, 0);
     if (cmd && idle > 0) return { text: `派工 ${idle}`, progress: null, act: { kind: 'staff' }, blocked: '', focus: null };
     if (!cmd && idle > 0 && anySeatCommand(s)) return { text: `补岗 ${idle}`, progress: null, act: { kind: 'staffAny' }, blocked: '', focus: null };
-    // 案上有待决的事：先把玩家叫到总览页，别让城市一直替他把方向定了
-    const cv = courtView(s);
-    if (cv.cards.length) {
-      const p = cv.cards[0];
-      return { text: `待决·${p.title}`, progress: null, act: null, blocked: '', focus: { kind: 'tab', id: 'overview' } };
-    }
     const house = s.buildOrders.find(o => o.b === 'house' && o.kind === 'shell');
     if (house) return { text: '盖民居', progress: orderProgress(house), eta: orderEtaText(s, house, drift), act: null, blocked: '', focus: orderFocus(house) };
     // 一次只排一张单：长线管家不把施工队埋进几十张单里
@@ -100,6 +94,12 @@ export const STEWARD_STAGE: Stage = {
     if (open) {
       return { text: `接单·${open.wantName}×${open.need}`, progress: null, act: { kind: 'marketTake', id: open.id }, blocked: '', focus: { kind: 'hall' } };
     }
+    // 案上有待决的事：城市的活照转，但"下一步"把玩家叫到总览页拍板
+    const cv = courtView(s);
+    if (cv.cards.length) {
+      const p = cv.cards[0];
+      return { text: `待决·${p.title}`, progress: null, act: null, blocked: '', focus: { kind: 'tab', id: 'overview' } };
+    }
     // 接了的单还没凑齐：把备货进度摆出来，别让玩家以为城里没事干
     const prep = mv.rows.find(r => r.taken && !r.canDeliver);
     if (prep) {
@@ -117,8 +117,10 @@ export const STEWARD_STAGE: Stage = {
     const site = v.injured === 0
       ? v.sites.find(x => {
           if (!x.open || x.cleared) return false;
-          const need = Math.ceil(x.enemies * (x.form === 'fortress' || x.form === 'town' ? 1.25 : 1));
-          return v.armed >= need;
+          const hard = x.form === 'fortress' || x.form === 'town';
+          const need = Math.ceil(x.enemies * (hard ? 1.25 : 1));
+          // 打寨堡/城镇得有盾：只有刀没有盾的队伍，人数够了也别送去撞墙
+          return v.armed >= need && (!hard || v.shielded >= Math.ceil(need * 0.5));
         })
       : undefined;
     if (site && v.canTrial) {

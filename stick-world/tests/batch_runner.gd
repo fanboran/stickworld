@@ -187,6 +187,7 @@ func _ready() -> void:
 	_trace_path = OS.get_environment("SW_BATCH_TRACE")
 	_trace("batch start pid=%d" % OS.get_process_id())
 	_check_manifest()
+	_check_temp_scripts()
 	for path in UNIT_SCRIPTS:
 		await _run_one(path)
 	var secs: float = (Time.get_ticks_msec() - t0) / 1000.0
@@ -262,6 +263,34 @@ func _check_manifest() -> void:
 	print("[BATCH-CHECK] 清单自检：盘上 %d 个 .gd 套件 / 清单 %d 条，未登记 %d 个；.tscn 壳 %d 个，未豁免 %d 个" % [
 		found, UNIT_SCRIPTS.size(), unregistered.size(), found_tscn, stray_tscn.size()
 	])
+
+
+## 临时目录脚本自检：全局类表（`.godot/global_script_class_cache.cfg`）里不许有 `res://temp/` 下的脚本。
+## temp/ 被 git 忽略但 Godot 照扫——留在里面的正式脚本副本（对照用、备份用）带着同一个 class_name，
+## 会把正主顶掉：`Parse Error: Class "X" hides a global script class`，依赖它的套件成批报
+## 「Nonexistent function」；`git status` 看不见，排查极费时，所以批跑开头就点名。
+## 类表是上次 `--headless --import` 的产物；读不到（导出包 / 首跑未导入）只提示不判失败。
+func _check_temp_scripts() -> void:
+	var rel := "res://.godot/global_script_class_cache.cfg"
+	var f := FileAccess.open(rel, FileAccess.READ) if FileAccess.file_exists(rel) else null
+	if f == null:
+		print("[BATCH-NOTE] 读不到全局类表，跳过临时目录脚本自检")
+		return
+	var cls := ""
+	var hits: Array[String] = []
+	while not f.eof_reached():
+		var line := f.get_line()
+		var ci := line.find('"class": &"')
+		if ci >= 0:
+			cls = line.substr(ci + 11).get_slice('"', 0)
+			continue
+		var pi := line.find('"path": "res://temp/')
+		if pi >= 0:
+			hits.append("%s（class_name %s）" % [line.substr(pi + 9).get_slice('"', 0), cls])
+	f.close()
+	for h in hits:
+		_failed.append(h + "（临时目录的脚本进了全局类表，会与正式脚本抢类名——删掉这份副本，再 --headless --import 重建类表）")
+	print("[BATCH-CHECK] 临时目录脚本自检：全局类表里 res://temp/ 下的脚本 %d 个" % hits.size())
 
 
 func _run_one(path: String) -> void:

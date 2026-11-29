@@ -28,8 +28,8 @@
       "note": "报告 8 块 / 46 字（发行版口径）；实测含开发构建限定入口 7 块 / 65 字，«8+7 / 46+65» 与实测一致"
     },
     "settle_org_start": {
-      "blocks": 11,
-      "chars": 126,
+      "blocks": 10,
+      "chars": 124,
       "report": {
         "blocks": 55,
         "chars": 296
@@ -100,8 +100,8 @@
       "note": "报告 18 块 / 186 字；实测 16 块差 2（报告把两卡副标的括号句各算一块，面板渲染为同一 Label 的两行）"
     },
     "settle_build": {
-      "blocks": 161,
-      "chars": 813,
+      "blocks": 160,
+      "chars": 811,
       "report": {
         "blocks": 161,
         "chars": 815
@@ -109,8 +109,8 @@
       "note": "报告 161 块 / 815 字；实测与报告几乎逐块一致（差 2 字＝编号/计数随夹具），本页是 Label/Button 排成，自绘成分少"
     },
     "settle_cutaway": {
-      "blocks": 37,
-      "chars": 295,
+      "blocks": 36,
+      "chars": 293,
       "report": {
         "blocks": 53,
         "chars": 333
@@ -118,8 +118,8 @@
       "note": "报告 53 块 / 333 字；剖视图层标 / 设备名与料单为 settlement_draw 自绘，差额即自绘文字"
     },
     "settle_haul": {
-      "blocks": 132,
-      "chars": 589,
+      "blocks": 131,
+      "chars": 587,
       "report": {
         "blocks": 110,
         "chars": 596
@@ -127,8 +127,8 @@
       "note": "报告 110 块 / 596 字（live 截图）；本工装 demo t=0。t=0 零库存行与 「+0.0/时」逐控件全部计入（21+ 行为 0），故块数偏高、字数偏低"
     },
     "settle_intel": {
-      "blocks": 149,
-      "chars": 621,
+      "blocks": 148,
+      "chars": 619,
       "report": {
         "blocks": 131,
         "chars": 708
@@ -136,8 +136,8 @@
       "note": "报告 131 块 / 708 字（live 截图）；本工装 demo t=0：库存快照卡 21 行逐控件计入与呈报条数不同，块数偏高、字数偏低"
     },
     "settle_org_board": {
-      "blocks": 11,
-      "chars": 97,
+      "blocks": 10,
+      "chars": 95,
       "report": {
         "blocks": 127,
         "chars": 706
@@ -145,8 +145,8 @@
       "note": "报告 127 块 / 706 字；槽行 / 机构卡行 / 岗位职责短语全为 settlement_slot_row.gd 整行自绘，只有卡片题头与人名芯片是控件——差额全在自绘"
     },
     "settle_prod": {
-      "blocks": 17,
-      "chars": 170,
+      "blocks": 16,
+      "chars": 168,
       "report": {
         "blocks": 73,
         "chars": 419

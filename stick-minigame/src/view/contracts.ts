@@ -262,6 +262,8 @@ export interface BuildCard {
   side: Side | null;
   /** 施工队列里已经排了几座 */
   queued: number;
+  /** 队列里前面还排着几张单：新单要等这些先干完 */
+  ahead: number;
   /** 从停摆提示点进来时，这张卡是推荐先盖的 */
   rec: boolean;
 }
@@ -274,6 +276,8 @@ export interface BuildCrew {
   /** 木作/泥瓦/小工总人数 */
   total: number;
   why: string;
+  /** 队头施工单的短名（"锻造坊·门窗"）；没单为空串 */
+  head: string;
   /** 去组织页时优先打开哪支组织（工程队 → 生产局 → 聚落） */
   target: number | null;
 }

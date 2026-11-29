@@ -95,16 +95,22 @@ function buildCard(ui: Ui, c: BuildCard, r: Rect, br: Bridge): void {
     x += 30 + measure(ctx, num, 14, true) + 10;
   }
   if (c.cost.length > shown.length) drawText(ctx, '…', x, ly + 9, { size: 14, color: COLOR.textDim }, ui.dpr);
-  const status = (c.rec ? '推荐 · ' : '') + (c.queued ? `已排 ${c.queued}` : off ? c.why : ready ? '开工' : '料不齐');
-  drawText(ctx, status, r.x + p, r.y + r.h - 14, { size: 12, color: c.queued || ready ? COLOR.accent : off ? COLOR.warn : COLOR.textDim, maxWidth: r.w - p * 2 }, ui.dpr);
+  // 队列里前面还有单：新单要等；别让"料不齐"盖住真正的原因，点了会排、只是排在后面
+  const status = (c.rec ? '推荐 · ' : '') + (c.queued ? `已排 ${c.queued}` : off ? c.why : c.ahead ? `等队 ${c.ahead}` : ready ? '开工' : '料不齐');
+  drawText(ctx, status, r.x + p, r.y + r.h - 14, {
+    size: 12,
+    color: c.queued || (ready && !c.ahead) ? COLOR.accent : off ? COLOR.warn : COLOR.textDim,
+    maxWidth: r.w - p * 2,
+  }, ui.dpr);
 }
 
 function buildMenu(ui: Ui, cards: BuildCard[], crew: BuildCrew, br: Bridge, body: Rect, paint: boolean): number {
   const f = vflow({ x: 0, y: 4, w: body.w, h: 1e5 }, 10);
-  const lead = f.row(crew.ok ? 22 : 42);
+  const lead = f.row(crew.ok ? (crew.head ? 40 : 22) : 42);
   if (paint) {
     if (crew.ok) {
-      ui.label(lead, `工程队 · ${crew.leader} · ${crew.total}人`, { size: 13, color: COLOR.textDim, maxLines: 1 });
+      ui.label({ x: lead.x, y: lead.y + 1, w: lead.w, h: 18 }, `工程队 · ${crew.leader} · ${crew.total}人`, { size: 13, color: COLOR.textDim, maxLines: 1 });
+      if (crew.head) ui.label({ x: lead.x, y: lead.y + 20, w: lead.w, h: 16 }, `队头 ${crew.head}`, { size: 12, color: COLOR.textDim, maxLines: 1 });
     } else {
       const bw = 64;
       ui.label({ x: lead.x, y: lead.y + 2, w: lead.w - bw - 10, h: lead.h - 4 }, crew.why, {

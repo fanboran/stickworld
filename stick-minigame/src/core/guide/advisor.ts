@@ -356,10 +356,13 @@ export function tips(s: GameState): Tip[] {
   if ((['basic', 'mat', 'prod'] as const).some(c => catRoom(s, c) < 60) && !buildBlocked(s, 'shell', 'warehouse')) {
     out.push({ id: 'warehouse', cls: 'warn', text: '仓库快满', act: { kind: 'build', b: 'warehouse', side: pickSide(s) }, focus: null });
   }
-  for (const o of s.buildOrders) {
-    const p = o.phases.find(x => x.waiting && !x.finished);
-    if (!p) continue;
-    out.push({ id: `wait:${o.b}:${o.idx}:${o.item}`, cls: 'warn', text: `${BUILDINGS[o.b].name}等料`, act: null, focus: orderFocus(o) });
+  // "下一步"已经写着等料时，提示行不再逐单重复——一排同样的黄条只会把别的事挤没
+  if (step?.blocked !== '等料') {
+    for (const o of s.buildOrders) {
+      const p = o.phases.find(x => x.waiting && !x.finished);
+      if (!p) continue;
+      out.push({ id: `wait:${o.b}:${o.idx}:${o.item}`, cls: 'warn', text: `${BUILDINGS[o.b].name}等料`, act: null, focus: orderFocus(o) });
+    }
   }
   return out;
 }

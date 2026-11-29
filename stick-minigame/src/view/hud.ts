@@ -246,11 +246,13 @@ export function buildCrew(s: GameState): BuildCrew {
   const total = crews.carpenter.length + crews.roofer.length + crews.laborer.length;
   const leader = eng?.slots.master?.persons.map(pid => s.people[pid]?.name ?? '').find(Boolean) ?? '';
   const target = eng?.id ?? prod?.id ?? orgsOfTpl(s, 'hall')[0]?.id ?? null;
+  const first = s.buildOrders[0];
+  const head = first ? `${BUILDINGS[first.b].name}·${orderPhase(first)}` : '';
   let why = '';
   if (!eng) why = prod ? '工程队未立' : '先立生产局';
   else if (!leader) why = '缺大匠';
   else if (!total) why = '缺匠人';
-  return { ok: !!eng && !!leader && total > 0, leader, total, why, target };
+  return { ok: !!eng && !!leader && total > 0, leader, total, why, head, target };
 }
 
 /** 建造菜单：每种建筑一张卡——要什么料、库里有多少、盖好能干什么。
@@ -278,6 +280,8 @@ export function buildMenu(s: GameState, prefer?: BuildingId): BuildCard[] {
       owned: s.buildings[b].length,
       side,
       queued: s.buildOrders.filter(o => o.b === b).length,
+      // 自己没排单时，前面还有多少张单要等：菜单上写"等队 N"，别让人以为点了没反应
+      ahead: s.buildOrders.length,
       rec: b === prefer,
     };
   });

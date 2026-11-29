@@ -7,3 +7,6 @@
 [submodule "stick-world/config/strategic_map"]
 	path = stick-world/config/strategic_map
 	url = git@github.com:fanboran/stickworld-mapdata.git
+[submodule "stick-world/modules/hd2d/assets/tex/proto25d/composed"]
+	path = stick-world/modules/hd2d/assets/tex/proto25d/composed
+	url = git@github.com:fanboran/stickworld-carddata.git

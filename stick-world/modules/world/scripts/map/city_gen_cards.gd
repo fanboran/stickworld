@@ -31,7 +31,8 @@ const SIZE_CLASS := {
 	"alchemy": [3, 13.0, 22.0],
 	"town_hall": [4, 25.0, 60.0], "city_hall": [4, 25.0, 60.0], "academy": [4, 25.0, 60.0],
 	"library": [4, 25.0, 60.0], "barracks": [4, 25.0, 60.0], "market_hall": [4, 25.0, 60.0],
-	"cathedral": [4, 25.0, 60.0], "church": [4, 25.0, 60.0], "mint": [4, 25.0, 60.0],
+	"cathedral": [4, 25.0, 60.0], "chapel": [4, 25.0, 60.0], "church": [4, 25.0, 60.0],
+	"mint": [4, 25.0, 60.0],
 	"observatory": [4, 25.0, 60.0], "theatre": [4, 25.0, 60.0], "bathhouse": [4, 25.0, 60.0],
 	"governor_palace": [5, 60.0, 150.0], "imperial_palace": [5, 60.0, 150.0],
 	"arena": [5, 60.0, 150.0],
@@ -99,7 +100,7 @@ const MATERIAL_BY_DEF := {
 ## 功能族 → 分区（成街规则按分区定街区性质；背景排也按分区取池）
 const ZONE_OF := {
 	"core": ["council_hall", "town_hall", "city_hall", "governor_palace", "imperial_palace",
-		"guildhall"],
+		"guildhall", "chapel"],
 	"market": ["shop", "tavern", "bakery", "flower_shop", "market_hall", "theatre",
 		"bathhouse"],
 	"craft": ["smithy1", "smithy2", "smithy3", "smithy4", "alchemy", "mint"],
@@ -110,15 +111,32 @@ const ZONE_OF := {
 }
 
 
-## 卡名 → 管线功能族（去 `_wN`；店种立面变体 shop_books 等归 shop；壳体卡
+## 卡名 → 管线功能族（去 `_wN`；店种立面变体 shop_books 等归 shop；组合卡
+## shell_…_c_<配方>_… 的功能由配方名决定，见 combo_family；单块壳体卡
 ## shell_<材质>_f<层>_w<格>[_门脸] 的功能由开口决定，见 shell_family）
 static func family(card: String) -> String:
 	var base: String = card.rsplit("_w", true, 1)[0]
 	if base.begins_with("shop_"):
 		return "shop"
 	if base.begins_with("shell_"):
+		if card.contains("_c_"):
+			return combo_family(card)
 		return shell_family(card)
 	return base
+
+
+## 组合卡（`shell_<材质段>_c_<配方>_v<变体>_w<格>_<开口>`）的功能族由配方名决定：
+## 配方名取 `_c_` 之后到 `_v` 之前（town_hall 自带下划线，不能按下划线切）。
+## 铁匠铺沿用单块壳卡的材质定档（混材取底料）；客栈配方 inn 借驿站族 inn_post
+## （体量区间 / 物化映射 / 仓储语义都挂在它名下）；其余配方名就是族名。
+static func combo_family(card: String) -> String:
+	var recipe: String = card.get_slice("_c_", 1).split("_v", true, 1)[0]
+	if recipe == "smithy":
+		var mat: String = card.split("_")[1].split("-")[0]
+		return {"thatch": "smithy1", "wood": "smithy2", "stone": "smithy3"}.get(mat, "smithy4")
+	if recipe == "inn":
+		return "inn_post"
+	return recipe
 
 
 ## 壳体卡的功能族由开口决定：门+窗＝住屋（茅草是小宅 cottage，其余材质是民宅 house），

@@ -76,7 +76,7 @@ SIZE_BASELINE = {
     "modules/formation/ui/squad_card.gd": 633,
     "modules/fx/scripts/crystal_sparkles.gd": 519,
     "modules/hd2d/scripts/char_rig_3d.gd": 762,
-    "modules/hd2d/scripts/hd2d_world.gd": 912,
+    "modules/hd2d/scripts/hd2d_world.gd": 911,
     "modules/hd2d/scripts/placer/hd2d_street_placer.gd": 454,
     "modules/organization/api.gd": 419,
     "modules/organization/scripts/organization_manager.gd": 734,

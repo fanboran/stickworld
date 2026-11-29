@@ -60,7 +60,8 @@ Blender 离线端（tools/blender_buildings/）        Godot 运行时端
 - 卡落位按 `cards.json` 的 anchor（画面中心对应世界点）；道具/自然物按**卡底贴地**公式（否则卡底入地）。
 - 组合卡（卡名 `shell_<材质>_c_<配方>_v<变体>_w<格>_<开口>`，块组合装配器产物）条目在上述公共字段外另带
   `recipe`（配方名）/ `variant`（变体号）/ `blocks`（逐块摆放事实）/ `parts`（部件实做表）。
-- 元数据 JSON（cards/props/nature.json）**随包入库 tex/**，加载以 `res://…/tex/` 为准（预览模式才先找烘焙工作区 `temp/`）——新机器 clone 后不跑 Blender 也能玩。
+- **卡库目录按卡名分流**（随包镜像）：功能卡（卡名不含 `_c_`）住 `proto25d/cards/`，组合卡住 `proto25d/composed/`（独立 submodule，带自己的 `cards.json`）；烘焙工作区不分流（`temp/proto25d/cards/` 混放全量）。分流判据只在 `Hd2dAPI.card_rel_dir()` 判一次，贴图与清单都走它。
+- 元数据 JSON（cards/props/nature.json）**随包入库 tex/**，加载以 `res://…/tex/` 为准（预览模式才先找烘焙工作区 `temp/`）——新机器 clone 后不跑 Blender 也能玩。建筑卡清单读两份合并（`cards.json` + `composed/cards.json`，卡名去重先到先留，`Hd2dAPI.load_card_meta()`）；组合卡子模块没检出时只出功能卡，不报错、不出空楼。
 
 ### 2.2 摆街数据的三种来源（优先级从高到低）
 
@@ -70,7 +71,7 @@ Blender 离线端（tools/blender_buildings/）        Godot 运行时端
 - **布局 JSON（proto 开发链路）**：`export_city_layout.py` 导出 `hd2d_layouts/<名>.json`（def→卡映射、x 中心化、同排推挤），proto 直跑 `--layout=` 读取；游戏内不走 JSON。
 - **手摆常量（原型兜底，游戏内不触发）**：FRONT_ROW/PROPS/NATURE_SPOTS（出生村语义翻译），仅无布局时生效。
 - 消费映射：前排=plan row0；**背景三层**：bg1=plan row1（布局后排第一排，整排上台面同高基线）、bg2=plan row2（**纵深错层到第二层基线**——两排压同一层会让卡面在同深度互相穿插，错层后读作远近两层天际线）+ 其余缝补件、bg3 吸缝补洞把地平线遮死；末层（第三层）楼根=地平线基线，地面远端 far_z 取同一常量（同源对齐）；手摆主街无 plan 背景时 bg1 走主题段自由铺兜底。
-- **卡库资源检索链**：`Hd2dAPI.meta_json_paths()`——**默认随包镜像 `modules/hd2d/assets/tex/` 优先 → 烘焙工作区 `temp/`**；设环境变量 `STICK_BAKE_PREVIEW=1` 进入预览模式，两条反过来（烘完还没入库，先看效果）。元数据（3D 世界加载卡/道具/自然物、CityGen 布局生成的卡宽/道具占地）与贴图（`hd2d_world._tex_abs`、`hd2d_cards._card_image`）共用这一个开关、同一检索序（「谁优先」只在 `Hd2dAPI` 判，两条链都走它的 `load_meta` / 检索链）。各检出里 gitignored 的 `temp/` 常是旧的，所以不让它默认遮住镜像；默认模式下两份清单都在而内容不同会 `push_warning` 一次。断链（两份都缺）会让 CityGen 退回硬编码近似宽表并静默过滤掉未列名的卡（整族消失），改动时两侧必须同时校验。
+- **卡库资源检索链**：`Hd2dAPI.asset_paths(工作区相对路径, 镜像相对路径)`（元数据的两份同名文件用 `meta_json_paths(rel)`，即 `asset_paths(rel, rel)`）——**默认随包镜像 `modules/hd2d/assets/tex/` 优先 → 烘焙工作区 `temp/`**；设环境变量 `STICK_BAKE_PREVIEW=1` 进入预览模式，两条反过来（烘完还没入库，先看效果）。贴图两候选的镜像子目录按卡名分流（`card_rel_dir()`：组合卡 `proto25d/composed/`、功能卡 `proto25d/cards/`），工作区候选恒在 `temp/proto25d/cards/`（工作区不分流）。元数据（3D 世界加载卡/道具/自然物、CityGen 布局生成的卡宽/道具占地）与贴图（`hd2d_world._tex_abs`、`hd2d_cards._card_image`）共用这一个开关、同一检索序（「谁优先」只在 `Hd2dAPI` 判，两条链都走它的 `load_card_meta` / 检索链）。各检出里 gitignored 的 `temp/` 常是旧的，所以不让它默认遮住镜像；默认模式下两份清单都在而内容不同会 `push_warning` 一次。断链（两份都缺）会让 CityGen 退回硬编码近似宽表并静默过滤掉未列名的卡（整族消失），改动时两侧必须同时校验。
 
 ### 2.3 宿主（MapBase → Hd2dMapBase → Hd2dStreetMap）
 

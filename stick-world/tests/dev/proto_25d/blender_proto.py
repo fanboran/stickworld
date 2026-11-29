@@ -868,25 +868,38 @@ def report(built, cards):
             "cards": cards}
 
 
+def _read_cards_json(path):
+    """读一份 cards.json；读不出 / 不是数组返回 None（与「读到空数组」区分）。"""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, list):
+            return data
+    except Exception:
+        pass
+    return None
+
+
 def load_cards(path):
     """读旧 cards.json（缺失/损坏返回空列表，增量合并不因旧档异常而中断）。
 
-    找不到烘焙工作区旧档时回退随包镜像 `modules/hd2d/assets/tex/proto25d/cards.json`
-    ——壳体卡增量烘焙在干净 worktree（temp/ 为空）里也能保留旧功能卡条目。
+    找不到烘焙工作区旧档时回退随包镜像：功能卡 `proto25d/cards.json` + 组合卡
+    `proto25d/composed/cards.json` 两份按卡名合并（先到先留）——壳体卡增量烘焙在
+    干净 worktree（temp/ 为空）里也能保留旧功能卡与组合卡条目。
     """
-    candidates = [path]
-    mirror = os.path.join(REPO, "stick-world", "modules", "hd2d", "assets", "tex",
-                          "proto25d", "cards.json")
-    candidates.append(mirror)
-    for p in candidates:
-        try:
-            with open(p, encoding="utf-8") as f:
-                data = json.load(f)
-            if isinstance(data, list):
-                return data
-        except Exception:
-            continue
-    return []
+    data = _read_cards_json(path)
+    if data is not None:
+        return data
+    mirror_dir = os.path.join(REPO, "stick-world", "modules", "hd2d", "assets", "tex", "proto25d")
+    out, seen = [], set()
+    for rel in ("cards.json", os.path.join("composed", "cards.json")):
+        for c in _read_cards_json(os.path.join(mirror_dir, rel)) or []:
+            k = c.get("card")
+            if k is None or k in seen:
+                continue
+            out.append(c)
+            seen.add(k)
+    return out
 
 
 def merge_cards(new_cards):

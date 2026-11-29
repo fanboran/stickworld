@@ -138,7 +138,7 @@
 
 ### 建筑组合卡图 submodule（stickworld-carddata）
 
-- `stick-world/modules/hd2d/assets/tex/proto25d/composed` 是独立 git 仓库的 submodule（`git@github.com:fanboran/stickworld-carddata.git`）：块组合出来的建筑卡（三通道 PNG）、其 `.import` 与组合卡清单 `cards.json`。主仓只记录指针 commit；这些文件的改动**属于 submodule 仓库**——在 submodule 内提交，主仓收线时同步 bump 指针，两仓都要提交，只动一边会丢改动。功能卡仍在主仓的 `proto25d/cards/`。
+- `stick-world/modules/hd2d/assets/tex/proto25d/composed` 是独立 git 仓库的 submodule（`git@github.com:fanboran/stickworld-carddata.git`）：块组合出来的建筑卡（三通道 PNG）、其 `.import` 与组合卡清单 `cards.json`。主仓只记录指针 commit；这些文件的改动**属于 submodule 仓库**——在 submodule 内提交，主仓收线时同步 bump 指针，两仓都要提交，只动一边会丢改动。功能卡仍在主仓的 `proto25d/cards/`。重烘后经 `tools/dev/sync_baked_cards.py` 同步进 `composed/`（按卡名含 `_c_` 分流），在 submodule 内提交，再在主仓 bump 指针。
 - 新 worktree 首次使用前初始化：`git submodule update --init -- stick-world/modules/hd2d/assets/tex/proto25d/composed`；本地免网络拉取的做法同战略图 submodule（先把 url 指到主工作区已有检出，单次放行 file 协议）。没初始化时卡库里只有功能卡，城市与街景照常出图——读卡库的测试须在两种状态下都绿。
 
 ### 核心模块 (`core/`) 结构

@@ -3,8 +3,8 @@ extends RefCounted
 ##
 ## 职责：卡（建筑/道具/自然物通用底层）的呈现——quad 装配与卡底贴地落位数学
 ## （base_cut / bottom_pad 透明留白扫描）、卡材质生成（日/夜/glow/伪法线参数）、
-## 前排接地影 blob、画面宽查询（_cw）。卡库元数据字典（_cards/_props/_nature）
-## 与贴图解析（_tex_abs 系）留在门面（多组件共享的词汇与加载出口）。
+## 前排接地影 blob、画面宽查询（_cw）、建筑卡清单的两份合并与缺档提示（load_card_meta）。
+## 卡库元数据字典（_cards/_props/_nature）与贴图解析（_tex_abs 系）留在门面（多组件共享的词汇与加载出口）。
 ##
 ## 约定：w = 宿主门面（hd2d_world）回引，_ready 时注入；组件间经 w 互访成员属
 ## 模块内部自由域，模块对外契约仍只有 modules/hd2d/api.gd 的 duck 面。
@@ -120,17 +120,44 @@ func _spawn_building_shadow(card: String, x: float, mi: MeshInstance3D) -> void:
 	w._shadow_root.add_child(sh)
 
 
+## 一张卡的贴图候选目录：工作区（恒 `temp/proto25d/cards/`——烘焙工作区不分流，功能卡与组合卡
+## 混放）与随包镜像（按卡名分流：组合卡 `proto25d/composed/`、功能卡 `proto25d/cards/`，
+## 判据在 Hd2dAPI.card_rel_dir）。检索序由 Hd2dAPI.asset_paths 定（默认镜像优先、预览模式反过来）；
+## 这里只按形状拆成两个目录串，好给日版 / glow / 夜版三张图各拼卡名与通道后缀。
+func _card_tex_dirs(card: String) -> Dictionary:
+	var out: Dictionary = {"ws": "", "mirror": ""}
+	for p: String in Hd2dAPI.asset_paths(w.CARD_DIR, Hd2dAPI.card_rel_dir(card)):
+		if p.begins_with("res://"):
+			out["mirror"] = p
+		else:
+			out["ws"] = p
+	return out
+
+
+## 建筑卡清单：功能卡清单 + 组合卡清单合并（Hd2dAPI.load_card_meta，卡名去重先到先留）。
+## 组合卡子模块没检出时只剩功能卡、不报错；一个文件都没有才补一句缺元数据
+## （有文件但读不出的，解析报错已由 load_meta 打过）。
+func load_card_meta() -> Array:
+	var arr: Array = Hd2dAPI.load_card_meta()
+	var paths := Hd2dAPI.meta_json_paths(w.CARDS_JSON)
+	if arr.is_empty() and not FileAccess.file_exists(paths[0]) and not FileAccess.file_exists(paths[1]):
+		push_warning("[hd2d] 缺卡元数据（先跑对应烘焙脚本）: " + w.CARDS_JSON)
+	return arr
+
+
 func _card_material(card: String) -> ShaderMaterial:
 	var meta: Dictionary = w._cards.get(card, {})
-	var base: String = w._temp + w.CARD_DIR
-	var alb: Texture2D = w._tex_abs(base + card + ".png")
-	var glo: Texture2D = w._tex_abs(base + card + "_glow.png")
+	var dirs := _card_tex_dirs(card)
+	var base: String = str(dirs["ws"])
+	var mirror: String = str(dirs["mirror"])
+	var alb: Texture2D = w._tex_abs(base + card + ".png", mirror + card + ".png")
+	var glo: Texture2D = w._tex_abs(base + card + "_glow.png", mirror + card + "_glow.png")
 	if alb == null:
 		push_warning("[hd2d] 卡贴图缺失（跳过）: %s → %s" % [card, base + card + ".png"])
 		return null
 	# 夜版卡（Blender 月夜灯位烘的 <卡>_night.png）：缺失回退日版不报错——
 	# 未重烘卡库的机器上夜间档安全退化为"日版卡+场景光压暗"的旧行为
-	var ngt: Texture2D = w._tex_abs_soft(base + card + "_night.png")
+	var ngt: Texture2D = w._tex_abs_soft(base + card + "_night.png", mirror + card + "_night.png")
 	if ngt == null:
 		ngt = alb
 	var m := ShaderMaterial.new()
@@ -235,11 +262,13 @@ func _card_base_cut(card: String) -> float:
 
 
 ## 建筑卡 albedo 图：检索序同贴图（默认 工程 tex/ 副本 → 烘焙工作区；预览模式反过来）；都不在返回 null。
+## 两个候选的镜像那份按卡名分流（组合卡 composed/）——调 Hd2dAPI.asset_paths 拿齐。
 ## 工程内那份取**已导入的贴图**（`load` + `get_image`）：导出包里只有导入产物、没有源 PNG，直接读源文件会拿不到图，
 ## base_cut 退成 0、楼脚悬空。只有烘焙工作区（不在 res:// 里）才直接读图片文件；无头渲染下贴图取不出图，
 ## 也退回直接读文件。
 func _card_image(card: String) -> Image:
-	for p: String in Hd2dAPI.meta_json_paths(w.CARD_DIR + card + ".png"):
+	var ws_rel: String = w.CARD_DIR + card + ".png"
+	for p: String in Hd2dAPI.asset_paths(ws_rel, Hd2dAPI.card_rel_dir(card) + card + ".png"):
 		if p.begins_with("res://"):
 			var tex := load(p) as Texture2D
 			if tex != null:

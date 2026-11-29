@@ -204,3 +204,16 @@
 - 图（原尺寸 1920×1080）：聚落题头 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\shots_ut0\settle\01_org.png`；班组卡组建态 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\shots_squadcard\squad_card_forming.png`；对话面板 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\npc_dialogue\01_smith_default.png`；组织管理弹窗（自主档） `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\shots_ut0\orgpanel\orgpanel_02_leaderless_detail.png`；战斗面板小队段 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\shots_squadcard\squad_card_full.png`（底部选中栏放大核对「先锋班 (5人, 排长:战士)」）。
 - 与任务书不一致：无——五处文案前提均与代码相符；聚落面板断言只走题头 `Header.build`（整面板需完整经济 API，非本用例范围），构造的是真题头 + 真 `SettlementState`。
 - 没做的：组织面板树行 / 详情 / 补位候选 / 插入统辖下拉仍出 `▲#<id>`（审计 C1 ×6，任务清单只点了指挥链板与自主档）；战斗面板小队段括号内的人数与排长按任务书未动。
+
+## UT-0c 回执（2026-11-29）
+
+- 提交：`cebc5e14` fix(ui)（5 个组织 UI 生产文件 + 4 个既有集成套件断言 + `tests/unit/test_ui_text_leaks.gd` + `docs/技术/UI/组织界面与AI状态接线.md`）；本回执 docs(交接)。工位 `.temp/org-civic`（分支 `agent/org-civic`，未并 main / 未 push）。
+- 改动（`▲#<单位内部 id>` → `▲`，单位无取名接口）：组织树行（`org_panel_vitals.compose_node_text`）、树悬停指挥官与补位候选序（`compose_node_tooltip`）、详情「指挥官：」（`org_panel_detail._render_org_detail`）、详情补位候选序（`_render_org_vitals`，`1. ▲`）、插入统辖指挥官下拉（`_render_insert_flow`，`1. ▲`，取值仍走 item metadata）；同面板的成员行 `成员 #<id>` → `▲成员` / `成员`、任命通知 `已任命 ▲ 为指挥官`。越出审计六处、同口径清掉组织模块其余内部 id：`org_report_narrator` 补位 toast（`排长 ▲ 自动接任`）与 `strategic_overview_panel` 的托盘芯片 / 拖动提示 / 调动通知 / 任命时间线 / 阵亡接任文案 / 行悬停（均为 `▲`）。
+- 新断言先红（实现改动暂存后跑）：`=== 测试汇总: 6 / 7 通过（断言 28 次）===`，组织面板用例 6 条 `assert_false 失败`（可见文字含 `▲#` / 含 `130593851586`，悬停含 `▲#` / 含 id，下拉含 `▲#` / 含 id）。
+- 改后绿：`=== 测试汇总: 7 / 7 通过（断言 28 次）===`。
+- 变异红：把树行 `text += " ▲"` 改回 `text += " ▲#%s" % cmd` → `=== 测试汇总: 6 / 7 通过（断言 28 次）===`，FAIL「组织面板可见文字不得出「▲#」」；改回 → `7 / 7` 绿。
+- 相关套件（全部 `SCRIPT ERROR: 0`）：`test_org_panel` 12/12（42 断言）、`test_org_panel_badges` 13/13（66）、`test_org_report_narrator` 6/6（18）、`test_org_e2e` 8/8（82，退出码 139）、`test_org_command_chain` 8/8（53，退出码 139）——两个 139 均为 Godot 退出期段错误，末尾汇总行为准。
+- 行数棘轮：`python tools/file_size_ratchet.py` `[PASS]`（无未入册超线，在册未超基线）。
+- 图（原尺寸 1920×1080，`bash tools/dev/shot.sh res://tests/dev/ui_orgpanel_shots.tscn`，`user://shots` 产物拷入工位）：树行 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\shots_ut0c\orgpanel\orgpanel_01_tree.png`；空缺详情 + 补位候选 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\shots_ut0c\orgpanel\orgpanel_02_leaderless_detail.png`；补位 toast `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\shots_ut0c\orgpanel\orgpanel_03_toasts.png`。核对：树行只剩 `▲`、候选只剩 `1. ▲`、toast 为 `排长 ▲ 自动接任`，全屏无 `▲#` 与单位数字 id。
+- 与任务书不一致：①任务书只点名组织管理弹窗六处，实际同口径扩到组织模块内其余 `▲#`（toast 与战略总览）；②插入统辖下拉项显示 `序号. ▲`（若只显示裸 `▲` 各项无法区分，序号不是内部 id）；③成员行原 `成员 #<id>` 不在审计 C1 计数内，但同为弹窗内单位内部 id，一并清掉；④`ui_orgpanel_shots.tscn` 不解析 `--out`，图先落 `user://shots` 再拷贝到工位 `shots_ut0c/`。
+- 没做的：组织行悬停里的 `组织 <org_id>`（`strategic_overview_panel._make_timeline_row`）是组织 id 而非单位 id，不在本任务口径内，保留。

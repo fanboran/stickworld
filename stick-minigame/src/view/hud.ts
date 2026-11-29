@@ -39,6 +39,7 @@ const TABS: { id: TabId; name: string; why: string }[] = [
   { id: 'warehouse', name: '仓库', why: '运输岗空岗' },
   { id: 'army', name: '军备', why: '军事岗空岗' },
   { id: 'map', name: '地图', why: '军事岗空岗' },
+  // 总览不上底部页签：它是顶栏图标（设计文档「总览走顶栏」），这里保留模型供顶栏门控与角标
   { id: 'overview', name: '总览', why: '情报岗空岗' },
 ];
 
@@ -146,7 +147,7 @@ export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
   const warnTips = tips(s).filter(t => t.cls === 'warn').length;
   const tabs: TabChip[] = TABS.map(t => {
     const unlocked = tabUnlocked(s, t.id);
-    return { id: t.id, name: t.name, unlocked, why: unlocked ? '' : t.why, badge: t.id === 'town' && warnTips ? warnTips : 0 };
+    return { id: t.id, name: t.name, unlocked, why: unlocked ? '' : t.why, badge: t.id === 'overview' && warnTips ? warnTips : 0 };
   });
   return {
     resources: resources.map(c => ({ ...c, icon: ITEMS[c.id].icon, src: ITEMS[c.id].src })),

@@ -71,6 +71,9 @@ describe('界面适配器', () => {
     expect(ui.rectOf('hud.build')).not.toBeNull();
     expect(ui.rectOf('hud.speed')).not.toBeNull();
     expect(ui.rectOf('tabs.0')).not.toBeNull();
+    // 底部六页签（城镇/组织/人员/仓库/军备/地图）；总览走顶栏图标
+    expect(ui.ids().filter(id => /^tabs\.\d+$/.test(id)).length).toBe(6);
+    expect(ui.rectOf('hud.overview')).not.toBeNull();
     // 中间的街景归场景：手指落在那儿是拖动，不是点界面
     expect(ui.hitTest(SCENE_POINT.x, SCENE_POINT.y)).toBe(false);
     expect(ui.hitTest(20, 30)).toBe(true);
@@ -137,7 +140,7 @@ describe('界面适配器', () => {
 
   it('页签：仓库页点得开；空岗的页签点了给短因、页不换，并把人带到市政厅', () => {
     const { shell, ui, tap, frame, hall } = setup();
-    // 页序：城镇/组织/人员/仓库/军备/地图/总览
+    // 页序：城镇/组织/人员/仓库/军备/地图；总览走顶栏
     expect(tap('tabs.3')).toBe(true);
     expect(shell.tab).toBe('warehouse');
     expect(shell.sheet?.kind).toBe('warehouse');
@@ -148,7 +151,7 @@ describe('界面适配器', () => {
     // 总览归情报岗管：把情报岗的人撤掉，这一页才锁
     hall().slots.intel.persons.length = 0;
     frame(SETTLE);
-    expect(tap('tabs.6')).toBe(true);
+    expect(tap('hud.overview')).toBe(true);
     expect(shell.tab).toBe('warehouse');
     expect(ui.ui.toastText()).toContain('情报岗空岗');
     // 锁着的页不只弹一句：市政厅的面板已经摆出来，那排槽就是补人的地方

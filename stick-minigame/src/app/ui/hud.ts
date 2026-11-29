@@ -7,7 +7,6 @@ import { COLOR } from '@/render/tokens';
 import { rgba } from '@/render/sketch';
 import type { Ui } from '@/ui/core/ui';
 import { Rect, centerX, centerY, inset } from '@/ui/core/types';
-import { drawIcon } from '@/ui/draw/icons';
 import { drawText, measure } from '@/ui/draw/text';
 import { KIT, hitRect } from '@/ui/draw/theme';
 import { sketchBox } from '@/ui/draw/sketch';
@@ -17,6 +16,7 @@ import type { HudModel } from '@/view/contracts';
 import type { Bridge } from '../shell';
 import { TAB_ICON } from './icons';
 import type { UiState } from './state';
+import { topBar } from './topBar';
 
 export const GAP = 8;
 /** 镜头提示亮多久（游戏时）：够新玩家读完并试着拖一下 */
@@ -33,103 +33,6 @@ export const focusOf = (key: string): Focus | null => {
   const at = key.indexOf('#');
   return at > 0 ? { kind: 'building', b: key.slice(0, at) as BuildingId, idx: Number(key.slice(at + 1)) } : null;
 };
-
-interface Cell {
-  id: string;
-  icon: string;
-  main: string;
-  /** 这一格的库存整数（进账跳字用；人口格为 0） */
-  amount: number;
-  /** 图标右上角的角标（待业人数）；0＝不画 */
-  badge: number;
-  sub: string;
-  tone: string;
-  hint: string;
-}
-
-/** 顶部资源条：人口与原料（存量＋每时流速的小字），右端是设置。倍速不在这儿——它在右下角建造钮上方。
-    人口格最先占位、永不丢；放不下的资源格从最后一种起不画（仓库页里全有） */
-function topBar(ui: Ui, m: HudModel, st: UiState): void {
-  const r: Rect = { x: ui.safe.x, y: ui.safe.y, w: ui.safe.w, h: KIT.topBar };
-  ui.panel(r, { tone: 'light' });
-  const ctx = ui.ctx;
-  const cy = centerY(r);
-  if (ui.iconButton('hud.gear', { x: r.x + r.w - 46, y: cy - 22, w: 44, h: 44 }, '齿轮', { size: 0.56, hint: '设置、里程碑图章、重新开局' })) {
-    st.settings = true;
-  }
-  const flow = (v: number): string => (Math.abs(v) < 0.05 ? '收支持平' : `每时${v > 0 ? '进' : '出'} ${Math.abs(v).toFixed(1)}`);
-  const mk = (unit: boolean): Cell[] => [
-    {
-      id: 'pop',
-      icon: '人口',
-      main: `${m.pop.now}/${m.pop.cap}`,
-      amount: 0,
-      // 有空岗位才亮红灯：点了就能派。岗位都满时闲着几个人是常事，亮红灯却不给杆，玩家只会学会无视它
-      badge: m.canStaff ? m.pop.idle : 0,
-      sub: m.pop.idle ? `${m.pop.idle} 闲` : '都有活',
-      tone: m.canStaff ? COLOR.warn : COLOR.textDim,
-      hint: `人口：城里的人／床位，现在 ${m.pop.now} 人、${m.pop.cap} 个床位。${
-        m.pop.idle ? (m.canStaff ? `${m.pop.idle} 闲 · 点一下派工` : `${m.pop.idle} 闲 · 岗位满`) : ''
-      }有空床位才有移民来投。`,
-    },
-    ...m.resources.map(c => ({
-      id: `res.${c.id}`,
-      icon: c.icon,
-      main: `${Math.floor(c.amount)}${c.full && c.cap !== null ? `/${c.cap}` : ''}`,
-      amount: c.amount,
-      badge: 0,
-      sub: Math.abs(c.rate) < 0.05 ? '持平' : `${c.rate > 0 ? '+' : ''}${c.rate.toFixed(1)}${unit ? '/时' : ''}`,
-      tone: c.full ? COLOR.warn : c.rate > 0.05 ? COLOR.success : c.rate < -0.05 ? COLOR.danger : COLOR.textDim,
-      hint: `${c.name}：${c.src}。现存 ${Math.floor(c.amount)}${c.cap !== null ? `，堆放到 ${c.cap} 为止` : ''}，${flow(c.rate)}。${
-        c.full ? '已经堆满——产线会停下，再盖一座仓库。' : ''
-      }`,
-    })),
-  ];
-  const left = r.x + 8;
-  const room = r.x + r.w - 46 - 6 - left;
-  const gap = 6;
-  let icon = 20;
-  let size = 16;
-  let cells = mk(true);
-  const width = (c: Cell): number => icon + 5 + Math.max(measure(ctx, c.main, size, true), measure(ctx, c.sub, 11)) + 7;
-  const total = (): number => cells.reduce((a, c) => a + width(c), 0) + gap * (cells.length - 1);
-  if (total() > room) cells = mk(false);
-  if (total() > room) {
-    icon = 18;
-    size = 15;
-  }
-  // 还是放不下：从最后一种原料起不画（人口排第一，永远不会被挤掉）
-  while (cells.length > 2 && total() > room) cells.pop();
-  let x = left;
-  for (const c of cells) {
-    const w = width(c);
-    const box: Rect = { x, y: cy - icon / 2, w: icon, h: icon };
-    drawIcon(ctx, c.icon, box, ui.seedOf(c.id));
-    drawText(ctx, c.main, x + icon + 5, cy - 8, { size, color: COLOR.text, bold: true, maxWidth: w - icon - 7 }, ui.dpr);
-    const id = c.id.startsWith('res.') ? c.id.slice(4) : '';
-    const pop = id ? st.resPop[id] : undefined;
-    const age = pop ? (ui.time - pop.at) / 0.9 : 2;
-    if (pop && age < 1) {
-      ctx.globalAlpha = 1 - age;
-      drawText(ctx, `+${pop.n}`, x + icon + 5, cy + 10 - age * 4, { size: 12, color: COLOR.success, bold: true, maxWidth: w - icon - 7 }, ui.dpr);
-      ctx.globalAlpha = 1;
-    } else {
-      drawText(ctx, c.sub, x + icon + 5, cy + 10, { size: 11, color: c.tone, maxWidth: w - icon - 7 }, ui.dpr);
-    }
-    if (c.badge > 0) ui.badge(box, c.badge);
-    const anchor: Rect = { x, y: r.y, w, h: r.h };
-    ui.hit(c.id, hitRect({ x, y: r.y + 2, w, h: r.h - 4 }), { hint: c.hint, onTap: () => ui.toggleBubble(c.id, c.hint, anchor) });
-    // 顶上进账跳字：整数涨了就飘一个 +N（盖房子/买料跌了只更新底账，不飘负字）
-    if (c.id.startsWith('res.')) {
-      const id = c.id.slice(4);
-      const now = Math.floor(c.amount);
-      const prev = st.resWas[id];
-      if (prev !== undefined && now > prev) st.resPop[id] = { n: now - prev, at: ui.time };
-      st.resWas[id] = now;
-    }
-    x += w + gap;
-  }
-}
 
 /** 倍速：钉在右下角、建造钮上方的深色胶囊。加速期间变琥珀、数字翻倍——一眼看得出"现在是加倍在跑" */
 function speedPill(ui: Ui, m: HudModel, br: Bridge, bottom: number): void {
@@ -357,19 +260,22 @@ function bottomBar(ui: Ui, m: HudModel, br: Bridge, tab: TabId): void {
     }
     if (m.queue && m.queue.queued > 0) ui.badge(inset(b, 6), m.queue.queued + 1);
   }
-  const cur = Math.max(0, m.tabs.findIndex(t => t.id === tab));
+  // 总览走顶栏，不占底部：底部只留六页签
+  const tabs = m.tabs.filter(t => t.id !== 'overview');
+  // 总览页时底部没有对应格：传 -1，让底部不误亮"城镇"
+  const cur = tabs.findIndex(t => t.id === tab);
   const next = ui.tabBar(
     'tabs',
     r,
-    m.tabs.map(t => ({ label: t.name, icon: TAB_ICON[t.id], locked: !t.unlocked, reason: t.why || '还没解锁', badge: t.badge || undefined })),
+    tabs.map(t => ({ label: t.name, icon: TAB_ICON[t.id], locked: !t.unlocked, reason: t.why || '还没解锁', badge: t.badge || undefined })),
     cur,
   );
-  const chosen = m.tabs[next];
+  const chosen = tabs[next];
   if (chosen && chosen.id !== tab && chosen.unlocked) br.tab(chosen.id);
   // 锁着的页签在控件库里只弹自己那句原因，不走桥。这里在同一格再登记一层同名命中：
   // 点它仍不换页，但由外壳的 openTab 给短提示、并把玩家带到市政厅对应空槽去派人
-  const cw = r.w / Math.max(1, m.tabs.length);
-  m.tabs.forEach((t, i) => {
+  const cw = r.w / Math.max(1, tabs.length);
+  tabs.forEach((t, i) => {
     if (t.unlocked) return;
     ui.hit(`tabs.${i}`, { x: r.x + cw * i, y: r.y, w: cw, h: r.h }, {
       hint: t.why ? `${t.name}页还没开：${t.why}——派人到市政厅对应岗位就能开` : undefined,
@@ -386,7 +292,7 @@ export interface HudOut {
 /** 画全部常驻件。返回中间那块可用区（管理页画在这里） */
 /** covered＝有抽屉盖在上面：施工浮条不画——抽屉里的卡片写着同样的进度，隔着半透明面板浮上来只会打架 */
 export function drawHud(ui: Ui, m: HudModel, tab: TabId, st: UiState, br: Bridge, covered = false): HudOut {
-  topBar(ui, m, st);
+  topBar(ui, m, st, br, tab);
   const y1 = ui.safe.y + KIT.topBar + GAP;
   const y2 = nextStep(ui, m, st, br, y1);
   const y3 = tipRow(ui, m, br, y2 + GAP);

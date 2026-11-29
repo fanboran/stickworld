@@ -1710,3 +1710,254 @@ def mot_foxtail():
             d = (radial * 0.86 + axis * 0.50).normalized()
             ob = _cone(0.048, 0.19, tuple(p + d * 0.06), verts=4, pid=8)
             ob.rotation_euler = d.to_track_quat('Z', 'Y').to_euler()
+
+
+# ══ 批次 6：弹弓 / 星章 / 木锯 / 试管架 / 路牌 / 锚 / 锥形瓶 ═════════════════
+# 平板件先按正视图画轮廓（XY 平面、+Z 朝镜头），再整组 _rot_to_cam 转到镜头
+# 前；立件直接按世界 Z 向上摆。相接件一律互相嵌入：不留缝、不留悬空件。
+
+
+def _extrude_xy(pts, z0, z1, pid=3, bev=0.0, smooth=False):
+    """XY 平面多边形沿 Z 挤出成板（正面朝 +Z）：锯条锯齿/箭头路牌/锚爪这类
+    「先画正视图轮廓、再转到镜头前」的平板件用它。"""
+    vs = [(x, y, z) for z in (z0, z1) for (x, y) in pts]
+    n = len(pts)
+    fs = [tuple(range(n - 1, -1, -1)), tuple(range(n, 2 * n))]
+    for i in range(n):
+        j = (i + 1) % n
+        fs.append((i, j, n + j, n + i))
+    return polymesh(vs, fs, pid=pid, smooth=smooth, bev=bev)
+
+
+def _ring_extrude_xy(outer, inner, z0, z1, pid=3, bev=0.0):
+    """两条等点数闭合轮廓（外/内）沿 Z 挤出成环形板：锯柄的握孔用（孔是真
+    几何通孔，不是深色贴片）。"""
+    n = len(outer)
+    vs = ([(x, y, z0) for (x, y) in outer] + [(x, y, z0) for (x, y) in inner]
+          + [(x, y, z1) for (x, y) in outer] + [(x, y, z1) for (x, y) in inner])
+    fs = []
+    for i in range(n):
+        j = (i + 1) % n
+        fs.append((i, j, n + j, n + i))                          # 底面环带
+        fs.append((2 * n + i, 3 * n + i, 3 * n + j, 2 * n + j))  # 前面环带
+        fs.append((i, 2 * n + i, 2 * n + j, j))                  # 外壁
+        fs.append((n + i, n + j, 3 * n + j, 3 * n + i))          # 内壁
+    return polymesh(vs, fs, pid=pid, smooth=False, bev=bev)
+
+
+@motif("slingshot", "弹弓", az=28, el=20)
+def mot_slingshot():
+    # 手用弹弓：Y 形木叉（粗握柄 + 两根外张弯叉）+ 叉间绷着的两条红皮筋和皮兜
+    import mathutils
+    objs = []
+    # 握柄：下端收细的圆木柄，顶上与叉根相接
+    prof = [(0.00, -0.96), (0.08, -0.94), (0.115, -0.80), (0.135, -0.55),
+            (0.135, -0.30), (0.14, -0.10), (0.00, -0.08)]
+    objs.append(_revolve(prof, 32, pid=3, smooth=True))
+    # 叉根：握柄顶上的一团，把柄与两根弯叉连成一体
+    objs.append(blob(0.168, (0, 0, -0.06), 3, sx=1.06, sy=0.86, sz=0.95))
+    # 两根弯叉：根部埋进柄内，向外上方弯到叉尖
+    for sx in (-1, 1):
+        pts = [(-sx * 0.02, 0, -0.22), (sx * 0.11, 0, 0.04),
+               (sx * 0.27, 0, 0.28), (sx * 0.41, 0, 0.50),
+               (sx * 0.47, 0, 0.70)]
+        objs.append(tube(pts, radius=0.098, pid=3, chaikin=2, closed=False))
+        # 叉尖圆头：皮筋挂在它前面
+        objs.append(blob(0.105, (sx * 0.47, 0, 0.71), 3))
+    # 握把皮缠：下段一道深色皮箍（内缘勒进木柄）
+    objs.append(cyl(0.152, 0.24, (0, 0, -0.58), bev=0.03, pid=7))
+    # 皮筋：叉尖前侧 → 皮兜两角，红线绷紧、中段略垂
+    for sx in (-1, 1):
+        objs.append(tube([(sx * 0.46, -0.04, 0.64), (sx * 0.35, -0.20, 0.44),
+                          (sx * 0.165, -0.28, 0.24)], radius=0.040, pid=4,
+                         chaikin=2))
+    # 皮兜：叉间下部的横长皮片（正对镜头，两端圆圆收边），中间一道深色夹缝
+    objs.append(box((0.44, 0.10, 0.26), (0, -0.35, 0.15),
+                    rot=(0, 0, math.radians(28)), bev=0.082, bev_seg=4, pid=4))
+    objs.append(box((0.32, 0.045, 0.05), (0.02, -0.404, 0.15),
+                    rot=(0, 0, math.radians(28)), bev=0.012, pid=7))
+    # 整组轻倾：叉口朝镜头、柄略斜
+    R = (mathutils.Matrix.Rotation(math.radians(-9), 3, 'Y')
+         @ mathutils.Matrix.Rotation(math.radians(4), 3, 'Z'))
+    _place(objs, (0, 0, 0.02), R)
+
+
+@motif("star_badge", "星章", az=26, el=18)
+def mot_star_badge():
+    # 五角星胸章：厚金五角星章体 + 红珐琅内星 + 顶部短绶带条与金挂片
+    import mathutils
+    R = _rot_to_cam(26, 18) @ mathutils.Euler(
+        (math.radians(5), 0, math.radians(-9)), 'XYZ').to_matrix()
+    objs = []
+    # 金章体：厚五角星（面朝镜头），内星四周留出宽金边
+    objs.append(_star_prism(0.66, 0.285, 0.22, pid=8))
+    inner = _star_prism(0.38, 0.17, 0.12, pid=4)
+    inner.location = (0, 0, 0.09)
+    objs.append(inner)
+    # 绶带条：横条压在星顶尖后，红底 + 两道米白竖纹
+    objs.append(box((0.74, 0.26, 0.10), (0, 0.90, -0.05), bev=0.024, pid=4))
+    for sx in (-1, 1):
+        objs.append(box((0.078, 0.255, 0.022), (sx * 0.16, 0.90, 0.006),
+                        bev=0.006, pid=6))
+    # 金挂片：星顶尖后方的一道窄颈（星尖在前、只从缺口里露出），上下都埋进件里
+    objs.append(_extrude_xy([(-0.115, 0.50), (0.115, 0.50),
+                             (0.085, 0.87), (-0.085, 0.87)],
+                            -0.125, -0.015, pid=8, bev=0.02))
+    _place(objs, (0, 0, 0.9), R)
+
+
+@motif("handsaw", "木锯", az=30, el=20)
+def mot_handsaw():
+    # 手锯：D 形木柄（大真握孔）+ 宽长锯条（下缘 6 颗大锯齿）+ 折边钢脊，斜执
+    import mathutils
+    objs = []
+    # 锯条轮廓：背缘从柄端向右下斜、下缘近水平，下缘挂 6 颗大三角齿
+    x0, x1 = -0.02, 1.70
+    xa, xb = 0.44, 1.62
+    NT = 6
+    pitch = (xb - xa) / NT
+
+    def y_spine(x):
+        return 0.48 - 0.22 * (x - x0) / (x1 - x0)
+
+    def y_root(x):
+        return 0.14 + 0.08 * (x - xa) / (xb - xa)
+
+    pts = [(x0, y_spine(x0)), (x1, y_spine(x1)), (x1, 0.10)]
+    for k in range(NT - 1, -1, -1):
+        xl = xa + pitch * k
+        xr = xl + pitch
+        pts.append((xr, y_root(xr)))
+        pts.append(((xl + xr) / 2, y_root((xl + xr) / 2) - 0.19))
+        pts.append((xl, y_root(xl)))
+    pts.append((x0, y_root(x0) - 0.005))
+    objs.append(_extrude_xy(pts, -0.032, 0.032, pid=1))
+    # 折边钢脊：沿背缘压在锯条上的一道深钢条（两端埋进锯条/柄里）
+    objs.append(_extrude_xy([(x0, y_spine(x0) - 0.075), (1.68, y_spine(1.68) - 0.075),
+                             (1.68, y_spine(1.68)), (x0, y_spine(x0))],
+                            -0.050, 0.050, pid=2, bev=0.012))
+    # D 形木柄：锯条根从柄前上缘插入，大握孔在中段（手画轮廓 + 真孔）
+    outer = [(0.04, 0.50), (-0.06, 0.58), (-0.21, 0.62), (-0.35, 0.59),
+             (-0.47, 0.51), (-0.55, 0.39), (-0.58, 0.24), (-0.58, 0.08),
+             (-0.55, -0.08), (-0.48, -0.23), (-0.37, -0.34), (-0.24, -0.38),
+             (-0.10, -0.36), (0.00, -0.28), (0.04, -0.16), (0.05, 0.22)]
+    hcx, hcy, hrx, hry = -0.27, 0.09, 0.185, 0.16
+    # 内孔按「外缘各点相对孔心的方位角」取样：桥面沿径向对齐，孔才是正椭圆
+    inner = []
+    for (x, y) in outer:
+        a = math.atan2(y - hcy, x - hcx)
+        inner.append((hcx + hrx * math.cos(a), hcy + hry * math.sin(a)))
+    objs.append(_ring_extrude_xy(outer, inner, -0.11, 0.11, pid=3, bev=0.032))
+    # 斜执：平板面正对镜头，锯条朝右上、齿朝右下
+    R = (_rot_to_cam(30, 20)
+         @ mathutils.Matrix.Rotation(math.radians(17), 3, 'Z'))
+    _place(objs, (0, 0, 0.9), R)
+
+
+@motif("testtube_rack", "试管架", az=26, el=20)
+def mot_testtube_rack():
+    # 木制试管架：厚底座 + 两根立柱 + 横档夹圈，三支试管（红/绿/琥珀液体 + 蓝玻璃）
+    import mathutils
+    objs = []
+    # 底座 / 立柱 / 横档（端头互相嵌入，成一体木框）
+    objs.append(box((2.02, 0.64, 0.20), (0, 0.02, 0.10), bev=0.045, pid=3))
+    for sx in (-1, 1):
+        objs.append(box((0.17, 0.30, 0.94), (sx * 0.82, 0.04, 0.60), bev=0.03, pid=3))
+    objs.append(box((1.72, 0.28, 0.16), (0, 0.04, 0.88), bev=0.035, pid=3))
+    # 三支试管：下部液体色（圆底），上部蓝玻璃，白玻璃口唇，深色管口
+    tubes = [(-0.44, 4, 0.92), (0.0, 5, 0.82), (0.44, 8, 1.00)]
+    ty = -0.14
+    r = 0.152
+    for tx, liq, lvl in tubes:
+        prof = [(0.00, 0.13), (0.06, 0.136), (0.115, 0.162),
+                (0.148, 0.214), (r, 0.30), (r, lvl), (0.00, lvl)]
+        lat = _revolve(prof, 40, pid=liq, smooth=True)
+        lat.location = (tx, ty, 0)
+        objs.append(lat)
+        # 玻璃段略细 0.004：套进液面以下，避开共面 z-fight
+        gr = r - 0.004
+        depth = 1.32 - (lvl - 0.05)
+        objs.append(cyl(gr, depth, (tx, ty, (lvl - 0.05 + 1.32) / 2), pid=9))
+        # 口唇白玻璃圈 + 深色管口（坐在玻璃顶面上，不外露缝隙）
+        objs.append(tor(r - 0.002, 0.032, (tx, ty, 1.312), pid=6))
+        objs.append(cyl(0.106, 0.03, (tx, ty, 1.325), pid=7))
+        # 横档木夹圈：内缘勒进试管、后缘埋进横档
+        objs.append(tor(r + 0.035, 0.045, (tx, ty, 0.88), pid=3))
+    # 整组轻倾
+    R = (mathutils.Matrix.Rotation(math.radians(-6), 3, 'Y')
+         @ mathutils.Matrix.Rotation(math.radians(3), 3, 'Z'))
+    _place(objs, (0, 0, 0.06), R)
+
+
+@motif("signpost", "路牌", az=27, el=18)
+def mot_signpost():
+    # 木路标：方木立柱 + 上下两块反向箭头木牌，牌面压深色箭头（无字，用形状指路）
+    import mathutils
+    objs = []
+    objs.append(box((0.27, 0.27, 1.92), (0, 0.10, 0.02), bev=0.028, pid=3))
+    objs.append(frustum(0.30, 0.30, 0.17, 0.17, 0.15, (0, 0.10, 1.05), pid=3))
+    # 上牌指右、下牌指左；箭头牌 = 主板 + 外扩三角头，牌背埋进立柱
+    for zc, sgn in ((0.62, 1), (0.0, -1)):
+        pts = [(-0.30 * sgn, 0.13), (0.46 * sgn, 0.13), (0.46 * sgn, 0.22),
+               (0.86 * sgn, 0.0), (0.46 * sgn, -0.22), (0.46 * sgn, -0.13),
+               (-0.30 * sgn, -0.13)]
+        objs.append(_extrude_xz([(x, z + zc) for (x, z) in pts],
+                                -0.19, 0.02, pid=3, bev=0.022))
+        ap = [(-0.16 * sgn, 0.045), (0.18 * sgn, 0.045), (0.18 * sgn, 0.105),
+              (0.40 * sgn, 0.0), (0.18 * sgn, -0.105), (0.18 * sgn, -0.045),
+              (-0.16 * sgn, -0.045)]
+        objs.append(_extrude_xz([(x, z + zc) for (x, z) in ap],
+                                -0.205, -0.185, pid=7))
+    # 轻倾：立柱略歪，牌面朝向镜头
+    R = (mathutils.Matrix.Rotation(math.radians(-5), 3, 'Y')
+         @ mathutils.Matrix.Rotation(math.radians(5), 3, 'Z'))
+    _place(objs, (0, 0, 0.05), R)
+
+
+@motif("anchor", "锚", az=28, el=16)
+def mot_anchor():
+    # 船锚：顶环 + 立柄 + 横杆 + 自锚冠向上外挑的弯臂 + 两片三角锚爪（深铁灰双色）
+    import mathutils
+    R = _rot_to_cam(28, 16) @ mathutils.Euler(
+        (0, 0, math.radians(-8)), 'XYZ').to_matrix()
+    objs = []
+    # 立柄（顶端埋进顶环下缘，下端接锚冠）
+    objs.append(box((0.18, 1.10, 0.18), (0, 0.25, 0), bev=0.035, pid=2))
+    # 顶环：真孔
+    objs.append(tor(0.15, 0.055, (0, 0.92, 0), pid=1))
+    # 横杆 + 两端圆头
+    objs.append(box((1.12, 0.15, 0.17), (0, 0.52, 0), bev=0.032, pid=1))
+    for sx in (-1, 1):
+        objs.append(blob(0.086, (sx * 0.56, 0.52, 0), 1, sx=1.15, sz=1.0))
+    # 锚冠：柄底的圆头（全锚最低点，在正中）
+    objs.append(blob(0.145, (0, -0.33, 0), 2, sx=1.22, sy=0.92, sz=1.05))
+    # 两弯臂：从锚冠内向外上挑（中点不低于锚冠，不成 W 形）
+    for sx in (-1, 1):
+        objs.append(tube([(0, -0.31, 0), (sx * 0.26, -0.30, 0),
+                          (sx * 0.44, -0.17, 0), (sx * 0.52, 0.02, 0)],
+                         radius=0.082, pid=2, chaikin=2))
+    # 两片三角锚爪：底边压在弯臂端头上（半边嵌入臂身），尖端朝外上
+    for sx in (-1, 1):
+        tri = [(sx * 0.365, 0.09), (sx * 0.675, -0.05), (sx * 0.66, 0.34)]
+        objs.append(_extrude_xy(tri, -0.075, 0.075, pid=1, bev=0.014))
+    _place(objs, (0, 0, 0.66), R)
+
+
+@motif("flask", "锥形瓶", az=27, el=17)
+def mot_flask():
+    # 锥形瓶：直锥瓶身（下段绿液 + 上段蓝玻璃）+ 细长颈 + 白玻璃口唇 + 深色瓶口
+    objs = []
+    L = 0.56
+    rl = 0.52 - (0.52 - 0.175) * (L - 0.14) / (0.86 - 0.14)
+    # 液体段：平底 + 直锥到液面（液面是平盘，读成液位线）
+    lprof = [(0.00, 0.00), (0.42, 0.00), (0.48, 0.03), (0.515, 0.09),
+             (0.52, 0.14), (rl, L), (0.00, L)]
+    objs.append(_revolve(lprof, 48, pid=5, smooth=True))
+    # 玻璃段：液面以下 0.004 内收套进液体（无共面），锥肩 → 细长颈 → 口唇
+    gprof = [(rl - 0.004, L - 0.025), (0.175, 0.86), (0.145, 0.92),
+             (0.140, 1.24), (0.163, 1.28), (0.170, 1.31), (0.0, 1.31)]
+    objs.append(_revolve(gprof, 48, pid=9, smooth=True))
+    # 白玻璃口唇圈 + 深色瓶口（坐在玻璃顶面上）
+    objs.append(tor(0.150, 0.032, (0, 0, 1.298), pid=6))
+    objs.append(cyl(0.112, 0.030, (0, 0, 1.302), pid=7))
+    _place(objs, (0, 0, 0), None)

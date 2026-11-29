@@ -15,7 +15,8 @@
     "assets": "node scripts/fetch-assets.mjs",
     "shot": "node scripts/shot.mjs",
     "shots": "node scripts/shot.mjs",
-    "build:wx": "tsc --noEmit && node scripts/build-wx.mjs"
+    "build:wx": "tsc --noEmit && node scripts/build-wx.mjs",
+    "watch:wx": "node scripts/watch-wx.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

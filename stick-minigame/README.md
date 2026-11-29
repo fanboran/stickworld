@@ -11,7 +11,7 @@
 
 核心经营模拟层（`src/core/`）已实装并有测试守着：十个人的落脚点，只靠玩家指令，能自举到第一把铁剑，之后挂机数千时账目与结构不坏。
 
-表现层已落位，Web 端可玩：`npm run dev` 开页面即进游戏——城镇街景、主界面、建筑/建造/组织/仓库/设置各面板；照着"下一步"点，从落脚点到第一把铁剑约七分钟（×1 速），之后"下一枚图章"接着指路。微信小游戏入口与打包链已接（`npm run build:wx` 出 `dist-wx/`，微信开发者工具直接导入）；军备页与固定试炼（编班、配装、复员、战报）已接。地图、横版战斗表现、音乐未接。图标是 Q 版重置版（创始人逐枚取舍过）。进度见交接档。
+表现层已落位，Web 端可玩：`npm run dev` 开页面即进游戏——城镇街景、主界面、建筑/建造/组织/仓库/设置各面板；照着"下一步"点，从落脚点到第一把铁剑约三分半（×1 速），之后"下一枚图章"接着指路。微信小游戏入口与打包链已接（`npm run build:wx` 出 `dist-wx/`，微信开发者工具直接导入；开发时用 `npm run watch:wx` 自动重打）；军备页与固定试炼（编班、配装、复员、战报）已接。地图、横版战斗表现、音乐未接。图标是 Q 版重置版（创始人逐枚取舍过）。进度见交接档。
 
 ## 常用命令
 
@@ -24,9 +24,18 @@ npm run test:dev      # 开发工装（tests/dev/，不进正式测试集）：�
 npm run dev           # vite 开发服务器（Web 端调试）；?demo=<名> 开演示页，不带参数进正式游戏
 npm run build         # 类型检查 + vite build（Web）
 npm run build:wx      # 打微信小游戏包 → dist-wx/（AppID 读 wx.config.json；见 wx.config.example.json）
+npm run watch:wx      # 监听源码与图标/字体，保存即重打 dist-wx（开发时一直开着）
 node scripts/probe.mjs --demo app/game --file scripts/probes/tour.js --out temp/shots/tour   # 核心循环巡检：整组截图 + 时间线
 node scripts/probe.mjs --demo wx --file temp/dbg/wx.js --out temp/dbg/wx                  # 小游戏装配验收（wx 假体、单画布、胶囊让位、触点分家）
 ```
+
+### 微信小游戏本地联调
+
+微信开发者工具只导入一次 `dist-wx/`；之后开一个终端跑 `npm run watch:wx`，源码、图标或字体一保存就自动重打，开发者工具里点「编译」（或开自动编译）即可看到最新版。监听是文件系统级的——AI 改或你自己改都会触发，不需要每次叫人重打包。
+
+- AppID 从 gitignored 的 `wx.config.json` 读；缺了就复制 `wx.config.example.json` 填自己的。
+- 在独立 worktree 干活时，把开发者工具的项目路径指到那个 worktree 的 `stick-minigame/dist-wx`，并在同一个 worktree 里开 watcher。
+- 只改文案/数值也建议等一次完整 watch 构建再进开发者工具，确保字体子集与图标一起更新。
 
 ## 目录
 

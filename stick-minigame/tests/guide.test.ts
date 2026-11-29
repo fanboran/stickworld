@@ -68,8 +68,9 @@ describe('里程碑图章', () => {
     off();
     console.log(`里程碑：${seen.join(' → ')}`);
     expect(new Set(seen).size).toBe(seen.length);
-    // 先有房才有木头进仓，三线齐了才见着铁，最后是剑（炭窑/冶炼坊是剑之后的建材线）
-    const order = ['first_org', 'first_build', 'first_house', 'log_in', 'three_lines', 'first_ore', 'first_sword'];
+    // 第一座自建的就是民居（伐木小屋不在第一把剑的主线上）；锯木坊装上锯架才算开工，
+    // 三线齐了才见着铁，最后是剑（炭窑/冶炼坊是剑之后的建材线）
+    const order = ['first_org', 'first_build', 'first_house', 'log_in', 'first_lumber', 'three_lines', 'first_ore', 'first_sword'];
     const at = order.map(id => seen.indexOf(id));
     expect(at.every(i => i >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);

@@ -64,12 +64,12 @@ export const MILESTONES: readonly Milestone[] = [
   { id: 'log_in', title: '木头进仓了', blurb: '砍下的原木第一次搬回仓库', how: '成立伐木队与运输队，打开原木收货', done: firstOf('log') },
   { id: 'first_house', title: '有了民居', blurb: '空床位等着新移民', how: '攒够原木，盖一座民居', done: s => s.buildings.house.length >= 1 },
   { id: 'first_immigrant', title: '有人来投', blurb: '人口超过了开创的十个人', how: '有空床位，移民就会来投', done: s => population(s) >= 11 },
-  { id: 'first_lumber', title: '出材了', blurb: '锯木坊有人开工了', how: '盖锯木坊、装上锯架，在里面成立锯木坊', done: s => hasOrgs(s, 'sawmill') },
+  // 先立组织、后建场所：锯木坊成立时还没作坊，开工按锯架装上看（木材随即被软装吃掉，库存峰值靠不住）
+  { id: 'first_lumber', title: '出材了', blurb: '锯木坊装上锯架，有人开工了', how: '先成立锯木坊，再盖作坊装上锯架', done: s => hasOrgs(s, 'sawmill') && s.buildings.sawmill.some(inst => inst.interior.saw_horse) },
   { id: 'pop_20', title: '小有规模', blurb: '人口到了二十', how: MORE_HOUSES, done: s => population(s) >= 20, progress: s => population(s) / 20 },
   { id: 'three_lines', title: '三线并举', blurb: '伐木、采矿、农垦三条线都成立', how: '采集中心底下再成立采矿队与农垦队', done: s => hasOrgs(s, 'logging_crew', 'mining_crew', 'farming_crew') },
   { id: 'first_ore', title: '见着铁了', blurb: '第一批铁矿搬回仓库', how: '成立采矿队，打开铁矿收货', done: firstOf('iron_ore') },
-  // 锯木坊出的木材随即被软装吃掉，库存峰值靠不住：以坊里的组织成立为准
-  { id: GUIDE_LAST, title: '第一把铁剑', blurb: '从十个人和一片林子，到一柄开刃的铁剑', how: '锻造坊装齐熔炉、铁砧、水槽、磨石', done: firstOf('sword') },
+  { id: GUIDE_LAST, title: '第一把铁剑', blurb: '从十个人和一片林子，到一柄开刃的铁剑', how: '先成立锻造坊，再装齐熔炉、铁砧、水槽、磨石', done: firstOf('sword') },
   // 引导篇之后：图章墙上还有一排，"下一枚图章"卡片接着指路。
   // 城镇规模是软目标，可以过了剑再补；炭窑与冶炼坊不在第一把剑的链上（剑由锻造坊直接化铁矿打出），
   // 放在四坊齐鸣这一段作为建材线目标

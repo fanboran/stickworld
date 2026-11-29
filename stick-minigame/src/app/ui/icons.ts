@@ -69,6 +69,7 @@ export const SITE_ICON: Record<TerrainId, string> = { forest: '斧头', field: '
 export const TAB_ICON: Record<TabId, string> = {
   town: '房屋',
   org: '人口',
+  personnel: '火柴人',
   warehouse: '木桶',
   army: '短剑',
   map: '卷地图',

@@ -76,7 +76,8 @@ export function runCraft(ctx: TickCtx): void {
     const def = ORGS[org.tpl];
     const steps = def.steps;
     if (!steps?.length) continue;
-    if (def.bldg && !org.bldg) continue;
+    // 无建筑的组织照样在册、照样有人汇报；工序能不能转由设备/料决定（无建筑 = 缺设备空转），
+    // 不在这里整支跳过——否则“组织与建筑独立”就成了空话。
     // 各工序人手：工序岗在岗的人＋并入的增益岗
     const workers: Person[][] = steps.map((_, i) => present(ctx, org, stepSlotId(org, i)));
     const boost: number[] = steps.map(() => 1);

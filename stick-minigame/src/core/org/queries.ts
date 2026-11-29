@@ -179,13 +179,13 @@ export const stepCanRun = (s: GameState, org: Org, st: StepDef): boolean => step
 export const RESTING = '库存达标·歇线';
 /** 产线歇着，但不是毛病：仓库里有料，不过是队头施工单留着的 */
 export const HELD = '料先让给施工';
-/** 歇着不算毛病的两种：提示里不报 */
-export const QUIET = [RESTING, HELD];
+/** 歇着不算毛病的：提示里不报（无工作场所只是升级提示，不是卡死） */
+export const QUIET = [RESTING, HELD, '无工作场所'];
 
-/** 这个组织眼下为什么不产出——一句话一条，直接显示在组织卡上 */
+/** 这个组织眼下为什么不产出——一句话一条，直接显示在组织卡上。
+    无建筑不再是一票否决：组织照样在册/基础运转，建筑只是工作场所/进阶设备。 */
 export function stallInfo(s: GameState, org: Org): string[] {
   const def = ORGS[org.tpl];
-  if (def.bldg && !org.bldg) return ['未驻建筑'];
   const equip = orgEquip(s, org);
   const steps = def.steps ?? [];
   const out: string[] = [];
@@ -214,6 +214,8 @@ export function stallInfo(s: GameState, org: Org): string[] {
       if ((s.piles[pileKey(sl.terrain, item)] ?? 0) >= mineCap(s) - EPS) out.push('卫星堆满·停采');
     }
   }
+  // 有工序、却还没驻工作场所：排在真正的停工原因后面，只作升级提示
+  if (steps.length && def.bldg && !org.bldg) out.push('无工作场所');
   return out;
 }
 
@@ -273,15 +275,20 @@ export const rawOrgOf = (item: ItemId): OrgTplId | undefined => RAW_ORG[item];
 
 /* ── 页面解锁 ── */
 
-export type TabId = 'town' | 'org' | 'warehouse' | 'army' | 'map' | 'overview';
+export type TabId = 'town' | 'org' | 'personnel' | 'warehouse' | 'army' | 'map' | 'overview';
+
+/** 市政厅某槽有没有占用者（人顶岗，或机构入驻）。面板只在槽有占用者时可用。 */
+export function hallSlotStaffed(s: GameState, slotId: string): boolean {
+  const hall = orgsOfTpl(s, 'hall')[0];
+  const slot = hall?.slots[slotId];
+  if (!slot) return false;
+  if (slot.inst !== 0 && s.orgs[slot.inst]) return true;
+  return slot.persons.length > 0;
+}
 
 /** 军事岗有人在（直接派的动员官，或入驻的常备军） */
 export function militaryStaffed(s: GameState): boolean {
-  for (const org of liveOrgs(s)) {
-    if (org.tpl === 'army') return true;
-    if (org.hall && onDuty(s, org, 'military').length) return true;
-  }
-  return false;
+  return hallSlotStaffed(s, 'military');
 }
 
 export const hasArmy = (s: GameState): boolean => orgsOfTpl(s, 'army').length > 0;
@@ -294,16 +301,18 @@ export const hasDesigner = (s: GameState): boolean =>
 export function tabUnlocked(s: GameState, tab: TabId): boolean {
   switch (tab) {
     case 'town':
+      return true;
+    // 信息有主人：谁替你管这件事，那页才开；空槽只给派人，不给功能面板
     case 'org':
-      return true;
-    // 库存是玩家随时该看得到的信息：仓库页开局即可见
+    case 'personnel':
+      return hallSlotStaffed(s, 'admin');
     case 'warehouse':
-      return true;
+      return hallSlotStaffed(s, 'transport');
     case 'army':
     case 'map':
-      return militaryStaffed(s);
+      return hallSlotStaffed(s, 'military');
     case 'overview':
-      return orgsOfTpl(s, 'intel').length > 0;
+      return hallSlotStaffed(s, 'intel');
   }
 }
 

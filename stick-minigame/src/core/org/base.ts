@@ -208,6 +208,37 @@ export function activeMembers(s: GameState, org: Org): number[] {
   return out;
 }
 
+/** 下辖组织（递归，按槽序；不含自己）。防坏档成环 */
+export function subtreeOrgs(s: GameState, org: Org): Org[] {
+  const out: Org[] = [];
+  const seen = new Set<number>([org.id]);
+  const walk = (o: Org): void => {
+    for (const id of slotOrder(o)) {
+      const inst = o.slots[id]?.inst ?? 0;
+      if (inst === 0 || seen.has(inst)) continue;
+      const sub = s.orgs[inst];
+      if (!sub) continue;
+      seen.add(inst);
+      out.push(sub);
+      walk(sub);
+    }
+  };
+  walk(org);
+  return out;
+}
+
+/** 槽位占用者：人（叶子）或机构（组合），同一个接口。空槽为 null。
+    面板只看这个接口：人顶岗给这个人的汇报，机构入驻给这个组织（及其下级封装）的汇报。 */
+export type SlotHolder = { kind: 'person'; persons: Person[] } | { kind: 'org'; org: Org };
+
+export function slotHolder(s: GameState, org: Org, slotId: string): SlotHolder | null {
+  const slot = org.slots[slotId];
+  if (!slot) return null;
+  if (slot.inst !== 0 && s.orgs[slot.inst]) return { kind: 'org', org: s.orgs[slot.inst] };
+  const persons = slot.persons.map(pid => personById(s, pid)).filter((p): p is Person => !!p);
+  return persons.length ? { kind: 'person', persons } : null;
+}
+
 /** 槽是否有人履职：直接派的人，或入驻的机构已开工 */
 export function slotStaffed(s: GameState, org: Org, slotId: string): boolean {
   const slot = org.slots[slotId];

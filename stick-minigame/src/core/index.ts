@@ -12,7 +12,7 @@ export * as queries from './org/queries';
 export {
   housingCap, mineCap, satWarehouses, warehouseCount, itemCat, canPay, pay, gain, lacking, resOf,
   catCap, catRoom, catTotal, capTotal, resTotal, pileTotal,
-  liveOrgs, orgsOfTpl, firstOrgOf, allMembers, membersOf, activeMembers, leadSlotId, orgSlotDef, onDuty, orgActive,
+  liveOrgs, orgsOfTpl, firstOrgOf, allMembers, membersOf, activeMembers, subtreeOrgs, leadSlotId, orgSlotDef, onDuty, orgActive,
   orgEquip, slotOrder, attrAvg, attrMult,
 } from './org/base';
 export {
@@ -22,6 +22,8 @@ export {
   intelInterval, staffingByTpl, militaryStaffed, ALL_PILES, stallFix, producerOf, rawOrgOf,
 } from './org/queries';
 export type { TabId, Crews, InteriorCell, StallFix } from './org/queries';
+export { orgOutputs, orgRollup } from './org/rollup';
+export type { OrgRollup } from './org/rollup';
 export { personById, idlePeople, newPerson, addImmigrant, removePerson, reindexPeople } from './org/people';
 export {
   addOrgRaw, addOrgSlot, createOrgAt, createBlocked, startOrgTask, delOrg, seatHomelessOrg, putPerson, putBest,

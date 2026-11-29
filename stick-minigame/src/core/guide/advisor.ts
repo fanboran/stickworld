@@ -1,6 +1,8 @@
 /* 开局引导——"下一步"只读状态，告诉玩家此刻该做的一件事，能一键照做的给出动作。
-   路线：生产局 → 工程队 → 伐木小屋与伐木队 → 运输队与收货 → 民居 → 农垦队 → 锯木坊 → 采矿队 →
-   锻造坊 → 第一把铁剑。锻造坊的熔炉直接化铁矿出铁水，第一把剑不经过冶炼坊；炭窑与冶炼坊留给剑之后的
+   路线：生产局 → 工程队 → 伐木队 → 运输队与收货 → 民居 → 农垦队 → 制造中心 → 锯木坊 → 采矿队 →
+   锻造坊 → 第一把铁剑。先立组织、再给工作场所：伐木队没有伐木小屋也先伐木（小屋是后面的扩产）；
+   锯木坊与锻造坊先在上级槽里成立，再盖坊装设备——组织与建筑独立，无建筑只是缺设备空转，不挡成立
+   （01-组织系统 §2.5）。锻造坊的熔炉直接化铁矿出铁水，第一把剑不经过冶炼坊；炭窑与冶炼坊留给剑之后的
    铁锭建材线（图章墙的"四坊齐鸣/铁锭出炉"接着指路），不拿剑用不上的建筑占住新手引导。
    成立一个组织时，界面只说"成立伐木队"；它挂在哪条上级链上（生产局 → 采集中心 → 伐木队）由 applyAct 逐级补齐。
    它自己也是无头验证的对象：照着"下一步"一步步做，必须走到第一把铁剑（tests/guide.test.ts）。 */
@@ -163,10 +165,11 @@ const orgStage = (id: string, goal: string, tpl: OrgTplId): Stage => ({
   },
 });
 
-const buildStage = (id: string, goal: string, b: BuildingId): Stage => ({
+/** count＝要几座（民居要连着盖：空床位多，移民才跟得上后面各坊的手艺岗） */
+const buildStage = (id: string, goal: string, b: BuildingId, count = 1): Stage => ({
   id,
   goal,
-  done: s => s.buildings[b].length > 0,
+  done: s => s.buildings[b].length >= count,
   view: (s, drift) => {
     const name = BUILDINGS[b].name;
     const order = s.buildOrders.find(o => o.b === b && o.kind === 'shell');
@@ -211,9 +214,10 @@ const firstHouseOrdered = (s: GameState): boolean =>
 const INTAKE_ITEMS = ['log', 'crop', 'iron_ore'] as const;
 
 const STAGES: readonly Stage[] = [
-  orgStage('prod', '有人替你统筹采集、建造和制造', 'prod_bureau'),
+  // 生产槽开局已坐着人：生产局是槽里的组织升级，不是"一个人的组织"
+  orgStage('prod', '生产槽里已有人，再设生产局', 'prod_bureau'),
   orgStage('engineers', '得有工程队，才有人盖房', 'engineers'),
-  buildStage('lumberCamp', '伐木队要有个落脚的地方', 'lumber_camp'),
+  // 伐木队没有伐木小屋也照样先伐木；小屋是后面的扩产（工具架提速、信息岗），不进第一把剑主线
   orgStage('logging', '原木是一切的开始', 'logging_crew'),
   orgStage('transport', '不然木头只能堆在林子里', 'transport'),
   {
@@ -257,22 +261,25 @@ const STAGES: readonly Stage[] = [
   },
   buildStage('house', '有空床位，移民才来投', 'house'),
   orgStage('farming', '农作物入药、纺线，也是烧炭的料', 'farming_crew'),
-  buildStage('sawmill', '原木要锯开才好用', 'sawmill'),
+  // 后面各坊要手艺岗：先多备几张床位，移民才跟得上（茅草有农垦队在产，连盖不愁料）
+  buildStage('house2', '空床位多，移民才来得多', 'house', 4),
+  // 各坊先在上级槽里成立（可以没有建筑），再盖工作场所、装设备：成立后短暂"无工作场所/缺设备"是正常状态
+  orgStage('mfg', '各制造坊要有人统筹', 'mfg_center'),
+  orgStage('sawmillOrg', '先立锯木坊，场所后补', 'sawmill'),
+  buildStage('sawmill', '锯木坊缺工作场所，先盖一座', 'sawmill'),
   installStage('sawHorse', '锯木坊开张', 'sawmill', 'saw_horse'),
   installStage('planer', '锯木坊开张', 'sawmill', 'planer'),
-  orgStage('mfg', '各制造坊要有人统筹', 'mfg_center'),
-  orgStage('sawmillOrg', '锯木坊要有人开工', 'sawmill'),
   installStage('beamBench', '梁柱构的房屋要梁、瓦、门窗', 'sawmill', 'beam_bench'),
   installStage('shingleKnife', '梁柱构的房屋要梁、瓦、门窗', 'sawmill', 'shingle_knife'),
   installStage('doorBench', '梁柱构的房屋要梁、瓦、门窗', 'sawmill', 'door_bench'),
   installStage('windowBench', '梁柱构的房屋要梁、瓦、门窗', 'sawmill', 'window_bench'),
   orgStage('mining', '铁剑从铁矿开始', 'mining_crew'),
-  buildStage('forge', '兵器从这里打出来', 'forge'),
+  orgStage('forgeOrg', '先立锻造坊，场所后补', 'forge'),
+  buildStage('forge', '锻造坊缺工作场所，先盖一座', 'forge'),
   installStage('furnace', '锻造坊开工', 'forge', 'furnace'),
   installStage('anvil', '锻造坊开工', 'forge', 'anvil'),
   installStage('quenchTub', '锻造坊开工', 'forge', 'quench_tub'),
   installStage('whetstone', '锻造坊开工', 'forge', 'whetstone'),
-  orgStage('forgeOrg', '锻造坊要有人掌锤', 'forge'),
   {
     id: 'sword',
     goal: '第一把铁剑',
@@ -335,16 +342,17 @@ export function tips(s: GameState): Tip[] {
   if (cmd && step?.act?.kind !== 'staff') {
     out.push({ id: 'staff', cls: 'info', text: idle > 0 ? `派工 ${idle}` : '派工', act: { kind: 'staff' }, focus: null });
   }
-  // 刚成立还没派人的，交给"一键派工"；没驻建筑的，等它自己的成立步骤
   for (const org of liveOrgs(s)) {
     if (org.hall) continue;
     const info = stallInfo(s, org);
     // 歇线不是毛病（产出够用了产线就停，等下游来取；料先让给施工也不是卡住）：全是这类的不提示，
     // 免得黄色警告常亮，玩家学会无视警告
     if (!info.length || info.every(i => QUIET.includes(i))) continue;
-    // 刚成立还没派人的，交给"一键派工"；没驻建筑的，等它自己的成立步骤
+    // 刚成立还没派人的，交给"一键派工"
     if (cmd && info.every(i => i === '没人上工')) continue;
-    if (info[0] === '未驻建筑') continue;
+    // 先立组织、后建场所是引导的正常节奏：没工作场所的坊等下一步盖作坊，不亮黄条
+    //（"无工作场所"在 QUIET 里；它与"没人上工"等并存时上面几条拦不住，这里整条略过）
+    if (info.includes('无工作场所')) continue;
     out.push({ id: `stall:${org.id}`, cls: 'warn', text: `${org.name}·${info[0]}`, act: null, focus: stallFocus(s, org) });
   }
   // 引导走过了收货那一步之后，收货又被关掉：货堆在场地上进不了仓

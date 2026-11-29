@@ -56,7 +56,9 @@ function setup(w = 390, h = 844, open: ConstructorParameters<typeof Shell>[2] = 
     return ok;
   };
   const drive = (hours: number): void => autoTo(drivable(shell, frame), ui, hours);
-  return { get game() { return shell.parts.game; }, shell, scene, ui, frame, tap, drive, canvas };
+  /** 市政厅的组织（开局就在；各槽的占用者都在它身上） */
+  const hall = () => Object.values(shell.parts.game.s.orgs).find(o => o.tpl === 'hall')!;
+  return { get game() { return shell.parts.game; }, shell, scene, ui, frame, tap, drive, hall, canvas };
 }
 
 const SCENE_POINT = { x: 195, y: 420 } as const;
@@ -90,7 +92,8 @@ describe('界面适配器', () => {
     expect(s.hours).toBeLessThan(31);
     expect(s.orgOrder.length).toBeGreaterThanOrEqual(4);
     expect(s.meta.stamps.first_build).toBeDefined();
-    expect(s.buildings.lumber_camp.length).toBe(1);
+    // 第一座自建的是民居（引导不再拿伐木小屋占主线）
+    expect(s.buildings.house.length).toBeGreaterThanOrEqual(1);
     expect(Object.values(s.people).filter(p => p.org !== 0).length).toBeGreaterThan(2);
     // 待业的人不堆着：顾问每一步"只能等"的时候都在推派工
     expect(Object.values(s.people).filter(p => p.org === 0).length).toBeLessThan(4);
@@ -132,19 +135,79 @@ describe('界面适配器', () => {
     shell.dispose();
   });
 
-  it('页签：仓库页点得开；锁着的页签点了给原因、页不换', () => {
-    const { shell, ui, tap, frame } = setup();
-    expect(tap('tabs.2')).toBe(true);
+  it('页签：仓库页点得开；空岗的页签点了给短因、页不换，并把人带到市政厅', () => {
+    const { shell, ui, tap, frame, hall } = setup();
+    // 页序：城镇/组织/人员/仓库/军备/地图/总览
+    expect(tap('tabs.3')).toBe(true);
     expect(shell.tab).toBe('warehouse');
     expect(shell.sheet?.kind).toBe('warehouse');
     frame(SHEET_FRAMES);
     expect(ui.rectOf('page.wh')).not.toBeNull();
     // 库存行是静态的（不接点击），每行只挂一条长按说明
     expect(ui.ids().filter(id => id.startsWith('wh.')).length).toBeGreaterThan(3);
-    expect(tap('tabs.5')).toBe(true);
+    // 总览归情报岗管：把情报岗的人撤掉，这一页才锁
+    hall().slots.intel.persons.length = 0;
+    frame(SETTLE);
+    expect(tap('tabs.6')).toBe(true);
     expect(shell.tab).toBe('warehouse');
-    // 界面层的拒绝走控件库自己的提示条（不是城镇动态）
-    expect(ui.ui.toastText()).toContain('情报局');
+    expect(ui.ui.toastText()).toContain('情报岗空岗');
+    // 锁着的页不只弹一句：市政厅的面板已经摆出来，那排槽就是补人的地方
+    expect(shell.sheet?.kind).toBe('building');
+    if (shell.sheet?.kind === 'building') expect(shell.sheet.sheet.key).toBe('hall#0');
+    shell.dispose();
+  });
+
+  it('人员页：在岗与待业都列出来；待业去组织页、长官回组织、组织槽回人员页', () => {
+    const { shell, ui, tap, frame, hall } = setup();
+    expect(tap('tabs.2')).toBe(true);
+    expect(shell.tab).toBe('personnel');
+    expect(shell.sheet?.kind).toBe('personnel');
+    frame(SHEET_FRAMES);
+    expect(ui.rectOf('page.personnel')).not.toBeNull();
+    // 开局：市政厅六槽有人（市长/军事/行政/生产/运输/情报）＋四个待业
+    const rows = ui.ids().filter(id => id.startsWith('pr.'));
+    expect(rows.length).toBeGreaterThanOrEqual(10);
+    // 待业的人：点一下落到组织页的空岗上
+    const idle = Object.values(shell.parts.game.s.people).find(p => p.org === 0)!;
+    expect(tap(`pr.${idle.id}`)).toBe(true);
+    expect(shell.tab).toBe('org');
+    expect(shell.sheet?.kind).toBe('org');
+    // 回人员页，点长官：打开他所在的组织（聚落），卡头排在第一个
+    expect(tap('tabs.2')).toBe(true);
+    frame(SHEET_FRAMES);
+    const mayor = hall().slots.mayor.persons[0];
+    expect(tap(`pr.${mayor}`)).toBe(true);
+    expect(shell.tab).toBe('org');
+    expect(shell.sheet?.kind).toBe('org');
+    if (shell.sheet?.kind === 'org') expect(shell.sheet.orgs[0].id).toBe(hall().id);
+    // 组织槽坐的是人：点回人员页
+    expect(tap(`slot.${hall().id}.mayor`)).toBe(true);
+    expect(shell.tab).toBe('personnel');
+    expect(shell.sheet?.kind).toBe('personnel');
+    shell.dispose();
+  });
+
+  it('建造：生产岗空岗时菜单顶部写着短因、卡全锁着；点"派人"打开市政厅', () => {
+    const { shell, ui, tap, frame, hall } = setup();
+    const s = () => shell.parts.game.s;
+    hall().slots.prod.persons.length = 0;
+    frame(SETTLE);
+    expect(tap('hud.build')).toBe(true);
+    expect(shell.sheet?.kind).toBe('buildMenu');
+    if (shell.sheet?.kind === 'buildMenu') {
+      expect(shell.sheet.crew.why).toBe('生产岗空岗');
+      expect(shell.sheet.crew.gate).toBe('prod');
+      // 生产岗没人，建造不归任何人管：每张卡都锁着
+      expect(shell.sheet.cards.every(c => !c.canBuild)).toBe(true);
+    }
+    frame(SHEET_FRAMES);
+    expect(ui.rectOf('bc.house')).not.toBeNull();
+    tap('bc.house');
+    expect(s().buildOrders.length).toBe(0);
+    // 顶部短因旁边就是落点：点"派人"开到市政厅的建筑面板
+    expect(tap('bm.crew')).toBe(true);
+    expect(shell.sheet?.kind).toBe('building');
+    if (shell.sheet?.kind === 'building') expect(shell.sheet.sheet.key).toBe('hall#0');
     shell.dispose();
   });
 

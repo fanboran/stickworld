@@ -36,11 +36,13 @@ describe('预计时间', () => {
     expect(e.missing).toEqual({});
     expect(etaText(e)).toBe(`还要约 ${t < 1 ? '不到 1' : Math.round(t)} 时`);
 
+    // 估的是连续时间，实际按 0.1 时一拍跑：环节切换的取整误差可能吃掉小半时，
+    // 测试留一时余量（界面本身也只显示"约 N 时"）
     const early = structuredClone(s);
-    advance(early, Math.max(0, t - 0.35));
+    advance(early, Math.max(0, t - 1));
     expect(early.buildOrders.some(isHouse)).toBe(true);
     const done = structuredClone(s);
-    advance(done, t + 0.35);
+    advance(done, t + 1);
     expect(done.buildOrders.some(isHouse)).toBe(false);
     expect(done.buildings.house.length).toBeGreaterThan(s.buildings.house.length);
   });

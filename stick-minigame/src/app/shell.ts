@@ -5,7 +5,7 @@
 
 import { armyView, dispatch, personById, runTrial, tabUnlocked, type Act, type Command, type Focus, type HandOut, type Result, type TabId } from '../core';
 import type { Platform } from '../platform/types';
-import { buildCrew, buildHud, buildMenu, buildingSheet, orgCards, warehouseRows } from '../view/hud';
+import { buildCrew, buildHud, buildMenu, buildingSheet, orgCards, personnelRows, warehouseRows } from '../view/hud';
 import { buildTownView } from '../view/townView';
 import { Game } from './game';
 import { Gestures, type GestureSink } from './gestures';
@@ -62,7 +62,11 @@ const DONE_TEXT: Partial<Record<Command['type'], string>> = {
 };
 
 /** 页签中文名（锁定提示用） */
-const TAB_NAME: Record<TabId, string> = { town: '城镇', org: '组织', warehouse: '仓库', army: '军备', map: '地图', overview: '总览' };
+const TAB_NAME: Record<TabId, string> = { town: '城镇', org: '组织', personnel: '人员', warehouse: '仓库', army: '军备', map: '地图', overview: '总览' };
+/** 页面的信息有主人：这页归市政厅哪个槽管——空岗时把玩家带到市政厅去派人 */
+const TAB_SLOT: Partial<Record<TabId, string>> = {
+  org: 'admin', personnel: 'admin', warehouse: 'transport', army: 'military', map: 'military', overview: 'intel',
+};
 
 export class Shell {
   sheet: SheetModel | null;
@@ -235,6 +239,8 @@ export class Shell {
       this.sheet = { kind: 'org', orgs: orgCards(s, cur.prefer), prefer: cur.prefer };
     } else if (cur.kind === 'warehouse') {
       this.sheet = { kind: 'warehouse', rows: warehouseRows(s) };
+    } else if (cur.kind === 'personnel') {
+      this.sheet = { kind: 'personnel', rows: personnelRows(s) };
     } else if (cur.kind === 'army') {
       this.sheet = { kind: 'army', sheet: armyView(s) };
     }
@@ -251,13 +257,17 @@ export class Shell {
     const s = this.parts.game.s;
     if (!tabUnlocked(s, id)) {
       const tab = buildHud(s, this.parts.game.tr, this.parts.game.life.clock).tabs.find(t => t.id === id);
-      this.parts.game.toast(`「${TAB_NAME[id]}」还没解锁：${tab?.why ?? ''}`, 'bad');
+      // 短提示只说缺哪个岗；接着把玩家带到市政厅——那排槽就是补人的地方
+      const short = tab?.why || '还没解锁';
+      this.parts.game.toast(`「${TAB_NAME[id]}」${short} · 点空岗派人`, 'bad');
       this.parts.platform.vibrate(30);
+      if (TAB_SLOT[id] && s.buildings.hall?.length) this.openBuilding('hall#0');
       return;
     }
     this.tab = id;
     if (id === 'town') this.sheet = null;
     else if (id === 'org') this.sheet = { kind: 'org', orgs: orgCards(s) };
+    else if (id === 'personnel') this.sheet = { kind: 'personnel', rows: personnelRows(s) };
     else if (id === 'warehouse') this.sheet = { kind: 'warehouse', rows: warehouseRows(s) };
     else if (id === 'army') this.sheet = { kind: 'army', sheet: armyView(s) };
     else this.sheet = { kind: 'placeholder', title: TAB_NAME[id], text: '这一页还在施工队手里，下一版见。' };

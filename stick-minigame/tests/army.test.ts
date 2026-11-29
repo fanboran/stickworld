@@ -67,7 +67,8 @@ describe('军备', () => {
     if (s.army.last!.won) {
       const loot = s.army.last!.loot.find(l => l.id === 'iron_ore')!;
       expect(loot.amount).toBeGreaterThan(0);
-      expect((s.res.iron_ore ?? 0) - ironBefore).toBe(loot.amount);
+      // 战利品按件数入账，库存是浮点账：比到六位小数即可
+      expect((s.res.iron_ore ?? 0) - ironBefore).toBeCloseTo(loot.amount, 6);
     }
   });
 

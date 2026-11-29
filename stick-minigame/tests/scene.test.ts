@@ -87,12 +87,15 @@ describe('城镇场景', () => {
     const act = activityOf(view.agents, null);
     expect(act).not.toBeNull();
     run(scene, 600);
-    expect(Math.abs(scene.screenOf(act!, 0).x - CENTER)).toBeLessThan(12);
-    const before = scene.screenOf(act!, 0).x;
+    // 干活最密的一簇可能贴着街的一头：镜头追到边界就停，不再硬把街外拉进屏
+    const sx = scene.screenOf(act!, 0).x;
+    expect(sx).toBeGreaterThan(0);
+    expect(sx).toBeLessThan(W);
+    const before = sx;
+    // 往右拖：街上的东西跟着往右走；镜头贴右端时这一拖正好把它拉回街里
     scene.panBy(150, 0);
     run(scene, 600);
     const panned = scene.screenOf(act!, 0).x;
-    // 往右拖：街上的东西跟着往右走
     expect(panned).toBeGreaterThan(before + 60);
     // 再放二十秒：镜头不往回漂
     run(scene, 600);
@@ -129,8 +132,12 @@ describe('城镇场景', () => {
     const canvas = { ...fakeCanvas(), getContext: () => ctx } as unknown as HTMLCanvasElement;
     setCanvasFactory({ main: () => canvas, offscreen: () => fakeCanvas() });
     try {
-      // 用成型的城镇：名牌多几块，"收起来/淡回来"才数得清
+      // 用成型的城镇：名牌多几块，"收起来/淡回来"才数得清。
+      // 镜头停在市政厅（自动跟随会追去街尾的工地，屏幕里只剩几块牌）
       const { town, scene } = open(300, WARM);
+      scene.setAutoFollow(false);
+      scene.focusOn('hall#0');
+      run(scene, 90);
       const frame = (): number => {
         const before = texts;
         scene.render(1 / 30);

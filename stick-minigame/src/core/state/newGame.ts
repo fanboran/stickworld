@@ -66,16 +66,20 @@ export function newGame(seed: number): GameState {
   const hall = addOrgRaw(s, 'hall', true);
   s.buildings.hall[0].org = hall.id;
   hall.bldg = { b: 'hall', idx: 0 };
-  const seat = (name: string, slot: string, attr: Record<AttrKey, number>, skills: SkillId[]): void => {
+  const seat = (name: string, slot: string, attr: Record<AttrKey, number> | undefined, skills: SkillId[]): void => {
     const p = newPerson(s, name, { attr, skills, founder: true });
     hall.slots[slot].persons.push(p.id);
     p.org = hall.id;
     p.slot = slot;
   };
-  // 开创班底：你（市长）与动员官坐市政厅，其余八人是各带手艺的村民
+  // 开创班底：市政厅六槽皆有人顶岗（市长/军事/行政/生产/运输/情报），余人待业。
+  // 槽里先坐的是人，不是一人组织；生产局一类机构是之后在槽里构筑的升级。
   seat('你', 'mayor', { str: 5, int: 6, agi: 5, cft: 5, cmd: 7 }, ['literacy']);
   seat('动员官', 'military', { str: 6, int: 4, agi: 5, cft: 4, cmd: 6 }, []);
-  for (let i = 0; i < START_POP - 2; i++) newPerson(s, '', { skills: [...START_SKILLS] });
+  for (const slot of ['admin', 'prod', 'transport', 'intel'] as const) {
+    seat('', slot, undefined, [...START_SKILLS]);
+  }
+  for (let i = 0; i < START_POP - 6; i++) newPerson(s, '', { skills: [...START_SKILLS] });
 
   feed(s, '十个人落脚林边', 'good');
   return s;

@@ -201,14 +201,18 @@ describe('游戏外壳', () => {
 
   it('桥：锁定的页签给原因，照做有反馈，聚焦把人和面板带到该去的地方', () => {
     const { shell, scene, game } = setup();
-    // 仓库页开局即可见；拿还锁着的"总览"试
     shell.bridge.tab('warehouse');
     expect(shell.tab).toBe('warehouse');
     expect(shell.sheet?.kind).toBe('warehouse');
+    // 总览归情报岗：先把情报岗的人撤掉，它才锁着
+    const hall = Object.values(game.s.orgs).find(o => o.tpl === 'hall')!;
+    hall.slots.intel.persons.length = 0;
     shell.bridge.tab('overview');
     expect(game.tr.toast?.cls).toBe('bad');
-    expect(game.tr.toast?.text).toContain('情报局');
+    expect(game.tr.toast?.text).toContain('情报岗空岗');
     expect(shell.tab).toBe('warehouse');
+    // 锁页不只弹一句：市政厅的面板摆出来，那排槽就是补人的地方
+    expect(shell.sheet?.kind).toBe('building');
     shell.bridge.tab('org');
     expect(shell.sheet?.kind).toBe('org');
     shell.bridge.closeSheet();

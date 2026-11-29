@@ -5,22 +5,23 @@
 import { BUILDINGS, BUILDING_IDS, type BuildingId } from '../core/catalog/buildings';
 import { ITEMS, ITEM_IDS, type ItemId } from '../core/catalog/items';
 import { ORGS, ORG_TPL_IDS, type OrgTplId } from '../core/catalog/orgs';
-import { TERRAIN } from '../core/catalog/terrain';
+import { SKILLS } from '../core/catalog/skills';
 import { planTotal, buildBlocked } from '../core/sim/plan';
 import { etaText, orderEta } from '../core/sim/eta';
 import { handStatus } from '../core/sim/construct';
 import { advise, tips, orgLink, pickSide, advisorSpare } from '../core/guide/advisor';
-import { catRoom, housingCap, liveOrgs, orgsOfTpl, resOf } from '../core/org/base';
+import { catRoom, housingCap, leadSlotId, liveOrgs, orgsOfTpl, resOf, slotHolder } from '../core/org/base';
 import { idlePeople, personById } from '../core/org/people';
 import { orgSlotDef, slotOrder } from '../core/org/base';
 import { slotCap } from '../core/org/ops';
 import { milestoneList } from '../core/guide/milestones';
 import { RECOMMENDED_JOBS } from '../core/guide/jobs';
 import { Staffer } from '../core/guide/staffing';
-import { collectCrews, stallFix, stallInfo, tabUnlocked, type TabId } from '../core/org/queries';
+import { collectCrews, hallSlotStaffed, stallFix, stallInfo, tabUnlocked, type TabId } from '../core/org/queries';
+import { orgRollup } from '../core/org/rollup';
 import type { Side } from '../core/api/types';
-import type { AttrKey, GameState, Org } from '../core/state/types';
-import type { BuildingSheet, BuildCard, BuildCrew, FoundOption, HudModel, OrgCard, PersonCard, SlotRow, TabChip, WarehouseRow } from './contracts';
+import type { AttrKey, GameState, Org, Person } from '../core/state/types';
+import type { BuildingSheet, BuildCard, BuildCrew, FoundOption, HudModel, OrgCard, PersonCard, PersonRow, SlotRow, TabChip, WarehouseRow } from './contracts';
 import { orderPhase, orderProgress, orderWaiting } from './spots';
 
 /** 顶部资源条一直显示的基础原料；其余的见过才出现 */
@@ -30,13 +31,15 @@ const RATE_WINDOW = 12;
 /** 估"还要等多久"回看多少时：比流速的长一倍，料是成批到的 */
 const ETA_WINDOW = 24;
 const SPEEDS: readonly number[] = [1, 2, 3];
+/** 页签与它背后的槽位占用者：页面的信息有主人，空槽只给派人，不给功能面板 */
 const TABS: { id: TabId; name: string; why: string }[] = [
   { id: 'town', name: '城镇', why: '' },
-  { id: 'org', name: '组织', why: '' },
-  { id: 'warehouse', name: '仓库', why: '' },
-  { id: 'army', name: '军备', why: '市政厅的军事岗有人后解锁' },
-  { id: 'map', name: '地图', why: '市政厅的军事岗有人后解锁' },
-  { id: 'overview', name: '总览', why: '成立情报局后解锁' },
+  { id: 'org', name: '组织', why: '行政岗空岗' },
+  { id: 'personnel', name: '人员', why: '行政岗空岗' },
+  { id: 'warehouse', name: '仓库', why: '运输岗空岗' },
+  { id: 'army', name: '军备', why: '军事岗空岗' },
+  { id: 'map', name: '地图', why: '军事岗空岗' },
+  { id: 'overview', name: '总览', why: '情报岗空岗' },
 ];
 
 export interface Tracker {
@@ -72,46 +75,40 @@ const card = (s: GameState, pid: number): PersonCard | null => {
   };
 };
 
-const orgCard = (s: GameState, org: Org): OrgCard => ({
-  id: org.id,
-  name: org.name,
-  tpl: org.tpl,
-  tplName: ORGS[org.tpl]?.name ?? '',
-  desc: ORGS[org.tpl]?.desc ?? '',
-  homeless: !org.bldg && !!ORGS[org.tpl]?.bldg,
-  home: org.bldg ? `${org.bldg.b}#${org.bldg.idx}` : '',
-  slots: slotOrder(org).flatMap((id): SlotRow[] => {
-    const seat = org.slots[id];
-    const def = orgSlotDef(org, id);
-    if (!seat || !def) return [];
-    return [{
-      id,
-      name: def.name,
-      desc: def.role,
-      kind: def.pos,
-      on: seat.persons.length,
-      cap: slotCap(s, org, def),
-      persons: seat.persons.flatMap(pid => {
-        const c = card(s, pid);
-        return c ? [c] : [];
-      }),
-      inst: seat.inst && s.orgs[seat.inst] ? { id: seat.inst, name: s.orgs[seat.inst].name } : null,
-    }];
-  }),
-  stalls: stallInfo(s, org),
-  outputs: (() => {
-    const def = ORGS[org.tpl];
-    const out: ItemId[] = [];
-    for (const st of def.steps ?? []) {
-      for (const id of Object.keys(st.outCity ?? {})) if (!out.includes(id as ItemId)) out.push(id as ItemId);
-    }
-    for (const sl of def.slots) {
-      if (!sl.terrain) continue;
-      for (const id of TERRAIN[sl.terrain].products) if (!out.includes(id)) out.push(id);
-    }
-    return out;
-  })(),
-});
+const orgCard = (s: GameState, org: Org): OrgCard => {
+  const roll = orgRollup(s, org);
+  return {
+    id: org.id,
+    name: org.name,
+    tpl: org.tpl,
+    tplName: ORGS[org.tpl]?.name ?? '',
+    desc: ORGS[org.tpl]?.desc ?? '',
+    homeless: !org.bldg && !!ORGS[org.tpl]?.bldg,
+    home: org.bldg ? `${org.bldg.b}#${org.bldg.idx}` : '',
+    slots: slotOrder(org).flatMap((id): SlotRow[] => {
+      const seat = org.slots[id];
+      const def = orgSlotDef(org, id);
+      if (!seat || !def) return [];
+      return [{
+        id,
+        name: def.name,
+        desc: def.role,
+        kind: def.pos,
+        on: seat.persons.length,
+        cap: slotCap(s, org, def),
+        persons: seat.persons.flatMap(pid => {
+          const c = card(s, pid);
+          return c ? [c] : [];
+        }),
+        inst: seat.inst && s.orgs[seat.inst] ? { id: seat.inst, name: s.orgs[seat.inst].name } : null,
+        lead: leadSlotId(org) === id,
+      }];
+    }),
+    stalls: stallInfo(s, org),
+    sub: { orgs: roll.orgs, on: roll.on, need: roll.need, stalled: roll.stalled },
+    outputs: roll.outputs,
+  };
+};
 
 const bill = (s: GameState, cost: Partial<Record<ItemId, number>>) =>
   Object.entries(cost).map(([id, need]) => ({
@@ -192,7 +189,7 @@ export function buildingSheet(s: GameState, key: string): BuildingSheet | null {
       key, name: '扩建位', desc: '在这里盖新房。街两头各有一个扩建位。', storeys: 0, maxStoreys: 0,
       status: order ? 'building' : 'empty', note: name ? `正在盖${name}` : '',
       build: order ? { progress: orderProgress(order), phase: orderPhase(order), waiting: orderWaiting(order) } : null,
-      org: null, foundable: [], interior: [],
+      org: null, steward: null, foundable: [], interior: [],
       floor: { can: false, why: '扩建位上加不了层' },
     };
   }
@@ -208,8 +205,19 @@ export function buildingSheet(s: GameState, key: string): BuildingSheet | null {
   const fix = org ? stallFix(s, org) : null;
   const missing = new Set(fix?.kind === 'equip' ? fix.interior ?? [] : []);
   const status: BuildingSheet['status'] = !org ? 'empty' : stalls.length ? 'stalled' : 'ok';
+  // 建筑是生产槽占用者的汇报：人顶岗时归他，机构入驻时归那支机构
+  const hall = orgsOfTpl(s, 'hall')[0];
+  const holder = hall ? slotHolder(s, hall, 'prod') : null;
+  const steward: BuildingSheet['steward'] = !holder
+    ? null
+    : holder.kind === 'org'
+      ? { kind: 'org', name: holder.org.name, orgId: holder.org.id }
+      : { kind: 'person', name: holder.persons[0]?.name || '村民', orgId: hall!.id };
+  const prodStaffed = hallSlotStaffed(s, 'prod');
   const foundable: FoundOption[] = !org
     ? ORG_TPL_IDS.filter(t => ORGS[t].bldg === b).map((t): FoundOption => {
+        // 生产岗空着：这座建筑的交待没人接，先把岗补上
+        if (!prodStaffed) return { tpl: t, name: ORGS[t].name, desc: ORGS[t].desc, blocked: '生产岗空岗' };
         // 顺着成立链看卡在哪：上级没成立、没待业的人跑腿……能成立就是空串（上级由"成立"一键逐级补齐）
         const link = orgLink(s, t);
         return { tpl: t, name: ORGS[t].name, desc: ORGS[t].desc, blocked: !link ? '' : link.state === 'running' ? '筹建中' : link.why };
@@ -225,6 +233,7 @@ export function buildingSheet(s: GameState, key: string): BuildingSheet | null {
     note: order ? `正在${orderPhase(order)}` : (stalls[0] ?? ''),
     build: order ? { progress: orderProgress(order), phase: orderPhase(order), waiting: orderWaiting(order) } : null,
     org: org ? orgCard(s, org) : null,
+    steward,
     foundable,
     interior: def.interior.map(d => {
       const why = buildBlocked(s, 'interior', b, d.id, idx);
@@ -237,22 +246,27 @@ export function buildingSheet(s: GameState, key: string): BuildingSheet | null {
   };
 }
 
-/** 施工队现状：建造菜单把单子交给工程队，没成立/没大匠/没人时把原因说清。
-    工程队挂在生产局的"建造"岗；没有生产局时退回聚落。 */
+/** 施工队现状：建造菜单是市政厅生产岗的汇报——生产岗空着时先派人，再谈工程队。
+    生产岗有占用者后走编制门槛：工程队 → 大匠 → 匠人（不退回"先建某座建筑"的旧口径）。 */
 export function buildCrew(s: GameState): BuildCrew {
+  const hall = orgsOfTpl(s, 'hall')[0];
+  if (!hallSlotStaffed(s, 'prod')) {
+    // 生产岗空着：建造菜单不归任何人管，先去市政厅把岗补上
+    return { ok: false, leader: '', total: 0, why: '生产岗空岗', head: '', target: hall?.id ?? null, gate: 'prod' };
+  }
   const eng = orgsOfTpl(s, 'engineers')[0];
   const prod = orgsOfTpl(s, 'prod_bureau')[0];
   const crews = collectCrews(s);
   const total = crews.carpenter.length + crews.roofer.length + crews.laborer.length;
   const leader = eng?.slots.master?.persons.map(pid => s.people[pid]?.name ?? '').find(Boolean) ?? '';
-  const target = eng?.id ?? prod?.id ?? orgsOfTpl(s, 'hall')[0]?.id ?? null;
+  const target = eng?.id ?? prod?.id ?? hall?.id ?? null;
   const first = s.buildOrders[0];
   const head = first ? `${BUILDINGS[first.b].name}·${orderPhase(first)}` : '';
   let why = '';
   if (!eng) why = prod ? '工程队未立' : '先立生产局';
   else if (!leader) why = '缺大匠';
   else if (!total) why = '缺匠人';
-  return { ok: !!eng && !!leader && total > 0, leader, total, why, head, target };
+  return { ok: !!eng && !!leader && total > 0, leader, total, why, head, target, gate: 'crew' };
 }
 
 /** 建造菜单：每种建筑一张卡——要什么料、库里有多少、盖好能干什么。
@@ -308,6 +322,50 @@ export function warehouseRows(s: GameState): WarehouseRow[] {
     cat: cat === 'basic' ? '基础原料' : cat === 'mat' ? '材料' : '制品',
     items: ITEM_IDS.filter(id => ITEMS[id].cat === cat).map(id => ({ id, name: ITEMS[id].name, amount: resOf(s, id), room: catRoom(s, cat) })),
   }));
+}
+
+/** 人员页：先按组织/槽位顺序列出在岗的人（含下辖机构），再列待业。
+    槽里坐的是人还是机构一目了然：人挂在自己那个槽上，不是"一个人的组织"。 */
+export function personnelRows(s: GameState): PersonRow[] {
+  const skillNames = (p: Person): string[] => p.skills.map(k => SKILLS[k]?.name ?? k);
+  const out: PersonRow[] = [];
+  for (const org of liveOrgs(s)) {
+    for (const slotId of slotOrder(org)) {
+      const seat = org.slots[slotId];
+      if (!seat) continue;
+      const def = orgSlotDef(org, slotId);
+      for (const pid of seat.persons) {
+        const p = personById(s, pid);
+        if (!p) continue;
+        out.push({
+          id: p.id,
+          name: p.name || '村民',
+          orgName: org.name,
+          slotName: def.name,
+          orgId: org.id,
+          leader: leadSlotId(org) === slotId,
+          skills: skillNames(p),
+          injured: p.injured,
+          idle: false,
+        });
+      }
+    }
+  }
+  for (const p of Object.values(s.people).sort((a, b) => a.id - b.id)) {
+    if (p.org !== 0) continue;
+    out.push({
+      id: p.id,
+      name: p.name || '村民',
+      orgName: '',
+      slotName: '',
+      orgId: 0,
+      leader: false,
+      skills: skillNames(p),
+      injured: p.injured,
+      idle: true,
+    });
+  }
+  return out;
 }
 
 /** 一个人的属性名（个人卡用） */

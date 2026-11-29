@@ -143,8 +143,9 @@ export class Bot {
     }
   }
 
-  /** 盖一座民居（两翼轮着盖） */
+  /** 备一座民居（两翼轮着盖）；已有空床位就不再盖——脚本玩家不会为空房白耗茅草 */
   house(b: BuildingId = 'house'): void {
+    if (b === 'house' && housingCap(this.s) - Object.keys(this.s.people).length > 0) return;
     this.sides += 1;
     this.build(b, this.sides % 2 ? 'left' : 'right');
   }

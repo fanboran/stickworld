@@ -46,7 +46,7 @@ export function isMilitaryOrg(s: GameState, org: Org): boolean {
   return false;
 }
 
-/** 挑一个最缺人的必须岗（人最少的优先；没驻建筑的不补，已堆满停采的产地不再加人） */
+/** 挑一个最缺人的必须岗（人最少的优先；无建筑的组织也补——它照样能基础运转，建筑只是升级） */
 function pickTarget(s: GameState): { org: Org; slotId: string } | null {
   const cap = mineCap(s);
   const full: string[] = [];
@@ -57,7 +57,6 @@ function pickTarget(s: GameState): { org: Org; slotId: string } | null {
   let target: { org: Org; slotId: string } | null = null;
   let best = Infinity;
   for (const org of liveOrgs(s)) {
-    if (!org.bldg && ORGS[org.tpl].bldg) continue;
     for (const sl of ORGS[org.tpl].slots) {
       if (sl.pos !== 'must' || (sl.terrain && full.includes(sl.terrain))) continue;
       const slot = org.slots[sl.id];

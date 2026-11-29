@@ -352,7 +352,7 @@ function bottomBar(ui: Ui, m: HudModel, br: Bridge, tab: TabId): void {
   speedPill(ui, m, br, tab === 'town' ? top - 84 : top - 8);
   if (tab === 'town') {
     const b: Rect = { x: r.x + r.w - 64, y: top - 76, w: 64, h: 64 };
-    if (ui.button('hud.build', b, '建造', { kind: 'accent', glyph: 'plus', stack: true, size: 13, hint: '盖新房。每种建筑盖好后能成立不同的组织——建造菜单里一张卡说清一件事' })) {
+    if (ui.button('hud.build', b, '建造', { kind: 'accent', glyph: 'plus', stack: true, size: 13, hint: '生产岗的建造汇报：盖新房、把活交给工程队。每种建筑盖好后能成立不同的组织' })) {
       br.buildMenu();
     }
     if (m.queue && m.queue.queued > 0) ui.badge(inset(b, 6), m.queue.queued + 1);
@@ -361,11 +361,21 @@ function bottomBar(ui: Ui, m: HudModel, br: Bridge, tab: TabId): void {
   const next = ui.tabBar(
     'tabs',
     r,
-    m.tabs.map(t => ({ label: t.name, icon: TAB_ICON[t.id], locked: !t.unlocked, reason: t.why ? `还没解锁：${t.why}` : '', badge: t.badge || undefined })),
+    m.tabs.map(t => ({ label: t.name, icon: TAB_ICON[t.id], locked: !t.unlocked, reason: t.why || '还没解锁', badge: t.badge || undefined })),
     cur,
   );
   const chosen = m.tabs[next];
   if (chosen && chosen.id !== tab && chosen.unlocked) br.tab(chosen.id);
+  // 锁着的页签在控件库里只弹自己那句原因，不走桥。这里在同一格再登记一层同名命中：
+  // 点它仍不换页，但由外壳的 openTab 给短提示、并把玩家带到市政厅对应空槽去派人
+  const cw = r.w / Math.max(1, m.tabs.length);
+  m.tabs.forEach((t, i) => {
+    if (t.unlocked) return;
+    ui.hit(`tabs.${i}`, { x: r.x + cw * i, y: r.y, w: cw, h: r.h }, {
+      hint: t.why ? `${t.name}页还没开：${t.why}——派人到市政厅对应岗位就能开` : undefined,
+      onTap: () => br.tab(t.id),
+    });
+  });
 }
 
 export interface HudOut {

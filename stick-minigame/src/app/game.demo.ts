@@ -2,7 +2,7 @@
    截图:
      node scripts/shot.mjs --demo app/game --size 390x844 --size 360x780
    ?at=<时>        开局先快进到第几时（照着"下一步"自动点），再出图
-   ?sheet=build|hall|house|org|wh|plot|settings|offline   快进后顺手打开某张面板
+   ?sheet=build|hall|house|org|personnel|wh|plot|settings|offline   快进后顺手打开某张面板
    ?zoom=<倍>      手动缩放（1＝默认取景）
    存档落在内存里：既不会读到浏览器里的正式存档，也不会污染它。
    测试钩子 window.__game：snapshot() 读现状、tap(id) 点控件、autoTo(时) 照着"下一步"自动点到某一刻、
@@ -15,7 +15,7 @@ import { autoTo as drive, drivable } from './autoplay';
 import { bootGame, type GameHandle, type Snapshot } from './boot';
 import type { DemoModule } from './devApp';
 
-type SheetName = 'build' | 'hall' | 'house' | 'org' | 'wh' | 'plot' | 'settings' | 'offline';
+type SheetName = 'build' | 'hall' | 'house' | 'org' | 'personnel' | 'wh' | 'plot' | 'settings' | 'offline';
 
 /** 照着"下一步"自动点到第 target 时（见 autoplay.ts），返回那一刻的现状 */
 function autoTo(handle: GameHandle, target: number): Snapshot {
@@ -41,6 +41,9 @@ function open(handle: GameHandle, name: SheetName): void {
     }
     case 'org':
       shell.bridge.tab('org');
+      break;
+    case 'personnel':
+      shell.bridge.tab('personnel');
       break;
     case 'wh':
       shell.bridge.tab('warehouse');

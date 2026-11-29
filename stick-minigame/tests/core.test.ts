@@ -2,11 +2,12 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  FEED_MAX, ITEM_IDS, SAVE_VERSION, START_POP, advance, deserialize, dispatch, housingCap, newGame, personById,
-  resOf, sanityCheck, serialize, tick,
+  FEED_MAX, ITEM_IDS, SAVE_VERSION, START_POP, advance, deserialize, dispatch, housingCap, newGame, orgOutputs, orgRollup,
+  orgsOfTpl, personById, resOf, sanityCheck, serialize, tick,
   type GameState,
 } from '@/core';
 import { Bot } from './helpers/bot';
+import { bootstrap } from './helpers/bootstrap';
 
 const nonNegative = (s: GameState): void => {
   for (const id of ITEM_IDS) expect(resOf(s, id)).toBeGreaterThanOrEqual(-1e-6);
@@ -95,6 +96,22 @@ describe('核心：账目', () => {
   });
 });
 
+describe('核心：父组织门面', () => {
+  it('父组织的在岗与产出是下辖子树的并集——不是另一个"一人组织"', () => {
+    const s = bootstrap(1).s;
+    const prod = orgsOfTpl(s, 'prod_bureau')[0];
+    expect(prod).toBeDefined();
+    const roll = orgRollup(s, prod);
+    // 生产局下辖采集/建造/制造三摊，再往下还有伐木队等
+    expect(roll.orgs).toBeGreaterThanOrEqual(3);
+    expect(roll.on).toBeGreaterThan(0);
+    const outputs = orgOutputs(s, prod);
+    // 自己的模板没有工序，产出全从子槽来
+    expect(outputs).toContain('log');
+    expect(outputs).toContain('lumber');
+  });
+});
+
 describe('核心：存档', () => {
   it('往返：写出再读回，状态一致且还能继续发指令', () => {
     const b = new Bot(newGame(9));
@@ -112,7 +129,8 @@ describe('核心：存档', () => {
     expect(personById(s2, mayorId)?.name).toBe('你');
     expect(sanityCheck(s2)).toEqual([]);
     const before = serialize(s2);
-    expect(dispatch(s2, { type: 'slot.putBest', org: hall.id, slot: 'transport' }).ok).toBe(true);
+    // 开局六槽已坐满，找一个空槽（教育）验读档后还能发指令
+    expect(dispatch(s2, { type: 'slot.putBest', org: hall.id, slot: 'edu' }).ok).toBe(true);
     expect(serialize(s2)).not.toBe(before);
     advance(s2, 5);
     tick(s2, 0.1);

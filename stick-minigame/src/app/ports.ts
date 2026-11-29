@@ -2,7 +2,7 @@
    子系统交付后各写一个薄适配器把自己接上来；测试用假端口把外壳整个无头跑一遍。 */
 
 import type { BuildingId } from '../core/catalog/buildings';
-import type { BuildCard, BuildCrew, BuildingSheet, HudModel, OfflineReport, OrgCard, TownView, WarehouseRow } from '../view/contracts';
+import type { BuildCard, BuildCrew, BuildingSheet, HudModel, OfflineReport, OrgCard, PersonRow, TownView, WarehouseRow } from '../view/contracts';
 import type { ArmyView } from '../core/sim/army';
 import type { ArmyLast } from '../core/state/types';
 
@@ -38,6 +38,7 @@ export type SheetModel =
   | { kind: 'buildMenu'; cards: BuildCard[]; crew: BuildCrew; prefer?: BuildingId }
   | { kind: 'org'; orgs: OrgCard[]; prefer?: number }
   | { kind: 'warehouse'; rows: WarehouseRow[] }
+  | { kind: 'personnel'; rows: PersonRow[] }
   | { kind: 'army'; sheet: ArmyView }
   /** 刚打完的一仗：战报压在所有东西上面 */
   | { kind: 'battle'; report: ArmyLast }

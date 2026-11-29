@@ -1,5 +1,6 @@
-/* 管理页——组织页与仓库页：压在街景上的一块黑玻璃面板，标题行固定、正文整块是滚动视图（小屏放不下就滚，不删内容）。
-   组织页是"谁在干什么、卡在哪"的总账：一个组织一张卡，卡里是槽位列表——点空槽补人，点卡头跳到它驻的建筑。
+/* 管理页——组织页、人员页与仓库页：压在街景上的一块黑玻璃面板，标题行固定、正文整块是滚动视图（小屏放不下就滚，不删内容）。
+   组织页是"谁在干什么、卡在哪"的总账：一个组织一张卡，卡里是槽位列表——点空槽补人，点坐人的槽去人员页，点卡头跳到它驻的建筑。
+   人员页反过来：一人一行，点有组织的人回到他的组织面板，点待业的给"去组织页点空岗"的落点。
    与抽屉共用的小件（槽位行、料单文字）也从这里出口。 */
 
 import type { BuildingId } from '@/core';
@@ -11,11 +12,11 @@ import { drawIcon } from '@/ui/draw/icons';
 import { drawText } from '@/ui/draw/text';
 import { KIT, hitRect } from '@/ui/draw/theme';
 import { vflow } from '@/ui/layout/flow';
-import type { HudModel, OrgCard, SlotRow, WarehouseRow } from '@/view/contracts';
+import type { HudModel, OrgCard, PersonRow, SlotRow, WarehouseRow } from '@/view/contracts';
 import type { Bridge } from '../shell';
 import { itemIcon, orgIcon } from './icons';
 
-const ORG_HINT = '点空岗派人 · 点卡头去建筑';
+const ORG_HINT = '点空岗派人 · 点坐人的槽看人 · 点卡头去建筑';
 
 /** 整页面板底下先压一层深色：黑玻璃只挡住八成多，白天的屋顶会从字后面透出来 */
 function dimmed(ui: Ui, area: Rect): void {
@@ -23,10 +24,10 @@ function dimmed(ui: Ui, area: Rect): void {
   ui.ctx.fillRect(area.x, area.y, area.w, area.h);
 }
 
-/** 一张卡里在岗／应有的人数 */
+/** 一张卡里在岗／应有的人数：直属槽＋下辖机构（父组织的功能是子槽功能的并集） */
 export const headcount = (o: OrgCard): { on: number; need: number } => {
-  let on = 0;
-  let need = 0;
+  let on = o.sub.on;
+  let need = o.sub.need;
   for (const s of o.slots) {
     on += s.on;
     need += s.cap;
@@ -43,30 +44,32 @@ export function billText(cost: { id: string; name: string; need: number; have: n
   };
 }
 
-/** 一个岗位槽：在岗几个人、是谁；有空位点了补人，满了点了一下报在岗名单 */
+/** 一个岗位槽：在岗几个人、是谁；机构入驻的点进去看子组织，人顶岗的点去人员页，空位点了补人。
+    槽里坐的可能是人，也可能是机构——两种占用者都只占一个坑位，也都可以在同一槽里共存。 */
 export function slotRow(ui: Ui, o: OrgCard, s: SlotRow, r: Rect, br: Bridge, indent: boolean): void {
   const names = s.persons.map(p => p.name).join('、');
-  // 机构入驻的槽位没有"空位"可补：小组织的人不算在这个槽的 on 里，但点补人只会报
-  // "该岗已有机构入驻"。这里直接把槽位标成机构，点进去看子组织，别再引导补人。
   const inst = s.inst;
+  const staffed = !inst && s.on > 0;
   const full = s.on >= s.cap || !!inst;
   const empty = s.cap > 0 && s.on === 0 && !inst;
-  const sub = inst ? `入驻：${inst.name}` : s.cap === 0 ? '不需人' : s.on ? names || '在岗' : '空着';
+  const sub = inst ? `入驻：${inst.name}` : s.cap === 0 ? '不需人' : staffed ? names || '在岗' : '空着';
   if (
     ui.row(`slot.${o.id}.${s.id}`, r, {
       title: `${indent ? '　' : ''}${s.name}`,
       sub,
-      value: inst ? '机构' : `${s.on}/${s.cap}`,
+      value: inst ? '机构' : s.lead && s.on > 0 ? '长官' : `${s.on}/${s.cap}`,
       tone: inst ? 'accent' : s.cap === 0 ? 'dim' : empty ? (s.kind === 'must' ? 'danger' : 'warn') : full ? 'success' : 'warn',
-      chevron: !!inst,
-      hint: `${s.desc}。${s.kind === 'must' ? '必须岗：没人就停工。' : s.kind === 'semi' ? '半必须岗：没人降效。' : '增益岗：有人更快。'}${
-        inst ? `　入驻机构：${inst.name}（点开看它的岗位）` : ''
+      chevron: !!inst || staffed,
+      hint: `${s.lead ? '主管岗：在编即该组织的主官。' : ''}${s.desc}。${s.kind === 'must' ? '必须岗：没人就停工。' : s.kind === 'semi' ? '半必须岗：没人降效。' : '增益岗：有人更快。'}${
+        inst ? `　入驻机构：${inst.name}（点开看它的岗位）` : staffed ? `　在岗：${names || '在岗'}（点开人员页）` : ''
       }`,
     })
   ) {
     if (inst) br.focus({ kind: 'org', id: inst.id });
-    else if (full) ui.toast(`${s.name}在岗：${names}`, 'info');
-    else if (s.cap > 0) br.command({ type: 'slot.putBest', org: o.id, slot: s.id });
+    else if (staffed) {
+      ui.toast(`${s.name}在岗：${names || '在岗'}`, 'info');
+      br.tab('personnel');
+    } else if (s.cap > 0) br.command({ type: 'slot.putBest', org: o.id, slot: s.id });
   }
 }
 
@@ -74,16 +77,17 @@ export function slotRow(ui: Ui, o: OrgCard, s: SlotRow, r: Rect, br: Bridge, ind
 export function orgHead(ui: Ui, o: OrgCard, r: Rect, br: Bridge): void {
   const { on, need } = headcount(o);
   const stalled = o.stalls.length > 0;
+  const under = o.sub.orgs ? ` · 下辖 ${o.sub.orgs}` : '';
   if (
     ui.row(`org.${o.id}`, r, {
       title: o.name,
-      sub: o.homeless ? `${o.tplName} · 未驻建筑` : o.tplName,
+      sub: `${o.homeless ? `${o.tplName} · 未驻建筑` : o.tplName}${under}`,
       icon: orgIcon(o.tpl),
       value: stalled ? '卡住' : on === 0 ? '没人' : `${on}/${need}`,
-      tone: stalled || on === 0 ? 'danger' : on < need ? 'warn' : 'success',
+      tone: stalled || on === 0 ? 'danger' : o.sub.stalled || on < need ? 'warn' : 'success',
       chevron: true,
-      badge: stalled ? true : undefined,
-      hint: o.desc,
+      badge: stalled || o.sub.stalled ? true : undefined,
+      hint: `${o.desc}${o.sub.orgs ? `　下辖 ${o.sub.orgs} 支：在岗 ${o.sub.on}/${o.sub.need}${o.sub.stalled ? `，${o.sub.stalled} 支卡住` : ''}` : ''}`,
     })
   ) {
     const at = o.home.indexOf('#');
@@ -122,6 +126,11 @@ export function orgCard(ui: Ui, o: OrgCard, br: Bridge, y: number, w: number, ga
   }
   for (const text of o.stalls) {
     ui.label({ x: 14, y: cy, w: w - 14, h: 22 }, text, { size: 13, color: COLOR.warn, maxLines: 1 });
+    cy += 22;
+  }
+  // 父组织只报结论：下级有几支卡住；具体原因在各支自己的卡上
+  if (o.sub.stalled) {
+    ui.label({ x: 14, y: cy, w: w - 14, h: 22 }, `下属 ${o.sub.stalled} 支卡住`, { size: 13, color: COLOR.warn, maxLines: 1 });
     cy += 22;
   }
   // 产线一句话：这条线产什么，看一眼就知道通向哪
@@ -179,6 +188,48 @@ export function drawOrgPage(ui: Ui, m: HudModel, orgs: OrgCard[], br: Bridge, ar
   let y = f.cursor;
   for (const o of orgs) y = orgCard(ui, o, br, y, body.w, 8);
   f.space(y - f.cursor + 6);
+  ui.endScroll(f.cursor);
+}
+
+/** 人员页：一人一行——组织·岗位、长官标记、技能/伤/待业。
+    点有组织的人→打开他的组织面板；点待业的人→去组织页点空岗（那里才是派人的地方）。 */
+export function drawPersonnelPage(ui: Ui, rows: PersonRow[], br: Bridge, area: Rect): void {
+  const idle = rows.filter(r => r.idle).length;
+  dimmed(ui, area);
+  const page = { x: area.x, y: area.y, w: area.w, h: Math.max(0, area.h - 10) };
+  const body = ui.panel(page, {
+    id: 'page.personnel',
+    title: '人员',
+    icon: '火柴人',
+    meta: `${rows.length} 人 · ${idle} 待业`,
+    hint: '每人一行：组织·岗位与手艺。点有组织的人回到他的组织面板；待业的人去组织页点空岗。',
+  });
+  ui.beginScroll('page.personnel', body);
+  const f = vflow({ x: 0, y: 6, w: body.w, h: 1e5 }, 2);
+  for (const p of rows) {
+    const r = f.row(52);
+    const hurt = p.injured > 0 ? `伤 ${p.injured} 时` : '';
+    const where = p.idle ? '' : `${p.orgName}·${p.slotName}`;
+    const skills = p.skills.join('、');
+    const sub = [where, p.leader ? hurt : '', skills].filter(Boolean).join(' · ');
+    const clicked = ui.row(`pr.${p.id}`, r, {
+      title: p.name,
+      sub,
+      icon: '火柴人',
+      value: p.leader ? '长官' : hurt || (p.idle ? '待业' : ''),
+      tone: p.leader ? 'accent' : hurt ? 'warn' : p.idle ? 'dim' : 'plain',
+      chevron: true,
+      hint: p.idle
+        ? '待业：去组织页找一个空着的岗位'
+        : `${where}${p.leader ? '（长官）' : ''}。点一下打开${p.orgName}的面板`,
+    });
+    if (!clicked) continue;
+    if (p.idle) {
+      br.tab('org');
+      ui.toast('去组织页点空岗', 'info');
+    } else br.focus({ kind: 'org', id: p.orgId, first: true });
+  }
+  if (!rows.length) ui.label(f.row(28), '城里还没有人', { size: 13, color: COLOR.textFaint });
   ui.endScroll(f.cursor);
 }
 

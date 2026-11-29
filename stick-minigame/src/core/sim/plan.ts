@@ -8,7 +8,7 @@ import {
 import type { Bill } from '../catalog/items';
 import type { BuildOrder, GameState, OrderKind, OrderPhase } from '../state/types';
 import { EPS } from '../util/math';
-import { interiorRoom } from '../org/queries';
+import { hallSlotStaffed, interiorRoom } from '../org/queries';
 
 export interface PlanPhase {
   id: string;
@@ -85,6 +85,8 @@ export function planTotal(kind: OrderKind, b: BuildingId, item = ''): { vol: num
 export function buildBlocked(s: GameState, kind: OrderKind, b: BuildingId, item = '', idx = -1): string | null {
   const def = BUILDINGS[b];
   if (!def) return '没有这种建筑';
+  // 建造归市政厅生产槽的占用者汇报：生产岗空着，没人接这张单
+  if (b !== 'hall' && !hallSlotStaffed(s, 'prod')) return '生产岗空岗';
   if (kind === 'shell') {
     if (b === 'hall') return '市政厅不能再建';
     if (s.buildOrders.some(o => o.b === b)) return `${def.name}已在施工队列里`;

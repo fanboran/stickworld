@@ -7,6 +7,7 @@ import type { ItemId } from '../core/catalog/items';
 import type { TerrainId } from '../core/catalog/terrain';
 import type { Side } from '../core/api/types';
 import type { OrgTplId } from '../core/catalog/orgs';
+import type { TabId } from '../core/org/queries';
 import type { AttrKey } from '../core/state/types';
 
 export type Pose = 'idle' | 'walk' | 'carry' | 'chop' | 'mine' | 'hoe' | 'hammer' | 'saw' | 'forge' | 'lie';
@@ -135,10 +136,10 @@ export interface ResChip {
 }
 
 export interface TabChip {
-  id: 'town' | 'org' | 'warehouse' | 'army' | 'map' | 'overview';
+  id: TabId;
   name: string;
   unlocked: boolean;
-  /** 没解锁时：怎样才能解锁 */
+  /** 没解锁时：缺哪个槽的占用者（短因，如"行政岗空岗"） */
   why: string;
   /** 角标：有待处理的事 */
   badge: number;
@@ -185,8 +186,30 @@ export interface SlotRow {
   on: number;
   cap: number;
   persons: PersonCard[];
-  /** 入驻的机构 */
+  /** 入驻的机构（槽里坐着的组织；与 persons 可以共存） */
   inst: { id: number; name: string } | null;
+  /** 这个槽是不是主管岗 */
+  lead: boolean;
+}
+
+/** 人员页的一行：一个人的归属与现状。待业的人 orgId 为 0 */
+export interface PersonRow {
+  id: number;
+  name: string;
+  /** 所属组织名；待业为空串 */
+  orgName: string;
+  /** 岗位名；待业为空串 */
+  slotName: string;
+  /** 所属组织 id；待业为 0 */
+  orgId: number;
+  /** 顶的是主管岗（该组织的主官） */
+  leader: boolean;
+  /** 技能名（展示用，不含基础行为） */
+  skills: string[];
+  /** 伤（时）；0＝没伤 */
+  injured: number;
+  /** 待业 */
+  idle: boolean;
 }
 
 export interface OrgCard {
@@ -203,7 +226,9 @@ export interface OrgCard {
   slots: SlotRow[];
   /** 卡住的原因；空数组＝正常 */
   stalls: string[];
-  /** 这条线产什么（工序的仓产出＋采集岗的地形产出）——组织页上看一眼就知道这条线通向哪 */
+  /** 下辖组织的汇总（不含自己）——父组织的功能是子槽功能的并集，卡头报整摊 */
+  sub: { orgs: number; on: number; need: number; stalled: number };
+  /** 这条线产什么（自己＋下辖的工序仓产出与采集地形产出）——组织页上看一眼就知道这条线通向哪 */
   outputs: ItemId[];
 }
 
@@ -240,6 +265,8 @@ export interface BuildingSheet {
   /** 在建时的进度 */
   build: { progress: number; phase: string; waiting: boolean } | null;
   org: OrgCard | null;
+  /** 这座建筑归谁汇报：市政厅生产槽的占用者（人顶岗或机构入驻）；空岗为 null */
+  steward: { kind: 'person' | 'org'; name: string; orgId: number } | null;
   /** 建筑空着时可以在这里成立的组织 */
   foundable: FoundOption[];
   interior: InteriorRow[];
@@ -280,6 +307,8 @@ export interface BuildCrew {
   head: string;
   /** 去组织页时优先打开哪支组织（工程队 → 生产局 → 聚落） */
   target: number | null;
+  /** 卡在哪一层：prod＝市政厅生产岗空着（先去派人），crew＝工程队编制问题（工程队/大匠/匠人） */
+  gate: 'prod' | 'crew';
 }
 
 export interface HudModel {

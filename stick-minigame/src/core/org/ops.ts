@@ -171,7 +171,7 @@ export function addOrgSlot(org: Org, slotId: string): void {
   if (!org.slots[slotId]) org.slots[slotId] = { persons: [], inst: 0 };
 }
 
-/** 筹建被什么卡住：人 → 建筑 → 明面前提 → 资源；返回 null 即可筹建 */
+/** 筹建被什么卡住：人 → 明面前提 → 资源；返回 null 即可筹建 */
 export function createBlocked(s: GameState, hostOrg: Org, slotId: string, tpl: OrgTplId): string | null {
   const def = ORGS[tpl];
   if (!def) return '没有这种组织';
@@ -180,8 +180,10 @@ export function createBlocked(s: GameState, hostOrg: Org, slotId: string, tpl: O
   if (slot.inst !== 0) return '这个岗已有机构入驻';
   if (s.orgTasks.some(t => t.hostOrg === hostOrg.id && t.slot === slotId)) return '这里正在筹建';
   if (ORGS[hostOrg.tpl]?.middle && def.middle) return '总队下面不再套总队';
-  if (!idlePeople(s).length) return '缺人';
-  if (def.bldg && !s.buildings[def.bldg].some(inst => inst.org === 0)) return `需先建一座${BUILDINGS[def.bldg].name}`;
+  // 槽里已经坐着人时，就由这个人升级成组织长官，不必再抓一个待业者
+  if (!slot.persons.length && !idlePeople(s).length) return '缺人';
+  // 建筑不是建组织的前置：组织可以无建筑在市政厅/上级槽里成立并基础运转；
+  // 需要设备/场地的工序等建筑配齐后再开（无建筑 = 空转，不拒绝建立，见 01 §2.5）。
   const cost = ORG_COST[tpl];
   if (cost?.prereqSkill && !allMembers(s).some(p => p.skills.includes(cost.prereqSkill as SkillId))) {
     return `明面前提：城里得有人会「${SKILLS[cost.prereqSkill].name}」`;
@@ -196,11 +198,17 @@ export function createOrgAt(s: GameState, hostOrg: Org, slotId: string, tpl: Org
   org.hostOrg = hostOrg.id;
   org.hostSlot = slotId;
   const slot = hostOrg.slots[slotId];
-  slot.persons = slot.persons.filter(id => id !== pid);
+  // 一个坑只留一个占用者：经办人进新组织当长官，槽里其余人回待业（之后可再派进子组织）
+  const rest = slot.persons.filter(id => id !== pid);
+  slot.persons = [];
+  for (const id of rest) {
+    const p = personById(s, id);
+    if (p) {
+      p.org = 0;
+      p.slot = '';
+    }
+  }
   slot.inst = org.id;
-  // 机构占一个坑位：原来直接派的人若超编，后进的腾出来回待业
-  const cap = slotCap(s, hostOrg, orgSlotDef(hostOrg, slotId));
-  while (slot.persons.length + 1 > cap) detach(s, slot.persons[slot.persons.length - 1]);
   putPerson(s, org, leadSlotId(org), pid, true);
   report(s, `${org.name}·成立`, 'good');
   bus.emit('unlockChanged', undefined);
@@ -212,9 +220,11 @@ export function startOrgTask(s: GameState, hostOrg: Org, slotId: string, tpl: Or
   if (why) return fail(why);
   const cost = ORG_COST[tpl]?.res;
   if (cost) pay(s, cost);
-  const pid = idlePeople(s)[0];
   const slot = hostOrg.slots[slotId];
-  slot.persons.push(pid);
+  // 优先用槽里已经顶着的人：这个人升级成组织长官；槽空才从待业里抓经办人
+  const pid = slot.persons[0] ?? idlePeople(s)[0];
+  if (pid === undefined) return fail('缺人');
+  if (!slot.persons.includes(pid)) slot.persons.push(pid);
   const p = personById(s, pid);
   if (p) setMember(p, hostOrg.id, slotId);
   s.orgTasks.push({ hostOrg: hostOrg.id, slot: slotId, tpl, pid, prog: 0, need: ORG_TASK_H });

@@ -42,6 +42,7 @@ from skimage.graph import MCP_Geometric
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import palette  # noqa: E402  （同目录：候选色生成 + 贪心分配，见其模块注释）
+import kingdom_bands  # noqa: E402  （同目录：政权按王国分组的色相带——现行色板口径）
 import fields_common  # noqa: E402  （同目录：v2 场层公共函数；culture_flood 的 cost 底场构造抽到此，行为逐位不变）
 
 SIZE = 2048
@@ -848,9 +849,14 @@ def main():
             owners_by_label[int(t["label"])] = sid
     candidates = palette.build_candidates(P["colors"])
     sizes_all = {sid: int(sizes_new.get(sid, 0)) for sid in states}
+    # 王国同色族（创始人 2026-11-30 定）：与 state_recolor.py 同一套分组与色带，全量重跑不丢色族
+    state_group, group_band, _ = kingdom_bands.for_city_json(
+        city_json, city_json["tiles"], owners_by_label, P["colors"],
+        os.path.join(HERE, "..", "..", "..", "stick-world", "modules", "world_map", "data",
+                     "kingdoms.json"))
     assigned, conflicts = palette.assign_from_tiles(
         candidates, city_json["tiles"], owners_by_label, sizes_all,
-        float(P["colors"]["min_delta_e"]))
+        float(P["colors"]["min_delta_e"]), state_group, group_band)
     print("色板：候选 %d（%d 色相 × %d 明度档），相邻国 ΔE<%.3f 的对数 = %d" % (
         len(candidates), int(P["colors"]["hue_count"]),
         len(P["colors"]["tiers"]), float(P["colors"]["min_delta_e"]), len(conflicts)))

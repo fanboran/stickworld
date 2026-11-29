@@ -19,7 +19,8 @@
 
 确定性是硬要求：同一配方、同一名字、同一变体号，输出逐字段相同；不同变体号有差异。
 实现方式：每个块、每个字段各用一个独立随机源（种子 = 名字|块序号|字段名|变体号）；部件的
-chance / count 同理，字段名带 part_ 前缀，与块的字段不共用种子。
+chance / count 同理，字段名带 part_ 前缀，与块的字段不共用种子。例外是 `recipes.Rotate`
+的字段：按变体号轮转取值（不走随机流），用于需要结构性覆盖的变体轴（公建屋顶料）。
 为什么每字段独立种子——字段之间互不串流：改配方里任何一个字段的取值范围，
 不会挪动其它字段的随机结果；新增字段也不扰动老字段。这样变体差异均匀铺开，
 且配方迭代后「同一个变体号只改了被改字段的取法」，方便逐变体排查。
@@ -44,7 +45,7 @@ import random
 import ground_rules
 import layer_materials
 import level_rules
-from recipes import OneOf, PART_NAMES, ROOF_NAMES, SIZE_CLASS_CELLS
+from recipes import OneOf, PART_NAMES, ROOF_NAMES, Rotate, SIZE_CLASS_CELLS
 from shell_materials import MATERIAL_WEIGHT, SHELL_MATERIALS
 
 #: bay_cells 字段缺省时的取值池（19 §三：每开间 6/7/8 格）
@@ -156,6 +157,14 @@ def instantiate(recipe: dict, variant: int, name: str = "") -> list[dict]:
         for field, value in spec.items():
             if field in ("chance", "ground"):
                 # chance 只管去留，不是块的属性；ground 依赖 bays，见下
+                continue
+            if isinstance(value, Rotate):
+                # 按变体号轮转（公建屋顶料 `roof_mat`）：确定性，不走字段随机流。轮转表里的
+                # None = 该变体不写这个字段（块生成器按「没写」走现状），键也不进输出——
+                # 轮转到现行屋顶的那一半变体与改动前的实例化结果逐字段相同。
+                picked = value[variant % len(value)]
+                if picked is not None:
+                    out[field] = picked
                 continue
             out[field] = _resolve_scalar(value, _rng(name, block_index, field, variant))
         # 逐层材质：候选取到 list ＝ 该块的逐层材质（自下而上），按 `storeys` 展开——层数多于

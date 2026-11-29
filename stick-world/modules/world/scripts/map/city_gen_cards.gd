@@ -255,18 +255,25 @@ static func runtime_uses_fallback(runtime_type: String, widths: Dictionary) -> b
 	return fams.is_empty() or fams == (RUNTIME_FALLBACK.get(runtime_type, []) as Array)
 
 
-## 经济建筑类型 → 卡。同一栋楼（同 type / instance_id / 层数 / 内侧邻楼）每次都选到同一张：
+## 经济建筑类型 → 卡。同一栋楼（同 type / instance_id / 层数 / 邻楼 / 选池）每次都选到同一张：
 ## 随机源只吃 hash(instance_id)。
-##   · 候选 = 各候选族里已烘、层数最接近 floors 的卡（壳体卡层数在 cards.json，旧功能卡走
-##     attrs 的推算表）——加层后层数变，候选随之换成更高的卡；行政阶梯正是这样按层数走
-##     （1 层议事小屋 → 2 层镇政厅 → 更高是公馆）；
-##   · 类型名本身就是其中一个族、且本族有层数**恰好相等**的卡时只在本族里挑——2 层市政厅
-##     不该抽成同层数的行会厅；本族没有恰好这层的卡则照常跨族找层数最接近的；
-##   · avoid = 内侧邻楼的卡：与它同卡的排最后、与它「三同」（twins）的次之（19 §九 相邻
-##     不得同材质同层数同开间——整卡口径下不同卡且不三同才稳妥）；都躲不开才撞卡。
+##   · 候选族 = runtime_families 给的族；候选卡再过一层 pool（该档 ZONE_POOLS 六区卡名合并
+##     去重，空 = 全库现行行为）——**组合卡只从档位选池上街**；池里一张候选都不剩时退回
+##     全库该族的功能卡与单块壳体卡（卡名不含 `_c_`）；
+##   · 外观层数 want = floors + hash(instance_id) % 2（层数起伏，同座楼稳定）；加一层时
+##     want 同步加一，只会换成更高的卡。行政族（场景家族 hall）不抖，want = floors；
+##   · 候选 = 各候选族里已烘、层数最接近 want 的卡（壳体卡层数在 cards.json，旧功能卡走
+##     attrs 的推算表）——行政阶梯正是这样按层数走（1 层议事小屋 → 2 层镇政厅 → 更高是公馆）；
+##   · 「类型名本身是其中一个族、且本族有层数恰好相等的卡时只在本族里挑」：限池取卡时只
+##     保留给行政族（2 层市政厅不该抽成同层数的行会厅），其余类型跨候选族取；pool 空
+##     （现行口径）时任何类型都先试本族，与改前的选卡结果逐张一致；
+##   · avoid = 内侧邻楼的卡，按相似度分级：同卡 0 ／ 同材质同层 1 ／ 同材质或同层 2 ／
+##     都不同 3，取最高的非空档随机（19 §九 相邻不得同材质同层数同开间——组合卡只有
+##     材质与层数可比，分级比 twins 严一档，邻楼不同款才稳妥）；都躲不开才撞卡。
 ## 落不到任何卡时退民居通用件并告警（兜底表也缺卡的极端情形）——不许静默不出楼。
 static func card_for_runtime(runtime_type: String, instance_id: String, floors: int,
-		avoid: Array = [], widths: Dictionary = {}, meta: Dictionary = {}) -> String:
+		avoid: Array = [], widths: Dictionary = {}, meta: Dictionary = {},
+		pool: Array = []) -> String:
 	if widths.is_empty() or meta.is_empty():
 		# 延迟 load 取表（不用 const preload：city_gen 经排布域 preload 本文件，常量互引成环）
 		var gen: GDScript = load("res://modules/world/scripts/map/city_gen.gd")
@@ -274,43 +281,77 @@ static func card_for_runtime(runtime_type: String, instance_id: String, floors: 
 			widths = gen.card_widths()
 		if meta.is_empty():
 			meta = gen.card_meta()
+	var is_hall: bool = str(WorkPlanner.ECON_TYPE_FAMILY.get(runtime_type, "")) == "hall"
 	var want := maxi(floors, 1)
+	if not is_hall:
+		want += hash(instance_id) % 2
 	var fams: Array = runtime_families(runtime_type, widths)
-	if runtime_type in fams:
+	if (is_hall or pool.is_empty()) and runtime_type in fams:
 		var exact: Array = []
 		for card: String in family_cards(runtime_type, widths):
 			if int(attrs(card, meta.get(card, {}))["floors"]) == want:
 				exact.append(card)
 		if not exact.is_empty():
 			fams = [runtime_type]
-	var cands: Array = []
+	var cands: Array = _pool_candidates(fams, widths, pool)
 	var best := INF
-	for fam: String in fams:
-		for card: String in family_cards(fam, widths):
-			var d: int = absi(int(attrs(card, meta.get(card, {}))["floors"]) - want)
-			if d < best:
-				best = d
-				cands = [card]
-			elif d == best:
-				cands.append(card)
-	if cands.is_empty():
+	var pick: Array = []
+	for card: String in cands:
+		var d: int = absi(int(attrs(card, meta.get(card, {}))["floors"]) - want)
+		if d < best:
+			best = d
+			pick = [card]
+		elif d == best:
+			pick.append(card)
+	if pick.is_empty():
 		var last := "house_w8" if widths.has("house_w8") \
 				else (str(widths.keys()[0]) if not widths.is_empty() else "")
 		push_warning("[CityGen] 经济建筑 %s 落不到任何卡（兜底表亦缺），退通用件 %s" % [runtime_type, last])
 		return last
-	var tiers: Array = [[], [], []]   # 0 无雷同 ｜ 1 与邻楼三同 ｜ 2 与邻楼同卡
-	for card: String in cands:
-		var rank := 0
+	# 相似度分级（档号越小越像邻楼）；多张 avoid 时取最像的那一档（最低档）
+	var tiers: Array = [[], [], [], []]   # 0 同卡 ｜ 1 同材质同层 ｜ 2 同材质或同层 ｜ 3 都不同
+	for card: String in pick:
+		var a := attrs(card, meta.get(card, {}))
+		var rank := 3
 		for nb: String in avoid:
 			if card == nb:
-				rank = 2
+				rank = 0
 				break
-			if twins(attrs(card, meta.get(card, {})), attrs(nb, meta.get(nb, {}))):
-				rank = maxi(rank, 1)
+			var b := attrs(nb, meta.get(nb, {}))
+			var same_mat: bool = a["material"] == b["material"]
+			var same_floor: bool = int(a["floors"]) == int(b["floors"])
+			if same_mat and same_floor:
+				rank = mini(rank, 1)
+			elif same_mat or same_floor:
+				rank = mini(rank, 2)
 		tiers[rank].append(card)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(instance_id)
-	for tier: Array in tiers:
+	for i in range(tiers.size() - 1, -1, -1):
+		var tier: Array = tiers[i]
 		if not tier.is_empty():
 			return str(tier[rng.randi_range(0, tier.size() - 1)])
 	return ""
+
+
+## 候选卡 = 各候选族的已烘卡 ∩ 该档选池（pool 空 = 全库）。池里一张候选都不剩时退回
+## 全库该族的功能卡与单块壳体卡（卡名不含 `_c_`）——组合卡只从档位选池上街。
+static func _pool_candidates(fams: Array, widths: Dictionary, pool: Array) -> Array:
+	var all: Array = []
+	for fam: String in fams:
+		all.append_array(family_cards(fam, widths))
+	if pool.is_empty():
+		return all
+	var names: Dictionary = {}
+	for c: Variant in pool:
+		names[str(c)] = true
+	var out: Array = []
+	for card: String in all:
+		if names.has(card):
+			out.append(card)
+	if not out.is_empty():
+		return out
+	for card: String in all:
+		if not card.contains("_c_"):
+			out.append(card)
+	return out

@@ -26,6 +26,13 @@
   （面板 1560×880）；清单行取 `ROW_H`、行内成员垂直居中（`settlement_type.gd` 的 `row` / `mid` / `cell`）；放不下写一句话
   要点、整句在悬停，面板内不裁字不出省略号；按钮文案任命 / 撤下（在编槽行内操作位写「调配」）；
   `tests/dev/org_civic_shots.gd` 按节点名驱动（楼行 `Bld_<类型>_<座次>`、清单行 `Next_<动作>_<类型>`、扩建位 `Anchor_左` / `Anchor_右`、`CityStrip` / `FloorOpen` / `FloorGo` 等），改名要同步。
+- **回执里未解决的三件事**（接手者处理）：
+  - `config/economy/buildings.json` 的军械坊（`armorer`）行缺 `material`，面板经 `CityModel.material_of` 取不到材质、走回退显示；
+    单测 `test_settlement_panel_view` 的 `NO_MATERIAL_YET` 允许名单钉着它——补字段后从名单移除。
+  - `SimOrgs.DEFAULT_SETTINGS` 的键是中文组织名，而 `add_org_raw` 按模板 id 查表：sim 侧新建组织拿不到指令默认档，界面靠
+    `Model.setting_of` 按中文名回退才显示对（经济内核范围，改键名即可）。
+  - `CityModel.shell_text`（待建清单行头「占 N 格·形制·材质·上限 N 层」）仍按「整栋壳体 = 材质 × 宽度 × 层数」拼文案，注释引的
+    设计已被 19 号文取代——按「拼装件留展示位」的已定口径与文字最少化重做展示位。
 
 ## 任务
 

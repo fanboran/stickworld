@@ -126,9 +126,14 @@ def hosts(comp, built):
     for row in built:
         blk = by_idx[row["index"]]
         sp = row["spec"]
+        m = SHELL_MATERIALS[blk["material"]]
+        if blk.get("roof_mat"):
+            # 部件的屋面料跟宿主屋顶（老虎窗前坡 / 灯亭顶帽）：块 spec 的 roof_mat 覆盖也要跟，
+            # 否则铜绿顶的公建顶着灰石板的顶帽。只换料，行里其余取数不动（同 block 侧）。
+            m = dict(m, roof=blk["roof_mat"])
         out[row["index"]] = {
             "row": row, "spec": sp, "blk": blk, "material": blk["material"],
-            "m": SHELL_MATERIALS[blk["material"]],
+            "m": m,
             "bays": int(sp["bays"]), "bay_px": sp["W"] / float(sp["bays"]),
             "dx": row["dx"], "dy": row["dy"], "dz": row.get("dz", 0.0),
         }

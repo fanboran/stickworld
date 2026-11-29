@@ -727,6 +727,8 @@ def assign_colors(states_out, owner, edges, colors_spec):
     nbrs = {sid: sorted(v) for sid, v in nbrs.items()}
     candidates = palette.build_candidates(colors_spec)
     n_hue = int(colors_spec.get("hue_count", 20))
+    # 这里的文化带是 V2 生成器自己的分配口径。现行色板口径是「同一王国同色族」（kingdom_bands.py，
+    # state_recolor.py 默认带它）——本生成器产出后须再跑一次 state_recolor.py 才是现行颜色。
     culture_band = {}
     for cid in range(1, 23):
         center = int(round((cid - 1) * n_hue / 22.0)) % n_hue

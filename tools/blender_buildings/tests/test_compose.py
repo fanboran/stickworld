@@ -13,7 +13,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import compose
 import ground_rules
+import layer_materials
 import recipes
+import shell_materials
 
 
 def _recipe(*blocks):
@@ -994,6 +996,103 @@ class RubbleRecipeTests(unittest.TestCase):
         self.assertEqual(layer_materials.violation(["stone", "rubble"], 2), "")
         self.assertEqual(layer_materials.violation(["rubble", "brick"], 2), "")
         self.assertIn("层数范围", layer_materials.violation(["rubble"] * 5, 5))
+
+
+# ---------------------------------------------------------------------------
+# PB-12c：公建屋顶的铜绿变体（块 spec 的可选字段 roof_mat，按变体号轮转）。
+# 轮转表 `recipes.PATINA_ROOF` = Rotate(None, "patina")：偶数变体不写字段（走材质行的现行
+# 屋顶——石 = 石板瓦、砖 = 陶瓦），奇数变体换铜绿。轮转按变体号走、不掷随机：20 个变体里
+# 两半结构上必然都有，不靠随机抽样凑覆盖。柱廊门厅（academy 的 porch）走 porch.py、屋面
+# 不读块的 roof_row，不参与轮转。
+# ---------------------------------------------------------------------------
+
+#: 登记屋顶变体的公建配方（recipes.py「公建」段：R4 四类 + 大教堂）
+PUBLIC_ROOF_RECIPES = ("town_hall", "academy", "barracks", "chapel", "cathedral")
+
+#: 屋面不读块 roof_row 的角色：porch 走 porch.py、canopy 走 canopy.py，各自取屋面
+_NON_BLOCK_ROLES = ("porch", "canopy")
+
+
+class PatinaRoofVariantTests(unittest.TestCase):
+    """roof_mat 轮转：铜绿变体存在、每个公建配方都覆盖、轮转的另一半不带字段。"""
+
+    # 1. 轮转表本身：两个相位（None = 现行 / patina = 铜绿）；公建的每个走块生成器的块都登记
+    def test_rotation_table(self):
+        self.assertEqual(tuple(recipes.PATINA_ROOF), (None, "patina"))
+        for key in PUBLIC_ROOF_RECIPES:
+            for spec in recipes.RECIPES[key]["blocks"]:
+                if spec.get("role") in _NON_BLOCK_ROLES:
+                    self.assertNotIn("roof_mat", spec, key)
+                else:
+                    self.assertEqual(spec.get("roof_mat"), recipes.PATINA_ROOF, key)
+
+    # 2. 铜绿变体存在、每个公建配方都覆盖到：奇数变体铜绿、偶数变体现行；同一变体里各块
+    #    一致（整栋楼一起换，不能主楼铜绿、翼楼石板）
+    def test_patina_covers_every_public_recipe(self):
+        for key in PUBLIC_ROOF_RECIPES:
+            patina, plain = [], []
+            for v in range(20):
+                try:
+                    out = compose.compose(recipes.RECIPES[key], v)
+                except compose.CompositionError:
+                    continue
+                mats = {p["block"].get("roof_mat") for p in out["blocks"]
+                        if p["block"].get("role") not in _NON_BLOCK_ROLES}
+                self.assertEqual(len(mats), 1,
+                                 "%s v%d 各块的 roof_mat 不一致：%r" % (key, v, mats))
+                (patina if "patina" in mats else plain).append(v)
+            self.assertTrue(patina, "%s 的 0-19 合法变体里没有铜绿顶变体" % key)
+            self.assertTrue(plain, "%s 的合法变体里没有现行屋顶变体（轮转只覆盖一边）" % key)
+            self.assertTrue(all(v % 2 == 1 for v in patina),
+                            "%s 的铜绿变体应落在奇数号：%r" % (key, patina))
+            self.assertTrue(all(v % 2 == 0 for v in plain),
+                            "%s 的现行变体应落在偶数号：%r" % (key, plain))
+
+    # 3. 不写 roof_mat 时结果与现状相同：轮转到现行屋顶（偶数变体）的整套组合结果与把配方里
+    #    roof_mat 摘掉后逐字段相同——不带这个键、不额外消耗随机流（每字段独立种子），既有配方
+    #    与块的取数一字未动
+    def test_plain_phase_matches_recipe_without_roof_mat(self):
+        for key in PUBLIC_ROOF_RECIPES:
+            stripped = dict(recipes.RECIPES[key])
+            stripped["blocks"] = [dict(b) for b in recipes.RECIPES[key]["blocks"]]
+            for spec in stripped["blocks"]:
+                spec.pop("roof_mat", None)
+            for v in range(0, 20, 2):
+                try:
+                    got = compose.compose(recipes.RECIPES[key], v)
+                    ref = compose.compose(stripped, v)
+                except compose.CompositionError:
+                    continue
+                self.assertEqual(got, ref, "%s v%d 的现行屋顶相与应用前不一致" % (key, v))
+                for p in got["blocks"]:
+                    self.assertNotIn("roof_mat", p["block"],
+                                     "%s v%d 轮转到现行时不该带 roof_mat" % (key, v))
+
+    # 4. 没登记屋顶变体的配方（其余十个功能配方）任何变体都不多出这个键
+    def test_other_recipes_untouched(self):
+        for key, recipe in recipes.RECIPES.items():
+            if key in PUBLIC_ROOF_RECIPES:
+                continue
+            for v in range(20):
+                for b in compose.instantiate(recipe, v, key):
+                    self.assertNotIn("roof_mat", b, "%s v%d" % (key, v))
+
+    # 5. layer_materials.roof_row：不写时原样返回同一行（材质表行不被复制 / 不污染）；写了
+    #    才浅拷贝换料，行里其余取数（起坡等）跟着顶层材质
+    def test_roof_row_passthrough(self):
+        stone = shell_materials.SHELL_MATERIALS["stone"]
+        self.assertIs(layer_materials.roof_row(stone), stone)
+        patina = layer_materials.roof_row(stone, "patina")
+        self.assertEqual(patina["roof"], "patina")
+        self.assertEqual(stone["roof"], "slate", "换料不能写回材质表行")
+        self.assertIsNot(patina, stone)
+        layers = layer_materials.plan(["stone", "wood"], 2, stone, "stone", "patina")
+        self.assertEqual(layers["roof_row"]["roof"], "patina")
+        # 结构取数仍跟顶层（木）行：铜绿是屋面料，不是材质族
+        self.assertEqual(layers["roof_row"]["rise"],
+                         shell_materials.SHELL_MATERIALS["wood"]["rise"])
+        plain = layer_materials.plan(["stone", "wood"], 2, stone, "stone")
+        self.assertIs(plain["roof_row"], shell_materials.SHELL_MATERIALS["wood"])
 
 
 if __name__ == "__main__":

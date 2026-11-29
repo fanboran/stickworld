@@ -229,3 +229,32 @@
 - 图（原尺寸 1920×1080，`bash tools/dev/shot.sh res://tests/dev/settlement_view_shots.tscn -- --state=start --out=...`）：`F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\shots_ut2a\01_org.png`。核对：题头行只剩「聚落 / 时 0.0 / 人口 10 / 床位 0 / 待业 8 / 动员」，事实与操作位之间原「下一步：组织页点「生产」空槽任命，再筹建生产局（采集/建造/制造三线）」已无；其余行原样。
 - 与任务书不一致：①`EconomyAPI` 按绝对路径取 `/root/EventBus`，duck 总线桩要挂到 `/root`，而场景初始化期间 root 拒收子节点（`add_child` busy 报错）——`test_ui_text_leaks` 的 `_ready` 先 `await get_tree().process_frame` 再跑用例，桩在用例里挂上、用完摘下并还原真总线；②任务书只点名 economy 面板相关套件，但删提示半句使 `test_npc_dialogue`（「新手提示: 进主街只播一次」用例）的「聚落面板提示键位来自 InputBindings」断言必红，已同步改成负断言「主街提示不再教聚落面板键（导航句已删）」，该套件 6/6 绿。
 - 没做的：入口提示改走顶栏「组织」钮首见脉动（任务书明说另立项）；「按 F 交谈」的世界内键帽提示另立项；`hire_candidate` 提示里的「按 {key:…} 打开聚落管理，在总览页的「追随者」一栏…」未动（任务书只点三处，且它是收留候选的操作路径而非开局导航句）。
+
+## UT-3a 回执（2026-11-29）
+
+- 提交：`3c317318` fix(ui)（`modules/economy/ui/settlement_empty_notes.gd`、`settlement_view_overview.gd`、`settlement_view_production.gd`、`settlement_view_stock.gd`、`tests/dev/org_civic_shots.gd`、`tests/dev/settlement_view_shots.gd`、`tests/unit/test_settlement_ui_tokens.gd`、`tools/dev/text_ratchet_baseline.json`、`docs/技术/架构/数据与契约/聚落经济内核.md`）；本回执与 A 组审计标注 docs(交接)。工位 `.temp/org-civic`（分支 `agent/org-civic`，未并 main / 未 push）。
+- 改动：`settlement_empty_notes.gd` 的 `attach` 返回 `HBoxContainer`（`Empty_<id>`，默认藏），内为状态词 label（`State`，AUX + `TEXT_DIM`）与去向钮（`Go`，`TypeFace.button`）；`sync` 按 `STATE_WORDS` 出状态词、按 `_link` 的落点出「去<页名> / 去<槽名>」钮（`set_list_icon` 挂目标页签母题图标，页签钮同一加载法），原整句只进钮的悬停（无钮时挂状态词）。`text()` / `_link()` / `jump()` 未动；六个调用处只随签名改（行内布局不变）。工装 `settlement_view_shots._shoot` 的锁页跳过不再计「正常」（dept 态末行由 5/5 改 2/5）。
+- 六注脚实测（临时探针 `stick-world/temp/ut3a_probe/`，fresh = 开局四页锁；demo = 完全体样板；「去处」按 `_link` 结果）：
+
+  | 注脚 id | 状态词 | 去处＝页 | 去处＝某组织的槽 |
+  |---|---|---|---|
+  | BUFFERS 产地场地堆 | 空 | 去建造（demo） | 去生产（fresh / dept 建造页锁） |
+  | WIP 厂内半成品 | 无工序在转 | 去生产（demo） | 去生产（fresh 生产页锁） |
+  | TEAM 运输队 | 未成编 | —（无页去处） | 去运输（fresh / demo） |
+  | GATHER 采集三线 | 无人在编 | —（无页去处） | 去采集（demo）/ 去生产（fresh 无采集槽，兜底） |
+  | FACTORY 厂房线 | 未建 | 去建造（demo） | 去生产（fresh）/ 去建造（dept：生产局有「建造」槽、建造页仍锁） |
+  | LINES 人口与各线 | 各线无组织 | —（无页去处） | 去生产（fresh / demo） |
+
+  图标：页去处挂该页母题（建造＝房屋），槽去处挂组织页母题（旗帜）——截图里两枚钮左侧分别是房屋 / 红旗，均出得来。
+- 新断言先红（`test_settlement_ui_tokens` 新增「空态注脚: 状态词按表 / 常驻行不出整句 / 去向钮文字随去处」，把 `settlement_empty_notes.gd` 还原到 HEAD 旧版跑）：`SCRIPT ERROR: Parse Error: Static function "_fill()" not found in base "res://modules/economy/ui/settlement_empty_notes.gd".`、`[unit_one] 套件加载 / 解析失败`（旧版无 State / Go，新契约无法绑定，套件解析即红）。
+- 改后绿：`=== 测试汇总: 13 / 13 通过（断言 319 次）===`，`SCRIPT ERROR` 0 行。
+- 变异红（`sync` 把整句当状态词传进去）：`=== 测试汇总: 11 / 13 通过（断言 319 次）===`，14 条断言 FAIL——六 id「状态词应是…」+ 六条「常驻行不该出整句（含「——」）」+ `夹具：空态注脚（状态词 + 去向钮）要放进右栏（wip 实测 427 px > 卡内 408 px / team 441 > 408）`；改回绿 `13 / 13`、`SCRIPT ERROR` 0。
+- 相关套件：`test_settlement_esc` 7 / 7（断言 53，`SCRIPT ERROR: 0`）；点击链工装 `ORG-CIVIC-EXIT checks=31 fails=0`（`SCRIPT ERROR` 0，含「注脚＝状态词「空」＋钮「去建造」」「空态注脚放得进卡片 408 ≤ 440 − 16」「点去向钮＝切到建造页」「跑起来后注脚自动收起」）；unit 批量 `[PASS] unit 批量（144 套） [149.1s]`、`=== 汇总: 1 通过 / 0 失败（并行 3）===`、`SCRIPT ERROR` 0（退出期 139 按通过处理）。
+- 文字量棘轮：改前 `--only=settle` 七态同基线（160/811、36/293、131/587、148/619、10/95、9/89、16/168），`[PASS] 7 态均未超基线`；改后 `settle_haul` 131/587 → 133/542（字 ↓45、块 +2——每块空注脚由一句整话变成「状态词 + 钮」两枚控件），其余六态不变，`[FAIL] settle_haul 块数 131 → 133（+2）` +「可收缩至 133 / 542」；`--update` 回填 → `[PASS] 基线已更新（18 态）`（diff 只动 `settle_haul` 的 blocks/chars，note 补一句结构性说明）；全量 `[PASS] 18 态均未超基线`。块数上升是本任务口径的必然（一个 Label 换成两个含字控件），字数降 45，按任务书 `--update` 回填入册。
+- 行数棘轮：`python tools/file_size_ratchet.py` `[PASS] 无未入册新超线文件，在册文件均未超基线`（`settlement_empty_notes.gd` 从 165 行到 199 行，未近 400 线）。
+- 图（原尺寸 1920×1080，`bash tools/dev/shot.sh res://tests/dev/settlement_view_shots.tscn -- --out=... --state=<态>`）：
+  「只建生产局」生产页 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\shots_ut3a\dept\02_production.png`；
+  运输页空态 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\shots_ut3a\bare\04_stock.png`。
+  核对：生产页「采集三线」块首行「无人在编 + 去采集（红旗钮）」、「厂房线卡」块首行「未建 + 去建造（红旗钮）」；运输页右栏三块首行「空 + 去生产」「无工序在转 + 去生产」「未成编 + 去运输」；界面上不再出现整句与「——」，整句只在钮的悬停（探针逐条打印了 tooltip 原文，见上表口径）。
+- 与任务书不一致：①任务书写「去处为空（目标页没解锁）时钮不出现」，但现成 `_link` 在锁页时一律退到组织页的槽（`_slot_link` 还有根组织「生产」槽兜底），真实 api 下六 id 的落点永不为空、该分支到不了；`Go` 的显隐仍按 `dest.is_empty()` 实现，断言用直接驱动 `_fill(..., {})` 验「无钮 + 整句挂状态词」②出图按「只建生产局」语义用 `--state=dept`、运输页空态用 `--state=bare`（任务书只写了审计同态与「运输页空态」两句话，无指定夹具名）。
+- 没做的：§3.4 的 C3 / C9 / C10（页签锁因与页锁遮罩）归 UT-3b，C11~C14 归 UT-3c；审计标注只点到 C1 / C2 / C4~C8。

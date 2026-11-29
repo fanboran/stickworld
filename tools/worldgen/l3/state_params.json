@@ -44,7 +44,7 @@
  "capital_min_sep_px": 260,
  "capital_min_sep_comment": "都城最小间距（8192 级像素）；实际间距按圈尺寸自适应放大（bbox 对角线/sqrt(配额)），种子按 population_score 降序 + 四叉树间距筛选（FMG 同族，§7.4-1）",
  "colors": {
-  "comment": "政权色 = OKLCH 感知均匀色轮派生，候选生成/分配唯一真相源 = palette.py（生成器与 state_recolor.py 共用），贪心图着色保证相邻国 OKLab ΔE ≥ min_delta_e。标尺参照 WorldBox 的国家地块配色（`worldbox_Data` 的 colors_general 数据：20 个手选高区分度色 + 变体，饱和度 0~100、明度 13~100 全跨度铺开——鲜艳主档为主，另有深档与浅档）：色相走满满环 360°、彩度按档变化 0.055~0.145（不再是单一低饱和带）、明度 0.47~0.87。",
+  "comment": "政权色 = OKLCH 感知均匀色轮派生，候选生成/分配唯一真相源 = palette.py（生成器与 state_recolor.py 共用），贪心图着色保证相邻国 OKLab ΔE ≥ min_delta_e。标尺参照 WorldBox 的国家地块配色（`worldbox_Data` 的 colors_general 数据：20 个手选高区分度色 + 变体，饱和度 0~100、明度 13~100 全跨度铺开——鲜艳主档为主，另有深档与浅档）：色相走满满环 360°、彩度按档变化 0.055~0.145（不再是单一低饱和带）、明度 0.47~0.87。分配时按同一王国同色族分组（kingdom_bands.py：政权按都城所在地块归王国，王国色相中心取主色色相、相邻王国错开；带外候选记罚，ΔE 冲突时仍可越带）。",
   "hue_count": 20,
   "hue_offset_deg": 10.0,
   "tiers": [

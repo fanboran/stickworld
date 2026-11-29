@@ -97,7 +97,22 @@ def storey_heights(materials, base_m=None, base_name=None):
     return heights
 
 
-def plan(materials, floors, base_m, base_name=None):
+def roof_row(row, roof_mat=None):
+    """屋顶取数行：`roof_mat` 写了就换掉行里的屋面**料**，没写原样返回（同一个行对象）。
+
+    屋顶四项 / 山墙填材 / 山墙木骨取最顶层材质行（`plan` 的 `roof_row`）。块 spec 的可选
+    字段 `roof_mat` 只换屋面材质（如铜绿顶）：起坡 / 厚度 / 压顶 / 封檐板仍跟顶层材质——
+    铜绿是屋面料，不是一种材质族，不另开一份行。写了时返回浅拷贝：材质表行是唯一真相源，
+    一次块施工不能把换料写回表里、污染后续块。
+    """
+    if not roof_mat:
+        return row
+    out = dict(row)
+    out["roof"] = roof_mat
+    return out
+
+
+def plan(materials, floors, base_m, base_name=None, roof_mat=None):
     """块 spec 的逐层材质 → 块生成器的取数视图；没写或全层同料返回 None（走单料老路径）。
 
     返回 dict：
@@ -106,7 +121,8 @@ def plan(materials, floors, base_m, base_name=None):
         storeys      逐层层高（tuple，px）
         wt / footing / footing_h   最底层（块生成器的地面层与勒脚用它）
         jetty        各层 `jetty` 的最大值（所有上层的常数外挑）
-        roof_row     最顶层（屋顶四项 / 山墙填材 / 山墙木骨取它）
+        roof_row     最顶层（屋顶四项 / 山墙填材 / 山墙木骨取它）；`roof_mat` 给了就换屋面料
+                     （`roof_row()` 的浅拷贝，不写＝顶层行本身）
         quoins       连续重料段的隅石料（地面层不是重料则 None）
         quoins_h     连续重料段的高度（相对勒脚顶；None = 没有重料段）
         belt_row(i)  第 i 层（i ≥ 1）地面处那道腰线的取数行：下一层有腰线用下一层，没有才本层
@@ -172,7 +188,7 @@ def plan(materials, floors, base_m, base_name=None):
         "footing": bottom["footing"],
         "footing_h": bottom["footing_h"],
         "jetty": max(row["jetty"] for row in rows),
-        "roof_row": top,
+        "roof_row": roof_row(top, roof_mat),
         "quoins": quoins,
         "quoins_h": quoins_h,
         "belt_row": belt_row,

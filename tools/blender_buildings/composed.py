@@ -195,6 +195,10 @@ def build_composition(comp, recipe=None, variant=0):
             if blk.get("materials"):
                 # 逐层材质原样传给块生成器（逐层取法在 block / layer_materials）
                 spec["materials"] = list(blk["materials"])
+            if blk.get("roof_mat"):
+                # 屋顶料覆盖（配方的可选字段）原样传给块生成器；不写＝走材质行的现行屋顶。
+                # 轮转里 None 的变体在实例化时就不带这个键（`compose.instantiate`）。
+                spec["roof_mat"] = blk["roof_mat"]
             if fact["shed_side"] is not None:
                 spec["shed_side"] = fact["shed_side"]
                 spec["shed_cap"] = fact["shed_cap"]

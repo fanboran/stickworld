@@ -35,4 +35,5 @@ export type Command =
   | { type: 'army.trial'; site?: string }
   | { type: 'market.take'; id: number }
   | { type: 'market.drop'; id: number }
-  | { type: 'market.deliver'; id: number };
+  | { type: 'market.deliver'; id: number }
+  | { type: 'court.choose'; id: number; choice: string };

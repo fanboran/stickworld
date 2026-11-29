@@ -340,6 +340,8 @@ export interface HudModel {
   stamps: Stamp[];
   /** 商会委托板：总览页的"接哪单、交哪单" */
   market: import('../core/sim/market').MarketView;
+  /** 议事厅：待玩家拍板的事 */
+  court: import('../core/sim/court').CourtView;
 }
 
 export interface Stamp {

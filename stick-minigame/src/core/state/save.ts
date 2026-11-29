@@ -89,6 +89,15 @@ export function alignToCatalog(s: GameState): void {
       s.market[k] = k === 'nextAt' ? 6 : k === 'nextId' ? 1 : 0;
     }
   }
+  // 议事厅：旧档没有就从空案起；缺字段的事直接撤掉（不拿半截选项去考玩家）
+  if (!isObj(raw.court)) s.court = { pending: [], nextAt: 14, nextId: 1, decided: 0, ignored: 0 };
+  if (!Array.isArray(s.court.pending)) s.court.pending = [];
+  s.court.pending = s.court.pending.filter(p => isObj(p) && typeof p.id === 'number' && typeof p.until === 'number' && Array.isArray(p.choices) && p.choices.length > 0);
+  for (const k of ['nextAt', 'nextId', 'decided', 'ignored'] as const) {
+    if (typeof s.court[k] !== 'number' || !Number.isFinite(s.court[k] as number)) {
+      s.court[k] = k === 'nextAt' ? 14 : k === 'nextId' ? 1 : 0;
+    }
+  }
   if (!isObj(raw.world)) s.world = {};
   if (!isObj(raw.meta)) s.meta = { stats: {}, stamps: {}, tutorial: { step: 0, done: false } };
   if (!isObj(s.meta.stats as unknown)) s.meta.stats = {};

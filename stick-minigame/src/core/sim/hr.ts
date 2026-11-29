@@ -190,8 +190,27 @@ function upgrade(ctx: TickCtx): void {
   bus.emit('upgraded', undefined);
 }
 
+/** 养伤：伤兵按游戏时自己恢复；伤重的先用药水（军需岗发药，立刻归队）。
+    以前伤只在战斗里记、从不回落，打伤一个人就等于永久减员。 */
+function recover(ctx: TickCtx): void {
+  const { s, mult, dt } = ctx;
+  let used = 0;
+  for (const p of Object.values(s.people)) {
+    if (p.injured <= 0) continue;
+    if (p.injured >= 12 && resOf(s, 'potion') >= 1) {
+      s.res.potion = resOf(s, 'potion') - 1;
+      p.injured = 0;
+      used++;
+      continue;
+    }
+    p.injured = Math.max(0, p.injured - mult * dt);
+  }
+  if (used) report(s, `军需发药 ${used}`, 'good');
+}
+
 export function runHr(ctx: TickCtx): void {
   const { s, mult, dt } = ctx;
+  recover(ctx);
   // 人事局：有档案柜且人事岗在岗才自动补员
   let staff = 0;
   for (const org of orgsOfTpl(s, 'hr')) {

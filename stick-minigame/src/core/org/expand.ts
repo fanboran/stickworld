@@ -22,6 +22,7 @@ export function shiftCost(org: Org): Bill {
 /** 这株能不能扩岗；不能时给一句原因 */
 export function expandBlocked(s: GameState, org: Org): string | null {
   if (org.hall) return '市政厅不扩岗';
+  if (org.tpl === 'army' || org.tpl === 'squad') return '军籍按班编制，不扩岗';
   if (ORGS[org.tpl]?.middle) return '总坊不直接扩岗——扩它的下辖单株';
   if (!ORGS[org.tpl]?.slots.some(sl => sl.step !== undefined || sl.homog)) return '这株没有可加的班组岗';
   if ((org.capLv ?? 0) >= SHIFT_MAX) return '已经满编';

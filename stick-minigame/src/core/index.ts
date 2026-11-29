@@ -40,6 +40,8 @@ export type { ArmyView, SquadView, SoldierView, SiteView, TrialOutcome } from '.
 export type { SiteDef } from './sim/sites';
 export { BOARD, TAKEN_MAX, marketView, runMarket, takeOffer, dropOffer, deliverOffer } from './sim/market';
 export type { MarketView, MarketRow } from './sim/market';
+export { PENDING_MAX, PETITION_GAP, PETITION_LIFE, FIRST_AT, PETITIONS, runCourt, decidePetition, courtView } from './sim/court';
+export type { CourtView, CourtCard, CourtChoiceView } from './sim/court';
 export { buildBlocked, planShell, planFloor, planInterior, planTotal, BUILDABLE } from './sim/plan';
 export { lendHand, handStatus, activePhases, HELP_SHARE, HELP_CAP } from './sim/construct';
 export type { HandStatus, HandOut } from './sim/construct';

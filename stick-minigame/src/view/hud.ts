@@ -22,6 +22,7 @@ import { orgRollup } from '../core/org/rollup';
 import { upgradePlan } from '../core/org/groups';
 import { expandBlocked, shiftCost, SHIFT_MAX } from '../core/org/expand';
 import { marketView } from '../core/sim/market';
+import { courtView } from '../core/sim/court';
 import type { Side } from '../core/api/types';
 import type { AttrKey, GameState, Org } from '../core/state/types';
 import type { BuildingSheet, BuildCard, BuildCrew, FoundOption, HudModel, OrgCard, PersonCard, PersonRow, SlotRow, TabChip, WarehouseRow } from './contracts';
@@ -163,8 +164,9 @@ export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
   const hand = order ? handStatus(s) : null;
   const warnTips = tips(s).filter(t => t.cls === 'warn').length;
   const market = marketView(s);
-  // 总览角标：警告类提示 + 委托板上还没接的单（接了又交不出的不算"待办"）
-  const deals = market.rows.filter(r => !r.taken).length;
+  const court = courtView(s);
+  // 总览角标：警告类提示 + 委托板上还没接的单 + 案上待决的事
+  const deals = market.rows.filter(r => !r.taken).length + court.cards.length;
   const tabs: TabChip[] = TABS.map(t => {
     const unlocked = tabUnlocked(s, t.id);
     return { id: t.id, name: t.name, unlocked, why: unlocked ? '' : t.why, badge: t.id === 'overview' ? warnTips + deals : 0 };
@@ -198,6 +200,7 @@ export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
     canStaff: new Staffer(RECOMMENDED_JOBS).step(s, advisorSpare(s)) !== null,
     stamps: milestoneList(s),
     market,
+    court,
   };
 }
 

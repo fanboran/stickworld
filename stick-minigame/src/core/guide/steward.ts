@@ -10,6 +10,7 @@ import { expandBlocked } from '../org/expand';
 import { buildBlocked } from '../sim/plan';
 import { armyView, squadsOf } from '../sim/army';
 import { marketView } from '../sim/market';
+import { courtView } from '../sim/court';
 import { RECOMMENDED_JOBS } from './jobs';
 import type { Stage } from './advisor';
 import { currentPhase, orderEtaText, orderFocus, orderProgress, orderWaiting, pickSide } from './format';
@@ -25,6 +26,12 @@ export const STEWARD_STAGE: Stage = {
     const cmd = new Staffer(RECOMMENDED_JOBS).step(s, 0);
     if (cmd && idle > 0) return { text: `派工 ${idle}`, progress: null, act: { kind: 'staff' }, blocked: '', focus: null };
     if (!cmd && idle > 0 && anySeatCommand(s)) return { text: `补岗 ${idle}`, progress: null, act: { kind: 'staffAny' }, blocked: '', focus: null };
+    // 案上有待决的事：先把玩家叫到总览页，别让城市一直替他把方向定了
+    const cv = courtView(s);
+    if (cv.cards.length) {
+      const p = cv.cards[0];
+      return { text: `待决·${p.title}`, progress: null, act: null, blocked: '', focus: { kind: 'tab', id: 'overview' } };
+    }
     const house = s.buildOrders.find(o => o.b === 'house' && o.kind === 'shell');
     if (house) return { text: '盖民居', progress: orderProgress(house), eta: orderEtaText(s, house, drift), act: null, blocked: '', focus: orderFocus(house) };
     // 一次只排一张单：长线管家不把施工队埋进几十张单里
@@ -43,8 +50,8 @@ export const STEWARD_STAGE: Stage = {
     if (orgsOfTpl(s, 'army').length) {
       const v = armyView(s);
       if (squadsOf(s).length < 3 && v.canMuster) return { text: '扩班', progress: null, act: { kind: 'armyMuster' }, blocked: '', focus: { kind: 'building', b: 'barracks', idx: 0 } };
-      // 伤兵不能配装：先让他们养伤，管家去干别的
-      if (v.total > v.armed && v.injured === 0 && v.canEquip) return { text: '配装', progress: null, act: { kind: 'armyEquip' }, blocked: '', focus: { kind: 'building', b: 'barracks', idx: 0 } };
+      // 还有人空手就配装；伤兵由配装自己跳过，不耽误健康的人领兵器
+      if (v.total > v.armed && v.canEquip) return { text: '配装', progress: null, act: { kind: 'armyEquip' }, blocked: '', focus: { kind: 'building', b: 'barracks', idx: 0 } };
     }
     // 没盖过的作坊/设施按序补；都齐了就继续扩民居
     const nextB: BuildingId[] = ['pharmacy', 'woodshop', 'weavery', 'training_ground', 'office', 'lumber_camp', 'sawmill', 'forge', 'smelter', 'charcoal_kiln'];
@@ -65,15 +72,15 @@ export const STEWARD_STAGE: Stage = {
       return { text: `盖${BUILDINGS[b].name}`, progress: null, act: { kind: 'build', b, side }, blocked: '', focus: { kind: 'plot', side } };
     }
     // 闲人多了先看能不能扩编：单厂升总坊，岗位与产能一起翻——比再盖一座没有组织的作坊有用
-    if (idle >= 4) {
+    if (idle >= 1) {
       for (const org of liveOrgs(s)) {
         const up = upgradePlan(s, org);
         if (!up || up.why) continue;
         return { text: `扩编${up.name}`, progress: null, act: { kind: 'orgUpgrade', org: org.id }, blocked: '', focus: { kind: 'org', id: org.id } };
       }
     }
-    // 扩岗是人口泵：加一层就多出几个岗位，移民才有地方来。只要有一个闲人就值得加
-    if (idle >= 1) {
+    // 扩岗是人口泵：加一层就多出几个岗位，移民才有地方来。留两三个闲人当兵源与筹备，别把城抽干
+    if (idle >= 3) {
       for (const org of liveOrgs(s)) {
         if (expandBlocked(s, org)) continue;
         return { text: `扩岗·${org.name}`, progress: null, act: { kind: 'orgExpand', org: org.id }, blocked: '', focus: { kind: 'org', id: org.id } };
@@ -104,9 +111,16 @@ export const STEWARD_STAGE: Stage = {
         focus: { kind: 'tab', id: 'overview' },
       };
     }
-    // 兵歇够了、下处据点也开得动，就摆一场远征——打不打仍是玩家点"照做"
+    // 兵歇够了、伤养好了，手里兵器也够对面的人数，才摆一场远征——打不打仍是玩家点"照做"。
+    // 带伤时不劝出征：那不是建议，是送死
     const v = armyView(s);
-    const site = v.sites.find(x => x.open && !x.cleared && v.total >= x.enemies);
+    const site = v.injured === 0
+      ? v.sites.find(x => {
+          if (!x.open || x.cleared) return false;
+          const need = Math.ceil(x.enemies * (x.form === 'fortress' || x.form === 'town' ? 1.25 : 1));
+          return v.armed >= need;
+        })
+      : undefined;
     if (site && v.canTrial) {
       return { text: `出征·${site.name}`, progress: null, act: { kind: 'armyTrial', site: site.id }, blocked: '', focus: { kind: 'building', b: 'barracks', idx: 0 } };
     }

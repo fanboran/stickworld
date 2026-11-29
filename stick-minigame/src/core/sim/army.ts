@@ -22,6 +22,8 @@ export interface SiteView {
   name: string;
   desc: string;
   enemies: number;
+  /** 战形（营地/要塞/城镇/野战）：界面与管家按它估难度 */
+  form: string;
   loot: string;
   first: string;
   /** 已经第一次打下来过 */
@@ -142,6 +144,7 @@ export function armyView(s: GameState): ArmyView {
       name: def.name,
       desc: def.desc,
       enemies: def.enemies,
+      form: def.form,
       loot: lootText(def.loot),
       first: def.first ? lootText(def.first) : '',
       cleared: cleared.includes(def.id),

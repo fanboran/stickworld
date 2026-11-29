@@ -27,6 +27,8 @@ export function slotCap(s: GameState, org: Org, slot: SlotDef): number {
   // 搬运坑位随仓库座数长；班槽只放一个班；工序岗与班组岗随扩岗层数各加一人
   if (org.tpl === 'transport' && slot.id === 'hauler') return 5 * Math.max(1, warehouseCount(s)) + shift;
   if (isSquadSlot(slot.id)) return 1;
+  // 班的兵位固定七人：班是军籍编制，不随扩岗涨
+  if (org.tpl === 'squad') return slot.n ?? 1;
   const grow = slot.step !== undefined || slot.homog === true;
   return (slot.n ?? 1) + (grow ? shift : 0);
 }

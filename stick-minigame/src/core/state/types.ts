@@ -195,6 +195,36 @@ export interface MarketState {
   missed: number;
 }
 
+/** 一件待决的民情/军情：城里递上来等玩家拍板的事。选项与代价在生成时就定下来，存档只存结果 */
+export interface Petition {
+  id: number;
+  /** 模板 id（图章/图鉴用） */
+  def: string;
+  title: string;
+  text: string;
+  choices: {
+    id: string;
+    label: string;
+    hint: string;
+    cost?: Partial<Record<ItemId, number>>;
+    gain?: Partial<Record<ItemId, number>>;
+    pop?: number;
+  }[];
+  /** 过了这个时刻没拍板，就按第一项（通常是"不办"）自动了结 */
+  until: number;
+}
+
+/** 议事厅：每隔一阵递上来一件事，等玩家选；案上最多压两件 */
+export interface CourtState {
+  pending: Petition[];
+  nextAt: number;
+  nextId: number;
+  /** 已拍板的件数 */
+  decided: number;
+  /** 拖过期自动了结的件数 */
+  ignored: number;
+}
+
 /** 世界层（势力版图/节点/远征）自由结构——由 world 模块自己解释 */
 export interface WorldState {
   [k: string]: unknown;
@@ -273,6 +303,7 @@ export interface GameState {
   feed: FeedItem[];
   army: ArmyState;
   market: MarketState;
+  court: CourtState;
   world: WorldState;
   meta: MetaState;
 }

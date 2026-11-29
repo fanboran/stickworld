@@ -76,7 +76,38 @@ export function drawOverviewPage(ui: Ui, m: HudModel, br: Bridge, area: Rect): v
   ui.beginScroll('page.overview', body);
   const f = vflow({ x: 0, y: 6, w: body.w, h: 1e5 }, 8);
 
-  // 一、商会委托——总览页上唯一要动手的板块
+  // 〇、议事厅——案上待决的事优先摆在最上面：这些是等玩家定方向的事，不是后台能办的活
+  section(ui, f, '待决', m.court.cards.length ? `${m.court.cards.length} 件 · 已决 ${m.court.decided}` : `已决 ${m.court.decided}${m.court.ignored ? ` · 搁置 ${m.court.ignored}` : ''}`, true);
+  if (!m.court.cards.length) {
+    const r = f.row(34);
+    ui.label(r, m.court.next > 0 ? `案上暂无待决——约 ${m.court.next} 时后再递` : '案上暂无待决', { size: 13, color: COLOR.textDim });
+  }
+  for (const p of m.court.cards) {
+    const head = f.row(30);
+    ui.label(head, p.title, { size: 15, color: COLOR.text, bold: true, maxLines: 1 });
+    drawText(ui.ctx, `剩 ${p.left} 时`, head.x + head.w, head.y + head.h / 2, { size: 12, color: p.left < 8 ? COLOR.warn : COLOR.textDim, align: 'right' }, ui.dpr);
+    const text = f.row(38);
+    ui.label(text, p.text, { size: 12, color: COLOR.textDim, maxLines: 2 });
+    for (const ch of p.choices) {
+      const r = f.row(44);
+      const clicked = ui.row(`ct.${p.id}.${ch.id}`, r, {
+        title: ch.label,
+        sub: ch.hint,
+        value: ch.can ? ch.cost.map(c => `${c.name}×${c.need}`).join('·') : '料不够',
+        tone: ch.can ? 'plain' : 'dim',
+        chevron: ch.can,
+        hint: ch.hint,
+      });
+      if (clicked) {
+        if (ch.can) br.command({ type: 'court.choose', id: p.id, choice: ch.id });
+        else ui.toast('仓库里的料不够', 'warn');
+      }
+    }
+    f.space(4);
+  }
+  f.space(2);
+
+  // 一、商会委托——总览页上另一块要动手的板
   const mk = m.market;
   section(ui, f, '商会委托', `${mk.taken}/${mk.max} 已接 · 已交 ${mk.done}${mk.missed ? ` · 错过 ${mk.missed}` : ''}`, true);
   if (!mk.rows.length) {

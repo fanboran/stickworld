@@ -14,6 +14,7 @@ import { runConstruct, runOrgTasks } from './construct';
 import { runHr } from './hr';
 import { runResearch, runTraining } from './learning';
 import { runMarket } from './market';
+import { runCourt } from './court';
 
 /** 一拍的时长（时） */
 export const TICK_H = 0.1;
@@ -30,6 +31,7 @@ export function tick(s: GameState, dt: number): TickCtx {
   runHaul(ctx);
   runCraft(ctx);
   runMarket(s);
+  runCourt(s);
   runConstruct(ctx);
   runOrgTasks(ctx);
   runHr(ctx);

@@ -407,7 +407,7 @@ func _test_relayout_nodes() -> void:
 	for i in front_n:
 		var c: Node = cards_root.get_child(i)
 		var tag := "%s@%.2f" % [str(c.name), (c as Node3D).position.x]
-		_runner.assert_true(str(c.name).begins_with("Card_"), "Cards 根第 %d 个是前排卡" % i)
+		_runner.assert_true(str(c.name).begins_with("Card_"), "Cards 根第 %d 个是前排卡（实际 %s / %s / %s）" % [i, str(c.name), c.get_class(), str((c as Node3D).position)])
 		_runner.assert_false(seen.has(tag), "前排卡 %s 不重复（无残留重复节点）" % tag)
 		seen.append(tag)
 	# 清场范围：外部节点与外部账目原样保留；相机与角色容器没动

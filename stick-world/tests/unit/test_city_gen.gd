@@ -48,9 +48,10 @@ func _seq_out(tier: String, widths: Dictionary) -> Dictionary:
 	var conf: Dictionary = SeqPlan.resolve_profile(tier)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 42
-	var zq: Dictionary = SeqPlan._step_zone_queues(conf["prof"], conf["pools"], widths, rng)
+	var meta: Dictionary = CityGen.card_meta()
+	var zq: Dictionary = SeqPlan._step_zone_queues(conf["prof"], conf["pools"], widths, rng, meta)
 	return SeqPlan._step_build_sequences(tier, conf["pools"], widths, {},
-			zq["sides"], zq["queues"], rng)
+			zq["sides"], zq["queues"], rng, meta)
 
 
 func _test_determinism_same_seed() -> void:
@@ -80,7 +81,8 @@ func _test_step_zone_queues() -> void:
 		var conf: Dictionary = SeqPlan.resolve_profile(tier)
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 42
-		var out: Dictionary = SeqPlan._step_zone_queues(conf["prof"], conf["pools"], widths, rng)
+		var out: Dictionary = SeqPlan._step_zone_queues(conf["prof"], conf["pools"], widths, rng,
+				CityGen.card_meta())
 		var sides: Dictionary = out["sides"]
 		var queues: Dictionary = out["queues"]
 		for z: String in ["market", "craft", "living", "production", "storage"]:
@@ -95,7 +97,7 @@ func _test_step_zone_queues() -> void:
 				seen[d] = int(seen.get(d, 0)) + 1
 			for d: String in seen:
 				# 同名卡去重：每区至多 1 张；2 层卡（连排街屋同款相邻）至多 2 张
-				var cap: int = 2 if SeqPlan.TALL2_DEFS.has(d.rsplit("_w", true, 1)[0]) else 1
+				var cap: int = 2 if SeqPlan.is_tall2(d, CityGen.card_meta()) else 1
 				_runner.assert_true(int(seen[d]) <= cap,
 						"%s/%s 同名卡 ≤ 去重上限: %s×%d" % [tier, z, d, seen[d]])
 
@@ -113,7 +115,7 @@ func _test_step_build_sequences() -> void:
 			for d: String in seq[s]:
 				seq_count[d] = int(seq_count.get(d, 0)) + 1
 		var zq: Dictionary = SeqPlan._step_zone_queues(conf["prof"], conf["pools"], widths,
-				_rng_at(42))
+				_rng_at(42), CityGen.card_meta())
 		var queue_count: Dictionary = {}
 		for z: String in zq["queues"]:
 			for d: String in zq["queues"][z]:
@@ -137,7 +139,7 @@ func _test_step_build_sequences() -> void:
 			var n_tall := 0
 			for s: int in [-1, 1]:
 				for d: String in seq[s]:
-					if SeqPlan.TALL2_DEFS.has(str(d).rsplit("_w", true, 1)[0]):
+					if SeqPlan.is_tall2(str(d), CityGen.card_meta()):
 						n_tall += 1
 			_runner.assert_true(n_tall >= quota,
 					"%s 前排 2 层卡 %d ≥ 配额 %d" % [tier, n_tall, quota])

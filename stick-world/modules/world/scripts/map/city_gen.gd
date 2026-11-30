@@ -112,9 +112,9 @@ static func generate(tier: String, seed_v: int, prop_set: Dictionary = {}) -> Di
 	rng.seed = seed_v
 
 	# 1+2 分区侧位配平 / 各区建筑队列；3~3.7 序列拼接 + 浮动插位 + 杂物/空档 + 2 层配额
-	var zq: Dictionary = SeqPlan._step_zone_queues(prof, pools, widths, rng)
+	var zq: Dictionary = SeqPlan._step_zone_queues(prof, pools, widths, rng, meta)
 	var seq_out: Dictionary = SeqPlan._step_build_sequences(tier, pools, widths,
-			prop_set, zq["sides"], zq["queues"], rng)
+			prop_set, zq["sides"], zq["queues"], rng, meta)
 	# 4 行政居中 + 两侧序列按成街规则（排序 / 贴建率四档间距）排开（整格吸附 +
 	# 推挤保底）；5 背景两层随分区锚点落
 	var front: Dictionary = StreetLayout._step_layout_front_row(prof, zq["queues"],

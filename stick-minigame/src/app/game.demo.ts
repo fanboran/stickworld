@@ -10,6 +10,7 @@
 
 import type { Platform } from '@/platform/types';
 import { webPlatform } from '@/platform/web';
+import { addImmigrant, addOrgRaw, armyView, equipArmy, muster, orgsOfTpl } from '@/core';
 import type { OfflineReport } from '@/view/contracts';
 import { openSettingsPage, type SettingsPage } from './ui/settingsPages';
 import { autoTo as drive, drivable } from './autoplay';
@@ -141,6 +142,21 @@ const mod: DemoModule = {
         for (let i = 0, n = Math.round(sec * 30); i < n; i++) handle.frame(1 / 30);
       },
       open: (name: SheetName) => open(handle, name),
+      /** 验收工位：白盒立一支能打的常备军（截图战斗演出与战报用） */
+      setupArmy: () => {
+        const s = handle.game.s;
+        if (!orgsOfTpl(s, 'army').length) addOrgRaw(s, 'army');
+        while (Object.keys(s.people).length < 42) addImmigrant(s);
+        muster(s);
+        s.res.sword = 12;
+        s.res.shield = 6;
+        s.res.helm = 4;
+        equipArmy(s);
+        handle.frame(1 / 30);
+        return armyView(s);
+      },
+      /** 验收工位：走界面同一条出征路径（开演，不无头结算） */
+      trial: (site?: string) => handle.shell.bridge.armyTrial(site),
     };
     (globalThis as unknown as { __game: typeof hook }).__game = hook;
   },

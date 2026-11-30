@@ -3,13 +3,14 @@
    自己不碰游戏状态：所有回调走桥（Bridge），所有数据来自界面模型与面板模型。 */
 
 import type { TabId } from '@/core';
-import type { UiPort, SheetModel } from '../ports';
+import type { UiPort, SheetModel, BattleHud } from '../ports';
 import type { EventSurface } from '../shell';
 import type { Bridge } from '../shell';
 import type { HudModel, OfflineReport } from '@/view/contracts';
 import { mountUi, Ui, type SafeInsets } from '@/ui/index';
 import { setIconCanvasFactory, setIconLoader, type IconCanvasFactory, type IconLoader } from '@/ui/draw/icons';
 import { drawBanner, drawOffline, drawSettings, type Banner } from './overlays';
+import { drawBattleHud } from './battleHud';
 import { drawOrgPage, drawPersonnelPage, drawWarehousePage } from './pages';
 import { drawOverviewPage } from './overviewPage';
 import { drawMapPage } from './mapPage';
@@ -46,6 +47,8 @@ export class TownUi implements UiPort {
 
   /** 每帧自己清屏。小游戏端与场景共用一块画布，场景先清过了，置 false */
   private clearFrame = true;
+  /** 战斗演出正铺满屏幕：界面只画战况条与跳过，触点也只认跳过 */
+  private battleUp = false;
 
   private time = 0;
   private tab: TabId = 'town';
@@ -126,8 +129,9 @@ export class TownUi implements UiPort {
     this.tab = id;
   }
 
-  /** 归界面的点：抽屉、离线报告、设置开着时整屏都算；否则看这个点上有没有控件（只管长按说明的穿透项不算） */
+  /** 归界面的点：战斗演出时整屏都算（只认跳过）；抽屉、离线报告、设置开着时整屏都算；否则看这个点上有没有控件（只管长按说明的穿透项不算） */
   hitTest(x: number, y: number): boolean {
+    if (this.battleUp) return true;
     if (this.shown !== null || this.offline !== null || this.state.settings) return true;
     return this.ui.debugHitsAt(x, y).some(id => !id.endsWith('/lp'));
   }
@@ -153,7 +157,7 @@ export class TownUi implements UiPort {
     this.banners.push({ title, blurb, at: this.time });
   }
 
-  draw(model: HudModel, sheet: SheetModel | null, dt: number): void {
+  draw(model: HudModel, sheet: SheetModel | null, dt: number, battle: BattleHud | null = null): void {
     const ui = this.ui;
     const br = this.bridge;
     if (!br) return;
@@ -163,6 +167,14 @@ export class TownUi implements UiPort {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (this.clearFrame) ctx.clearRect(0, 0, c.width, c.height);
     ui.begin(this.time);
+    // 打仗时整屏归战场：只留战况条与跳过，城镇 HUD 一件不画
+    if (battle) {
+      this.battleUp = true;
+      drawBattleHud(ui, battle, () => br.skipBattle());
+      ui.end();
+      return;
+    }
+    this.battleUp = false;
     // 开合记账：外壳给了面板就开；外壳收走后还得画到滑下去的动画走完
     if (sheet?.kind === 'offline') {
       this.offline = sheet.report;

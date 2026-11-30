@@ -40,17 +40,19 @@ export {
 export { isMilitaryOrg, staffOnce } from './sim/hr';
 export { intakeOn } from './sim/notify';
 export { tick, advance, TICK_H } from './sim/tick';
-export { armyOf, squadsOf, squadSlotIds, armyRoom, armyView, muster, equipArmy, releaseArmy, runTrial, SITES, waveSite } from './sim/army';
-export type { ArmyView, SquadView, SoldierView, SiteView, TrialOutcome } from './sim/army';
+export { armyOf, squadsOf, squadSlotIds, armyRoom, armyView, muster, equipArmy, releaseArmy, SITES, waveSite } from './sim/army';
+export type { ArmyView, SquadView, SoldierView, SiteView } from './sim/army';
+export { runTrial, planTrial, settleTrial } from './sim/expedition';
+export type { TrialOutcome, TrialPlan, TrialPlanResult } from './sim/expedition';
 export type { SiteDef } from './sim/sites';
 export { BOARD, TAKEN_MAX, marketView, runMarket, takeOffer, dropOffer, deliverOffer } from './sim/market';
 export type { MarketView, MarketRow } from './sim/market';
 export { PENDING_MAX, PETITION_GAP, PETITION_LIFE, FIRST_AT, PETITIONS, runCourt, decidePetition, courtView } from './sim/court';
 export type { CourtView, CourtCard, CourtChoiceView } from './sim/court';
 export {
-  PLAYER, WORLD_DAY, FACTIONS, ensureWorld, cityById, ownedCities, cityDefenders, worldDay, runWorld, worldView, assaultCity,
+  PLAYER, WORLD_DAY, FACTIONS, ensureWorld, cityById, ownedCities, cityDefenders, worldDay, runWorld, worldView, assaultCity, planAssault, settleAssault,
 } from './sim/world';
-export type { CityView, WorldView } from './sim/world';
+export type { CityView, WorldView, AssaultPlan, AssaultPlanResult } from './sim/world';
 export { buildBlocked, planShell, planFloor, planInterior, planTotal, BUILDABLE } from './sim/plan';
 export { lendHand, handStatus, activePhases, HELP_SHARE, HELP_CAP } from './sim/construct';
 export type { HandStatus, HandOut } from './sim/construct';

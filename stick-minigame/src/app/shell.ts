@@ -3,14 +3,18 @@
    把指针事件分家（界面上有控件就归界面，否则当作场景手势）；实现界面回调用的桥（照做、聚焦、切页签、关抽屉、提示）。
    它不认识画布怎么建：场景与界面由各自的适配器创建后作为"端口"交进来；rAF 与 DOM 监听可以注入，测试里无头跑。 */
 
-import { assaultCity, armyView, dispatch, personById, runTrial, tabUnlocked, worldView, type Act, type Command, type Focus, type HandOut, type Result, type TabId } from '../core';
+import {
+  armyView, dispatch, personById, tabUnlocked, worldView,
+  type Act, type Command, type Focus, type HandOut, type Result, type TabId,
+} from '../core';
 import type { Platform } from '../platform/types';
 import { buildCrew, buildHud, buildMenu, buildingSheet, orgCards, personnelRows, warehouseRows } from '../view/hud';
 import { buildTownView } from '../view/townView';
+import { BattleFlow } from './battleFlow';
 import { Game } from './game';
 import { DONE_TEXT, TAB_NAME, TAB_SLOT } from './copy';
 import { Gestures, type GestureSink } from './gestures';
-import type { Frames, ScenePort, SheetModel, UiPort } from './ports';
+import type { BattlePort, Frames, ScenePort, SheetModel, UiPort } from './ports';
 import type { TownView, SettingsData } from '../view/contracts';
 import { buildSettingsData } from '../view/settings';
 
@@ -28,10 +32,12 @@ export interface Bridge {
   command(cmd: Command): Result;
   /** 搭把手：施工浮条上的按钮与街上工地都走这里；成了扬尘、轻震、敲一记，没成把原因弹出来 */
   help(): HandOut & { key: string; vol: number };
-  /** 出征一处据点（缺省表头那处）：无头打完，打开战报；没打成弹原因 */
+  /** 出征一处据点（缺省表头那处）：铺开真实战斗演完再回账；没打成弹原因 */
   armyTrial(site?: string): Result;
-  /** 攻取一座城邦：无头打完，打开战报；没打成弹原因 */
+  /** 攻取一座城邦：铺开真实战斗演完再回账；没打成弹原因 */
   worldAssault(city: string): Result;
+  /** 跳过正在演的战斗：同一场快进到底，照样回账 */
+  skipBattle(): void;
   /** 打开建造菜单（不动镜头） */
   buildMenu(): void;
   /** 设置二级页的汇总数据（统计与图鉴）：由当前局面直接出数，界面不碰游戏状态 */
@@ -45,6 +51,8 @@ export interface ShellParts {
   game: Game;
   scene: ScenePort;
   ui: UiPort;
+  /** 战斗演出层；无头测试可以不给（出征退化成无头打完直接看战报） */
+  battle?: BattlePort;
 }
 
 /** 接指针事件的元素（界面画布）。只要求这两个方法，方便测试里给个假的 */
@@ -59,6 +67,7 @@ export class Shell {
   readonly bridge: Bridge;
 
   private gestures: Gestures;
+  private battleFlow: BattleFlow;
   private raf = 0;
   private last = 0;
   private running = false;
@@ -77,6 +86,14 @@ export class Shell {
   ) {
     this.sheet = open;
     this.gestures = new Gestures(this.sceneSink());
+    this.battleFlow = new BattleFlow({
+      game: () => this.parts.game,
+      battle: this.parts.battle,
+      platform: this.parts.platform,
+      sheet: s => {
+        this.sheet = s;
+      },
+    });
     this.bridge = {
       act: (act, spare) => this.parts.game.act(act, spare),
       focus: f => this.focus(f),
@@ -110,22 +127,9 @@ export class Shell {
         else if (r.why) this.parts.game.toast(r.why, 'bad');
         return r;
       },
-      armyTrial: (site?: string) => {
-        const r = runTrial(this.parts.game.s, site);
-        if (r.ok && r.report) {
-          this.sheet = { kind: 'battle', report: r.report, from: 'army' };
-          this.parts.platform.vibrate(r.report.won ? 40 : 20);
-        } else if (!r.ok) this.parts.game.toast(r.why, 'bad');
-        return r;
-      },
-      worldAssault: (city: string) => {
-        const r = assaultCity(this.parts.game.s, city);
-        if (r.ok && r.report) {
-          this.sheet = { kind: 'battle', report: r.report, from: 'map' };
-          this.parts.platform.vibrate(r.report.won ? 40 : 20);
-        } else if (!r.ok) this.parts.game.toast(r.why, 'bad');
-        return r;
-      },
+      armyTrial: (site?: string) => this.battleFlow.trial(site),
+      worldAssault: (city: string) => this.battleFlow.assault(city),
+      skipBattle: () => this.parts.battle?.skip(),
       reset: () => {
         // 清档后当场开一局新的：不用刷新页面，也不会留下"存档已清但还在跑旧局"的半截状态
         const { platform } = this.parts;
@@ -142,6 +146,7 @@ export class Shell {
   resize(w: number, h: number): void {
     this.parts.scene.resize(w, h);
     this.parts.ui.resize(w, h);
+    this.parts.battle?.resize(w, h);
   }
 
   /** 平台直接喂触点（小游戏没有 DOM）：按下时按界面的命中表分家，之后这根手指一直跟着原来的归属 */
@@ -205,9 +210,11 @@ export class Shell {
     scene.setAutoFollow?.(!this.sheet);
     scene.setLabelsVisible?.(!this.sheet);
     scene.render(dt);
+    // 战斗演出画在城镇之上、界面之下；演完（或跳过）在 onEnd 里回账并弹战报
+    this.parts.battle?.frame(dt);
     this.refreshSheet();
     ui.setTab(this.tab);
-    ui.draw(buildHud(game.s, game.tr, game.life.clock), this.sheet, dt);
+    ui.draw(buildHud(game.s, game.tr, game.life.clock), this.sheet, dt, this.parts.battle?.hud() ?? null);
     for (const m of game.fresh.splice(0)) {
       ui.celebrate(m.title, m.blurb);
       platform.vibrate(60);
@@ -219,6 +226,7 @@ export class Shell {
     this.stop();
     for (const { type, fn, capture } of this.bound) this.surface?.removeEventListener(type, fn, capture);
     this.bound = [];
+    this.parts.battle?.dispose();
     this.parts.scene.dispose();
     this.parts.ui.dispose();
     this.parts.game.dispose();

@@ -1,20 +1,17 @@
-/* 军备与出征——常备军的编班、配装、复员，以及按据点逐处推进的远征回账。
-   战斗本身在 core/battle（冻结）；这里只做两头的活：把城里的人与装备编成 SideSpec 送进去，
-   把 BattleResult 的伤亡、装备损耗与战利品落回城里。
+/* 军备——常备军的编班、配装、复员与军备页视图；出征的编排与回账在 sim/expedition.ts。
+   战斗本身在 core/battle（冻结）；这里把城里的人与装备编成 SideSpec 交出去。
    据点是一张"从营地打到寨堡、再打到废镇与矿山"的长线表：每处只要求先清剿过若干处不同的据点，
    难度靠敌人数、装备与属性逐级抬——所以队伍要扩编、要换装、要练属性，远征才不会变成重复刷同一仗。 */
 
 import { ITEMS, type ItemId } from '../catalog/items';
 import { isSquadSlot } from '../catalog/orgs';
 import { WEAPONS, ARMORS, type FighterSpec, type SquadSpec, type BattleSpec } from '../battle';
-import { runBattle } from '../battle';
 import { type ArmyLast, type GameState, type Org, type Person } from '../state/types';
 import { fail, ok, type Result } from '../util/result';
 import { orgsOfTpl } from '../org/base';
 import { idlePeople } from '../org/people';
 import { createOrgAt, putPerson, removeMember, report } from '../org/ops';
-import { applyOutcomes } from './outcomes';
-import { SITES, defenders, siteOf, waveSite } from './sites';
+import { SITES, waveSite } from './sites';
 
 export { SITES, siteOf, waveSite } from './sites';
 
@@ -326,59 +323,4 @@ export function armySide(s: GameState): { side: BattleSpec['attacker']; names: M
   const command = army ? army.slots.command?.persons[0] : undefined;
   const cp = command ? s.people[command] : undefined;
   return { side: { squads, commander: cp ? fighter(cp) : undefined }, names };
-}
-
-export type TrialOutcome = Result & { report?: ArmyLast };
-
-/** 出征一处据点：无头打完，把伤亡、装备损耗与缴获落回城里，返回战报。
-    siteId 缺省打表头那处（山贼营地）；门槛按"本轮已平处数"算，不是按某处刷了多少遍。
-    六处全平即开下一轮复起：守军更凶、缴获更厚，原先的据点表重新逐处解锁。 */
-export function runTrial(s: GameState, siteId?: string): TrialOutcome {
-  const base = siteOf(siteId);
-  const round = s.army.round ?? 0;
-  const wc = s.army.waveCleared ?? [];
-  if (wc.length < base.unlock) return fail(`先清剿前 ${base.unlock} 处据点`);
-  const rest = (s.army.readyAt ?? 0) - s.hours;
-  if (rest > 0.5) return fail(`队伍在休整——还要约 ${Math.ceil(rest)} 时`);
-  const ours = armySide(s);
-  if (!ours) return fail('没有能上阵的兵——先编班');
-  const site = waveSite(base, round);
-  const seed = (Math.floor(s.hours * 131) + s.seed * 17 + base.id.length * 733 + round * 9973) | 0;
-  const spec: BattleSpec = { seed, form: site.form, attacker: ours.side, defender: defenders(site), timeLimit: 120, auto: [true, true] };
-  const result = runBattle(spec);
-  const won = result.winner === 0;
-  const cleared = s.army.cleared ?? [];
-  const firstClear = won && !cleared.includes(base.id);
-  const loot: ArmyLast['loot'] = [];
-  if (won) {
-    const drops = [...site.loot, ...(firstClear ? base.first ?? [] : [])];
-    for (const l of drops) {
-      s.res[l.id] = (s.res[l.id] ?? 0) + l.amount;
-      loot.push({ id: l.id, name: ITEMS[l.id].name, amount: l.amount });
-    }
-    s.army.wins = (s.army.wins ?? 0) + 1;
-    if (firstClear) s.army.cleared = [...cleared, base.id];
-    const now = wc.includes(base.id) ? wc : [...wc, base.id];
-    s.army.waveCleared = now;
-    // 本轮六处全平：匪患按轮复起，赏一笔军资，下一轮从头再打
-    if (now.length >= SITES.length) {
-      const next = round + 1;
-      s.army.round = next;
-      s.army.waveCleared = [];
-      const bonus = 2 + next;
-      s.res.ingot = (s.res.ingot ?? 0) + bonus;
-      s.res.cloth = (s.res.cloth ?? 0) + bonus;
-      report(s, `第 ${next} 轮匪患复起·赏铁锭×${bonus}、布×${bonus}`, 'good');
-    }
-  }
-  // 回账：阵亡的从城里删掉；活下来的带伤，打没的盾/甲跟着掉
-  applyOutcomes(s, result);
-  const mine = result.outcomes.filter(o => o.side === 0).map(o => ({ name: o.name, outcome: o.outcome, kills: o.kills }));
-  const theirs = result.outcomes.filter(o => o.side === 1).map(o => ({ name: o.name, outcome: o.outcome, kills: o.kills }));
-  const notes = result.log.filter(e => e.kind !== 'start' && e.kind !== 'order').slice(-6).map(e => e.text);
-  const last: ArmyLast = { won, title: round > 0 ? `第 ${round} 轮·${base.name}` : base.name, at: s.hours, duration: result.duration, commander: ours.side.commander?.name, ours: mine, theirs, loot, firstClear, notes };
-  s.army.last = last;
-  s.army.readyAt = s.hours + base.rest;
-  report(s, won ? `胜·${base.name}` : `败·${base.name}`, won ? 'good' : 'bad');
-  return { ok: true, report: last };
 }

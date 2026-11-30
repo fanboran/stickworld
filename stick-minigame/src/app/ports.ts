@@ -2,6 +2,7 @@
    子系统交付后各写一个薄适配器把自己接上来；测试用假端口把外壳整个无头跑一遍。 */
 
 import type { BuildingId } from '../core/catalog/buildings';
+import type { BattleResult, BattleSpec } from '../core/battle';
 import type { BuildCard, BuildCrew, BuildingSheet, HudModel, OfflineReport, OrgCard, PersonRow, TownView, WarehouseRow } from '../view/contracts';
 import type { ArmyView } from '../core/sim/army';
 import type { WorldView } from '../core/sim/world';
@@ -32,6 +33,35 @@ export interface ScenePort {
   dispose(): void;
 }
 
+/** 一仗的演出：核心编排给的 spec 原样播；演完（或跳过）把这一场的结算交回去回账 */
+export interface BattleMovie {
+  spec: BattleSpec;
+  title: string;
+  onEnd(result: BattleResult): void;
+}
+
+/** 战斗演出端口的当前状态：界面照它画题条、兵力与跳过钮 */
+export interface BattleHud {
+  title: string;
+  ours: number;
+  theirs: number;
+}
+
+/** 战斗演出：真实横版战斗铺满屏幕，城镇场景垫在下面。界面只读 hud、只发跳过 */
+export interface BattlePort {
+  play(movie: BattleMovie): void;
+  /** 每帧推进并画；没有演出时什么都不做 */
+  frame(dt: number): void;
+  /** 跳过演出：把这一场快进到底，照样出真结算 */
+  skip(): void;
+  /** 收摊（演出结束、战报关掉后） */
+  stop(): void;
+  active(): boolean;
+  hud(): BattleHud | null;
+  resize(w: number, h: number): void;
+  dispose(): void;
+}
+
 /** 抽屉或整页面板当前展示的内容 */
 export type SheetModel =
   | { kind: 'building'; sheet: BuildingSheet }
@@ -59,7 +89,8 @@ export interface Frames {
 /** 界面：画在场景之上的一张透明画布 */
 export interface UiPort {
   resize(w: number, h: number): void;
-  draw(model: HudModel, sheet: SheetModel | null, dt: number): void;
+  /** battle 非空＝战斗演出正铺满屏幕：只画战况题条与跳过，不画城镇 HUD */
+  draw(model: HudModel, sheet: SheetModel | null, dt: number, battle?: BattleHud | null): void;
   /** 这个屏幕点上有没有可交互的控件（含抽屉遮罩）——外壳据此决定触摸给谁 */
   hitTest(sx: number, sy: number): boolean;
   /** 当前页签（高亮用） */

@@ -10,6 +10,7 @@ import type { IconCanvasFactory, IconLoader } from '@/ui/draw/icons';
 import { Game } from './game';
 import type { Frames } from './ports';
 import { Shell, browserFrames } from './shell';
+import { BattleLayer } from './scene/battleLayer';
 import { TownScene } from './scene/townScene';
 import { TownUi } from './ui/uiPort';
 
@@ -81,6 +82,8 @@ export function bootGame(root: HTMLElement | null, o: BootOpts): GameHandle {
   const platform = o.platform ?? webPlatform();
   const { game, offline } = Game.load(platform);
   const scene = new TownScene(o.canvas ? null : root, o.w, o.h);
+  // 战斗演出层：Web 端自建一层画布垫在界面下；小游戏端与城镇共用主画布
+  const battle = new BattleLayer(o.canvas ? null : root, o.w, o.h);
   const ui = o.canvas && o.dpr && o.makeCanvas && o.loadImage
     ? TownUi.mountCanvas(o.canvas, {
       w: o.w,
@@ -92,7 +95,7 @@ export function bootGame(root: HTMLElement | null, o: BootOpts): GameHandle {
     })
     : TownUi.mount(root as HTMLElement, o.w, o.h, o.safe);
   const frames = o.frames === undefined ? browserFrames : o.frames;
-  const shell = new Shell({ platform, game, scene, ui }, ui.events, offline ? { kind: 'offline', report: offline } : null, frames);
+  const shell = new Shell({ platform, game, scene, ui, battle }, ui.events, offline ? { kind: 'offline', report: offline } : null, frames);
   ui.bind(shell.bridge);
   shell.resize(o.w, o.h);
 

@@ -5,7 +5,7 @@
    玩家用常备军逐城攻取：打赢易手、缴获一笔、此后按日纳贡；守军按城的规模档换装。
    口径取自正片世界模型分支的城市账本（CityState/WorldLedger），这里按小游戏裁剪成可离线补算的纯函数。 */
 
-import { type BattleForm, type BattleSpec, type FighterSpec, type SquadSpec, runBattle } from '../battle';
+import { type BattleForm, type BattleResult, type BattleSpec, type FighterSpec, type SquadSpec, runBattle } from '../battle';
 import type { ItemId } from '../catalog/items';
 import { ITEMS } from '../catalog/items';
 import { ATTR_KEYS, type ArmyLast, type AttrKey, type CityState, type GameState } from '../state/types';
@@ -251,8 +251,15 @@ export function worldView(s: GameState): WorldView {
   };
 }
 
-/** 攻取一座城邦：打完易手、缴获一笔、此后纳贡。战报与匪患远征同一张卡 */
-export function assaultCity(s: GameState, cityId: string): Result & { report?: ArmyLast } {
+/** 一场攻城的编排：验门槛、编队伍、定种子，但先不开打——表现层演完再由 settleAssault 回账 */
+export interface AssaultPlan {
+  city: CityState;
+  spec: BattleSpec;
+}
+
+export type AssaultPlanResult = Result & { plan?: AssaultPlan };
+
+export function planAssault(s: GameState, cityId: string): AssaultPlanResult {
   const cities = ensureWorld(s);
   const city = cities.find(c => c.id === cityId);
   if (!city) return fail('地图上没有这座城');
@@ -263,7 +270,12 @@ export function assaultCity(s: GameState, cityId: string): Result & { report?: A
   if (!ours) return fail('没有能上阵的兵——先编班');
   const seed = (Math.floor(s.hours * 131) + s.seed * 17 + city.id.length * 733 + (s.world.day ?? 0) * 9973) | 0;
   const spec: BattleSpec = { seed, form: formOf(city), attacker: ours.side, defender: cityDefenders(city), timeLimit: 120, auto: [true, true] };
-  const result = runBattle(spec);
+  return { ok: true, plan: { city, spec } };
+}
+
+/** 攻城打完回账：易手、缴获、此后纳贡。战报与匪患远征同一张卡 */
+export function settleAssault(s: GameState, plan: AssaultPlan, result: BattleResult): Result & { report?: ArmyLast } {
+  const { city } = plan;
   const won = result.winner === 0;
   const loot: ArmyLast['loot'] = [];
   if (won) {
@@ -291,7 +303,7 @@ export function assaultCity(s: GameState, cityId: string): Result & { report?: A
     title: `${won ? '克' : '攻'}·${city.name}`,
     at: s.hours,
     duration: result.duration,
-    commander: ours.side.commander?.name,
+    commander: plan.spec.attacker.commander?.name,
     ours: mine,
     theirs,
     loot,
@@ -302,4 +314,11 @@ export function assaultCity(s: GameState, cityId: string): Result & { report?: A
   s.army.readyAt = s.hours + 16 + city.level * 6;
   report(s, won ? `克·${city.name}` : `败·${city.name}`, won ? 'good' : 'bad');
   return { ok: true, report: last };
+}
+
+/** 攻取一座城邦：编排→无头打完→回账。终端与自动化用这一条；界面走 plan/settle 两段，中间插战斗演出 */
+export function assaultCity(s: GameState, cityId: string): Result & { report?: ArmyLast } {
+  const p = planAssault(s, cityId);
+  if (!p.ok || !p.plan) return p;
+  return settleAssault(s, p.plan, runBattle(p.plan.spec));
 }

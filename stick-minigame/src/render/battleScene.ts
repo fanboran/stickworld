@@ -32,7 +32,7 @@ const MAX_ITEMS = 256;
 /** 序列项的编码：小于 MAX_ITEMS 的是障碍物条，否则减去 MAX_ITEMS 是单位序号 */
 const UNIT_BIT = 0x10000;
 
-export function createBattleScene(container: HTMLElement, opts: { w: number; h: number }): BattleScene {
+export function createBattleScene(container: HTMLElement | null, opts: { w: number; h: number }): BattleScene {
   const surface = createSurface(container, opts.w, opts.h);
   const proj = new Projection(opts.w, opts.h, 28);
   const camera = new Camera();

@@ -3,7 +3,8 @@
 import type { GameState } from '../state/types';
 import { fail, type Result } from '../util/result';
 import type { Command } from './types';
-import { equipArmy, muster, releaseArmy, runTrial } from '../sim/army';
+import { equipArmy, muster, releaseArmy } from '../sim/army';
+import { runTrial } from '../sim/expedition';
 
 export function armyCmd(s: GameState, cmd: Command): Result {
   switch (cmd.type) {

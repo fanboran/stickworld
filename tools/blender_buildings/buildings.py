@@ -340,6 +340,18 @@ MATERIAL_ALIAS = {
     "canvas":      ("canvas", {}),
 }
 
+# 暖色灰泥的有色六色（`plaster_colors.COLORED_MATERIALS`；缺省色 cream 就是上面的 `plaster`）：
+# 节点图只差底色，调法必须跟 plaster 同一份——不登记就会走 `materials.get` 的缺省实例
+# （wear 0.5 / scale 1.0），有色灰泥的剥落斑比奶白多、纹理尺度大一成，同一面墙上对不上。
+# 剥落灰泥（`stucco…`）的 wear 缺省 0.5 就是规格的样子（见 `materials_plaster.b_stucco`），
+# 只把纹理尺度对齐到 plaster 的 0.9。
+import plaster_colors as _PC   # noqa: E402  同目录纯数据模块（与 materials 同样的导入前提）
+for _name in _PC.COLORED_MATERIALS:
+    MATERIAL_ALIAS[_name] = (_name, dict(MATERIAL_ALIAS["plaster"][1]))
+for _name in _PC.stucco_keys():
+    MATERIAL_ALIAS[_name] = (_name, dict(scale=0.9))
+del _name
+
 _RESOLVER = None      # 外部注入的材质解析器（materials.py）
 _CACHE = {}
 

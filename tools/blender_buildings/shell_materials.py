@@ -55,8 +55,10 @@ SHELL_MATERIALS = {
         storeys=(205.0, 200.0, 200.0), rise=112.0,
         win_ground="town_cross", win_upper="town_cross",
         win_scale=1.0, upper_win_scale=1.0,
-        quoins=None, belt="timber", jetty=8.0,
-        # 上层 = 抹灰填充的露明木骨（挑台）：底层横木板留住「木纹」，上层靠明暗骨架出木构味
+        quoins=None, belt="timber", jetty=26.0,
+        # 上层 = 抹灰填充的露明木骨（挑台）：底层横木板留住「木纹」，上层靠明暗骨架出木构味。
+        # 灰泥的色由块说了算（块 spec 的 `plaster`，七色见 plaster_colors.py）：这里的 walls_upper
+        # 是缺省色 cream；外挑 26 px（约 34 cm）——二层比一层凸出，上宽下轻的半木轮廓
         walls_upper="plaster",
         roof_thickness=14.0, roof_cap=(30.0, 14.0), roof_board=9.0,
         build_materials={"plank": 8, "stone": 2, "nail": 1},

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """写实西幻建筑程序化 PBR 材质库 v3.1（Blender 5.2 / EEVEE）。
 
-key 家族（数量以 `_BUILDERS` 为准；`ORDER` 即注册顺序，`audit()` 打印全部特征尺寸）
+key 家族（个数以 `_BUILDERS` / `ORDER` 为准；`ORDER` 即注册顺序，`audit()` 打印全部特征尺寸）
 ---------------------------------------------------------------
 * **结构 26**：茅草/瓦/木/抹灰/石砌/砖/铁 + 窗玻璃/暗腔/水/灯 + 地面/草簇/绿植…
 * **道具 10**（二轮追加）：染色土布×3 / 柳条 / 陶 / 叶菜 / 根菜 / 鱼 / 面包 / 染缸液面
@@ -20,6 +20,9 @@ key 家族（数量以 `_BUILDERS` 为准；`ORDER` 即注册顺序，`audit()` 
   `leaf_card` 走 alpha 混合（`ALPHA_KEYS`），前者另挂 `GLASS_KEYS`。
 * **端头封端 1**（五轮追加）：`wood_end`（木料端面年轮+干裂）—— 木梁端面/竖板端头/
   屋面板端头在 20° 俯视下正对镜头，见 `docs/技术/架构/美术品控-硬边与材质边缘.md` §2.2。
+* **暖色灰泥**（六轮追加）：`plaster_<色名>` 有色灰泥六色（`_b_plaster` 换底色；缺省色 cream
+  不另立 key，就是 `plaster`）+ 剥落灰泥 `stucco[…]`（七色 × 砖 / 乱石两种底料，3 米见方
+  2~3 处缺口）。构建器与登记表在 `materials_plaster.py`，色表与 key 拼法在 `plaster_colors.py`。
 * **倒角磨白层**（五轮追加，非新 key）：`EDGE_WEAR` 登记的 key 会用 Attribute
   节点读几何属性 `edge`（倒角面 = 1），在倒角带混入磨白/掉漆/抛光金属色 —— EEVEE
   下替代 Cycles `Bevel` 节点。属性缺失时掩码恒 0 → **既有 key 行为逐像素不变**。
@@ -80,6 +83,7 @@ import math
 import os
 
 import materials_masonry as _MA      # 石砖砌体（方石料的砌块场 / 圆角 SDF / 三档凹凸），不依赖 bpy
+import materials_plaster as _MP      # 暖色灰泥有色六色 + 剥落灰泥 stucco 的构建器与登记表（登记段见 FEATURES 之后）
 
 PX_PER_UNIT = 32.0
 #: 1 UV 单位（= 1 格 = 32 世界单位 = 32 px）对应的现实长度
@@ -1173,18 +1177,24 @@ def _b_wood_end(b, gi, bsdf):
 
 
 # ============================================================ 抹灰
-def _b_plaster(b, gi, bsdf):
+def _b_plaster(b, gi, bsdf, base=None, key='plaster'):
     """暖白石灰浆抹灰：**只做明度微差，禁止锈褐色斑**；剥落成"片状露底灰"。
 
     旧版两宗罪：① 底色偏灰白（0.80,0.75,0.62 在冷环境光下读成脏灰）；
     ② 剥落斑用锈褐 substrate + 随机阈值 → 低 wear 也满墙随机褐点。
     新版：底色暖米白；mottling 走明度不走色相；剥落 = 低频 2 尺度阈值合成的
     连片区域（片状、有边缘棱、有深度），底层是**中性灰浆**（不发褐）。
+
+    `base`（线性 RGB）= 灰泥底色：缺省 None = 现行暖米白，节点图与加这个参数之前逐一相同
+    （`plaster` 缺省时指纹不变的保证）。暖色灰泥的六个有色 key（`plaster_butter` 等，
+    `materials_plaster.b_colored_plaster`）把该色的线性值传进来——抹刀痕 / 砂粒 / 片状剥落 /
+    细裂全是同一套，只换底色；剥落边缘露的石灰茬仍是那一圈暖白（有色面层下面是白灰）。
+    `key` = 本节点图在注册表里的名字：做旧层与逐体色变按它查 `AGE` / `OBJ_VAR`。
     """
     wear = gi.outputs['Wear']
     u, v = _uv(b, gi)
 
-    base = (0.700, 0.645, 0.498)          # 暖米白（略偏黄，别偏灰；G/B 拉开防冷光下发灰）
+    base = base or (0.700, 0.645, 0.498)   # 暖米白（略偏黄，别偏灰；G/B 拉开防冷光下发灰）
     # 抹刀痕：低频 + 沿 U 拉长的刀弧（只做明度）
     trowel = b.noise(b.vec(b.mul(u, 0.9), b.mul(v, 2.6), 3.0), 1.0, 4.0, 0.6)
     arc = b.noise(b.vec(b.mul(u, 0.55), b.mul(v, 4.5), 17.0), 1.0, 3.0, 0.75)
@@ -1234,7 +1244,7 @@ def _b_plaster(b, gi, bsdf):
     rough = b.lin(paddle, 0.0, 1.0, 0.86, 0.95)
     rough = b.add(rough, b.mul(grain, 0.03))
     # 做旧层：墙脚溅泥/苔（世界 Z 0~35cm，随高度衰减）+ 垂直雨渍 + 逐体色偏 ±4%
-    col = _aged(b, u, v, col, 'plaster')
+    col = _aged(b, u, v, col, key)
     return dict(color=col, rough=rough, normal=b.bump(h, 0.50, uv_cm(3.0)), spec=0.26)
 
 
@@ -3685,6 +3695,19 @@ for _k in EDGE_WEAR:
     if _k in FEATURES and not any(_n == "倒角磨白带" for _n, _c in FEATURES[_k]):
         FEATURES[_k].append(("倒角磨白带", 3.7))
 
+# ============================================================ 暖色灰泥七色 + 剥落灰泥（登记段）
+# 构建器与各表的条目在 `materials_plaster.py`（色表 `plaster_colors.py`）；这里只做登记——
+# 上文既有 key 的构建代码与表项一行未动，所以它们的节点图指纹逐一相同：
+#   * plaster_<色名>  有色灰泥六色 = `_b_plaster` 换底色；缺省色 cream 不另立 key，就是 `plaster`；
+#   * stucco[…]      剥落灰泥（七色 × 砖 / 乱石两种底料），进哪个材质族另行定，先只出材质与样板。
+# 做旧层 / 逐体色变 / 倒角磨白对全部新 key 的登记都与 `plaster` 同一组参数。
+_BUILDERS.update(_MP.BUILDERS)
+ORDER += _MP.ORDER
+OBJ_VAR.update(_MP.OBJ_VAR)
+EDGE_WEAR.update(_MP.EDGE_WEAR)
+AGE.update(_MP.AGE)
+FEATURES.update(_MP.FEATURES)
+
 
 def _alive(x):
     """Blender 场景重建（read_factory_settings）后旧 ID 会变成失效 StructRNA。"""
@@ -3910,6 +3933,11 @@ mat_gold_ore = _mk('gold_ore')
 mat_grass_band = _mk('grass_band')
 mat_glazing_win = _mk('glazing_win')
 mat_wood_end = _mk('wood_end')
+# 暖色灰泥有色六色 + 剥落灰泥的便捷入口（key 表在 materials_plaster，不在这里逐个手抄）
+for _k in _MP.ORDER:
+    globals()["mat_" + _k] = _mk(_k)
+del _k
+
 mat_limestone = _mk('limestone')
 mat_bluestone = _mk('bluestone')
 

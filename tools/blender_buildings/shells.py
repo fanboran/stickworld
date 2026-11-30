@@ -69,12 +69,18 @@ def _ground_for_opening(opening, bays):
 
 
 def assemble_shell(material="thatch", width_cells=8, floors=1,
-                   opening=DEFAULT_OPENING):
+                   opening=DEFAULT_OPENING, plaster=None):
     """壳体装配器：材质 × 宽度 × 层数 × 开口 → (object, spec)。
 
     `floors` 取 `SHELL_MATERIALS[material]["storeys"]` 前 n 段；层数上限由材质决定
     （thatch 1 / wood 3 / stone 4 / brick 5，stone/brick 至少 2 层）。开口只改地面层
     前墙，上层统一按材质窗型逐层布窗。
+
+    `plaster`（可选）= 上层灰泥的色名（`plaster_colors.PLASTER_NAMES`）：只对上层是灰泥填充的
+    材质族（wood）有效，换的是灰泥墙的材质名，几何不动；不写 = 缺省色 cream = 现行 `plaster`，
+    块 spec 与卡规格与加这个参数之前逐一相同。卡名不带色：带色的单块壳体卡不在烘卡矩阵里
+    （`SHELL_STREET` / `SHELL_SAMPLES` 全走缺省），要入库得另定命名——组合卡不受影响
+    （同一个变体号恒定取同一种色，卡名本就按变体号区分）。
 
     几何全在 `block.build_block`：这里校验入参 → 拼块 spec（整面开口改写成首层逐开间
     列表；石砌上层隔间开窗走 `alternate`）→ 调块生成器 → 按块的实做事实出卡规格
@@ -106,6 +112,9 @@ def assemble_shell(material="thatch", width_cells=8, floors=1,
         "roof": "eave",
         "role": "main",
     }
+    if plaster is not None:
+        # 灰泥色：写了才进块 spec（缺省时块 spec 与加这个参数之前逐键相同）
+        bspec["plaster"] = plaster
     ob, blk = block.build_block(bspec, m, t)
     return ob, shell_spec(material, width_cells, opening, blk)
 
@@ -182,6 +191,9 @@ def shell_spec(material, width_cells, opening, blk, card=None, segment=True):
                                and not blk.get("materials") else None),
         },
     })
+    if blk.get("plaster"):
+        # 灰泥色进卡规格（cards.json 的元数据 / 调试读它）；缺省色的块不带这个键
+        spec["plaster"] = blk["plaster"]
     return spec
 
 

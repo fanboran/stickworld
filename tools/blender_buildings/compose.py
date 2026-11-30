@@ -17,6 +17,10 @@
 `storeys` 展开（末层重复到顶）、全层同料归一成 `material`；`validate` 的规制条对混材块查
 `layer_materials.violation`（逐层上轻下重 / 木上只压木 / 层数范围并集），单料块的老查法一字不改。
 
+灰泥色：块的可选字段 `plaster`（上层灰泥的色名，七色见 `plaster_colors`）。候选元组按变体号
+取定一个色名（字段级独立随机源，不扰动别的字段）；主导块挑了色，没自己写的块都跟它——
+一栋楼一种灰泥色。`validate` 查色名在七色里（`plaster_colors.violation`）。
+
 确定性是硬要求：同一配方、同一名字、同一变体号，输出逐字段相同；不同变体号有差异。
 实现方式：每个块、每个字段各用一个独立随机源（种子 = 名字|块序号|字段名|变体号）；部件的
 chance / count 同理，字段名带 part_ 前缀，与块的字段不共用种子。例外是 `recipes.Rotate`
@@ -45,6 +49,7 @@ import random
 import ground_rules
 import layer_materials
 import level_rules
+import plaster_colors
 from recipes import OneOf, PART_NAMES, ROOF_NAMES, Rotate, SIZE_CLASS_CELLS
 from shell_materials import MATERIAL_WEIGHT, SHELL_MATERIALS
 
@@ -201,6 +206,13 @@ def instantiate(recipe: dict, variant: int, name: str = "") -> list[dict]:
                 out.pop("materials", None)
             else:
                 out["materials"] = mats
+    # 灰泥色（plaster）：一栋楼一种色。主导块挑了色，没自己写 plaster 的块都跟它——翼楼 / 附属的
+    # 灰泥山墙与主楼同色，不会主楼鹅黄、翼楼陶土红；块自己写了就用自己的（字段级独立随机源，
+    # 同变体号恒定）。主导块没挑色时谁也不加这个键，既有配方的实例化结果不变。
+    main_plaster = main_block.get("plaster") if main_block else None
+    if main_plaster is not None:
+        for out in blocks:
+            out.setdefault("plaster", main_plaster)
     return blocks
 
 
@@ -604,6 +616,14 @@ def validate(placement: list[dict], recipe: dict = None) -> None:
                 raise CompositionError(
                     "违反规制：块 index=%s 没有窗——首层 ground 里没有 win，"
                     "storeys=%d 也不到开上层窗的 2 层" % (block["index"], storeys))
+
+    # ── 规制（灰泥色）：块写了 plaster 就得是七色之一。块生成器按同一份 `plaster_colors.violation`
+    #    抛 ValueError——组合器放行的变体必须建得出来，色名拼错不等到 Blender 侧才炸
+    for item in placement:
+        why = plaster_colors.violation(item["block"].get("plaster"))
+        if why:
+            raise CompositionError(
+                "违反规制：块 index=%s 的%s" % (item["block"]["index"], why))
 
     # ── 规制（配方等级，19 §六）：主导块的开间数落在配方的等级区间里、R2 起奇数开间、
     #    奇数开间的正门只有一处且落在正中一间（细则与「为什么只查主导块」见

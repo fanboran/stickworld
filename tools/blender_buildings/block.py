@@ -12,7 +12,7 @@
 这里不另存第二份。
 
 本文件是落笔次序的编排（地面层 → 木骨 / 隅石 / 勒脚 → 上层 → 屋顶 → 烟囱）。块体收边件（勒脚 /
-腰线 / 隅石 / 窗顶横楣）在 `block_trim.py`；首层逐开间开口的排洞与开口件几何在
+腰线 / 隅石 / 窗顶横楣 / 挑台托架）在 `block_trim.py`；首层逐开间开口的排洞与开口件几何在
 `block_openings.py`；三种屋顶（檐口朝街 / 山墙朝街 / 单坡）与顺坡收口的墙在 `block_roofs/`。
 
 块 spec 的字段
@@ -27,6 +27,12 @@
                        重料段顶）。不带 `materials` 时本文件传给 `_upper_storey` /
                        `window_row` / `T.belt` / 屋顶件的仍是同一个 `m`、同样的值、同样的
                        调用次序——材质槽序与面序靠首次出现序，既有卡逐字节不变
+    plaster      str   **可选**：上层灰泥的色名（`plaster_colors.PLASTER_NAMES` 七色之一）。只换
+                       「抹灰填充的露明木骨」那面灰泥墙的材质名——上层的墙与山墙三角、混材块的木层；
+                       木骨 / 斜撑 / 横带仍是 timber，几何一笔不动。不写 = 缺省色 cream = 现行
+                       `plaster`，传给 `_upper_storey` / `window_row` / 屋顶件的仍是同一个 `m`、
+                       同一份逐层行（`plaster_colors.upper_row` 原样返回）。上层不是灰泥填充的
+                       材质族（石 / 砖 / 茅草的 `plaster_old`）不受它影响
     width_cells  int   块宽（格）；像素宽 W = width_cells × CELL
     bays         int   开间数
     storeys      int   层数（1 ~ 各层材质 `storeys` 段数的最大值）
@@ -75,6 +81,7 @@
 """
 
 import buildings as B
+import plaster_colors as PC
 import block_roofs as R
 import block_trim as T
 import layer_materials as LM
@@ -176,6 +183,13 @@ def build_block(spec, m, t, chimney=True):
     # ——下面传进 `_upper_storey` / `window_row` / `T.belt` / 屋顶件的仍是同一个 `m`。
     layers = LM.plan(spec.get("materials"), floors, m, material, spec.get("roof_mat"))
     _check(spec, m, bays, ground, W / float(bays), layers)
+    # 灰泥色（spec["plaster"]，可选）：色名不合规直接报错（规则与组合器同一份 `plaster_colors.violation`）。
+    # 它只经 `PC.upper_row` 换掉取数行里的 `walls_upper`——缺省（不写 / cream）时 upper_row 原样
+    # 返回传入的那个行对象，下面各件拿到的仍是同一个 m / 同一份逐层行。
+    plaster = spec.get("plaster")
+    why = PC.violation(plaster)
+    if why:
+        raise ValueError(why)
     roof = spec.get("roof", "eave")
     closed = tuple(spec.get("closed", ()))
     shed = roof == "shed"
@@ -203,7 +217,10 @@ def build_block(spec, m, t, chimney=True):
     y_center = [(y_face[i] + D / 2.0) / 2.0 for i in range(floors)]
 
     b = B.Builder(spec["name"])
-    B.contact_shadow(b, W, D + jt, spread=30.0)
+    # 接地阴影踏板（烘卡前 `_strip_shadow_faces` 一律删掉，只影响装配期几何指纹）：进深盖住最深
+    # 投影 = 有外挑时的 D + jt；单层块没有外挑，用 D——与 `buildings` 里同类块的用法同一口径，
+    # 单层木楼的指纹不跟着 wood 族的外挑常数走
+    B.contact_shadow(b, W, D + (jt if floors > 1 else 0.0), spread=30.0)
     g = ground_layout(m, W, bays, plinth_h, door_w, ground, storeys[0])
     ground_pre(b, W, plinth_h, door_w, g["items"], yf0)
 
@@ -263,6 +280,7 @@ def build_block(spec, m, t, chimney=True):
         z = zs[i]
         h = storeys[i]
         row_i = layers["layer_rows"][i] if layers is not None else m
+        row_i = PC.upper_row(row_i, plaster)        # 带色灰泥：换灰泥墙的材质名，其余取数不动
         alt_i = row_i["win_layout"] == "stone" if layers is not None else alternate
         wins = window_row(row_i, W, bays, z, ground=False, alternate=alt_i)
         _upper_storey(b, row_i, W, D, z, h, wins, y_face[i], y_center[i],
@@ -273,8 +291,7 @@ def build_block(spec, m, t, chimney=True):
             nbr = 5
             for k in range(nbr):
                 px = -W / 2.0 + 14.0 + (W - 28.0) * k / float(nbr - 1)
-                b.box_bottom((14.0, 18.0, 14.0), (px, y_face[i] + 9.0),
-                             z - 14.0, "timber")
+                T.jetty_corbel(b, px, yf0, y_face[i], z)
 
     # ---- 屋顶（按词表分派；eave 的敞开块沿用抽出的 roof_gable 做法）
     # 屋顶四项 / 山墙填材 / 山墙木骨取最顶层材质（混材块记在 `roof_row`；单料块就是 `m`）。
@@ -282,6 +299,7 @@ def build_block(spec, m, t, chimney=True):
     # 在这里换（`LM.roof_row` 写了才浅拷贝，不写原样返回同一行——单料老路径不变）。
     roof_row = (layers["roof_row"] if layers is not None
                 else LM.roof_row(m, spec.get("roof_mat")))
+    roof_row = PC.upper_row(roof_row, plaster)      # 山墙三角的灰泥与顶层同色（gable_mat 取 walls_upper）
     top_i = floors - 1
     roof_depth = depth[top_i]
     yc = y_center[top_i]
@@ -389,4 +407,7 @@ def build_block(spec, m, t, chimney=True):
         # 实做事实带上逐层材质（cards.json 的 blocks 与调试读它）；单料块不加这个键，
         # 卡规格（`shells.shell_spec`）与指纹保持原样。
         block_spec["materials"] = list(layers["materials"])
+    if plaster:
+        # 同理：写了灰泥色才带这个键（缺省卡的实做事实与加这个字段之前逐一相同）
+        block_spec["plaster"] = plaster
     return b.to_object(), block_spec

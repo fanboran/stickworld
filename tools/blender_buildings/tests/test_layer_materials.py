@@ -119,9 +119,9 @@ class WholeBlockTests(unittest.TestCase):
         self.assertEqual(layers["roof_row"]["frame"], "timber")
 
     def test_jetty_is_max_over_layers(self):
-        # 石 0 挑 + 木 8 挑：所有上层统一前挑 8
-        self.assertEqual(_mixed()["jetty"], 8.0)
-        self.assertEqual(_mixed(("stone", "stone", "wood"))["jetty"], 8.0)
+        # 石 0 挑 + 木 26 挑（wood 行的 jetty：半木外挑）：所有上层统一前挑 26
+        self.assertEqual(_mixed()["jetty"], 26.0)
+        self.assertEqual(_mixed(("stone", "stone", "wood"))["jetty"], 26.0)
 
     def test_belt_takes_layer_below(self):
         # 石上木：换材处压白石腰线（下一层＝石）；木 / 木之间仍是木腰线

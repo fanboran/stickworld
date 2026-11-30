@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """block_trim.py —— 块生成器的块体收边件：石勒脚 `footing` / 层间腰线 `belt` / 檐口压条 `cornice` /
-隅石 `quoins` / 窗顶横楣 `bay_rails`（`block.build_block` 调）。
+隅石 `quoins` / 窗顶横楣 `bay_rails` / 挑台托架 `jetty_corbel`（`block.build_block` 调）。
 
 带 `closed`（贴建侧）入参的几样（勒脚 / 腰线 / 檐口压条 / 隅石）：abut 的相邻块零缝相接，收边件在贴建侧
 **不外扩**——外扩的 4~6 px 会探到邻块立面上，成一个小凸头；同材质两块的隅石还在缝上共面重叠（屋面的
@@ -146,3 +146,27 @@ def bay_rails(b, W, bays, wins, y_face, post=16.0, x=0.0):
                        xs[i + 1] - post / 2.0, -3.0, 5.0, w["z1"] - 2.0, w["z1"] + 8.0,
                        "timber", bevel=B.BEV_MID)
                 break
+
+
+#: 挑台托架的高 / 宽（px）：14 ≈ 18 cm 见方的一根短梁
+JETTY_CORBEL_W, JETTY_CORBEL_H = 14.0, 14.0
+#: 腰线的厚（`belt` 的 14）：托架顶贴在它的底面
+BELT_T = 14.0
+
+
+def jetty_corbel(b, x, y_wall, y_face, z, w=JETTY_CORBEL_W, h=JETTY_CORBEL_H):
+    """挑台下的木托架：从下层墙面探出、托住外挑层腰线的一根短梁（通体深色 timber，同木梁口径）。
+
+    腰线（`belt`）是外挑层的楼板边梁：z − BELT_T ~ z、前脸在 `y_face − 4`。托架紧贴它的底面
+    （再往下 h 高），脚埋进下层墙面（`y_wall + 2`，不露缝），头顶到腰线前脸后退 3——不抢腰线
+    这条横贯整幅立面的线。`y_face` = 外挑层前墙外皮、`y_wall` = 下层前墙外皮（外挑 = 两者之差）。
+
+    为什么是横梁不是斜撑：下层的窗顶到腰线只有 28 px（窗顶横楣占 z − 30 ~ z − 20），塞不下一根
+    45° 的撑——撑脚会踩在窗楣上。外挑 26 px 时墙面到腰线前脸有 30 px 水平净空，短梁正好填满；
+    外挑很小时（从前的 8 px）这根梁几乎整个埋在腰线与墙带里，看不见——所以加大外挑后它才成景。
+    26° 俯视下看得见的是它的前端面：比腰线底沿再往下约 h − 4 px。端面不走 `wood_end`（浅色年轮是
+    原木墙的语汇）：深色骨架下挂一排浅方块读成钉子头，倒角吃光就够把它从腰线里分出来。"""
+    y_back = y_wall + 2.0
+    y_front = y_face - 3.0
+    b.box_bottom((w, y_back - y_front, h), (x, (y_back + y_front) / 2.0),
+                 z - BELT_T - h, "timber", bevel=B.BEV_MID)

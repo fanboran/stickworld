@@ -12,6 +12,7 @@ import { runHaul } from './haul';
 import { runCraft } from './craft';
 import { runConstruct, runOrgTasks } from './construct';
 import { runHr } from './hr';
+import { runAutonomy } from './autonomy';
 import { runResearch, runTraining } from './learning';
 import { runMarket } from './market';
 import { runCourt } from './court';
@@ -35,6 +36,7 @@ export function tick(s: GameState, dt: number): TickCtx {
   runConstruct(ctx);
   runOrgTasks(ctx);
   runHr(ctx);
+  runAutonomy(ctx);
   runTraining(ctx);
   runResearch(ctx);
   commitRates(ctx);

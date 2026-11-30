@@ -159,6 +159,25 @@ export function orgCard(ui: Ui, o: OrgCard, br: Bridge, y: number, w: number, ga
     if (clicked && !e.why) br.command({ type: 'org.expand', org: o.id });
     else if (clicked && e.why) ui.toast(e.why, 'warn');
   }
+  // 托管：组织自己补必须岗。主管在岗、编制够大才开得起来——这是"组织越复杂、自己处理得越多"的第一级
+  if (o.auto) {
+    const a = o.auto;
+    const r: Rect = { x: 0, y: cy, w, h: 44 };
+    const clicked = ui.row(`au.${o.id}`, r, {
+      title: '托管',
+      sub: a.on ? '自己补必须岗：待业优先，不够从富余岗抽' : a.why || '开：必须岗缺人时自己补，不用每小时盯',
+      value: a.on ? '开' : a.can ? '关' : '未满足',
+      tone: a.on ? 'success' : a.can ? 'plain' : 'dim',
+      chevron: a.can || a.on,
+      hint: a.on ? '关掉后必须岗空着要你自己派人' : a.why || '主管在岗、编制至少 4 人才能托管',
+    });
+    cy += 44 + 2;
+    if (clicked) {
+      if (a.on) br.command({ type: 'org.auto', org: o.id, on: false });
+      else if (a.can) br.command({ type: 'org.auto', org: o.id, on: true });
+      else ui.toast(a.why || '还不能托管', 'warn');
+    }
+  }
   // 运行策略：库存目标、运输计划、兵役制度……每点一下换一项，是本作主要的"调参"决策
   for (const p of o.panels) {
     const r: Rect = { x: 0, y: cy, w, h: 42 };

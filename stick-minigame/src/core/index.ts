@@ -27,6 +27,7 @@ export type { OrgRollup } from './org/rollup';
 export { upgradePlan, upgradeOrg } from './org/groups';
 export type { UpgradePlan } from './org/groups';
 export { SHIFT_MAX, shiftCost, expandBlocked, expandOrg } from './org/expand';
+export { AUTO_EVERY, AUTO_MIN_MEMBERS, autoBlocked, runAutonomy } from './sim/autonomy';
 export { personById, idlePeople, newPerson, addImmigrant, removePerson, reindexPeople } from './org/people';
 export {
   addOrgRaw, addOrgSlot, createOrgAt, createBlocked, startOrgTask, delOrg, seatHomelessOrg, putPerson, putBest,

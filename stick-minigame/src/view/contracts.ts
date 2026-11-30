@@ -233,6 +233,8 @@ export interface OrgCard {
   upgrade: { tpl: string; name: string; why: string } | null;
   /** 扩岗：下一层班组要的料与能不能加；null＝这株没有可扩的班组岗 */
   expand: { lv: number; max: number; cost: { id: string; name: string; need: number; have: number }[]; why: string } | null;
+  /** 托管：自己补必须岗。can=false 时 why 写差什么（主管/编制） */
+  auto: { on: boolean; can: boolean; why: string } | null;
 }
 
 export interface FoundOption {

@@ -60,6 +60,8 @@ export interface Org {
   settings: Record<string, string | number>;
   /** 扩岗层数：每加一层，本组织所有班组岗（homog）各多一个坑位 */
   capLv: number;
+  /** 托管：这株组织自己补必须岗（要主管在岗、编制够大才开得起来） */
+  auto: boolean;
   trainLv: number;
   trainProg: number;
 }
@@ -298,7 +300,7 @@ export interface GameState {
   intake: Partial<Record<ItemId, boolean>>;
   /** 军械损耗累计（手推车/铁剑） */
   wear: { cart: number; sword: number };
-  timers: { hr: number; pop: number; satHint: number };
+  timers: { hr: number; pop: number; satHint: number; auto: number };
   upgraded: boolean;
   feed: FeedItem[];
   army: ArmyState;

@@ -68,7 +68,7 @@ export function alignToCatalog(s: GameState): void {
   s.wear.cart = typeof s.wear.cart === 'number' ? s.wear.cart : 0;
   s.wear.sword = typeof s.wear.sword === 'number' ? s.wear.sword : 0;
   if (!isObj(raw.timers)) raw.timers = {};
-  for (const key of ['hr', 'pop', 'satHint'] as const) {
+  for (const key of ['hr', 'pop', 'satHint', 'auto'] as const) {
     if (typeof s.timers[key] !== 'number' || !Number.isFinite(s.timers[key])) s.timers[key] = 0;
   }
   s.upgraded = s.upgraded === true;
@@ -127,6 +127,7 @@ export function alignToCatalog(s: GameState): void {
     if (typeof org.trainLv !== 'number') org.trainLv = 0;
     if (typeof org.trainProg !== 'number') org.trainProg = 0;
     if (typeof org.capLv !== 'number' || !Number.isFinite(org.capLv) || org.capLv < 0) org.capLv = 0;
+    if (typeof org.auto !== 'boolean') org.auto = false;
   }
   s.orgOrder = s.orgOrder.filter(id => s.orgs[id] !== undefined);
   for (const id of Object.keys(s.orgs).map(Number)) {

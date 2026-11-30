@@ -149,6 +149,7 @@ export function addOrgRaw(s: GameState, tpl: OrgTplId, isHall = false): Org {
     bldg: null,
     settings: {},
     capLv: 0,
+    auto: false,
     trainLv: 0,
     trainProg: 0,
   };

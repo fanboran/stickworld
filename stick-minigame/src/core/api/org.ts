@@ -12,11 +12,12 @@ import {
 } from '../org/ops';
 import { upgradeOrg } from '../org/groups';
 import { expandOrg } from '../org/expand';
+import { autoBlocked } from '../sim/autonomy';
 import type { Command } from './types';
 
 export type OrgCmd = Extract<
   Command,
-  { type: 'slot.putBest' | 'slot.put' | 'slot.pull' | 'person.pull' | 'org.found' | 'org.foundNow' | 'org.cancelTask' | 'org.dissolve' | 'org.upgrade' | 'org.expand' | 'org.setting' }
+  { type: 'slot.putBest' | 'slot.put' | 'slot.pull' | 'person.pull' | 'org.found' | 'org.foundNow' | 'org.cancelTask' | 'org.dissolve' | 'org.upgrade' | 'org.expand' | 'org.auto' | 'org.setting' }
 >;
 
 const orgOf = (s: GameState, id: number): Org | null => s.orgs[id] ?? null;
@@ -83,6 +84,16 @@ export function orgCmd(s: GameState, c: OrgCmd): Result {
       return upgradeOrg(s, c.org);
     case 'org.expand':
       return expandOrg(s, c.org);
+    case 'org.auto': {
+      const org = orgOf(s, c.org);
+      if (!org) return fail('没有这个组织');
+      if (c.on) {
+        const why = autoBlocked(s, org);
+        if (why) return fail(why);
+      }
+      org.auto = c.on;
+      return ok;
+    }
     case 'org.setting': {
       const org = orgOf(s, c.org);
       if (!org) return fail('没有这个组织');

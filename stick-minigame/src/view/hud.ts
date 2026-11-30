@@ -21,6 +21,7 @@ import { collectCrews, hallSlotStaffed, stallFix, stallInfo, tabUnlocked, type T
 import { orgRollup } from '../core/org/rollup';
 import { upgradePlan } from '../core/org/groups';
 import { expandBlocked, shiftCost, SHIFT_MAX } from '../core/org/expand';
+import { autoBlocked } from '../core/sim/autonomy';
 import { marketView } from '../core/sim/market';
 import { courtView } from '../core/sim/court';
 import type { Side } from '../core/api/types';
@@ -126,6 +127,7 @@ const orgCard = (s: GameState, org: Org): OrgCard => {
       if (org.hall || ORGS[org.tpl]?.middle || !ORGS[org.tpl]?.slots.some(sl => sl.step !== undefined || sl.homog)) return null;
       return { lv: org.capLv ?? 0, max: SHIFT_MAX, cost: bill(s, shiftCost(org)), why: expandBlocked(s, org) ?? '' };
     })(),
+    auto: org.hall ? null : { on: org.auto === true, can: autoBlocked(s, org) === null, why: autoBlocked(s, org) ?? '' },
   };
 };
 

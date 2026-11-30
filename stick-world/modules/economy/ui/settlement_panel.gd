@@ -24,6 +24,7 @@ const Header := preload("res://modules/economy/ui/settlement_header.gd")
 const TabStrip := preload("res://modules/economy/ui/settlement_tab_strip.gd")
 const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
 const Focus := preload("res://modules/economy/ui/settlement_focus.gd")
+const Veil := preload("res://modules/economy/ui/settlement_veil.gd")
 ## 页签 id → 页面视图 {script, fill}。各页自带 build(panel, box)；fill = 页面自管滚动
 ## （整页撑满页面区，内部各栏各自滚动——控制台式分栏布局），否则走宿主的纵向滚动。
 const VIEWS := {
@@ -60,8 +61,6 @@ var _scroll: ScrollContainer = null
 var _page_host: Control = null
 var _page: VBoxContainer = null
 var _veil: Control = null
-var _veil_title: Label = null
-var _veil_reason: Label = null
 var _notice: Label = null
 var _bindings: Array = []
 var _structure := ""
@@ -113,10 +112,8 @@ func current_tab_id() -> String:
 
 ## 切页（页签条、页间跳转、工装共用）。锁页不切，改出行内提示。
 func set_tab(tab_id: String) -> void:
-	var state := Gate.tab_state(api, tab_id)
-	if not bool(state["unlocked"]):
-		notify("「%s」页未解锁：%s" % [String(Gate.tab_def(tab_id).get("label", tab_id)),
-				String(state["reason"])], "warn")
+	if not bool(Gate.tab_state(api, tab_id)["unlocked"]):
+		_notify_locked(tab_id)
 		return
 	_tab_index = Gate.tab_index(tab_id)
 	_tab_strip.set_current(tab_id)
@@ -141,8 +138,17 @@ func notify(text: String, kind: String = "warn") -> void:
 	if _notice == null:
 		return
 	_notice.text = text
+	_notice.tooltip_text = ""
 	_notice.modulate = StickTokens.DANGER if kind != "ok" else StickTokens.TEXT
 	_notice_left = NOTICE_HOLD
+
+
+## 点锁页签：行内提示只出状态词；原整句进提示的悬停（够判读为什么锁，不常驻）。
+func _notify_locked(tab_id: String) -> void:
+	var state := Gate.tab_state(api, tab_id)
+	notify(String(state["reason"]), "warn")
+	if _notice != null:
+		_notice.tooltip_text = String(state.get("why", ""))
 
 
 ## 选中组织（组织页右栏控制面板）；slot 非空 = 展开该槽位操作。
@@ -182,6 +188,7 @@ func _process(delta: float) -> void:
 		_notice_left -= delta
 		if _notice_left <= 0.0 and _notice != null:
 			_notice.text = ""
+			_notice.tooltip_text = ""
 	if not visible or api == null or not api.is_initialized() or not _dirty:
 		return
 	_tick += delta
@@ -301,9 +308,7 @@ func _update_veil(states: Array) -> void:
 	var idx := Gate.tab_index(current_tab_id())
 	var locked := not bool(states[idx].get("unlocked", true))
 	if locked:
-		var label := String(Gate.TABS[idx]["label"])
-		_veil_title.text = "「%s」页已上锁" % label
-		_veil_reason.text = "%s\n在编即解锁：去组织页点该空槽（自动任命）。" % String(states[idx].get("reason", ""))
+		Veil.update(_veil, String(Gate.TABS[idx]["label"]), states[idx])
 	if locked == _veil.visible:
 		return
 	if locked:
@@ -342,10 +347,7 @@ func _build_content() -> void:
 	_body.add_child(strip_row)
 	_tab_strip = UIKit.widget(TabStrip, "TabStrip")
 	_tab_strip.tab_selected.connect(set_tab)
-	_tab_strip.locked_pressed.connect(func(tab_id: String) -> void:
-		var state := Gate.tab_state(api, tab_id)
-		notify("「%s」页未解锁：%s" % [String(Gate.tab_def(tab_id).get("label", tab_id)),
-				String(state["reason"])], "warn"))
+	_tab_strip.locked_pressed.connect(func(tab_id: String) -> void: _notify_locked(tab_id))
 	strip_row.add_child(_tab_strip)
 	_notice = TypeFace.label(strip_row, "", TypeFace.Kind.AUX, StickTokens.DANGER, "Notice")
 	_notice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -366,33 +368,7 @@ func _build_content() -> void:
 	_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_page.add_theme_constant_override("separation", 12)
 	_scroll.add_child(_page)
-	_veil = _build_veil()
+	_veil = Veil.build(self)
 	_page_host.add_child(_veil)
 	TypeFace.label(_body, "B / ESC 关闭 · 点空槽＝自动任命 · 悬停看详情 · 锁页页签悬停示因",
 			TypeFace.Kind.AUX, Color.TRANSPARENT, "Footer")
-
-
-## 锁页蒙版：当前页被上锁（在编被撤走）时不强行跳页，盖一张锁卡说明缺谁，页面压暗留在原位。
-func _build_veil() -> Control:
-	var veil := ColorRect.new()
-	veil.name = "Veil"
-	veil.color = Color(StickTokens.WINDOW_BG, 0.9)
-	veil.visible = false
-	veil.mouse_filter = Control.MOUSE_FILTER_STOP
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	veil.add_child(center)
-	var card := StickKit.panel(center, SketchPanel.Tone.DARK)
-	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	card.add_child(box)
-	_veil_title = TypeFace.label(box, "", TypeFace.Kind.CARD, StickTokens.DANGER, "Title")
-	_veil_reason = TypeFace.label(box, "", TypeFace.Kind.BODY, Color.TRANSPARENT, "Reason")
-	_veil_reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_veil_reason.custom_minimum_size = Vector2(440, 0)
-	var btn := TypeFace.button(box, "回到组织页", func() -> void: set_tab("org"),
-			StickKit.ButtonKind.ACCENT, TypeFace.BTN_H)
-	btn.mouse_filter = Control.MOUSE_FILTER_STOP
-	return veil

@@ -18,6 +18,8 @@ const ApiScript := preload("res://modules/economy/api.gd")
 const Overview := preload("res://modules/economy/ui/settlement_city_overview.gd")
 const NextRows := preload("res://modules/economy/ui/settlement_next_rows.gd")
 const CityRow := preload("res://modules/economy/ui/settlement_city_row.gd")
+const Gate := preload("res://modules/economy/ui/settlement_gate.gd")
+const TabStrip := preload("res://modules/economy/ui/settlement_tab_strip.gd")
 
 ## 拍照前把鼠标挪到面板外的落点（避开展示悬停态的场景）
 const PARK := Vector2(60.0, 600.0)
@@ -366,6 +368,38 @@ func _part_demo() -> void:
 		await _stable()
 		await _frames(40)
 		await _shot("14_page_relocked")
+		# 锁卡三件：题＝页名（红）· 理由＝状态词 · 钮「去任命」；点钮＝切组织页选中该槽
+		var locked_state := Gate.tab_state(_api, "prod")
+		var dest: Dictionary = locked_state.get("dest", {})
+		var veil := _find("Veil") as Control
+		var veil_title := _child(veil, "Title") as Label
+		var veil_reason := _child(veil, "Reason") as Label
+		var veil_go := _child(veil, "Go") as Button
+		_check("锁页遮罩：题「%s」· 理由「%s」· 钮「%s」" % [
+				veil_title.text if veil_title != null else "无",
+				veil_reason.text if veil_reason != null else "无",
+				veil_go.text if veil_go != null else "无"],
+				veil != null and veil.visible and veil_title != null and veil_title.text == "生产"
+				and veil_reason != null and veil_reason.text == String(locked_state["reason"])
+				and veil_go != null and veil_go.text == "去任命"
+				and veil_go.tooltip_text.contains("在编即解锁"))
+		# 点击链⑦：点锁页签＝行内提示只出状态词（整句进悬停），淡去前抓图
+		var tab_strip := _find("TabStrip") as Control
+		_click(tab_strip, Vector2(TabStrip.TAB_W * Gate.tab_index("prod") + 20.0, 20.0))
+		await _frames(2)
+		var notice := _find("Notice") as Label
+		_check("点锁页签＝行内提示只出状态词「%s」" % (notice.text if notice != null else "无"),
+				notice != null and notice.text == String(locked_state["reason"])
+				and not notice.text.contains("——") and notice.tooltip_text == String(locked_state["why"]))
+		await _shot("15_locked_tab_notice")
+		# 点击链⑧：点遮罩「去任命」＝切到组织页并选中该槽
+		_click(veil_go)
+		await _frames(8)
+		_check("点遮罩「去任命」＝切组织页并选中该槽（%s·%s）" % [
+				String(_panel.selection.get("org", "")), String(_panel.selection.get("slot", ""))],
+				_panel.current_tab_id() == "org"
+				and String(_panel.selection.get("org", "")) == String(dest.get("org", ""))
+				and String(_panel.selection.get("slot", "")) == String(dest.get("slot", "")))
 
 
 # ───────────────────────── 驱动 ─────────────────────────

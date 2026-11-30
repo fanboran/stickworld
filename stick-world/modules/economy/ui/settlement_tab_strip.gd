@@ -3,7 +3,8 @@ extends Control
 ##
 ## 过渡：解锁度 _mix 逐帧向目标收敛（解锁/上锁都走渐变，不闪跳），解锁瞬间起一次
 ## 琥珀扫光；页签矩形恒定不变，解锁不会挤动相邻页签。
-## 示因：悬停出提示（锁页＝缺哪个槽；开页＝谁在编 + 角标原因）；点锁页发 locked_pressed（不切页）。
+## 示因：悬停出提示（锁页＝状态词 + 去组织页哪个槽；开页＝谁在编 + 角标原因）；
+## 点锁页发 locked_pressed（不切页）。
 ## 页签角标（settlement_gate.tab_badges）：各页的要紧数——红＝停摆 / 堵 / 缺料缺工，
 ## 琥珀＝新呈报（关键数），中性＝在办施工数；悬停见逐条原因。
 ## 选中页签＝琥珀马克笔底线（当前页被上锁时转红——页面盖锁卡不强行跳走）。
@@ -40,7 +41,7 @@ var _boil := SketchBoil.new()   # boiling 相位（种子+节拍公共件，_dra
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size = Vector2(Gate.TABS.size() * TAB_W, TAB_H)
-	_states = Gate.TABS.map(func(_t): return {"unlocked": false, "reason": "", "who": ""})
+	_states = Gate.TABS.map(func(_t): return {"unlocked": false, "reason": "", "why": "", "dest": {}, "who": ""})
 	_badges = Gate.TABS.map(func(_t): return "")
 	_notes = Gate.TABS.map(func(_t): return PackedStringArray())
 	_mix = Gate.TABS.map(func(_t): return 0.0)
@@ -139,14 +140,15 @@ func _get_tooltip(at_position: Vector2) -> String:
 		return ""
 	var tab: Dictionary = Gate.TABS[i]
 	var s: Dictionary = _states[i]
-	var lines: PackedStringArray = [String(tab.get("hint", ""))]
+	var lines := PackedStringArray()
 	if bool(s.get("unlocked", false)):
+		lines.append(String(tab.get("hint", "")))
 		lines.append("在编：%s" % String(s.get("who", "")))
 	else:
-		lines.append("未解锁：%s" % String(s.get("reason", "")))
-		if not String(s.get("who", "")).is_empty():
-			lines.append("现：%s" % String(s.get("who", "")))
-		lines.append("去组织页点该空槽（自动任命）即解锁")
+		# 锁页：状态词 + 去处两行；原整句与「现：谁」不再常驻（悬停在页签上只为判去不去）
+		lines.append(String(s.get("reason", "")))
+		var dest: Dictionary = s.get("dest", {})
+		lines.append("去组织页「%s」槽" % String(dest.get("slot", "")))
 	for note in (_notes[i] as PackedStringArray):
 		lines.append(String(note))
 	return "\n".join(lines)

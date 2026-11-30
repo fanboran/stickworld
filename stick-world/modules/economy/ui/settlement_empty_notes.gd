@@ -179,11 +179,11 @@ static func _link(api, id: String) -> Dictionary:
 
 
 ## 有该槽的组织 → {tab: org, org, slot}；查不到退根组织「生产」槽（筹建生产局＝补上这些槽的路）。
+## 判据在 Gate.slot_dest（与锁页「去任命」去处同一份，不许两处各写）。
 static func _slot_link(api, slot_name: String) -> Dictionary:
-	var org_id := _slot_org(api, slot_name)
-	if org_id.is_empty():
-		return {"tab": "org", "org": ROOT_ORG_ID, "slot": "生产"}
-	return {"tab": "org", "org": org_id, "slot": slot_name}
+	var dest := Gate.slot_dest(api, "any:" + slot_name)
+	dest["tab"] = "org"
+	return dest
 
 
 ## 按组织序找第一个带该槽的组织 id（空 = 全树没有这个槽）。

@@ -216,6 +216,8 @@ export interface OrgCard {
   tpl: OrgTplId;
   tplName: string;
   desc: string;
+  parent: number; // 上级组织（根组织为 0）：编制图接线
+  lead: string; // 主管的名字（没有为空串）
   /** 没驻建筑（挂在上级的槽里） */
   homeless: boolean;
   /** 驻在街上哪一格（`建筑#下标`）；没驻建筑为空串 */

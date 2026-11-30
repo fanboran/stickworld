@@ -14,7 +14,158 @@ import { orgIcon } from './icons';
 import { billText, slotRow } from './pages';
 import { section } from './sheetParts';
 
-/** 建筑面板正文；返回内容总高（抽屉先量后排） */
+/** 建筑剖面：几层楼、楼上装着什么设备、底层坐着几个人——不是一行行设置，是这座房子的截面 */
+function crossSection(ui: Ui, sh: BuildingSheet, b: BuildingId | null, r: Rect): void {
+  const ctx = ui.ctx;
+  const floors = Math.max(1, sh.maxStoreys);
+  const fh = 22;
+  const w = Math.min(232, r.w - 12);
+  const x = r.x + (r.w - w) / 2;
+  const base = r.y + r.h - 4;
+  const top = base - floors * fh;
+  // 墙：深色木构，立柱与斜撑压出骨架
+  ctx.fillStyle = 'rgba(20, 16, 11, 0.92)';
+  ctx.fillRect(x, top, w, floors * fh);
+  ctx.strokeStyle = 'rgba(232, 222, 200, 0.22)';
+  ctx.lineWidth = 1;
+  for (const k of [0.25, 0.5, 0.75]) {
+    const px = x + w * k;
+    ctx.beginPath();
+    ctx.moveTo(px, top);
+    ctx.lineTo(px, base);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(x + 2, base - 2);
+  ctx.lineTo(x + w * 0.25, top + floors * fh - fh + 3);
+  ctx.moveTo(x + w - 2, base - 2);
+  ctx.lineTo(x + w * 0.75, top + floors * fh - fh + 3);
+  ctx.stroke();
+  // 楼板与窗：已建的垫暖色、开窗；没建的虚线等在那儿
+  for (let i = 0; i < floors; i++) {
+    const fy = base - i * fh;
+    if (i < sh.storeys) {
+      ctx.fillStyle = 'rgba(242, 173, 64, 0.05)';
+      ctx.fillRect(x + 1, fy - fh + 1, w - 2, fh - 1);
+      ctx.strokeStyle = 'rgba(232, 222, 200, 0.35)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(x, fy);
+      ctx.lineTo(x + w, fy);
+      ctx.stroke();
+      const lit = (sh.org?.slots.some(sl => sl.on > 0) ?? false) || sh.interior.some(it => it.installed);
+      for (const wk of [0.14, 0.64]) {
+        const wx = x + w * wk;
+        const wy = fy - fh + 6;
+        ctx.fillStyle = lit ? 'rgba(242, 173, 64, 0.55)' : 'rgba(232, 222, 200, 0.06)';
+        ctx.fillRect(wx, wy, 16, 9);
+        ctx.strokeStyle = 'rgba(232, 222, 200, 0.3)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(wx + 0.5, wy + 0.5, 15, 8);
+      }
+    } else {
+      ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = 'rgba(232, 222, 200, 0.12)';
+      ctx.beginPath();
+      ctx.moveTo(x + 1, fy);
+      ctx.lineTo(x + w - 1, fy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+  // 家具：民居是床，仓库是货箱，其余是工作台——空房子也看得出是干什么的
+  for (let i = 0; i < Math.min(sh.storeys, floors); i++) {
+    const fy = base - i * fh;
+    if (b === 'house') {
+      // 床分在门两边：中间留给门洞
+      for (const bx of [x + 10, x + 56, x + w - 100, x + w - 54]) {
+        const by = fy - 12;
+        ctx.strokeStyle = 'rgba(232, 222, 200, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(bx, by, 38, 10);
+        ctx.beginPath();
+        ctx.moveTo(bx, by + 4);
+        ctx.lineTo(bx + 38, by + 4);
+        ctx.stroke();
+      }
+    } else if (b === 'warehouse') {
+      for (let k = 0; k < 4; k++) {
+        const cx = x + 12 + k * 52;
+        ctx.strokeStyle = 'rgba(232, 222, 200, 0.32)';
+        ctx.strokeRect(cx, fy - 13, 22, 12);
+        ctx.beginPath();
+        ctx.moveTo(cx, fy - 8);
+        ctx.lineTo(cx + 22, fy - 8);
+        ctx.stroke();
+      }
+    } else {
+      ctx.strokeStyle = 'rgba(232, 222, 200, 0.32)';
+      ctx.strokeRect(x + 14, fy - 10, w - 28, 5);
+    }
+  }
+  // 设备：已装琥珀实块、未装虚框；按层摆开
+  sh.interior.slice(0, 8).forEach((it, i) => {
+    const fl = sh.storeys > 1 ? 1 + (i % (sh.storeys - 1)) : 0;
+    const ex = x + 42 + (i % 4) * 34;
+    const ey = base - fl * fh - 18;
+    if (ex > x + w - 18) return;
+    if (it.installed) {
+      ctx.fillStyle = COLOR.accent;
+      ctx.fillRect(ex, ey, 7, 7);
+    } else {
+      ctx.strokeStyle = 'rgba(232, 222, 200, 0.25)';
+      ctx.strokeRect(ex + 0.5, ey + 0.5, 6, 6);
+    }
+  });
+  // 门与台阶
+  const dw = 16;
+  ctx.strokeStyle = 'rgba(232, 222, 200, 0.4)';
+  ctx.beginPath();
+  ctx.moveTo(x + w / 2 - dw / 2, base);
+  ctx.lineTo(x + w / 2 - dw / 2, base - 12);
+  ctx.quadraticCurveTo(x + w / 2, base - 21, x + w / 2 + dw / 2, base - 12);
+  ctx.lineTo(x + w / 2 + dw / 2, base);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x + w / 2 - dw / 2 - 4, base + 2);
+  ctx.lineTo(x + w / 2 + dw / 2 + 4, base + 2);
+  ctx.stroke();
+  // 人：底层圆点，空岗空心
+  let px = x + 10;
+  const yy = base - 4;
+  for (const s of sh.org?.slots ?? []) {
+    for (let k = 0; k < s.cap; k++) {
+      if (px > x + w - 12) break;
+      ctx.beginPath();
+      ctx.arc(px, yy, 2.4, 0, Math.PI * 2);
+      if (k < s.on) {
+        ctx.fillStyle = '#e8dfc8';
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = 'rgba(232, 222, 200, 0.3)';
+        ctx.stroke();
+      }
+      px += 7;
+    }
+  }
+  // 屋顶：出檐的坡顶压在墙上
+  ctx.fillStyle = 'rgba(30, 24, 17, 0.96)';
+  ctx.beginPath();
+  ctx.moveTo(x - 8, top + 1);
+  ctx.lineTo(x + w / 2, top - 17);
+  ctx.lineTo(x + w + 8, top + 1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = COLOR.borderPanel;
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x + w / 2, top - 17);
+  ctx.lineTo(x + w / 2, top - 23);
+  ctx.stroke();
+}
+
+/** 建筑面板正文；/** 建筑面板正文；返回内容总高（抽屉先量后排） */
 export function buildingBody(ui: Ui, sh: BuildingSheet, br: Bridge, body: Rect, paint: boolean): number {
   const ctx = ui.ctx;
   const f = vflow({ x: 0, y: 4, w: body.w, h: 1e5 }, 4);
@@ -35,6 +186,13 @@ export function buildingBody(ui: Ui, sh: BuildingSheet, br: Bridge, body: Rect, 
   }
   const rd = f.row(ui.wrap(sh.desc, 13, body.w, false, 2).length * 18 + 4);
   if (paint) ui.label(rd, sh.desc, { size: 13, color: COLOR.textDim, maxLines: 2 });
+
+  // 剖面：层数、设备、在岗的人，先让人看见这座房子本身
+  if (!plot) {
+    const rsec = f.row(20 + Math.max(1, sh.maxStoreys) * 20 + 8);
+    if (paint) crossSection(ui, sh, b, rsec);
+    f.space(4);
+  }
 
   // 建筑归市政厅生产槽的占用者汇报：人顶岗时点回市政厅，机构入驻时点开那支组织
   if (!plot) {

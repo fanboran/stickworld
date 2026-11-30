@@ -197,7 +197,7 @@ export class TownUi implements UiPort {
     // 离线报告压在最上面：旧 Toast 收掉，别浮在结算卡上
     if (this.offline !== null) ui.clearToast();
     const { area } = drawHud(ui, model, this.tab, this.state, br, this.shown !== null);
-    if (this.tab === 'org' && sheet?.kind === 'org') drawOrgPage(ui, model, sheet.orgs, br, area);
+    if (this.tab === 'org' && sheet?.kind === 'org') drawOrgPage(ui, model, sheet.orgs, br, area, sheet.prefer);
     else if (this.tab === 'warehouse' && sheet?.kind === 'warehouse') drawWarehousePage(ui, model, sheet.rows, br, area);
     else if (this.tab === 'personnel' && sheet?.kind === 'personnel') drawPersonnelPage(ui, sheet.rows, br, area);
     else if (this.tab === 'map' && sheet?.kind === 'map') drawMapPage(ui, sheet.world, br, area);

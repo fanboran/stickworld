@@ -15,8 +15,14 @@ import { vflow } from '@/ui/layout/flow';
 import type { HudModel, OrgCard, PersonRow, SlotRow, WarehouseRow } from '@/view/contracts';
 import type { Bridge } from '../shell';
 import { itemIcon, orgIcon } from './icons';
+import { drawOrgTree, layoutTree, TREE_ROW } from './orgTree';
 
 const ORG_HINT = '点空岗派人 · 点坐人的槽看人 · 点卡头去建筑';
+
+/** 组织页当前展开的那一株（编制图点谁看谁）；只在界面侧记，不进存档 */
+const SELECTED_ORG = new WeakMap<Ui, number>();
+/** 上一次从外壳接到的 prefer：只在它变化时改选中，别把玩家在树上的点击每帧盖回去 */
+const PREFER_SEEN = new WeakMap<Ui, number | undefined>();
 
 
 /** 一张卡里在岗／应有的人数：直属槽＋下辖机构（父组织的功能是子槽功能的并集） */
@@ -228,7 +234,7 @@ export function orgCard(ui: Ui, o: OrgCard, br: Bridge, y: number, w: number, ga
 }
 
 /** 组织页 */
-export function drawOrgPage(ui: Ui, m: HudModel, orgs: OrgCard[], br: Bridge, area: Rect): void {
+export function drawOrgPage(ui: Ui, m: HudModel, orgs: OrgCard[], br: Bridge, area: Rect, prefer?: number): void {
   const idle = m.pop.idle;
   const meta = idle ? `${idle} 待业` : '都在岗';
   const page = { x: area.x, y: area.y, w: area.w, h: Math.max(0, area.h - 10) };
@@ -257,9 +263,26 @@ export function drawOrgPage(ui: Ui, m: HudModel, orgs: OrgCard[], br: Bridge, ar
     );
     f.space(4);
   }
-  let y = f.cursor;
-  for (const o of orgs) y = orgCard(ui, o, br, y, body.w, 8);
-  f.space(y - f.cursor + 6);
+  // 编制图：整摊组织接成一棵树，点谁在下面摊开谁的卡；卡不再从头到尾全铺，页子短一半
+  const rows = layoutTree(orgs);
+  if (prefer !== undefined && PREFER_SEEN.get(ui) !== prefer) {
+    SELECTED_ORG.set(ui, prefer);
+    PREFER_SEEN.set(ui, prefer);
+  } else if (prefer === undefined) PREFER_SEEN.set(ui, undefined);
+  const prev = SELECTED_ORG.get(ui);
+  const sel = prev !== undefined && orgs.some(o => o.id === prev)
+    ? prev
+    : (orgs.find(o => o.stalls.length) ?? orgs[0])?.id ?? 0;
+  if (sel) SELECTED_ORG.set(ui, sel);
+  const treeH = 24 + rows.length * TREE_ROW + 6;
+  const rt = f.row(treeH);
+  drawOrgTree(ui, rows, sel, rt, id => SELECTED_ORG.set(ui, id));
+  f.space(6);
+  const chosen = orgs.find(o => o.id === sel);
+  if (chosen) {
+    const y = orgCard(ui, chosen, br, f.cursor, body.w, 8);
+    f.space(y - f.cursor + 6);
+  }
   ui.endScroll(f.cursor);
 }
 

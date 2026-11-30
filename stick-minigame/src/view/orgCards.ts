@@ -40,12 +40,16 @@ const flowText = (bill: Partial<Record<ItemId, number>>): string =>
 export const orgCard = (s: GameState, org: Org): OrgCard => {
   const roll = orgRollup(s, org);
   const tp = orgThroughput(s, org);
+  const leadSeat = org.slots[leadSlotId(org)];
+  const leadPid = leadSeat?.persons[0];
   return {
     id: org.id,
     name: org.name,
     tpl: org.tpl,
     tplName: ORGS[org.tpl]?.name ?? '',
     desc: ORGS[org.tpl]?.desc ?? '',
+    parent: org.hostOrg,
+    lead: leadPid ? (personById(s, leadPid)?.name ?? '') : '',
     homeless: !org.bldg && !!ORGS[org.tpl]?.bldg,
     home: org.bldg ? `${org.bldg.b}#${org.bldg.idx}` : '',
     flow: tp.steps.length

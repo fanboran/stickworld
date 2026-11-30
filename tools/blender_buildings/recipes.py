@@ -461,4 +461,77 @@ RECIPES = {
                dict(part="dome", on="tower", style="cap"),
                dict(part="arch", on="main", at="door")],
     ),
+    # ── 乱石商业（PB-11o）：城镇主流是乱石琢石，商业街不能整条是砖 / 木。店面 / 酒馆 / 面包房 / 客栈各照自己的
+    # 功能原型（shop / tavern / bakery / inn）做一遍，只把主导块换成 rubble；柱棚 / 侧翼 / 烤炉间照旧是木造。
+    # 乱石店面（R2·S2）：两三层、三五开间，门紧邻的一间是敞口店面；四成变体带木造柱棚
+    "rubble_shop": dict(
+        name="rubble_shop",
+        level="R2",
+        size="S2",
+        opening="door_win",
+        blocks=[
+            dict(material="rubble", bays=OneOf(3, 5), storeys=(2, 3), roof="eave",
+                 ground={3: ["stall", "door", "win"],
+                         5: ["win", "stall", "door", "win", "win"]}),
+            dict(material="wood", role="canopy", rel="abut", side="right", bays=(1, 2),
+                 storeys=1, roof="eave",
+                 ground={1: ["blank"], 2: ["blank", "blank"]}, chance=0.4),
+        ],
+        parts=[dict(part="awning", on="main", at="stall"),
+               dict(part="sign", on="main", at="door"),
+               dict(part="shop_window", on="main", at="stall")],
+    ),
+    # 乱石酒馆（R2·S3）：两三层；六成变体带木造单层侧翼
+    "rubble_tavern": dict(
+        name="rubble_tavern",
+        level="R2",
+        size="S3",
+        opening="door_win",
+        blocks=[
+            dict(material="rubble", bays=OneOf(3, 5), storeys=(2, 3), roof="eave",
+                 ground={3: ["win", "door", "win"],
+                         5: ["win", "win", "door", "win", "win"]}),
+            dict(material="wood", role="wing", rel="abut", side="right", bays=(1, 2),
+                 storeys=1, roof="eave",
+                 ground={1: ["win"], 2: ["win", "win"]}, chance=0.6),
+        ],
+        parts=[dict(part="porch", on="main", at="door"),
+               dict(part="sign", on="main", at="door"),
+               dict(part="dormer", on="main", count=(1, 2)),
+               dict(part="chimney", on="wing")],
+    ),
+    # 乱石面包房（R2·S3）：两层；必带一间木造单层烤炉附属
+    "rubble_bakery": dict(
+        name="rubble_bakery",
+        level="R2",
+        size="S3",
+        opening="door_win",
+        blocks=[
+            dict(material="rubble", bays=OneOf(3, 5), storeys=2, roof="eave",
+                 ground={3: ["win", "door", "win"],
+                         5: ["win", "win", "door", "win", "win"]}),
+            dict(material="wood", role="annex", rel="abut", bays=1, storeys=1, roof="shed",
+                 ground={1: ["win"]}),
+        ],
+        parts=[dict(part="chimney", on="annex"),
+               dict(part="awning", on="main", at="door")],
+    ),
+    # 乱石客栈（R2·S3）：两三层；必带左侧木造单层双开间翼，灰泥色落在木翼楼上（同 inn）
+    "rubble_inn": dict(
+        name="rubble_inn",
+        level="R2",
+        size="S3",
+        opening="door_win",
+        blocks=[
+            dict(material="rubble", bays=OneOf(3, 5), storeys=(2, 3), roof="eave",
+                 plaster=("cream", "apricot", "rose", "sand"),
+                 ground={3: ["win", "door", "win"],
+                         5: ["win", "win", "door", "win", "win"]}),
+            dict(material="wood", role="wing", rel="abut", side="left", bays=2, storeys=1,
+                 roof="eave", ground={2: ["win", "win"]}),
+        ],
+        parts=[dict(part="porch", on="main", at="door"),
+               dict(part="sign", on="main", at="door"),
+               dict(part="chimney", on="main")],
+    ),
 }

@@ -46,6 +46,11 @@ EXPECTED_TABLE = {
     "rubble_smithy": (8, 35, 48),
     "rubble_warehouse": (16, 35, 40),
     "rubble_town_hall": (20, 85, 97),
+    # 乱石商业（PB-11o）：主导块换 rubble 的店面 / 酒馆 / 面包房 / 客栈，面宽区间同各自的原型
+    "rubble_shop": (10, 21, 30),
+    "rubble_tavern": (9, 31, 47),
+    "rubble_bakery": (10, 31, 47),
+    "rubble_inn": (18, 32, 52),
 }
 
 #: 面宽换算：每格折算的米数（格 × 0.42）

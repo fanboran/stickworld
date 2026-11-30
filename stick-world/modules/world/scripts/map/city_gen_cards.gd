@@ -116,10 +116,14 @@ const FORGE_LEVEL := {
 	"thatch": "smithy1", "wood": "smithy2", "stone": "smithy3", "rubble": "smithy3",
 }
 ## 乱石配方的功能族：乱石琢石在配方表里单列（`rubble_<原型>`，主导块写死 rubble），功能沿用各自的原型
-## （recipes.py 的乱石段）。卡名里的配方名不是族名，按这张表回到原型族再去归族
+## 乱石配方的功能族：乱石琢石在配方表里按原型单列（`rubble_<原型>`，主导块写死 rubble——民居 / 铁匠铺 / 仓库 /
+## 市政厅 / 店面 / 酒馆 / 面包房 / 客栈），功能沿用各自的原型。卡名里的配方名不是族名，按这张表回到
+## 原型族再去归族
 const RECIPE_FAMILY := {
 	"rubble_house": "house", "rubble_smithy": "smithy", "rubble_warehouse": "warehouse",
 	"rubble_town_hall": "town_hall",
+	"rubble_shop": "shop", "rubble_tavern": "tavern", "rubble_bakery": "bakery",
+	"rubble_inn": "inn",
 }
 
 

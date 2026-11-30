@@ -60,6 +60,10 @@ func _test_combo_recipes() -> void:
 		"shell_rubble_c_rubble_house_v4_w21_door_win": "house",           # 乱石民居回原型族
 		"shell_rubble_c_rubble_town_hall_v13_w85_door_win": "town_hall",   # 乱石市政厅
 		"shell_rubble_c_rubble_warehouse_v4_w35_gate": "warehouse",
+		"shell_rubble_c_rubble_shop_v18_w21_door_win": "shop",           # 乱石店面
+		"shell_rubble_c_rubble_tavern_v4_w31_door_win": "tavern",       # 乱石酒馆
+		"shell_rubble_c_rubble_bakery_v2_w31_door_win": "bakery",       # 乱石面包房
+		"shell_rubble_c_rubble_inn_v12_w32_door_win": "inn_post",       # 乱石客栈：别名回 inn，再借驿站族
 	}
 	for card: String in cases:
 		_runner.assert_equal(Cards.family(card), str(cases[card]), "配方归族: " + card)

@@ -146,6 +146,8 @@ blender -b --factory-startup -P stick-world/tests/dev/proto_25d/blender_proto.py
 #   组合卡先选后烘（入库口径）：择优器挑每配方 4 个面宽铺开的变体，约六十张——
 #   BAKE_COMPOSED=1 SPREAD=4 blender -b --factory-startup -P stick-world/tests/dev/proto_25d/blender_proto.py
 #   （不带 SPREAD 时按 VARIANTS/PER_RECIPE 烘全矩阵，只在排查单变体时用）
+#   只重烘几张时（材质 / 配方改了，几个变体受影响）：壳体卡 BAKE_SHELLS=1 SHELL_ONLY=<卡名,…>；
+#   组合卡 BAKE_COMPOSED=1 RECIPE=<配方> VARIANTS=<变体号,…>（各配方变体不同就分几次跑）——只动点名的卡
 blender -b --factory-startup -P stick-world/tests/dev/proto_hd2d/bake_props.py      # 道具卡
 blender -b --factory-startup -P stick-world/tests/dev/proto_hd2d/bake_nature.py     # 自然物卡
 # 算法村布局

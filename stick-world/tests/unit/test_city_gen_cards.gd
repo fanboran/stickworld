@@ -8,6 +8,7 @@ signal test_done(code: int)
 ## 归族口径（本套件验收线）：
 ##   · 铁匠铺按材质定档（混材取底料）——沿用单块壳卡的「茅草 1 / 木 2 / 石 3 / 砖 4」；
 ##   · 客栈配方 inn 借驿站族 inn_post（体量区间表 / 物化映射 / 仓储语义都挂在它名下）；
+##   · 乱石配方 `rubble_<原型>` 回到原型族（乱石锻炉 = 石造锻炉 smithy3）；
 ##   · 其余配方名就是族名。
 ## 另锁三件事：既有归族不回归；family_cards 能从对应族反查到组合卡；chapel 补进
 ## 体量区间与分区后，四张 chapel 卡的面宽落在 25~60 米区间内。
@@ -28,6 +29,7 @@ func _ready() -> void:
 	_runner.add_test("归族: 十五个配方各一张真实组合卡", _test_combo_recipes)
 	_runner.add_test("归族: 铁匠铺按材质定档（混材取底料）", _test_combo_smithy_material)
 	_runner.add_test("归族: 既有功能卡与单块壳体卡不回归", _test_legacy_families)
+	_runner.add_test("归族: 乱石配方回原型族、乱石锻炉归石造锻炉", _test_rubble_families)
 	_runner.add_test("卡库: family_cards 在组合卡族里捞得到卡", _test_family_cards)
 	_runner.add_test("补表: chapel 体量区间 / 分区 / 卡宽合规", _test_chapel_tables)
 	_runner.run()
@@ -55,6 +57,9 @@ func _test_combo_recipes() -> void:
 		"shell_stone_c_barracks_v2_w73_gate": "barracks",
 		"shell_stone_c_chapel_v0_w64_door_win": "chapel",
 		"shell_stone_c_cathedral_v0_w144_door_win": "cathedral",
+		"shell_rubble_c_rubble_house_v4_w21_door_win": "house",           # 乱石民居回原型族
+		"shell_rubble_c_rubble_town_hall_v13_w85_door_win": "town_hall",   # 乱石市政厅
+		"shell_rubble_c_rubble_warehouse_v4_w35_gate": "warehouse",
 	}
 	for card: String in cases:
 		_runner.assert_equal(Cards.family(card), str(cases[card]), "配方归族: " + card)
@@ -70,6 +75,7 @@ func _test_combo_smithy_material() -> void:
 		"shell_brick_c_smithy_v0_w31_door_forge": "smithy4",
 		"shell_stone-wood_c_smithy_v0_w31_door_forge": "smithy3",  # 混材取底料 stone
 		"shell_brick-wood_c_smithy_v0_w31_door_forge": "smithy4",  # 混材取底料 brick
+		"shell_rubble_c_rubble_smithy_v2_w35_door_forge": "smithy3",  # 乱石配方先回 smithy，再按材质 = 石造
 	}
 	for card: String in cases:
 		_runner.assert_equal(Cards.family(card), str(cases[card]), "铁匠材质定档: " + card)
@@ -82,6 +88,48 @@ func _test_legacy_families() -> void:
 			"单块木造壳卡按开口 + 材质 = 铁匠二档")
 	_runner.assert_equal(Cards.family("shell_thatch_f1_w18"), "cottage",
 			"单块茅草壳卡 = 小宅")
+	_runner.assert_equal(Cards.family("shell_rubble_f2_w24"), "house", "单块乱石壳卡 = 民宅")
+	_runner.assert_equal(Cards.family("shell_rubble_f1_w24_door_forge"), "smithy3",
+			"单块乱石锻炉壳卡 = 石造锻炉")
+	_runner.assert_equal(Cards.family("shell_rubble_f2_w24_gate"), "warehouse", "单块乱石大门壳卡 = 仓库")
+
+
+## 乱石族：四个乱石配方各一张卡，归族后都落进有体量区间的原型族；family_cards 从原型族反查得到
+## 乱石卡（选卡时乱石卡与原型族的卡同池）；真实卡库里有乱石卡时，逐张核归族结果。
+func _test_rubble_families() -> void:
+	var cards: Array = [
+		"shell_rubble_c_rubble_house_v4_w21_door_win", "shell_rubble_c_rubble_smithy_v2_w35_door_forge",
+		"shell_rubble_c_rubble_warehouse_v4_w35_gate", "shell_rubble_c_rubble_town_hall_v13_w85_door_win",
+		"shell_rubble_f2_w24", "shell_rubble_f1_w24_door_forge", "shell_rubble_f2_w24_gate",
+	]
+	var widths: Dictionary = {}
+	for card: String in cards:
+		widths[card] = 24
+		var fam: String = Cards.family(card)
+		_runner.assert_true(Cards.SIZE_CLASS.has(fam), "乱石卡 %s 归进有体量区间的族（得到 %s）" % [card, fam])
+	_runner.assert_equal(Cards.zone_of(Cards.family("shell_rubble_c_rubble_house_v4_w21_door_win")), "living",
+			"乱石民居归居住分区")
+	_runner.assert_equal(Cards.zone_of(Cards.family("shell_rubble_c_rubble_town_hall_v13_w85_door_win")), "core",
+			"乱石市政厅归核心分区")
+	_runner.assert_true(_has_card_with(Cards.family_cards("house", widths), "_c_rubble_house_"),
+			"house 族里有乱石民居组合卡")
+	_runner.assert_true(_has_card_with(Cards.family_cards("smithy3", widths), "shell_rubble_f1_w24_door_forge"),
+			"smithy3 族里有乱石锻炉壳卡")
+	_runner.assert_true(_has_card_with(Cards.family_cards("smithy3", widths), "_c_rubble_smithy_"),
+			"smithy3 族里有乱石铁匠铺组合卡")
+	_runner.assert_true(_has_card_with(Cards.family_cards("warehouse", widths), "_c_rubble_warehouse_"),
+			"warehouse 族里有乱石仓库组合卡")
+	_runner.assert_equal(Hd2dMinimapStyle.type_for("shell_rubble"), Hd2dMinimapStyle.TYPE_RESIDENTIAL,
+			"小地图样式收录乱石壳卡")
+	var real: Dictionary = CityGen.card_widths()
+	var n_rubble: int = 0
+	for card: Variant in real.keys():
+		if str(card).contains("rubble"):
+			n_rubble += 1
+			var fam: String = Cards.family(str(card))
+			_runner.assert_true(Cards.SIZE_CLASS.has(fam), "真实卡库：乱石卡 %s 归进有体量区间的族" % card)
+	if _has_card_with(real.keys(), "_c_"):
+		_runner.assert_true(n_rubble > 0, "真实卡库（组合卡已检出）：里面有乱石卡")
 
 
 ## 卡库反查。主体用构造的卡宽表（纯函数断言）——组合卡在独立的子模块里，没初始化的检出上

@@ -21,7 +21,7 @@ const TYPE_CIVIC := "civic"               ## 市政/宗教
 const TYPE_MILITARY := "military"         ## 军事
 const TYPE_MISC := "misc"                 ## 其他
 
-## 近似世界材质色（木构暖褐 / 深木 / 灰石 / 深石 / 青灰瓦 / 市集赭）
+## 近似世界材质色（木构暖褐 / 深木 / 灰石 / 深石 / 青灰瓦 / 市集赭 / 暖米白石灰岩）
 const C_WOOD_WARM := Color(0.62, 0.45, 0.28)
 const C_WOOD_DARK := Color(0.45, 0.33, 0.22)
 const C_STONE := Color(0.63, 0.61, 0.56)
@@ -31,6 +31,7 @@ const C_OCHRE := Color(0.70, 0.56, 0.32)
 const C_GREEN := Color(0.45, 0.58, 0.36)
 const C_WATER := Color(0.36, 0.50, 0.62)
 const C_BRICK := Color(0.62, 0.30, 0.20)
+const C_LIMESTONE := Color(0.76, 0.71, 0.58)
 
 ## def → [类型, 近似色]。键同时收两类建筑标识：管线烘卡 def（CityGen 卡名去
 ## `_wN`，如 cottage/smithy2——3D 街景排楼）与运行时建筑 def_id（config/
@@ -55,6 +56,8 @@ const STYLE: Dictionary = {
 	"shell_wood": [TYPE_RESIDENTIAL, C_WOOD_DARK],
 	"shell_stone": [TYPE_RESIDENTIAL, C_STONE],
 	"shell_brick": [TYPE_RESIDENTIAL, C_BRICK],
+	# 乱石琢石（砌石族，主墙暖米白石灰岩）
+	"shell_rubble": [TYPE_RESIDENTIAL, C_LIMESTONE],
 	# 混材组合卡（逐层混材，卡名材质段 = <底料>-<顶料>）：底料定色——上轻下重，底料必是重料
 	"shell_stone-wood": [TYPE_RESIDENTIAL, C_STONE],
 	"shell_brick-wood": [TYPE_RESIDENTIAL, C_BRICK],

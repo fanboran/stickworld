@@ -21,6 +21,7 @@
   - 按文件内容（sha1）判「新增 / 变更 / 未变」，只拷新增与变更。
   - 只重烘了一类卡时用 `--only`，免得工作区里过期的其他卡把入库版本盖回去。
   - 不带 `--prune` 时目标里有而源里没有的不动；带了就删掉该前缀下的这类 png、.import 与清单条目。
+    （增量烘卡的工作区可以只装这一轮烘的卡：清单由烘焙器拿随包镜像垫底，同步只拷新增与变更。
 
 为什么是工装：回写以前靠手敲拷贝命令（见 docs/技术/架构/建筑管线/HD-2D街景系统.md §三），
 容易拷错层级或漏 glow / night；这里只认两个固定路径，弱代理照跑即可。
@@ -117,10 +118,13 @@ def main() -> int:
             changed.append(src.name)
     # --prune：换档位后旧卡在源里没了（烘焙脚本的 cards.json 是合并写回，旧条目会留着）
     # 两个目标目录都要扫——分流后旧卡可能落在任何一边
+    # 不带 --prune 时这张表必须是空的：空串前缀对任何文件名都成立，不挡住就会把「库里有、工作区
+    # 没有」的卡整批当成待清理——增量烘卡的工作区不是全量超集时，真跑会删掉其余整库并摘掉清单条目
     pruned: list[Path] = []
-    for d in (DST_FUNC, DST_COMP):
-        pruned += [p for p in sorted(d.glob("*.png"))
-                   if p.name.startswith(args.prune) and not (SRC / p.name).exists()]
+    if args.prune:
+        for d in (DST_FUNC, DST_COMP):
+            pruned += [p for p in sorted(d.glob("*.png"))
+                       if p.name.startswith(args.prune) and not (SRC / p.name).exists()]
 
     func_entries: list = []
     comp_entries: list = []

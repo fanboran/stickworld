@@ -207,7 +207,8 @@ def shell_spec(material, width_cells, opening, blk, card=None, segment=True):
 #: 默认门+窗卡覆盖材质 × 代表性宽度 × 层数；开口变体只补 L2 映射真正用到的组合。
 SHELL_STREET = []
 for _mat, _widths in (("thatch", (12, 16, 18, 20, 24)), ("wood", (12, 16, 18, 20, 24)),
-                      ("stone", (12, 16, 18, 20, 24)), ("brick", (12, 16, 18, 20, 24))):
+                      ("stone", (12, 16, 18, 20, 24)), ("brick", (12, 16, 18, 20, 24)),
+                      ("rubble", (12, 16, 18, 20, 24))):
     _m = SHELL_MATERIALS[_mat]
     for _fc in range(_m["min_floors"], _m["max_floors"] + 1):
         for _wc in _widths:
@@ -222,6 +223,8 @@ SHELL_STREET += [
     ("wood", 18, 2, "gate"),           # warehouse
     ("stone", 24, 2, "gate"),          # stone warehouse / barracks
     ("brick", 24, 3, "gate"),          # 砖族大门
+    ("rubble", 24, 1, "door_forge"),   # 石造锻炉（乱石铁匠铺是单层，同 rubble_smithy 配方）
+    ("rubble", 24, 2, "gate"),         # 乱石仓库
 ]
 
 #: 方案评审用样板（w8 逐层并排 + 四种开口各一；不全量烘）。

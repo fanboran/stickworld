@@ -110,6 +110,18 @@ const ZONE_OF := {
 	"storage": ["warehouse", "shelter", "waystation", "dock"],
 }
 
+## 锻炉口（`_door_forge`）的等级跟材质：茅草 1、木 2、石 3，其余（砖）4。乱石琢石是砌石活，归石造锻炉
+## smithy3——与石砖同一档，不另立一级（单块壳卡与组合卡共用这一张表）
+const FORGE_LEVEL := {
+	"thatch": "smithy1", "wood": "smithy2", "stone": "smithy3", "rubble": "smithy3",
+}
+## 乱石配方的功能族：乱石琢石在配方表里单列（`rubble_<原型>`，主导块写死 rubble），功能沿用各自的原型
+## （recipes.py 的乱石段）。卡名里的配方名不是族名，按这张表回到原型族再去归族
+const RECIPE_FAMILY := {
+	"rubble_house": "house", "rubble_smithy": "smithy", "rubble_warehouse": "warehouse",
+	"rubble_town_hall": "town_hall",
+}
+
 
 ## 卡名 → 管线功能族（去 `_wN`；店种立面变体 shop_books 等归 shop；组合卡
 ## shell_…_c_<配方>_… 的功能由配方名决定，见 combo_family；单块壳体卡
@@ -128,23 +140,25 @@ static func family(card: String) -> String:
 ## 组合卡（`shell_<材质段>_c_<配方>_v<变体>_w<格>_<开口>`）的功能族由配方名决定：
 ## 配方名取 `_c_` 之后到 `_v` 之前（town_hall 自带下划线，不能按下划线切）。
 ## 铁匠铺沿用单块壳卡的材质定档（混材取底料）；客栈配方 inn 借驿站族 inn_post
-## （体量区间 / 物化映射 / 仓储语义都挂在它名下）；其余配方名就是族名。
+## （体量区间 / 物化映射 / 仓储语义都挂在它名下）；乱石配方回到各自的原型族（RECIPE_FAMILY，
+## 回到铁匠铺后照样按材质定档）；其余配方名就是族名。
 static func combo_family(card: String) -> String:
 	var recipe: String = card.get_slice("_c_", 1).split("_v", true, 1)[0]
+	recipe = str(RECIPE_FAMILY.get(recipe, recipe))
 	if recipe == "smithy":
 		var mat: String = card.split("_")[1].split("-")[0]
-		return {"thatch": "smithy1", "wood": "smithy2", "stone": "smithy3"}.get(mat, "smithy4")
+		return str(FORGE_LEVEL.get(mat, "smithy4"))
 	if recipe == "inn":
 		return "inn_post"
 	return recipe
 
 
 ## 壳体卡的功能族由开口决定：门+窗＝住屋（茅草是小宅 cottage，其余材质是民宅 house），
-## 锻炉口＝铁匠铺（等级跟材质：茅草 1、木 2、石 3、砖 4），大门＝仓库，敞口＝店面。
+## 锻炉口＝铁匠铺（等级跟材质，见 FORGE_LEVEL），大门＝仓库，敞口＝店面。
 static func shell_family(card: String) -> String:
 	var mat: String = card.split("_")[1]
 	if card.ends_with("_door_forge"):
-		return {"thatch": "smithy1", "wood": "smithy2", "stone": "smithy3"}.get(mat, "smithy4")
+		return str(FORGE_LEVEL.get(mat, "smithy4"))
 	if card.ends_with("_gate"):
 		return "warehouse"
 	if card.ends_with("_open_stall"):

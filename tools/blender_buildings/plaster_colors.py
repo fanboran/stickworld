@@ -19,7 +19,7 @@
       不由十六进制反算**：缺省路径（块不写 `plaster`）走的仍是 `plaster` 这个 key，它的节点图
       必须与加七色之前逐一相同——底色常量差一个最低位，指纹就变。
 
-剥落灰泥（`stucco`）取同一张色表的任一色当灰泥面，缺口露出底料砖或乱石：key 的拼法见
+剥落灰泥（`stucco`）取同一张色表的任一色当灰泥面，缺口露出底料砖或石：key 的拼法见
 `stucco_key`，节点图在 `materials_plaster.py`。
 """
 
@@ -94,6 +94,20 @@ COLORED_MATERIALS = tuple(plaster_material(name) for name in PLASTER_NAMES
                           if name != PLASTER_DEFAULT)
 
 
+def material_for(plaster, peeled=False):
+    """块的上层灰泥最终用的材质名：`peeled` 为真走剥落灰泥（`stucco_key`，砖底——暖色灰泥墙的斑驳处露砖
+    是缺省读法），否则走整幅的有色灰泥；缺省色 + 不剥落 = 现行 `plaster`。"""
+    color = plaster or PLASTER_DEFAULT
+    return stucco_key(color, "brick") if peeled else plaster_material(color)
+
+
+def peel_violation(value):
+    """块 spec 的 `peeled` 字段合法性（空串 = 合规）：不写 / None / 布尔才合规（组合器与块生成器共用）。"""
+    if value is None or isinstance(value, bool):
+        return ""
+    return "peeled 只认布尔（True = 上层灰泥剥落），收到 %r" % (value,)
+
+
 def violation(value):
     """块 spec 的 `plaster` 字段合法性（空串 = 合规）：不写 / None / 七色之一才合规。
 
@@ -108,21 +122,22 @@ def violation(value):
     return ""
 
 
-def upper_row(row, plaster):
-    """上层 / 山墙取数用的材质行视图：把该行的 `walls_upper` 换成指定色的灰泥材质名。
+def upper_row(row, plaster, peeled=False):
+    """上层 / 山墙取数用的材质行视图：把该行的 `walls_upper` 换成该块该用的灰泥材质名（`material_for`）。
 
     返回**同一个对象**（不是拷贝）的三种情况——块生成器拿到的仍是原来的行、同样的值、同样的
     调用次序，缺省卡的材质槽序与面序不变：
-      * 没写色 / 写的就是缺省色（缺省色的材质名就是 `plaster`，没有可换的）；
-      * 这一行上层本来就不是灰泥填充（石 / 砖 / 茅草的 `plaster_old`）——`plaster` 只管灰泥面，
-        不去改别种墙。
+      * 这一行上层本来就不是灰泥填充（石 / 砖 / 茅草的 `plaster_old`）——`plaster` / `peeled` 只管灰泥面，
+        不去改别种墙；
+      * 算出来仍是缺省材质 `plaster`（没写色也没剥落，或写的就是缺省色且不剥落）。
     其余情况给一份额外的浅拷贝，只动 `walls_upper` 一个键：层高 / 木骨 / 窗形照旧读原值。"""
-    if not plaster or plaster == PLASTER_DEFAULT:
-        return row
     if row.get("walls_upper") != PLASTER_WALL:
         return row
+    name = material_for(plaster, peeled)
+    if name == PLASTER_WALL:
+        return row
     out = dict(row)
-    out["walls_upper"] = plaster_material(plaster)
+    out["walls_upper"] = name
     return out
 
 
@@ -134,7 +149,7 @@ STUCCO_SUBSTRATES = ("brick", "stone")
 def stucco_key(color=PLASTER_DEFAULT, sub="brick"):
     """剥落灰泥的材质 key：`stucco[_<色名>][_stone]`。
 
-    缺省组合（缺省色 + 砖底）就是光秃秃的 `stucco`；其余色接在后面；底料是乱石时再加 `_stone`
+    缺省组合（缺省色 + 砖底）就是光秃秃的 `stucco`；其余色接在后面；底料是石时再加 `_stone`
     （砖底不写后缀——暖色灰泥墙的斑驳处露砖是设计的缺省读法）。`color` / `sub` 不在表里直接报错。"""
     if color not in PLASTER_NAMES:
         raise ValueError("stucco 的灰泥色 %r 不在七色里（%s）" % (color, " / ".join(PLASTER_NAMES)))

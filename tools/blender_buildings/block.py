@@ -33,6 +33,9 @@
                        `plaster`，传给 `_upper_storey` / `window_row` / 屋顶件的仍是同一个 `m`、
                        同一份逐层行（`plaster_colors.upper_row` 原样返回）。上层不是灰泥填充的
                        材质族（石 / 砖 / 茅草的 `plaster_old`）不受它影响
+    peeled      bool  **可选**：上层灰泥剥落——灰泥墙换剥落灰泥材质（`plaster_colors.material_for`：
+                       该色 + 砖底的 `stucco` key，3 米见方 2~3 处缺口露砖），几何不动。同 `plaster`，只管
+                       灰泥面；缺省不写 = 整幅灰泥
     width_cells  int   块宽（格）；像素宽 W = width_cells × CELL
     bays         int   开间数
     storeys      int   层数（1 ~ 各层材质 `storeys` 段数的最大值）
@@ -190,6 +193,10 @@ def build_block(spec, m, t, chimney=True):
     why = PC.violation(plaster)
     if why:
         raise ValueError(why)
+    peeled = spec.get("peeled")
+    why = PC.peel_violation(peeled)
+    if why:
+        raise ValueError(why)
     roof = spec.get("roof", "eave")
     closed = tuple(spec.get("closed", ()))
     shed = roof == "shed"
@@ -280,7 +287,7 @@ def build_block(spec, m, t, chimney=True):
         z = zs[i]
         h = storeys[i]
         row_i = layers["layer_rows"][i] if layers is not None else m
-        row_i = PC.upper_row(row_i, plaster)        # 带色灰泥：换灰泥墙的材质名，其余取数不动
+        row_i = PC.upper_row(row_i, plaster, peeled)   # 带色 / 剥落灰泥：换灰泥墙的材质名，其余取数不动
         alt_i = row_i["win_layout"] == "stone" if layers is not None else alternate
         wins = window_row(row_i, W, bays, z, ground=False, alternate=alt_i)
         _upper_storey(b, row_i, W, D, z, h, wins, y_face[i], y_center[i],
@@ -299,7 +306,7 @@ def build_block(spec, m, t, chimney=True):
     # 在这里换（`LM.roof_row` 写了才浅拷贝，不写原样返回同一行——单料老路径不变）。
     roof_row = (layers["roof_row"] if layers is not None
                 else LM.roof_row(m, spec.get("roof_mat")))
-    roof_row = PC.upper_row(roof_row, plaster)      # 山墙三角的灰泥与顶层同色（gable_mat 取 walls_upper）
+    roof_row = PC.upper_row(roof_row, plaster, peeled)   # 山墙三角的灰泥与顶层同色（gable_mat 取 walls_upper）
     top_i = floors - 1
     roof_depth = depth[top_i]
     yc = y_center[top_i]
@@ -410,4 +417,6 @@ def build_block(spec, m, t, chimney=True):
     if plaster:
         # 同理：写了灰泥色才带这个键（缺省卡的实做事实与加这个字段之前逐一相同）
         block_spec["plaster"] = plaster
+    if peeled:
+        block_spec["peeled"] = True
     return b.to_object(), block_spec

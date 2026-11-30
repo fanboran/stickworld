@@ -11,7 +11,7 @@
      "F:/SteamLibrary/steamapps/common/Blender/blender.exe" -b --factory-startup \\
          -P tools/dev/plaster_sheets.py -- cards <输出目录> <条目>… [--jetty 8] [--zoom 2]
 
-     条目（壳体卡）：<材质>:<层数>:<宽格>[:<开口>][:plaster=<色名>]    例 wood:2:18  wood:2:18:door_win:plaster=butter
+     条目（壳体卡）：<材质>:<层数>:<宽格>[:<开口>][:plaster=<色名>][:peeled]    例 wood:2:18  wood:2:18:door_win:plaster=butter  wood:2:18:door_win:plaster=rose:peeled
      条目（组合卡）：recipe/<配方名>:<变体号>                          例 recipe/house:3
      条目前可写「<文件名>@」指定输出文件名（缺省把条目里的 `:` 与 `/` 换成 `_`）。
      `--jetty <px>` 把 wood 族的外挑临时改成该值再出图——改后代码出「改前」那一半对照用
@@ -179,12 +179,20 @@ def _blender_main(argv: list) -> int:
 
     def shell_builder(parts):
         """壳体卡条目 → 装配函数（闭包，清场后才调）。"""
-        plaster = None
-        if len(parts) > 3 and parts[3].startswith("plaster="):
-            plaster = parts[3][len("plaster="):]
-            parts = parts[:3]
+        plaster, peeled = None, False
+        extra = [p for p in parts[3:] if p.startswith("plaster=") or p == "peeled"]
+        for tok in extra:                                   # plaster=<色名> / peeled 两个可选标记
+            if tok.startswith("plaster="):
+                plaster = tok[len("plaster="):]
+            else:
+                peeled = True
+        parts = [p for p in parts if p not in extra]
         opening = parts[3] if len(parts) > 3 else S.DEFAULT_OPENING
-        kw = {"plaster": plaster} if plaster else {}       # 不写 = 缺省路径（与烘卡矩阵同）
+        kw = {}                                            # 不写 = 缺省路径（与烘卡矩阵同）
+        if plaster:
+            kw["plaster"] = plaster
+        if peeled:
+            kw["peeled"] = True
         return lambda: [S.assemble_shell(parts[0], int(parts[2]), int(parts[1]), opening, **kw)[0]]
 
     def recipe_builder(parts):
@@ -211,6 +219,9 @@ def _blender_main(argv: list) -> int:
                 tag = spec.replace(":", "_").replace("/", "_")
             parts = spec.split(":")
             try:
+                if parts[0].startswith("recipe/") and len(parts) == 2:
+                    # 条目写法 recipe/<配方名>:<变体号>：配方名里带斜杠，统一成 recipe_builder 认的三段
+                    parts = ["recipe", parts[0][len("recipe/"):], parts[1]]
                 builder = recipe_builder(parts) if parts[0] == "recipe" else shell_builder(parts)
             except Exception as exc:
                 print("[sheet] SKIP %s：%s: %s" % (spec, type(exc).__name__, exc))

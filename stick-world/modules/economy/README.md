@@ -59,8 +59,9 @@ economy/
 
 ```
 ui/
-├── settlement_panel.gd          # 宿主（StickWindow）：顶部操作区 / 门控页签条 / 页面区 / 锁页蒙版
-├── settlement_gate.gd           # 页签门控（裁决43）与共享只读查询：槽位在编判定 / 设计岗
+├── settlement_panel.gd          # 宿主（StickWindow）：顶部操作区 / 门控页签条 / 页面区 / 锁页蒙版挂点
+├── settlement_veil.gd           # 锁页蒙版：页名（红）/ 锁因状态词 / 「去任命」钮（原句与「在编即解锁」在悬停）
+├── settlement_gate.gd           # 页签门控（裁决43）与共享只读查询：槽位在编判定 / 设计岗 / 锁页状态词·原句·去处
 ├── settlement_tab_strip.gd      # 门控页签条：锁页压暗加锁标、解锁渐变过渡、悬停示因
 ├── settlement_type.gd           # 排印口径：字号阶梯（= StickTokens 四档）/ 按钮 / 说明段 / 清单行与读数格原语
 ├── settlement_model.gd          # 视图模型：结构指纹 / 组织分列 / 芯片聚合 / 构筑候选拒因 / 两步确认

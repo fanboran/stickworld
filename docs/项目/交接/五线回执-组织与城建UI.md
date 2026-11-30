@@ -258,3 +258,21 @@
   核对：生产页「采集三线」块首行「无人在编 + 去采集（红旗钮）」、「厂房线卡」块首行「未建 + 去建造（红旗钮）」；运输页右栏三块首行「空 + 去生产」「无工序在转 + 去生产」「未成编 + 去运输」；界面上不再出现整句与「——」，整句只在钮的悬停（探针逐条打印了 tooltip 原文，见上表口径）。
 - 与任务书不一致：①任务书写「去处为空（目标页没解锁）时钮不出现」，但现成 `_link` 在锁页时一律退到组织页的槽（`_slot_link` 还有根组织「生产」槽兜底），真实 api 下六 id 的落点永不为空、该分支到不了；`Go` 的显隐仍按 `dest.is_empty()` 实现，断言用直接驱动 `_fill(..., {})` 验「无钮 + 整句挂状态词」②出图按「只建生产局」语义用 `--state=dept`、运输页空态用 `--state=bare`（任务书只写了审计同态与「运输页空态」两句话，无指定夹具名）。
 - 没做的：§3.4 的 C3 / C9 / C10（页签锁因与页锁遮罩）归 UT-3b，C11~C14 归 UT-3c；审计标注只点到 C1 / C2 / C4~C8。
+
+## UT-3b 回执（2026-11-30）
+
+- 提交：`dceb02f5` fix(ui)（`settlement_gate.gd`、`settlement_tab_strip.gd`、`settlement_panel.gd`、`settlement_empty_notes.gd`、新 `settlement_veil.gd` + `.gd.uid`、`tests/dev/org_civic_shots.gd`、`tests/unit/test_settlement_panel_view.gd`、`tests/unit/test_settlement_ui_tokens.gd`）；本回执与 A 组审计标注 docs(交接)。工位 `.temp/org-civic`（分支 `agent/org-civic`，未并 main / 未 push）。
+- 改动：`Gate.tab_state` 的 `reason` 改状态词（无槽 `无「生产」槽` / 机构空编 `<机构名>空编` / 无人在编 `「运输」槽无人在编`），原三种整句移入新字段 `why`；新增 `dest = {org, slot}` 与 `Gate.slot_dest(api, gate)`（第一个带该槽的组织，全树无槽退根组织「生产」槽），`settlement_empty_notes._slot_link` 改调它（UT-3a 六注脚断言守着）。页签悬停锁页基础两行（状态词 / 去组织页「槽」），既有角标注解照旧追加；开页仍出 `TABS.hint` + 在编。点锁页签的行内提示只出状态词，`why` 挂提示悬停。锁页遮罩改 `Title`=页名（红）、`Reason`=状态词、钮「去任命」→`Focus.goto_org_slot(self, dest.org, dest.slot)`，`why` + 「在编即解锁」挂钮悬停；`Reason` 去掉 440 最小宽。
+- 新断言先红（生产文件 stash 回 HEAD、留新测试）：`SCRIPT ERROR: Parse Error: Static function "slot_dest()" not found in base "res://modules/economy/ui/settlement_gate.gd".`、`ERROR: [unit_one] 套件加载 / 解析失败: res://tests/unit/test_settlement_ui_tokens.gd`。
+- 改后绿：`=== 测试汇总: 14 / 14 通过（断言 342 次）===`（`test_settlement_ui_tokens`，新增「锁页文案」一例含三情形状态词 / dest / 遮罩三件 / 页签两行 / 行内提示不出整句 / 点「去任命」直达槽）；`=== 测试汇总: 15 / 15 通过（断言 172 次）===`（`test_settlement_panel_view`）；两跑 `SCRIPT ERROR` 0 行。
+- 变异红（`settlement_veil.update` 把整句加回 `Reason`）：`=== 测试汇总: 13 / 14 通过（断言 342 次）===`，FAIL「锁页文案…」/ `assert_equal 失败: 聚落「生产」槽无人在编`；改回绿 `14 / 14`。
+- 相关套件：集成 `test_settlement_esc` `=== 测试汇总: 7 / 7 通过（断言 53 次）===`；点击链工装 `ORG-CIVIC-EXIT checks=34 fails=0`（较 UT-3a 的 31 增 3 条：遮罩题 / 理由 / 钮三件、点锁页签行内提示只出状态词、点「去任命」＝组织页选中该槽）；全量 unit 批 `=== 批量汇总: 145 / 145 通过（186.7s）===`（退出期段错误 139 为引擎已知现象，按汇总行为准；各套件输出无 `SCRIPT ERROR:`）。
+- 文字量棘轮：`python tools/dev/text_ratchet.py` 全量 `[PASS] 18 态均未超基线`——`settle_*` 七态与基线逐态相等（锁因只进悬停与遮罩，棘轮量不到），无需 `--update`。
+- 行数棘轮：`python tools/file_size_ratchet.py` `[PASS] 无未入册新超线文件，在册文件均未超基线`。依赖审计：`python tools/audit_deps.py` `[PASS] 无新增环、越界未超基线`。
+- 图（原尺寸 1920×1080，`bash tools/dev/shot.sh res://tests/dev/org_civic_shots.tscn`；工装产物固定写 `stick-world/temp/org-civic/`，两张拷入验收目录）：
+  页锁遮罩 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\shots_ut3b\ut3b_page_locked_veil.png`（2× 局部 `...\shots_ut3b\zoom_veil_card.png`）；
+  点锁页签的行内提示 `F:\VSCode\stickworld\.temp\org-civic\stick-world\temp\shots_ut3b\ut3b_locked_tab_notice.png`（3× 局部 `...\shots_ut3b\zoom_inline_notice.png`）。
+  核对：遮罩为窄卡「生产（红）/「生产」槽无人在编 / 去任命」，无整句、无 440 留白；页签行右端红字「「生产」槽无人在编」，高亮淡去前抓拍。
+- 与任务书不一致：①任务书称 `TABS[*].hint` 只被锁因拼句用到，实际 `settlement_tab_strip._get_tooltip` 开页第一行也用它（`在编` 之前），故保留 `hint`；②遮罩建 / 更逻辑抽到新文件 `settlement_veil.gd`（RefCounted，节点名 `Veil / Title / Reason / Go` 不变）——`settlement_panel.gd` 原 398 行，按任务书原地改会越 400 行棘轮；抽出后 374 行；③审计 C3 行标 `3c317318`（该句由 UT-3a 的空态注脚口径改掉），C9 / C10 标本批 `dceb02f5`；④`Reason` 去掉最小宽后窄卡内状态词换两行显示（未裁切 / 未溢出），不是一行。
+- 没做的：未跑全量 integration 批（只跑本线 `test_settlement_esc`）；未 push / 未并 main。
+

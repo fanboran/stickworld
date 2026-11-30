@@ -165,7 +165,7 @@ tools/blender_buildings/（共 40 个 .py，逐文件职责见 §10.2 模块地�
 | 石板瓦 | 灰蓝 0.28/0.30/0.34 | 0.7 | 0.4 | 瓦片 10~16px |
 | 木板（横） | 木棕 0.36/0.20/0.09 | 0.78 | 0.5 | 板高 16~22px |
 | 木骨（深） | 0.22/0.12/0.05 | 0.8 | 0.45 | 梁宽 8~12px |
-| 抹灰 | 米白 0.78/0.73/0.60 | 0.9 | 0.25 | 颗粒 + 抹刀痕 |
+| 抹灰 | 米白 0.78/0.73/0.60（缺省色；另有六种暖色，见下「暖色灰泥七色」） | 0.9 | 0.25 | 颗粒 + 抹刀痕 |
 | 石砌（亮） | 米黄：逐块取 0.57/0.46/0.32 ~ 0.86/0.80/0.70，暖石 0.79/0.65/0.52 | 0.78~0.93 | 0.9 | 层高 26px、块长 46~84px、干砌深缝 0.8px、圆角 2.7px；砌法见《建筑规制》§5.7 |
 | 石砌（深） | 同款 × (0.60/0.575/0.52)（勒脚 tint） | 同上 | 同上 | 同上 |
 | 红砖 | 0.45/0.16/0.09 | 0.8 | 0.5 | 砖 16~24 × 8~12px |
@@ -185,6 +185,13 @@ albedo / normal / height / roughness / ao 到 `masonry_bake/out/`（gitignored�
 normal → Normal Map，height 不接）、乘 tint、叠轻度做旧（强度约为程序化石材的三分之一——样例是干净墙）。一张贴图铺 2.45 米
 （材质 A 五层 → 每层约 49 厘米、块宽 34~83 厘米；材质 B 九层 → 每层约 27 厘米）；窗框窗拱石等细料是同一张石灰岩按 2.1 米铺
 （装配名 `limestone_trim`）。消费方是乱石琢石族 `rubble`（[块组合装配器](块组合装配器.md) 的材质表）。
+
+**暖色灰泥七色与剥落灰泥**：半木粉墙上层的灰泥面出七种暖色（cream 奶白 = 现行 `plaster` / butter 鹅黄 / ochre 淡赭 / apricot 奶油杏 /
+rose 褪色粉橘 / terracotta 陶土红 / sand 暖米白），由块 spec 的 `plaster` 字段挑——缺省色的节点图一字不差，其余六色是 `plaster_<色名>`
+（`materials_plaster.py`：现行灰泥的三层质感只换底色）；色表、线性换算与 key 拼法在 `plaster_colors.py`（纯数据）。剥落灰泥
+`stucco[_<色名>][_stone]`（七色 × 砖底 / 石底）：3 米见方里 2~3 处不规则缺口露出底料——砖底是真砖，石底是蓝灰小石贴图
+（`bluestone`；一块大石的石灰岩会填满缺口读成灰白板，不用）；缺口外沿一圈细亮边，`Wear` 是缺口大小的旋钮。块 spec 写 `peeled`，
+该块的灰泥面就换成同色的砖底剥落灰泥（民居配方按变体号轮转，街上新房旧房夹杂）；石底各色只登记为材质，目前没有块在用。
 
 ### 5.2 光照方案
 
@@ -387,7 +394,7 @@ normal → Normal Map，height 不接）、乘 tint、叠轻度做旧（强度�
 
 #### ③ 材质 —— `materials.py`
 
-- **做什么**：PBR 节点图材质库，`_BUILDERS` 注册表（茅草/瓦/石板/木板/木骨/抹灰/石/砖/铁/麻布 + 玻璃系/魔法系/地面系/自然物系/端面封端 `wood_end` + 贴图材质 `limestone` / `bluestone`，§5.1），`ORDER` 定样片序列。
+- **做什么**：PBR 节点图材质库，`_BUILDERS` 注册表（茅草/瓦/石板/木板/木骨/抹灰/石/砖/铁/麻布 + 玻璃系/魔法系/地面系/自然物系/端面封端 `wood_end` + 贴图材质 `limestone` / `bluestone` 与暖色灰泥六色、剥落灰泥，§5.1），`ORDER` 定样片序列。
 - **现实尺寸标定**：`M_PER_UV = 0.42`（1 UV = 1 格 = 32px = 42cm），入口 `px()` / `uv_m()` / `uv_cm()` / `uv_mm()`；`FEATURES` 每族现实特征尺寸表供 texel density 对照。
 - **观感机制**：`glazing_win` 真透明窗玻璃（`ALPHA_KEYS` 三件之一，alpha 透视）；`AGE_OFF = True` 做旧层观感基准开关（`_aged` 近地溅泥/雨渍/日照褪色）；`OBJ_VAR` 逐体色变。
 - **被消费**：`buildings`（`set_material_resolver` 注入）、`ground_tiles`（只读 `M_PER_UV`）、全部材质/建筑探针。
@@ -443,6 +450,8 @@ normal → Normal Map，height 不接）、乘 tint、叠轻度做旧（强度�
 | `materials.py` | PBR 材质库（`_BUILDERS` 注册表，含贴图材质登记 `MASONRY_TEX`）+ M_PER_UV 标定 + 做旧/色变 | buildings、ground_tiles、各探针 |
 | `materials_masonry.py` | 石砖砌体（方石料）的砌块场与石形（缝位一致的错缝砌块场 / 圆角 SDF / 崩角 / 逐块三档；同一份算式出 Blender 节点与 numpy 数值两种后端，不 import bpy） | materials（`_b_masonry` 的 `round` 分路）、单测 |
 | `masonry_bake/` | 贴图材质的来源与烘焙：`pbr_stone.js`（砖石材质样例的生成部分，逐字抽出）、`extract.py`（从样例 HTML 重抽，`--check` 逐字核对）、`bake.js`（Node 零依赖，烘五通道 PNG 到 gitignored 的 `out/`） | materials（`limestone` / `bluestone`）、单测 |
+| `materials_plaster.py` | 暖色灰泥有色六色的构建器（`_b_plaster` 换底色）与剥落灰泥 `b_stucco`（缺口场 / 底料 / 亮边 / 法线混合）；登记段回写 `materials._BUILDERS` | materials（`plaster_*` / `stucco*`）、单测 |
+| `plaster_colors.py` | 灰泥七色的色表、sRGB↔线性换算、材质名与剥落灰泥 key 的拼法、`plaster` / `peeled` 字段合法性、`upper_row` 取数视图、`slot_presence` 缺口保底式子；纯数据，不 import bpy | materials_plaster、block、compose、单测 |
 | `buildings.py` | 39 种建筑装配器 + Builder 原语/倒角/窗表/屋顶 | props、interiors、nature、ground_transitions、各探针、烘卡脚本 |
 | `city_layout.py` | 城镇平面求解（8 档 / 42 def，确定性） | export_city_layout、validate、probe_city_plan/city_scene |
 | `props.py` | 道具/街具库 + dress 挂载 + dress_street 节奏 | probe_city_scene、bake_export、bake_props |

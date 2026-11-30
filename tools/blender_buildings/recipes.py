@@ -29,6 +29,9 @@ docs/设计/系统/19-建筑规制与模块化拼接.md §六（等级规则表�
     `plaster_colors.PLASTER_NAMES`）。只对上层是灰泥填充的块有效（wood 与木层的混材）；
     写在主导块上，没自己写的块都跟它——一栋楼一种灰泥色。同一配方的变体轮转着取色，
     街上一排木楼才不会是一色的奶白。
+灰泥剥落（块的可选字段 `peeled`，布尔）
+    `peeled=Rotate(None, True)` 按变体号轮转：轮到 True 的变体上层灰泥换剥落灰泥（同色，3 米见方 2~3 处
+    缺口露砖），轮到 None 的变体不带这个键——街上新房旧房夹杂。只对上层是灰泥填充的块有效。
 """
 
 #: 体量级 → 总面宽的格数区间（闭区间）：组合出的建筑总面宽必须落进配方的体量级
@@ -116,6 +119,7 @@ RECIPES = {
                  bays=OneOf(3, 5), storeys=(2, 3),
                  roof=("eave", "gable"),
                  plaster=("cream", "butter", "ochre", "apricot", "sand"),
+                 peeled=Rotate(None, True),
                  ground={3: ["win", "door", "win"],
                          5: ["win", "win", "door", "win", "win"]}),
             dict(material="wood", role="wing", rel="abut", side="right", bays=1,

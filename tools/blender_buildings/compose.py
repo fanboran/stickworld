@@ -19,7 +19,9 @@
 
 灰泥色：块的可选字段 `plaster`（上层灰泥的色名，七色见 `plaster_colors`）。候选元组按变体号
 取定一个色名（字段级独立随机源，不扰动别的字段）；主导块挑了色，没自己写的块都跟它——
-一栋楼一种灰泥色。`validate` 查色名在七色里（`plaster_colors.violation`）。
+一栋楼一种灰泥色。`validate` 查色名在七色里（`plaster_colors.violation`）。`peeled`（可选，布尔）=
+上层灰泥剥落：该块的上层 / 山墙灰泥换剥落灰泥材质（色同 `plaster`），写法 `peeled=Rotate(None, True)`（轮到 None 的变体
+不带这个键）；主导块剥落时没自己写的块也剥落。`validate` 查它是布尔（`plaster_colors.peel_violation`）。
 
 确定性是硬要求：同一配方、同一名字、同一变体号，输出逐字段相同；不同变体号有差异。
 实现方式：每个块、每个字段各用一个独立随机源（种子 = 名字|块序号|字段名|变体号）；部件的
@@ -213,6 +215,10 @@ def instantiate(recipe: dict, variant: int, name: str = "") -> list[dict]:
     if main_plaster is not None:
         for out in blocks:
             out.setdefault("plaster", main_plaster)
+    # 灰泥剥落同理：主楼剥落，翼楼的灰泥山墙不会是崭新的
+    if main_block is not None and main_block.get("peeled"):
+        for out in blocks:
+            out.setdefault("peeled", True)
     return blocks
 
 
@@ -621,6 +627,10 @@ def validate(placement: list[dict], recipe: dict = None) -> None:
     #    抛 ValueError——组合器放行的变体必须建得出来，色名拼错不等到 Blender 侧才炸
     for item in placement:
         why = plaster_colors.violation(item["block"].get("plaster"))
+        if why:
+            raise CompositionError(
+                "违反规制：块 index=%s 的%s" % (item["block"]["index"], why))
+        why = plaster_colors.peel_violation(item["block"].get("peeled"))
         if why:
             raise CompositionError(
                 "违反规制：块 index=%s 的%s" % (item["block"]["index"], why))

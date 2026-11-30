@@ -69,7 +69,7 @@ def _ground_for_opening(opening, bays):
 
 
 def assemble_shell(material="thatch", width_cells=8, floors=1,
-                   opening=DEFAULT_OPENING, plaster=None):
+                   opening=DEFAULT_OPENING, plaster=None, peeled=False):
     """壳体装配器：材质 × 宽度 × 层数 × 开口 → (object, spec)。
 
     `floors` 取 `SHELL_MATERIALS[material]["storeys"]` 前 n 段；层数上限由材质决定
@@ -115,6 +115,8 @@ def assemble_shell(material="thatch", width_cells=8, floors=1,
     if plaster is not None:
         # 灰泥色：写了才进块 spec（缺省时块 spec 与加这个参数之前逐键相同）
         bspec["plaster"] = plaster
+    if peeled:
+        bspec["peeled"] = True
     ob, blk = block.build_block(bspec, m, t)
     return ob, shell_spec(material, width_cells, opening, blk)
 
@@ -194,6 +196,8 @@ def shell_spec(material, width_cells, opening, blk, card=None, segment=True):
     if blk.get("plaster"):
         # 灰泥色进卡规格（cards.json 的元数据 / 调试读它）；缺省色的块不带这个键
         spec["plaster"] = blk["plaster"]
+    if blk.get("peeled"):
+        spec["peeled"] = True
     return spec
 
 

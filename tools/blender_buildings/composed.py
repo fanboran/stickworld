@@ -153,6 +153,8 @@ def _block_record(row):
         out["materials"] = list(blk["materials"])
     if blk.get("plaster"):
         out["plaster"] = blk["plaster"]       # 灰泥色（七色之一）；缺省色的块不出这个键
+    if blk.get("peeled"):
+        out["peeled"] = True                  # 上层灰泥剥落；不剥落的块不出这个键
     return out
 
 
@@ -204,6 +206,8 @@ def build_composition(comp, recipe=None, variant=0):
             if blk.get("plaster"):
                 # 灰泥色原样传给块生成器（上层 / 山墙那面灰泥墙换色，几何不动；见 plaster_colors）
                 spec["plaster"] = blk["plaster"]
+            if blk.get("peeled"):
+                spec["peeled"] = True          # 上层灰泥剥落（换剥落灰泥材质，几何不动）
             if fact["shed_side"] is not None:
                 spec["shed_side"] = fact["shed_side"]
                 spec["shed_cap"] = fact["shed_cap"]

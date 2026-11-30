@@ -6,14 +6,14 @@
 （`_BUILDERS.update(...)` 等）——既有 65 key 的构建代码与表项一行不动，指纹逐一相同。
 
 色表与 key 的拼法在 `plaster_colors.py`（纯 Python，可单测）。本文件的构建器只在被调用时才
-`import materials`（要用它的 `_b_plaster` / `_b_brick` / `_b_stone` 与换算入口），所以本文件可以
+`import materials`（要用它的 `_b_plaster` / `_b_brick` / `_b_bluestone` 与换算入口），所以本文件可以
 在 `materials.py` 顶部被导入而不成环。
 
 两类 key
     plaster_<色名>   有色灰泥六色：`materials._b_plaster(base=该色的线性值)`——抹刀痕 / 砂粒 /
                      片状剥落 / 细裂全是现行奶白的那一套，只换底色。缺省色 cream 不另立 key，
                      它就是现行的 `plaster`。
-    stucco[…]       剥落灰泥：灰泥面取七色之一，3 米见方内 2~3 处不规则缺口露出底料（砖 / 乱石），
+    stucco[…]       剥落灰泥：灰泥面取七色之一，3 米见方内 2~3 处不规则缺口露出底料（砖 / 石），
                      缺口边缘一圈极细的厚涂亮边。`b_stucco` 的头注写了缺口场怎么摆。
 """
 import functools
@@ -35,7 +35,7 @@ _STUCCO_FEATURES = [("缺口直径", 50.0), ("3 米格", 300.0), ("厚涂亮边"
 
 
 def _materials():
-    """构建时才取 `materials`（它的 `_b_plaster` / `_b_brick` / `_b_stone` 与换算入口）。"""
+    """构建时才取 `materials`（它的 `_b_plaster` / `_b_brick` / `_b_bluestone` 与换算入口）。"""
     import materials as M
     return M
 
@@ -60,7 +60,7 @@ def _mix_normal(b, fac, a, c):
     """两个世界空间法线按 fac 插值后归一化（fac 0 → a，1 → c）。
 
     `ShaderNodeMix` 的向量口不靠下标取：八个输入口里只有 Factor / A / B 三个对当前数据类型是
-    enabled 的，按 enabled 过滤后依次就是它们。缺口里用底料自己的法线（砖缝 / 乱石的起伏），
+    enabled 的，按 enabled 过滤后依次就是它们。缺口里用底料自己的法线（砖缝 / 石缝的起伏），
     灰泥面下只留两成——底料的起伏隔着灰泥隐约透出来，但不喧宾夺主。"""
     n = b.nd('ShaderNodeMix', data_type='VECTOR')
     ins = [s for s in n.inputs if s.enabled]
@@ -89,7 +89,7 @@ def b_stucco(b, gi, bsdf, color=PC.PLASTER_DEFAULT, sub="brick", debug=None):
           1.0 再大六成——同一个 key 出得来「新房 / 旧房」两档。
     灰泥面 = `materials._b_plaster` 的抹刀痕 / 砂粒 / 厚薄斑三层（不带它自带的片状剥落——
     剥落在这里是大缺口，露的是真底料，不是中性灰浆）；底料直接调 `materials._b_brick` /
-    `_b_stone` 的整幅节点——缺口里看到的砖与乱石，和旁边真砖墙 / 石墙是同一份纹理。
+    `_b_bluestone` 的整幅节点——缺口里看到的砖与蓝灰小石，和旁边真砖墙 / 腰线是同一份纹理。
     亮边 = 缺口外沿约 1.5 cm 的一圈提亮 + 微隆（厚涂的灰泥断口），靠 Bump 的台阶让上沿暗、
     下沿亮——凹进去的口子本来就这样受光。"""
     M = _materials()
@@ -159,10 +159,14 @@ def b_stucco(b, gi, bsdf, color=PC.PLASTER_DEFAULT, sub="brick", debug=None):
         debug.update(sd=sd, gap=gap, rim=rim, inner=inner, k_wear=k_wear, warp=warp,
                      diag=diag, has3=has3, pick=pick, ix=ix, iz=iz, slots=dbg_slots)
 
-    # ---- 底料：真砖 / 真乱石的整幅节点（同墙同纹理）
-    res = M._b_brick(b, gi, bsdf) if sub == "brick" else M._b_stone(b, gi, bsdf)
-    # 凹进去：底料整体压两成不到，靠边 4 cm 的一圈再压一档——缺口是坑，坑沿底下照不到天
-    sub_col = b.mul_c(res["color"], b.mixf(inner, 0.82, 0.50))
+    # ---- 底料：真砖 / 真石的整幅节点（同墙同纹理）
+    # 石底取蓝灰小石贴图 bluestone：缺口半径 16~38 cm，一块就装得下两三排小石，读得出「石砌露出来了」。
+    # 试过石砖 `_b_stone`（一方料石比缺口还大，只看得到两条深缝交叉成黑十字）和大石灰岩 `limestone`
+    # （一块圆石填满缺口，读成一块灰白板），都不如小石。
+    res = M._b_brick(b, gi, bsdf) if sub == "brick" else M._b_bluestone(b, gi, bsdf)
+    # 凹进去：底料整体略压，靠边 4 cm 的一圈再压一档——缺口是坑，坑沿底下照不到天；压得再狠
+    # （0.82 / 0.50）缺口就读成暗洞，看不出露的是什么
+    sub_col = b.mul_c(res["color"], b.mixf(inner, 0.93, 0.70))
     col = b.mixc(gap, col, sub_col)
     col = b.mixc(b.mul(rim, 0.85), col, b.mul_c(base, (1.30, 1.28, 1.22)))   # 厚涂亮边
 
@@ -183,7 +187,7 @@ def b_stucco(b, gi, bsdf, color=PC.PLASTER_DEFAULT, sub="brick", debug=None):
 
 
 def _desc(color, sub):
-    return "剥落灰泥·%s（%s底）" % (PC.PLASTER_LABEL[color], "砖" if sub == "brick" else "乱石")
+    return "剥落灰泥·%s（%s底）" % (PC.PLASTER_LABEL[color], "砖" if sub == "brick" else "石")
 
 
 #: key → (构建器, 说明)，次序即登记次序：先有色灰泥六色，再砖底七色、石底七色

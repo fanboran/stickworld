@@ -10,7 +10,7 @@
 
 import type { Platform } from '@/platform/types';
 import { webPlatform } from '@/platform/web';
-import { addImmigrant, addOrgRaw, armyView, equipArmy, muster, orgsOfTpl } from '@/core';
+import { addImmigrant, addOrgRaw, armyView, equipArmy, muster, orgsOfTpl, putBest } from '@/core';
 import type { OfflineReport } from '@/view/contracts';
 import { openSettingsPage, type SettingsPage } from './ui/settingsPages';
 import { autoTo as drive, drivable } from './autoplay';
@@ -147,6 +147,8 @@ const mod: DemoModule = {
         const s = handle.game.s;
         if (!orgsOfTpl(s, 'army').length) addOrgRaw(s, 'army');
         while (Object.keys(s.people).length < 42) addImmigrant(s);
+        const hall = orgsOfTpl(s, 'hall')[0];
+        if (hall && !hall.slots.military?.persons.length) putBest(s, hall, 'military');
         muster(s);
         s.res.sword = 12;
         s.res.shield = 6;

@@ -10,6 +10,8 @@ import { upgradePlan } from '../org/groups';
 import { expandBlocked } from '../org/expand';
 import { buildBlocked } from '../sim/plan';
 import { armyRoom, armyView } from '../sim/army';
+import { ownedCities, worldView } from '../sim/world';
+import { regionOf } from '../sim/worldGen';
 import { marketView } from '../sim/market';
 import { courtView } from '../sim/court';
 import { RECOMMENDED_JOBS } from './jobs';
@@ -66,6 +68,22 @@ export const STEWARD_STAGE: Stage = {
   done: () => false,
   view: (s, drift) => {
     const idle = idlePeople(s).length;
+    // 地图开打之后，军队缺口优先于民用派工：攻城的伤亡补不上，版图就推不动。
+    // 目标编制随版图加深（24 起，每片 +8，封顶 72）；还没开打时不动这条，免得抢开局劳力
+    if (ownedCities(s).length > 0) {
+      const av = armyView(s);
+      const want = Math.min(72, 24 + regionOf(s) * 8);
+      if (av.total < want) {
+        if (idle > 0 && av.canMuster) {
+          return { text: '补兵', progress: null, act: { kind: 'armyMuster' }, blocked: '', focus: { kind: 'building', b: 'barracks', idx: 0 } };
+        }
+        // 班位不够养到目标编制：先盖兵营（最多四座、九个班）
+        if (s.buildings.barracks.length < 4 && !buildBlocked(s, 'shell', 'barracks')) {
+          const side = pickSide(s);
+          return { text: '盖兵营', progress: null, act: { kind: 'build', b: 'barracks', side }, blocked: '', focus: { kind: 'plot', side } };
+        }
+      }
+    }
     const cmd = new Staffer(RECOMMENDED_JOBS).step(s, 0);
     if (cmd && idle > 0) return { text: `派工 ${idle}`, progress: null, act: { kind: 'staff' }, blocked: '', focus: null };
     if (!cmd && idle > 0 && anySeatCommand(s)) return { text: `补岗 ${idle}`, progress: null, act: { kind: 'staffAny' }, blocked: '', focus: null };
@@ -95,8 +113,21 @@ export const STEWARD_STAGE: Stage = {
         return { text: '盖兵营', progress: null, act: { kind: 'build', b: 'barracks', side }, blocked: '', focus: { kind: 'plot', side } };
       }
       // 兵歇够了、伤养好了，手里兵器也够对面的人数，就摆一场远征——打不打仍是玩家点"照做"。
-      // 仗是长线的主轴，排在营建与委托前面；带伤时不劝出征：那不是建议，是送死
+      // 带伤时不劝出征：那不是建议，是送死
       if (v.injured === 0) {
+        // 先看地图：弱城不等人——守军会随世界日长、强邻会先下手，能打就先把城拿到手；
+        // 兵不够打城时再回匪患复起那边刷缴获（匪患没有时限，城会易手）
+        const wv = worldView(s);
+        const target = wv.cities
+          .filter(c => !c.player && c.canGo)
+          .sort((a, b) => a.garrison - b.garrison)[0];
+        if (target) {
+          const need = Math.ceil(target.garrison * (target.level >= 2 ? 1.5 : 1.2));
+          const hard = target.level >= 2;
+          if (v.armed >= need && (!hard || v.shielded >= Math.ceil(need * 0.4))) {
+            return { text: `攻${target.name}`, progress: null, act: { kind: 'worldAssault', city: target.id }, blocked: '', focus: { kind: 'tab', id: 'map' } };
+          }
+        }
         const site = v.sites.find(x => {
           if (!x.open || x.cleared) return false;
           const hard = x.form === 'fortress' || x.form === 'town';

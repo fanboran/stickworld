@@ -12,6 +12,7 @@ import { bus } from '../state/events';
 import { liveOrgs, resOf } from '../org/base';
 import { startStock } from '../state/newGame';
 import { SITES } from '../sim/army';
+import { ownedCities } from '../sim/world';
 
 export interface Milestone {
   id: string;
@@ -114,6 +115,32 @@ export const MILESTONES: readonly Milestone[] = [
   {
     id: 'wave_10', title: '十平复起', blurb: '十轮匪患压下去，城外的路真正通了', how: '复起没有尽头，能打多远看军队养得多大',
     done: s => (s.army.round ?? 0) >= 11, progress: s => Math.min(1, Math.max(0, (s.army.round ?? 0) - 1) / 10),
+  },
+  // 平原八城邦：地图上的世界自己会长、会互相吞并；能占下多少看军队与时机
+  {
+    id: 'first_city', title: '城主', blurb: '平原上第一座城邦挂上了你的旗', how: '地图页挑一座守军少的城，带常备军出征',
+    done: s => ownedCities(s).length >= 1, progress: s => Math.min(1, ownedCities(s).length),
+  },
+  {
+    id: 'cities_4', title: '半壁平原', blurb: '平原八城邦已有一半在你名下', how: '守军随城邦成长，兵营、训练与兵装都要跟上',
+    done: s => ownedCities(s).length >= 4, progress: s => Math.min(1, ownedCities(s).length / 4),
+  },
+  {
+    id: 'plain_all', title: '平原之王', blurb: '八城皆归，平原只剩一个声音', how: '把地图上剩下的城一座座打下来——挑弱邻先动手',
+    done: s => ownedCities(s).length >= 8, progress: s => Math.min(1, ownedCities(s).length / 8),
+  },
+  // 一片全占之后残部退守下一片：版图无尽，图章墙跟着疆土长
+  {
+    id: 'region_3', title: '三片疆土', blurb: '平原、山地、河谷，三片八城都挂上了你的旗', how: '每片八城全占，残部就会退守下一片——兵与粮要跟得上',
+    done: s => (s.world.region ?? 0) >= 3, progress: s => Math.min(1, (s.world.region ?? 0) / 3),
+  },
+  {
+    id: 'region_6', title: '六片疆土', blurb: '远地也传你的号令', how: '版图越往后守军底子越厚：扩军、训练、兵装缺一不可',
+    done: s => (s.world.region ?? 0) >= 6, progress: s => Math.min(1, (s.world.region ?? 0) / 6),
+  },
+  {
+    id: 'region_10', title: '十片疆土', blurb: '十片版图，纳贡的车队排成了线', how: '把攻城、纳贡、扩军滚成常例，地图就没有尽头',
+    done: s => (s.world.region ?? 0) >= 10, progress: s => Math.min(1, (s.world.region ?? 0) / 10),
   },
   { id: 'first_contract', title: '头一笔买卖', blurb: '交付了第一张商会委托', how: '在总览页接一张单，凑齐货再点交货', done: s => (s.market?.done ?? 0) >= 1 },
   { id: 'contracts_10', title: '商路通了', blurb: '交付十张商会委托', how: '总览页的委托板一直有单来——接单、交货', done: s => (s.market?.done ?? 0) >= 10, progress: s => (s.market?.done ?? 0) / 10 },

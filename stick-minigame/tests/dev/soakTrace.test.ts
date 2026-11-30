@@ -3,7 +3,7 @@
    可设 SOAK_HOURS、SOAK_SEED。 */
 
 import { describe, it } from 'vitest';
-import { advise, advisorSpare, applyAct, armyView, decidePetition, idlePeople, newGame, tips, advance } from '@/core';
+import { advise, advisorSpare, applyAct, armyView, decidePetition, idlePeople, newGame, tips, advance, worldView } from '@/core';
 
 const HOURS = Number(process.env.SOAK_HOURS ?? 10000);
 const SEED = Number(process.env.SOAK_SEED ?? 7);
@@ -36,6 +36,7 @@ describe('长跑切片', () => {
         ` 组织 ${String(s.orgOrder.length - 1).padStart(3)} 房 ${String(built).padStart(3)} 装 ${String(fitted).padStart(3)} 扩岗 ${Object.values(s.orgs).reduce((n, o) => n + (o.capLv ?? 0), 0)}` +
         ` 仓 log ${Math.floor(s.res.log ?? 0)} lum ${Math.floor(s.res.lumber ?? 0)} plank ${Math.floor(s.res.plank ?? 0)} beam ${Math.floor(s.res.beam ?? 0)} ore ${Math.floor(s.res.iron_ore ?? 0)} ingot ${Math.floor(s.res.ingot ?? 0)} nail ${Math.floor(s.res.nail ?? 0)} crop ${Math.floor(s.res.crop ?? 0)}` +
         ` 队头 ${headTxt} 委托 ${s.market?.done ?? 0} 议事 ${s.court?.decided ?? 0} 胜 ${s.army.wins ?? 0}（${av.total} 人/${av.armed} 械）` +
+        ` 城 ${worldView(s).empire}（${s.world.region ?? 0}片定）` +
         ` 下一步 ${st?.id ?? '-'}「${st?.text ?? ''}」${st?.act ? `act=${st.act.kind}` : ''}${st?.blocked ? ` 卡:${st.blocked}` : ''}`,
       );
     }

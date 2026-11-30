@@ -46,6 +46,7 @@ const OK_TEXT: Record<Act['kind'], string> = {
   armyMuster: '已编班',
   armyEquip: '已配装',
   armyTrial: '已出征',
+  worldAssault: '已出征',
   orgUpgrade: '已扩编',
   orgExpand: '已扩岗',
   marketTake: '已接单',

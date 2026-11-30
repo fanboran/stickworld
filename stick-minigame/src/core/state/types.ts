@@ -231,8 +231,35 @@ export interface CourtState {
   ignored: number;
 }
 
+/** 平原上的一座城邦：人口/财富/守军都按世界日账面推进（离屏城不做建筑级细算） */
+export interface CityState {
+  id: string;
+  name: string;
+  /** 第几片版图（0＝平原） */
+  region: number;
+  /** 示意图坐标 0~1（左→右、上→下）；玩家城在正中 */
+  x: number;
+  y: number;
+  /** 归属：player 或一个政权 id */
+  owner: string;
+  /** 账面人口（可带小数，界面与纳贡取整） */
+  pop: number;
+  /** 人口容量头寸：近满就向空城迁人 */
+  cap: number;
+  wealth: number;
+  /** 守军人数（长枪兵为底，城越大装备越好） */
+  garrison: number;
+  /** 规模档 1 村 / 2 镇 / 3 城：决定守军装备与攻取后的缴获 */
+  level: number;
+}
+
 /** 世界层（势力版图/节点/远征）自由结构——由 world 模块自己解释 */
 export interface WorldState {
+  cities?: CityState[];
+  /** 世界日：每 24 游戏时结算一次成长/迁移/纳贡 */
+  day?: number;
+  /** 当前版图号：这一片全归玩家后，残部退守下一片 */
+  region?: number;
   [k: string]: unknown;
 }
 
@@ -304,7 +331,7 @@ export interface GameState {
   intake: Partial<Record<ItemId, boolean>>;
   /** 军械损耗累计（手推车/铁剑） */
   wear: { cart: number; sword: number };
-  timers: { hr: number; pop: number; satHint: number; auto: number };
+  timers: { hr: number; pop: number; satHint: number; auto: number; world: number };
   upgraded: boolean;
   feed: FeedItem[];
   army: ArmyState;

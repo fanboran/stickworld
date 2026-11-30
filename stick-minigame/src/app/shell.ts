@@ -3,11 +3,12 @@
    把指针事件分家（界面上有控件就归界面，否则当作场景手势）；实现界面回调用的桥（照做、聚焦、切页签、关抽屉、提示）。
    它不认识画布怎么建：场景与界面由各自的适配器创建后作为"端口"交进来；rAF 与 DOM 监听可以注入，测试里无头跑。 */
 
-import { armyView, dispatch, personById, runTrial, tabUnlocked, type Act, type Command, type Focus, type HandOut, type Result, type TabId } from '../core';
+import { assaultCity, armyView, dispatch, personById, runTrial, tabUnlocked, worldView, type Act, type Command, type Focus, type HandOut, type Result, type TabId } from '../core';
 import type { Platform } from '../platform/types';
 import { buildCrew, buildHud, buildMenu, buildingSheet, orgCards, personnelRows, warehouseRows } from '../view/hud';
 import { buildTownView } from '../view/townView';
 import { Game } from './game';
+import { DONE_TEXT, TAB_NAME, TAB_SLOT } from './copy';
 import { Gestures, type GestureSink } from './gestures';
 import type { Frames, ScenePort, SheetModel, UiPort } from './ports';
 import type { TownView } from '../view/contracts';
@@ -28,6 +29,8 @@ export interface Bridge {
   help(): HandOut & { key: string; vol: number };
   /** 出征一处据点（缺省表头那处）：无头打完，打开战报；没打成弹原因 */
   armyTrial(site?: string): Result;
+  /** 攻取一座城邦：无头打完，打开战报；没打成弹原因 */
+  worldAssault(city: string): Result;
   /** 打开建造菜单（不动镜头） */
   buildMenu(): void;
   /** 删档重开 */
@@ -46,27 +49,6 @@ export interface EventSurface {
   addEventListener(type: string, fn: (e: never) => void, opts?: AddEventListenerOptions | boolean): void;
   removeEventListener(type: string, fn: (e: never) => void, opts?: EventListenerOptions | boolean): void;
 }
-
-/** 指令办成后的反馈文案（补员这类带人名的由调用方另弹） */
-const DONE_TEXT: Partial<Record<Command['type'], string>> = {
-  'build.queue': '已排进施工队列',
-  'build.cancel': '施工单已撤',
-  'build.dismantle': '已拆除，料回了一部分',
-  'slot.pull': '已撤下',
-  'person.pull': '已撤下',
-  'train.set': '训练目标已定',
-  'org.auto': '托管已切换',
-  'army.muster': '编进常备军了',
-  'army.equip': '从仓库配了装',
-  'army.release': '兵已复员回城',
-};
-
-/** 页签中文名（锁定提示用） */
-const TAB_NAME: Record<TabId, string> = { town: '城镇', org: '组织', personnel: '人员', warehouse: '仓库', army: '军备', map: '地图', overview: '总览' };
-/** 页面的信息有主人：这页归市政厅哪个槽管——空岗时把玩家带到市政厅去派人 */
-const TAB_SLOT: Partial<Record<TabId, string>> = {
-  org: 'admin', personnel: 'admin', warehouse: 'transport', army: 'military', map: 'military', overview: 'intel',
-};
 
 export class Shell {
   sheet: SheetModel | null;
@@ -101,8 +83,10 @@ export class Shell {
       },
       tab: id => this.openTab(id),
       closeSheet: () => {
-        // 战报关了回军备页：玩家刚打完，下一眼该看编制与下一仗
-        this.sheet = this.sheet?.kind === 'battle' ? { kind: 'army', sheet: armyView(this.parts.game.s) } : null;
+        // 战报关了回打之前那一页：军备来的回编制，地图来的回城邦
+        if (this.sheet?.kind !== 'battle') this.sheet = null;
+        else if (this.sheet.from === 'map') this.sheet = { kind: 'map', world: worldView(this.parts.game.s) };
+        else this.sheet = { kind: 'army', sheet: armyView(this.parts.game.s) };
       },
       toast: (text, cls) => this.parts.game.toast(text, cls),
       boost: () => this.parts.game.watchBoost(),
@@ -125,7 +109,15 @@ export class Shell {
       armyTrial: (site?: string) => {
         const r = runTrial(this.parts.game.s, site);
         if (r.ok && r.report) {
-          this.sheet = { kind: 'battle', report: r.report };
+          this.sheet = { kind: 'battle', report: r.report, from: 'army' };
+          this.parts.platform.vibrate(r.report.won ? 40 : 20);
+        } else if (!r.ok) this.parts.game.toast(r.why, 'bad');
+        return r;
+      },
+      worldAssault: (city: string) => {
+        const r = assaultCity(this.parts.game.s, city);
+        if (r.ok && r.report) {
+          this.sheet = { kind: 'battle', report: r.report, from: 'map' };
           this.parts.platform.vibrate(r.report.won ? 40 : 20);
         } else if (!r.ok) this.parts.game.toast(r.why, 'bad');
         return r;
@@ -246,6 +238,8 @@ export class Shell {
       this.sheet = { kind: 'personnel', rows: personnelRows(s) };
     } else if (cur.kind === 'army') {
       this.sheet = { kind: 'army', sheet: armyView(s) };
+    } else if (cur.kind === 'map') {
+      this.sheet = { kind: 'map', world: worldView(s) };
     }
   }
 
@@ -273,6 +267,7 @@ export class Shell {
     else if (id === 'personnel') this.sheet = { kind: 'personnel', rows: personnelRows(s) };
     else if (id === 'warehouse') this.sheet = { kind: 'warehouse', rows: warehouseRows(s) };
     else if (id === 'army') this.sheet = { kind: 'army', sheet: armyView(s) };
+    else if (id === 'map') this.sheet = { kind: 'map', world: worldView(s) };
     else if (id === 'overview') this.sheet = { kind: 'overview' };
     else this.sheet = { kind: 'placeholder', title: TAB_NAME[id], text: '这一页还在施工队手里，下一版见。' };
   }

@@ -34,6 +34,7 @@ export type Command =
   | { type: 'army.equip' }
   | { type: 'army.release' }
   | { type: 'army.trial'; site?: string }
+  | { type: 'world.assault'; city: string }
   | { type: 'market.take'; id: number }
   | { type: 'market.drop'; id: number }
   | { type: 'market.deliver'; id: number }

@@ -11,8 +11,9 @@ import { runBattle } from '../battle';
 import { type ArmyLast, type GameState, type Org, type Person } from '../state/types';
 import { fail, ok, type Result } from '../util/result';
 import { orgsOfTpl } from '../org/base';
-import { idlePeople, removePerson } from '../org/people';
+import { idlePeople } from '../org/people';
 import { createOrgAt, putPerson, removeMember, report } from '../org/ops';
+import { applyOutcomes } from './outcomes';
 import { SITES, defenders, siteOf, waveSite } from './sites';
 
 export { SITES, siteOf, waveSite } from './sites';
@@ -307,8 +308,8 @@ const fighter = (p: Person): FighterSpec => ({
   hpRatio: p.injured > 0 ? 0.7 : 1,
 });
 
-/** 把城里的人编成一方的编队；缺班长时第一个兵顶上 */
-function sideOf(s: GameState): { side: BattleSpec['attacker']; names: Map<number, Person> } | null {
+/** 把城里的人编成一方的编队；缺班长时第一个兵顶上。城邦攻取等世界层战事也走这里 */
+export function armySide(s: GameState): { side: BattleSpec['attacker']; names: Map<number, Person> } | null {
   const army = armyOf(s);
   const names = new Map<number, Person>();
   const squads: SquadSpec[] = [];
@@ -339,7 +340,7 @@ export function runTrial(s: GameState, siteId?: string): TrialOutcome {
   if (wc.length < base.unlock) return fail(`先清剿前 ${base.unlock} 处据点`);
   const rest = (s.army.readyAt ?? 0) - s.hours;
   if (rest > 0.5) return fail(`队伍在休整——还要约 ${Math.ceil(rest)} 时`);
-  const ours = sideOf(s);
+  const ours = armySide(s);
   if (!ours) return fail('没有能上阵的兵——先编班');
   const site = waveSite(base, round);
   const seed = (Math.floor(s.hours * 131) + s.seed * 17 + base.id.length * 733 + round * 9973) | 0;
@@ -371,19 +372,7 @@ export function runTrial(s: GameState, siteId?: string): TrialOutcome {
     }
   }
   // 回账：阵亡的从城里删掉；活下来的带伤，打没的盾/甲跟着掉
-  for (const o of result.outcomes) {
-    if (o.side !== 0 || o.pid <= 0) continue;
-    const p = s.people[o.pid];
-    if (!p) continue;
-    if (o.outcome === 'dead') {
-      removePerson(s, o.pid, 'died');
-      continue;
-    }
-    if (!o.shield) p.gear.shield = false;
-    if (!o.armor) p.gear.armor = null;
-    if (p.gear.weapon === 'bow') p.gear.ammo = o.ammo;
-    if (o.outcome === 'departed' || o.hp < o.hpMax * 0.55) p.injured = Math.max(p.injured, 18 + Math.round((1 - o.hp / Math.max(1, o.hpMax)) * 36));
-  }
+  applyOutcomes(s, result);
   const mine = result.outcomes.filter(o => o.side === 0).map(o => ({ name: o.name, outcome: o.outcome, kills: o.kills }));
   const theirs = result.outcomes.filter(o => o.side === 1).map(o => ({ name: o.name, outcome: o.outcome, kills: o.kills }));
   const notes = result.log.filter(e => e.kind !== 'start' && e.kind !== 'order').slice(-6).map(e => e.text);

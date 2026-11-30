@@ -7,6 +7,7 @@ import { ORGS, ORG_TPL_IDS } from '../catalog/orgs';
 import { orgPanelsOf } from '../catalog/panels';
 import { ATTR_KEYS, DEFAULT_KNOBS, type GameState, type Knobs } from './types';
 import { reindexPeople } from '../org/people';
+import { ensureWorld } from '../sim/world';
 
 export const SAVE_VERSION = 1;
 
@@ -68,7 +69,7 @@ export function alignToCatalog(s: GameState): void {
   s.wear.cart = typeof s.wear.cart === 'number' ? s.wear.cart : 0;
   s.wear.sword = typeof s.wear.sword === 'number' ? s.wear.sword : 0;
   if (!isObj(raw.timers)) raw.timers = {};
-  for (const key of ['hr', 'pop', 'satHint', 'auto'] as const) {
+  for (const key of ['hr', 'pop', 'satHint', 'auto', 'world'] as const) {
     if (typeof s.timers[key] !== 'number' || !Number.isFinite(s.timers[key])) s.timers[key] = 0;
   }
   s.upgraded = s.upgraded === true;
@@ -108,6 +109,8 @@ export function alignToCatalog(s: GameState): void {
     }
   }
   if (!isObj(raw.world)) s.world = {};
+  // 世界层：旧档没有城邦，按 seed 复原平原八城邦（确定性生成，接得上）
+  ensureWorld(s);
   if (!isObj(raw.meta)) s.meta = { stats: {}, stamps: {}, tutorial: { step: 0, done: false } };
   if (!isObj(s.meta.stats as unknown)) s.meta.stats = {};
   if (!isObj(s.meta.stamps as unknown)) s.meta.stamps = {};

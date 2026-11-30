@@ -16,6 +16,7 @@ import { runAutonomy } from './autonomy';
 import { runResearch, runTraining } from './learning';
 import { runMarket } from './market';
 import { runCourt } from './court';
+import { runWorld } from './world';
 
 /** 一拍的时长（时） */
 export const TICK_H = 0.1;
@@ -39,6 +40,7 @@ export function tick(s: GameState, dt: number): TickCtx {
   runAutonomy(ctx);
   runTraining(ctx);
   runResearch(ctx);
+  runWorld(ctx);
   commitRates(ctx);
   return ctx;
 }

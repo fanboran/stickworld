@@ -43,6 +43,10 @@ export { BOARD, TAKEN_MAX, marketView, runMarket, takeOffer, dropOffer, deliverO
 export type { MarketView, MarketRow } from './sim/market';
 export { PENDING_MAX, PETITION_GAP, PETITION_LIFE, FIRST_AT, PETITIONS, runCourt, decidePetition, courtView } from './sim/court';
 export type { CourtView, CourtCard, CourtChoiceView } from './sim/court';
+export {
+  PLAYER, WORLD_DAY, FACTIONS, ensureWorld, cityById, ownedCities, cityDefenders, worldDay, runWorld, worldView, assaultCity,
+} from './sim/world';
+export type { CityView, WorldView } from './sim/world';
 export { buildBlocked, planShell, planFloor, planInterior, planTotal, BUILDABLE } from './sim/plan';
 export { lendHand, handStatus, activePhases, HELP_SHARE, HELP_CAP } from './sim/construct';
 export type { HandStatus, HandOut } from './sim/construct';

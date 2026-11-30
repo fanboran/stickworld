@@ -9,6 +9,7 @@ import { policyCmd } from './policy';
 import { armyCmd } from './army';
 import { marketCmd } from './market';
 import { courtCmd } from './court';
+import { worldCmd } from './world';
 
 export function dispatch(s: GameState, cmd: Command): Result {
   switch (cmd.type) {
@@ -44,6 +45,8 @@ export function dispatch(s: GameState, cmd: Command): Result {
       return marketCmd(s, cmd);
     case 'court.choose':
       return courtCmd(s, cmd);
+    case 'world.assault':
+      return worldCmd(s, cmd);
     default:
       return fail(`未知指令：${String((cmd as Command).type)}`);
   }

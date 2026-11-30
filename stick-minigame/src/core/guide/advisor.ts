@@ -41,6 +41,7 @@ export type Act =
   | { kind: 'armyMuster' }
   | { kind: 'armyEquip' }
   | { kind: 'armyTrial'; site?: string }
+  | { kind: 'worldAssault'; city: string }
   | { kind: 'orgUpgrade'; org: number }
   | { kind: 'orgExpand'; org: number }
   | { kind: 'marketTake'; id: number }
@@ -56,8 +57,8 @@ export type Focus =
   | { kind: 'hall' }
   /** 开建造菜单；给了 b 就把那张卡排到第一张（扩产） */
   | { kind: 'build'; b?: BuildingId }
-  /** 直接切到管理页（委托备货看总览、查库存看仓库） */
-  | { kind: 'tab'; id: 'overview' | 'warehouse' };
+  /** 直接切到管理页（委托备货看总览、查库存看仓库、攻城看地图） */
+  | { kind: 'tab'; id: 'overview' | 'warehouse' | 'map' };
 
 export interface Step {
   id: string;

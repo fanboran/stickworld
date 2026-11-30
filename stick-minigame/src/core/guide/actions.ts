@@ -6,6 +6,7 @@ import type { GameState } from '../state/types';
 import { dispatch } from '../api/dispatch';
 import { fail, ok, type Result } from '../util/result';
 import { equipArmy, muster, runTrial } from '../sim/army';
+import { assaultCity } from '../sim/world';
 import { deliverOffer, takeOffer } from '../sim/market';
 import type { Act } from './advisor';
 import { orgLink } from './links';
@@ -51,6 +52,8 @@ export function applyAct(s: GameState, act: Act, spare = 0): Result {
       return equipArmy(s);
     case 'armyTrial':
       return runTrial(s, act.site);
+    case 'worldAssault':
+      return assaultCity(s, act.city);
     case 'orgUpgrade':
       return dispatch(s, { type: 'org.upgrade', org: act.org });
     case 'orgExpand':

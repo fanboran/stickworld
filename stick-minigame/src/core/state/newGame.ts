@@ -42,7 +42,7 @@ export function newGame(seed: number): GameState {
     orgTasks: [],
     intake: { log: false, iron_ore: false, crop: false },
     wear: { cart: 0, sword: 0 },
-    timers: { hr: 0, pop: 0, satHint: 0, auto: 0 },
+    timers: { hr: 0, pop: 0, satHint: 0, auto: 0, world: 0 },
     upgraded: false,
     feed: [],
     army: { mobilized: [], wins: 0, cleared: [], round: 0, waveCleared: [], last: null, readyAt: 0 },

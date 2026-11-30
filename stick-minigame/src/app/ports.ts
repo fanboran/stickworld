@@ -4,6 +4,7 @@
 import type { BuildingId } from '../core/catalog/buildings';
 import type { BuildCard, BuildCrew, BuildingSheet, HudModel, OfflineReport, OrgCard, PersonRow, TownView, WarehouseRow } from '../view/contracts';
 import type { ArmyView } from '../core/sim/army';
+import type { WorldView } from '../core/sim/world';
 import type { ArmyLast } from '../core/state/types';
 
 /** 城镇场景：只收数据与镜头指令，自己不监听指针 */
@@ -40,10 +41,12 @@ export type SheetModel =
   | { kind: 'warehouse'; rows: WarehouseRow[] }
   | { kind: 'personnel'; rows: PersonRow[] }
   | { kind: 'army'; sheet: ArmyView }
+  /** 地图整页：平原城邦示意图、情报与出征 */
+  | { kind: 'map'; world: WorldView }
   /** 总览整页：委托板、图章与呈报（内容全在 HudModel 里） */
   | { kind: 'overview' }
-  /** 刚打完的一仗：战报压在所有东西上面 */
-  | { kind: 'battle'; report: ArmyLast }
+  /** 刚打完的一仗：战报压在所有东西上面。from＝关掉后回哪一页 */
+  | { kind: 'battle'; report: ArmyLast; from?: 'army' | 'map' }
   | { kind: 'placeholder'; title: string; text: string }
   | { kind: 'offline'; report: OfflineReport };
 

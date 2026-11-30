@@ -135,11 +135,12 @@ static func slot_who(api, org_data: Dictionary, slot_name: String) -> String:
 
 # ───────────────────────── 门控 ─────────────────────────
 
-## 单条门控的判定结果 {staffed, where, who, has_slot}。
-## where = 缺的那个槽（「聚落『运输』槽」）；全树无此槽时 has_slot=false。
+## 单条门控的判定结果 {staffed, where, who, has_slot, inst}。
+## where = 缺的那个槽（「聚落『运输』槽」）；全树无此槽时 has_slot=false；
+## inst = 该槽入驻机构名（空 = 槽内没有机构），空编锁因用。
 static func gate_summary(api, gate: String) -> Dictionary:
 	if gate.is_empty():
-		return {"staffed": true, "where": "", "who": "", "has_slot": true}
+		return {"staffed": true, "where": "", "who": "", "has_slot": true, "inst": ""}
 	var parts := gate.split(":")
 	var fn := parts[1] if parts.size() > 1 else ""
 	if parts[0] == "root":
@@ -150,9 +151,11 @@ static func gate_summary(api, gate: String) -> Dictionary:
 			"where": "%s「%s」槽" % [String(root.get("name", "聚落")), fn],
 			"who": slot_who(api, root, fn) if has_slot else "",
 			"has_slot": has_slot,
+			"inst": _slot_inst_name(api, root, fn) if has_slot else "",
 		}
 	var where := ""
 	var who := ""
+	var inst_name := ""
 	for oid_v in api.get_order():
 		var o: Dictionary = api.get_org(String(oid_v))
 		if o.is_empty() or not (o.get("slots", {}) as Dictionary).has(fn):
@@ -160,25 +163,61 @@ static func gate_summary(api, gate: String) -> Dictionary:
 		if where.is_empty():
 			where = "%s「%s」槽" % [String(o.get("name", "")), fn]
 			who = slot_who(api, o, fn)
+			inst_name = _slot_inst_name(api, o, fn)
 		if slot_staffed(api, o, fn):
-			return {"staffed": true, "where": where, "who": slot_who(api, o, fn), "has_slot": true}
-	return {"staffed": false, "where": where, "who": who, "has_slot": not where.is_empty()}
+			return {"staffed": true, "where": where, "who": slot_who(api, o, fn), "has_slot": true,
+				"inst": _slot_inst_name(api, o, fn)}
+	return {"staffed": false, "where": where, "who": who, "has_slot": not where.is_empty(), "inst": inst_name}
 
 
-## 页签状态 {id, unlocked, reason, who}；reason = 锁页示因（空 = 已解锁）。
+## 槽的入驻机构名（空 = 没有入驻机构）：空编锁因写「<机构名>空编」。
+static func _slot_inst_name(api, org_data: Dictionary, slot_name: String) -> String:
+	var slot: Dictionary = (org_data.get("slots", {}) as Dictionary).get(slot_name, {})
+	var inst := String(slot.get("institution", ""))
+	if inst.is_empty():
+		return ""
+	var child: Dictionary = api.get_org(inst)
+	return String(child.get("name", inst)) if not child.is_empty() else inst
+
+
+## 锁页去处：第一个带该槽的组织 → {org, slot}；全树无此槽退根组织「生产」槽
+## （筹建生产局＝补上这些槽的路）。gate 为空（组织页常开）返回空。
+static func slot_dest(api, gate: String) -> Dictionary:
+	if gate.is_empty():
+		return {}
+	var parts := String(gate).split(":")
+	var slot_name := parts[1] if parts.size() > 1 else ""
+	for oid_v in api.get_order():
+		var o: Dictionary = api.get_org(String(oid_v))
+		if (o.get("slots", {}) as Dictionary).has(slot_name):
+			return {"org": String(oid_v), "slot": slot_name}
+	return {"org": ROOT_ORG_ID, "slot": "生产"}
+
+
+## 页签状态 {id, unlocked, reason, why, who, where, dest}。
+## reason = 锁页状态词（空 = 已解锁）；why = 原整句（只进悬停）；dest = 锁页去处 {org, slot}。
 static func tab_state(api, tab_id: String) -> Dictionary:
 	var tab := tab_def(tab_id)
-	var g := gate_summary(api, String(tab.get("gate", "")))
+	var gate := String(tab.get("gate", ""))
+	var g := gate_summary(api, gate)
+	var slot_name := ""
+	var gate_parts := gate.split(":")
+	if gate_parts.size() > 1:
+		slot_name = gate_parts[1]
 	var reason := ""
+	var why := ""
 	if not bool(g["staffed"]):
 		if not bool(g["has_slot"]):
-			reason = "尚无「%s」槽——%s" % [String(tab.get("gate", ":")).split(":")[1], String(tab.get("hint", ""))]
-		elif String(g["who"]).begins_with("机构："):
-			reason = "%s的入驻机构空编，不算在岗" % String(g["where"])
+			reason = "无「%s」槽" % slot_name
+			why = "尚无「%s」槽——%s" % [slot_name, String(tab.get("hint", ""))]
+		elif not String(g.get("inst", "")).is_empty():
+			reason = "%s空编" % String(g["inst"])
+			why = "%s的入驻机构空编，不算在岗" % String(g["where"])
 		else:
-			reason = "%s无人在编" % String(g["where"])
-	return {"id": tab_id, "unlocked": bool(g["staffed"]), "reason": reason,
-		"who": String(g["who"]), "where": String(g["where"])}
+			reason = "「%s」槽无人在编" % slot_name
+			why = "%s无人在编" % String(g["where"])
+	return {"id": tab_id, "unlocked": bool(g["staffed"]), "reason": reason, "why": why,
+		"who": String(g["who"]), "where": String(g["where"]), "dest": slot_dest(api, gate)}
 
 
 static func all_tab_states(api) -> Array:

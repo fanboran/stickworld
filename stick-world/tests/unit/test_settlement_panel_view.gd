@@ -73,8 +73,8 @@ func _test_gate_locked() -> void:
 		_runner.assert_false(bool(s["unlocked"]), "%s 开局应锁" % tab_id)
 		_runner.assert_true(String(s["reason"]).contains("槽"), "%s 锁页要点名槽位" % tab_id)
 	_runner.assert_true(bool(Gate.tab_state(api, "org")["unlocked"]), "组织页常开")
-	_runner.assert_true(String(Gate.tab_state(api, "haul")["reason"]).contains("「运输」槽"), "运输页点名运输槽")
-	_runner.assert_true(String(Gate.tab_state(api, "build")["reason"]).contains("尚无「建造」槽"), "建造页：开局无建造槽要指路")
+	_runner.assert_true(String(Gate.tab_state(api, "haul")["reason"]) == "「运输」槽无人在编", "运输页点名运输槽无人在编")
+	_runner.assert_true(String(Gate.tab_state(api, "build")["reason"]) == "无「建造」槽", "建造页：开局无建造槽要指路")
 	_runner.assert_equal((Gate.all_tab_states(api) as Array).size(), Gate.TABS.size(), "每页签一条状态")
 
 
@@ -367,8 +367,8 @@ func _test_tab_strip() -> void:
 	strip._gui_input(press)
 	_runner.assert_equal(locked_seen.size(), 1, "点锁页发 locked_pressed")
 	_runner.assert_true(selected_seen.is_empty(), "锁页点不出切页")
-	_runner.assert_true(String(strip._get_tooltip(press.position)).contains("未解锁"), "悬停示因")
-	_runner.assert_true(String(strip._get_tooltip(press.position)).contains("生产"), "示因点名缺哪个槽")
+	_runner.assert_true(String(strip._get_tooltip(press.position)).contains("「生产」槽无人在编"), "悬停示因出状态词")
+	_runner.assert_true(String(strip._get_tooltip(press.position)).contains("去组织页「生产」槽"), "悬停给去任命的去处")
 	# 放人 → 生产页解锁：解锁度从 0 起步，逐帧收敛到 1；解锁沿起一次扫光
 	api.put_best("o001", "生产")
 	strip.set_states(Gate.all_tab_states(api))

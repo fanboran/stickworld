@@ -39,6 +39,7 @@ const SketchFonts := preload("res://modules/ui_global/scripts/sketch/sketch_font
 const SketchPane := preload("res://modules/ui_global/scripts/sketch/sketch_panel.gd")
 const SketchBtn := preload("res://modules/ui_global/scripts/sketch/sketch_button.gd")
 const PanelScript := preload("res://modules/economy/ui/settlement_panel.gd")
+const TabStrip := preload("res://modules/economy/ui/settlement_tab_strip.gd")
 const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
 const Draw := preload("res://modules/economy/ui/settlement_draw.gd")
 const Model := preload("res://modules/economy/ui/settlement_model.gd")
@@ -108,6 +109,8 @@ func _ready() -> void:
 	_runner.add_test("建造页行为: 停摆楼的详情在题下写整句停摆原因", _test_stall_line, true)
 	_runner.add_test("建造页行为: 下一步清单——办得动的给「建」，办不动的整行置灰并写明缺什么", _test_next_rows, true)
 	_runner.add_test("空态注脚: 状态词按表 / 常驻行不出整句 / 去向钮文字随去处", _test_empty_notes)
+	_runner.add_test("锁页文案: 状态词 / 原句进悬停 / 去处 / 遮罩三件 / 页签两行 / 行内提示不出整句",
+			_test_lock_texts, true)
 	await _runner.run_async()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
@@ -285,6 +288,82 @@ func _test_empty_notes() -> void:
 	_runner.assert_true(b_go != null and not b_go.visible, "落点为空时不出去向钮")
 	_runner.assert_true(b_state != null and b_state.text == "空" and b_state.tooltip_text.contains("伐木小屋"),
 			"落点为空时状态词照出、整句改挂它的悬停")
+
+
+## 锁页文案（三处同一口径）：状态词上界面、原整句进悬停、去处给「去任命」。
+## 三种情形逐一：有槽无人在编 / 全树无槽 / 入驻机构空编；再验页签悬停两行、
+## 遮罩三件（Title=页名 · Reason=状态词 · Go=去任命）、行内提示只出状态词。
+func _test_lock_texts() -> void:
+	var api: Node = _runner.track_node(ApiScript.new())
+	add_child(api)
+	api.setup(20261124)
+	# ① 有槽无人在编：状态词只点名槽，组织名留在原整句（why）
+	var prod: Dictionary = Gate.tab_state(api, "prod")
+	_runner.assert_equal(String(prod["reason"]), "「生产」槽无人在编", "有槽无人：状态词点名槽")
+	_runner.assert_true(String(prod["why"]).contains("聚落「生产」槽无人在编"), "原整句（含组织名）进 why")
+	_runner.assert_equal(prod["dest"], {"org": "o001", "slot": "生产"}, "dest = 第一个带该槽的组织")
+	# ② 全树无槽：状态词点明缺哪个槽，去处退根组织生产槽（筹建生产局补槽）
+	var build: Dictionary = Gate.tab_state(api, "build")
+	_runner.assert_equal(String(build["reason"]), "无「建造」槽", "无槽：状态词点明缺哪个槽")
+	_runner.assert_true(String(build["why"]).contains("尚无「建造」槽"), "原整句（含 TABS.hint）进 why")
+	_runner.assert_equal(build["dest"], {"org": "o001", "slot": "生产"}, "无槽退根组织生产槽")
+	_runner.assert_equal(Gate.slot_dest(api, ""), {}, "常开页没有锁页去处")
+	# ③ 入驻机构空编：状态词用机构名（「生产局空编」），不再写整句
+	api.put_best("o001", "生产")
+	api.start_org_task("o001", "生产", "production_bureau")
+	api.advance(3.1)
+	api.pull_persons("o002", "采集")
+	var empty: Dictionary = Gate.tab_state(api, "prod")
+	_runner.assert_equal(String(empty["reason"]), "生产局空编", "机构空编：状态词用机构名")
+	_runner.assert_true(String(empty["why"]).contains("入驻机构空编"), "原整句进 why")
+	_runner.assert_false(bool(empty["unlocked"]), "空编仍锁")
+	# ④ 页签悬停：锁页恰两行（状态词 / 去组织页哪个槽）
+	var strip: Control = TabStrip.new()
+	_runner.track_node(strip)
+	add_child(strip)
+	strip.set_states(Gate.all_tab_states(api))
+	var tip := String(strip._get_tooltip(Vector2(TabStrip.TAB_W * 1.0 + 20.0, 18.0)))
+	_runner.assert_equal(tip, "生产局空编\n去组织页「生产」槽", "锁页悬停两行：状态词 + 去处")
+	# ⑤ 遮罩三件与行内提示：当前页在编撤空 → 盖锁卡；点锁页签 → 状态词提示。
+	# 面板 setup 按 economy_api 组取第一枚（不是 fake 的 meta）：上一步的 api 先退出该组。
+	api.remove_from_group("economy_api")
+	_api = _runner.track_node(ApiScript.new())
+	add_child(_api)
+	_api.setup(20261124)
+	_api.put_best("o001", "生产")
+	var fake: Node = _runner.track_node(Node.new())
+	add_child(fake)
+	fake.set_meta("api", _api)
+	_panel = _runner.track_node(UIKit.full_rect(PanelScript, "SettlementPanel"))
+	add_child(_panel)
+	_panel.theme = StickTheme.create()
+	_panel.setup(fake)
+	_panel.open()
+	_panel.set_tab("prod")
+	await get_tree().process_frame
+	_api.pull_persons("o001", "生产")
+	_panel.request_refresh()
+	var veil := _panel.find_child("Veil", true, false) as Control
+	var veil_title := veil.find_child("Title", true, false) as Label
+	var veil_reason := veil.find_child("Reason", true, false) as Label
+	var veil_go := veil.find_child("Go", true, false) as Button
+	_runner.assert_true(veil.visible, "当前页在编撤空后盖锁页蒙版")
+	_runner.assert_equal(veil_title.text, "生产", "遮罩题 = 页名")
+	_runner.assert_equal(veil_reason.text, "「生产」槽无人在编", "遮罩理由 = 状态词")
+	_runner.assert_equal(veil_go.text, "去任命", "遮罩钮 = 去任命")
+	_runner.assert_true(veil_go.tooltip_text.contains("在编即解锁"), "遮罩钮悬停含「在编即解锁」")
+	_runner.assert_true(veil_go.tooltip_text.contains("无人在编"), "遮罩钮悬停含原整句")
+	_panel.set_tab("prod")
+	var notice := _panel.find_child("Notice", true, false) as Label
+	_runner.assert_equal(notice.text, "「生产」槽无人在编", "点锁页签的行内提示只出状态词")
+	_runner.assert_false(notice.text.contains("——"), "行内提示不出整句（无「——」）")
+	_runner.assert_true(notice.tooltip_text.contains("无人在编"), "原整句进行内提示的悬停")
+	# 点遮罩「去任命」＝切组织页并选中该槽
+	veil_go.pressed.emit()
+	await get_tree().process_frame
+	_runner.assert_equal(_panel.current_tab_id(), "org", "去任命＝切到组织页")
+	_runner.assert_equal(String(_panel.selection.get("org", "")), "o001", "去任命选中根组织")
+	_runner.assert_equal(String(_panel.selection.get("slot", "")), "生产", "去任命选中生产槽")
 
 
 ## 回到某页的干净态（清选中与页面自有状态后切页）

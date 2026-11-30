@@ -103,6 +103,13 @@ export function orgCard(ui: Ui, o: OrgCard, br: Bridge, y: number, w: number, ga
   let cy = y;
   orgHead(ui, o, { x: 0, y: cy, w, h: 54 }, br);
   cy += 54 + 2;
+  // 吞吐一行：这台机器每时吃什么、出什么、卡在哪。没有采制岗的组织不铺这一行
+  if (o.flow && (o.flow.input || o.flow.output || o.flow.bind)) {
+    const text = o.flow.input || o.flow.output ? `进 ${o.flow.input || '—'} → 出 ${o.flow.output || '—'}` : '';
+    if (text) drawText(ui.ctx, text, 14, cy + 17, { size: 12, color: COLOR.textDim, maxWidth: w - (o.flow.bind ? 132 : 28) }, ui.dpr);
+    if (o.flow.bind) drawText(ui.ctx, o.flow.bind, w, cy + 17, { size: 12, color: COLOR.warn, align: 'right', maxWidth: 126 }, ui.dpr);
+    cy += 26;
+  }
   for (const s of o.slots) {
     slotRow(ui, o, s, { x: 0, y: cy, w, h: 46 }, br, false);
     cy += 46 + 2;
@@ -296,8 +303,8 @@ export function drawPersonnelPage(ui: Ui, rows: PersonRow[], br: Bridge, area: R
   ui.endScroll(f.cursor);
 }
 
-/** 仓库页：按类别列出库存，每类报一句余量 */
-export function drawWarehousePage(ui: Ui, rows: WarehouseRow[], area: Rect): void {
+/** 仓库页：收货政策开关，再按类别列出库存与余量 */
+export function drawWarehousePage(ui: Ui, m: HudModel, rows: WarehouseRow[], br: Bridge, area: Rect): void {
   let total = 0;
   for (const g of rows) for (const it of g.items) total += it.amount;
   // 先压底再画面板：底色要垫在面板下面，压在标题上会把标题压暗
@@ -312,6 +319,13 @@ export function drawWarehousePage(ui: Ui, rows: WarehouseRow[], area: Rect): voi
   const ctx = ui.ctx;
   ui.beginScroll('page.wh', body);
   const f = vflow({ x: 0, y: 6, w: body.w, h: 1e5 }, 2);
+  // 收货开关：三条基础原料各一个。产地堆着不往回运，就是这里关着
+  for (const it of m.intake) {
+    const r = f.row(50);
+    const on = ui.toggle(`wh.in.${it.id}`, r, it.on, { label: `收${it.name}`, sub: '开着才从场地回运入库' });
+    if (on !== it.on) br.command({ type: 'policy.intake', item: it.id, on });
+  }
+  f.space(4);
   for (const g of rows) {
     const items = g.items.filter(it => it.amount >= 0.5);
     const room = Math.floor(g.items[0]?.room ?? 0);

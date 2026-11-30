@@ -15,6 +15,7 @@ import { drawOverviewPage } from './overviewPage';
 import { drawMapPage } from './mapPage';
 import { drawSheet } from './sheets';
 import { drawHud, hintShowing } from './hud';
+import { openSettingsPage } from './settingsPages';
 import { newUiState, type UiState } from './state';
 
 /** 开局多久内亮着"点建筑看详情"的镜头提示（实时间秒） */
@@ -185,7 +186,7 @@ export class TownUi implements UiPort {
     if (this.offline !== null) ui.clearToast();
     const { area } = drawHud(ui, model, this.tab, this.state, br, this.shown !== null);
     if (this.tab === 'org' && sheet?.kind === 'org') drawOrgPage(ui, model, sheet.orgs, br, area);
-    else if (this.tab === 'warehouse' && sheet?.kind === 'warehouse') drawWarehousePage(ui, sheet.rows, area);
+    else if (this.tab === 'warehouse' && sheet?.kind === 'warehouse') drawWarehousePage(ui, model, sheet.rows, br, area);
     else if (this.tab === 'personnel' && sheet?.kind === 'personnel') drawPersonnelPage(ui, sheet.rows, br, area);
     else if (this.tab === 'map' && sheet?.kind === 'map') drawMapPage(ui, sheet.world, br, area);
     else if (this.tab === 'overview' && sheet?.kind === 'overview') drawOverviewPage(ui, model, br, area);
@@ -210,7 +211,13 @@ export class TownUi implements UiPort {
         const next = this.banners.shift();
         if (next) this.banner = { title: next.title, blurb: next.blurb, at: this.time };
       }
-      if (this.banner && !drawBanner(ui, this.banner, ty)) this.banner = null;
+      if (this.banner && !drawBanner(ui, this.banner, ty, () => {
+        // 点横幅＝收下这枚图章：直接落到图章墙，连带收掉还在旁边排队的横幅
+        this.banner = null;
+        this.banners.length = 0;
+        openSettingsPage(this.state, 'stamps');
+        this.state.settings = true;
+      })) this.banner = null;
       if (this.banner) ty += BANNER_H + 12;
     }
     ui.toastAnchorY = ty + 22;

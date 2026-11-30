@@ -41,6 +41,19 @@ const orgPanels: Partial<Record<OrgTplId, PanelOption[]>> = {
       { name: '常备兵役', tip: '职业兵常备，动员不减产率；军械操练有损耗，由军需岗办领用' },
     ],
   }],
+  // 训练目标：训练营得先选一项属性才会开操；不训就歇着
+  training_camp: [{
+    key: 'goal',
+    label: '训练目标',
+    choices: [
+      { name: '不训', tip: '训练营歇着；选一项属性才开始操练' },
+      { name: '练力', tip: '全编制力量 +1（攒满 100 点进度）' },
+      { name: '练智', tip: '全编制智谋 +1' },
+      { name: '练敏', tip: '全编制敏捷 +1' },
+      { name: '练艺', tip: '全编制工艺 +1' },
+      { name: '练指挥', tip: '全编制指挥 +1' },
+    ],
+  }],
   engineers: [{
     key: 'autoExpand',
     label: '自动扩建',

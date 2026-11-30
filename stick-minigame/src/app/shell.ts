@@ -11,7 +11,8 @@ import { Game } from './game';
 import { DONE_TEXT, TAB_NAME, TAB_SLOT } from './copy';
 import { Gestures, type GestureSink } from './gestures';
 import type { Frames, ScenePort, SheetModel, UiPort } from './ports';
-import type { TownView } from '../view/contracts';
+import type { TownView, SettingsData } from '../view/contracts';
+import { buildSettingsData } from '../view/settings';
 
 /** 界面回调外壳的通道 */
 export interface Bridge {
@@ -33,6 +34,8 @@ export interface Bridge {
   worldAssault(city: string): Result;
   /** 打开建造菜单（不动镜头） */
   buildMenu(): void;
+  /** 设置二级页的汇总数据（统计与图鉴）：由当前局面直接出数，界面不碰游戏状态 */
+  settingsData(): SettingsData;
   /** 删档重开 */
   reset(): void;
 }
@@ -100,6 +103,7 @@ export class Shell {
         const s = this.parts.game.s;
         this.sheet = { kind: 'buildMenu', cards: buildMenu(s), crew: buildCrew(s) };
       },
+      settingsData: () => buildSettingsData(this.parts.game.s),
       help: () => {
         const r = this.parts.game.help();
         if (r.ok) this.parts.scene.dust?.(r.key);

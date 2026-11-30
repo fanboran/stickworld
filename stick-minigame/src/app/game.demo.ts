@@ -11,6 +11,7 @@
 import type { Platform } from '@/platform/types';
 import { webPlatform } from '@/platform/web';
 import type { OfflineReport } from '@/view/contracts';
+import { openSettingsPage, type SettingsPage } from './ui/settingsPages';
 import { autoTo as drive, drivable } from './autoplay';
 import { bootGame, type GameHandle, type Snapshot } from './boot';
 import type { DemoModule } from './devApp';
@@ -24,7 +25,7 @@ function autoTo(handle: GameHandle, target: number): Snapshot {
 }
 
 /** 开一张面板（按演示参数里的名字） */
-function open(handle: GameHandle, name: SheetName): void {
+function open(handle: GameHandle, name: SheetName, q?: URLSearchParams): void {
   const { shell, ui } = handle;
   switch (name) {
     case 'build':
@@ -60,9 +61,13 @@ function open(handle: GameHandle, name: SheetName): void {
     case 'plot':
       shell.bridge.focus({ kind: 'plot', side: 'right' });
       break;
-    case 'settings':
+    case 'settings': {
       ui.state.settings = true;
+      // ?page=stamps|stats|help|codex：截图工位直接落到二级页
+      const page = q?.get('page') as SettingsPage | null;
+      if (page === 'stamps' || page === 'stats' || page === 'help' || page === 'codex') openSettingsPage(ui.state, page);
       break;
+    }
     case 'offline': {
       const report: OfflineReport = {
         away: 7200,
@@ -101,7 +106,7 @@ const mod: DemoModule = {
     const at = Number(q.get('at') ?? 0);
     if (at > 0) autoTo(handle, at);
     const sheet = q.get('sheet') as SheetName | null;
-    if (sheet) open(handle, sheet);
+    if (sheet) open(handle, sheet, q);
     const zoom = Number(q.get('zoom') ?? 0);
     if (zoom > 0) {
       handle.scene.setCamera(Number.NaN, zoom);

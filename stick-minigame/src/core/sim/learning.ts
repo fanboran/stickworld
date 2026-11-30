@@ -21,11 +21,21 @@ export type TrainGoal = { kind: 'attr'; id: AttrKey };
 
 export const encodeGoal = (g: TrainGoal): string => `attr:${g.id}`;
 
+/** 训练面板的中文选项 → 属性键：面板存中文（玩家读得懂），模拟读属性 */
+const GOAL_BY_NAME: Readonly<Record<string, AttrKey>> = {
+  练力: 'str',
+  练智: 'int',
+  练敏: 'agi',
+  练艺: 'cft',
+  练指挥: 'cmd',
+};
+
 export function decodeGoal(v: unknown): TrainGoal | null {
   if (typeof v !== 'string') return null;
   const [kind, id] = v.split(':');
-  if (kind !== 'attr' || !(ATTR_KEYS as readonly string[]).includes(id)) return null;
-  return { kind: 'attr', id: id as AttrKey };
+  if (kind === 'attr' && (ATTR_KEYS as readonly string[]).includes(id)) return { kind: 'attr', id: id as AttrKey };
+  const named = GOAL_BY_NAME[v];
+  return named ? { kind: 'attr', id: named } : null;
 }
 
 /** 涨一点最弱的属性（满 10 不涨） */

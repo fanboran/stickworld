@@ -3,7 +3,7 @@
    坐标：x 沿街向右，y 是离墙脚线往街面方向的前后位置（0＝墙脚；越大越靠前，画得越靠下、略大），单位都是火柴人身高 H。 */
 
 import type { BuildingId, Form } from '../core/catalog/buildings';
-import type { ItemId } from '../core/catalog/items';
+import type { ItemCat, ItemId } from '../core/catalog/items';
 import type { TerrainId } from '../core/catalog/terrain';
 import type { Side } from '../core/api/types';
 import type { OrgTplId } from '../core/catalog/orgs';
@@ -235,6 +235,8 @@ export interface OrgCard {
   expand: { lv: number; max: number; cost: { id: string; name: string; need: number; have: number }[]; why: string } | null;
   /** 托管：自己补必须岗。can=false 时 why 写差什么（主管/编制） */
   auto: { on: boolean; can: boolean; why: string } | null;
+  /** 稳态吞吐（只读快照）：每时进/出的仓料与最要紧卡点；没有采制岗为 null */
+  flow: { input: string; output: string; bind: string } | null;
 }
 
 export interface FoundOption {
@@ -344,6 +346,8 @@ export interface HudModel {
   market: import('../core/sim/market').MarketView;
   /** 议事厅：待玩家拍板的事 */
   court: import('../core/sim/court').CourtView;
+  /** 收货政策：三种基础原料是否从场地回运入库（仓库页开关） */
+  intake: { id: ItemId; name: string; on: boolean }[];
 }
 
 export interface Stamp {
@@ -356,4 +360,37 @@ export interface Stamp {
   progress: number | null;
   /** 达成的时刻；没达成为 null */
   at: number | null;
+}
+
+/** 设置二级页「统计」的一格：一个数＋它量的是什么。id 稳定，给自动化验收找格子 */
+export interface StatItem {
+  id: string;
+  label: string;
+  value: string;
+  /** 值旁边的补充（上限、分母、进度），没有为空串 */
+  note: string;
+}
+
+export interface StatGroup {
+  name: string;
+  items: StatItem[];
+}
+
+/** 设置二级页「图鉴」的一条：见过的货给名称、来历与峰值；没见过的只留目录信息 */
+export interface CodexEntry {
+  id: ItemId;
+  cat: ItemCat;
+  name: string;
+  icon: string;
+  /** 一句话来历/去向（物品目录的 src） */
+  src: string;
+  /** 仓库里到过的最高值；从没见过为 0 */
+  peak: number;
+  seen: boolean;
+}
+
+/** 设置二级页要的汇总：统计与图鉴都由当前局面直接出数 */
+export interface SettingsData {
+  stats: StatGroup[];
+  codex: CodexEntry[];
 }

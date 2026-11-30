@@ -5,7 +5,6 @@
 import { BUILDINGS, BUILDING_IDS, type BuildingId } from '../core/catalog/buildings';
 import { ITEMS, ITEM_IDS, type ItemId } from '../core/catalog/items';
 import { ORGS, ORG_TPL_IDS, type OrgTplId } from '../core/catalog/orgs';
-import { orgPanelsOf } from '../core/catalog/panels';
 import { planTotal, buildBlocked } from '../core/sim/plan';
 import { etaText, orderEta } from '../core/sim/eta';
 import { handStatus } from '../core/sim/construct';
@@ -13,20 +12,18 @@ import { advise, tips, orgLink, pickSide, advisorSpare } from '../core/guide/adv
 import { catRoom, housingCap, leadSlotId, liveOrgs, orgsOfTpl, resOf, slotHolder } from '../core/org/base';
 import { idlePeople, personById } from '../core/org/people';
 import { orgSlotDef, slotOrder } from '../core/org/base';
-import { slotCap } from '../core/org/ops';
 import { milestoneList } from '../core/guide/milestones';
 import { RECOMMENDED_JOBS } from '../core/guide/jobs';
 import { Staffer } from '../core/guide/staffing';
 import { collectCrews, hallSlotStaffed, stallFix, stallInfo, tabUnlocked, type TabId } from '../core/org/queries';
-import { orgRollup } from '../core/org/rollup';
-import { upgradePlan } from '../core/org/groups';
-import { expandBlocked, shiftCost, SHIFT_MAX } from '../core/org/expand';
-import { autoBlocked } from '../core/sim/autonomy';
+import { orgCard } from './orgCards';
+import { bill } from './bill';
+export { orgCards } from './orgCards';
 import { marketView } from '../core/sim/market';
 import { courtView } from '../core/sim/court';
 import type { Side } from '../core/api/types';
-import type { AttrKey, GameState, Org } from '../core/state/types';
-import type { BuildingSheet, BuildCard, BuildCrew, FoundOption, HudModel, OrgCard, PersonCard, PersonRow, SlotRow, TabChip, WarehouseRow } from './contracts';
+import type { AttrKey, GameState } from '../core/state/types';
+import type { BuildingSheet, BuildCard, BuildCrew, FoundOption, HudModel, PersonRow, TabChip, WarehouseRow } from './contracts';
 import { orderPhase, orderProgress, orderWaiting } from './spots';
 
 /** 顶部资源条一直显示的基础原料；其余的见过才出现 */
@@ -67,77 +64,6 @@ const capOf = (s: GameState, id: ItemId): number | null => {
   const raw = ITEMS[id].cat === 'basic' || id === 'thatch';
   return raw ? s.knobs.rawCap : null;
 };
-
-const card = (s: GameState, pid: number): PersonCard | null => {
-  const p = personById(s, pid);
-  if (!p) return null;
-  return {
-    id: p.id,
-    name: p.name || '村民',
-    injured: p.injured,
-    attr: { ...p.attr },
-    idle: p.org === 0,
-  };
-};
-
-const orgCard = (s: GameState, org: Org): OrgCard => {
-  const roll = orgRollup(s, org);
-  return {
-    id: org.id,
-    name: org.name,
-    tpl: org.tpl,
-    tplName: ORGS[org.tpl]?.name ?? '',
-    desc: ORGS[org.tpl]?.desc ?? '',
-    homeless: !org.bldg && !!ORGS[org.tpl]?.bldg,
-    home: org.bldg ? `${org.bldg.b}#${org.bldg.idx}` : '',
-    slots: slotOrder(org).flatMap((id): SlotRow[] => {
-      const seat = org.slots[id];
-      const def = orgSlotDef(org, id);
-      if (!seat || !def) return [];
-      return [{
-        id,
-        name: def.name,
-        desc: def.role,
-        kind: def.pos,
-        on: seat.persons.length,
-        cap: slotCap(s, org, def),
-        persons: seat.persons.flatMap(pid => {
-          const c = card(s, pid);
-          return c ? [c] : [];
-        }),
-        inst: seat.inst && s.orgs[seat.inst] ? { id: seat.inst, name: s.orgs[seat.inst].name } : null,
-        lead: leadSlotId(org) === id,
-      }];
-    }),
-    stalls: stallInfo(s, org),
-    panels: orgPanelsOf(org.tpl).map(p => ({
-      key: p.key,
-      label: p.label,
-      value: String(org.settings[p.key] ?? p.choices[0]?.name ?? ''),
-      options: p.choices.map(c => c.name),
-      hint: `${p.label}：${p.choices.map(c => `${c.name}（${c.tip}）`).join('；')}。点一下换下一项。`,
-    })),
-    sub: { orgs: roll.orgs, on: roll.on, need: roll.need, stalled: roll.stalled },
-    outputs: roll.outputs,
-    upgrade: (() => {
-      const up = upgradePlan(s, org);
-      return up ? { tpl: up.tpl, name: up.name, why: up.why } : null;
-    })(),
-    expand: (() => {
-      if (org.hall || ORGS[org.tpl]?.middle || !ORGS[org.tpl]?.slots.some(sl => sl.step !== undefined || sl.homog)) return null;
-      return { lv: org.capLv ?? 0, max: SHIFT_MAX, cost: bill(s, shiftCost(org)), why: expandBlocked(s, org) ?? '' };
-    })(),
-    auto: org.hall ? null : { on: org.auto === true, can: autoBlocked(s, org) === null, why: autoBlocked(s, org) ?? '' },
-  };
-};
-
-const bill = (s: GameState, cost: Partial<Record<ItemId, number>>) =>
-  Object.entries(cost).map(([id, need]) => ({
-    id: id as ItemId,
-    name: ITEMS[id as ItemId].name,
-    need: need ?? 0,
-    have: Math.floor(resOf(s, id as ItemId)),
-  }));
 
 export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
   const last = tr.samples[tr.samples.length - 1];
@@ -203,6 +129,7 @@ export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
     stamps: milestoneList(s),
     market,
     court,
+    intake: (['log', 'iron_ore', 'crop'] as const).map(id => ({ id, name: ITEMS[id].name, on: !!s.intake[id] })),
   };
 }
 
@@ -334,14 +261,6 @@ export function buildMenu(s: GameState, prefer?: BuildingId): BuildCard[] {
 }
 
 /** 组织页：所有组织的卡片，挂了机构的槽可以钻取。first＝从停摆提示点进来，把这支组织排最前 */
-export function orgCards(s: GameState, first?: number): OrgCard[] {
-  const cards = liveOrgs(s).map(o => orgCard(s, o));
-  if (first !== undefined) {
-    const i = cards.findIndex(c => c.id === first);
-    if (i > 0) cards.unshift(cards.splice(i, 1)[0]);
-  }
-  return cards;
-}
 
 /** 仓库页：按类别列出库存与余量 */
 export function warehouseRows(s: GameState): WarehouseRow[] {

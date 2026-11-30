@@ -77,6 +77,15 @@ export function alignToCatalog(s: GameState): void {
   if (typeof s.army.wins !== 'number' || !Number.isFinite(s.army.wins) || s.army.wins < 0) s.army.wins = 0;
   if (!Array.isArray(s.army.cleared)) s.army.cleared = [];
   else s.army.cleared = s.army.cleared.filter((id): id is string => typeof id === 'string');
+  // 复起轮次与轮内战绩：旧档没有轮次时按初次清剿在读；六处全平的旧档直接进入第一轮复起
+  if (typeof s.army.round !== 'number' || !Number.isFinite(s.army.round) || s.army.round < 0) s.army.round = 0;
+  s.army.round = Math.floor(s.army.round);
+  if (!Array.isArray(s.army.waveCleared)) s.army.waveCleared = [...s.army.cleared];
+  else s.army.waveCleared = s.army.waveCleared.filter((id): id is string => typeof id === 'string');
+  if (s.army.round === 0 && s.army.cleared.length >= 6) {
+    s.army.round = 1;
+    s.army.waveCleared = [];
+  }
   // 委托板：旧档没有就从空板起；单子里的物品必须还在目录里
   if (!isObj(raw.market)) s.market = { offers: [], nextAt: 6, nextId: 1, done: 0, missed: 0 };
   if (!Array.isArray(s.market.offers)) s.market.offers = [];

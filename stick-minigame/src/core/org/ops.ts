@@ -154,6 +154,11 @@ export function addOrgRaw(s: GameState, tpl: OrgTplId, isHall = false): Org {
     trainProg: 0,
   };
   for (const sl of def.slots) org.slots[sl.id] = { persons: [], inst: 0 };
+  // 常备军的班位随兵营座数长：每多一座兵营多两个班（先盖营后成军也认）
+  if (tpl === 'army') {
+    const extra = Math.max(0, s.buildings.barracks.length - 1) * 2;
+    for (let i = 0; i < extra; i++) addOrgSlot(org, `squad${4 + i}`);
+  }
   for (const opt of orgPanelsOf(tpl)) {
     if (opt.def !== undefined) org.settings[opt.key] = opt.choices[opt.def].name;
   }

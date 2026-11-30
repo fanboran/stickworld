@@ -53,7 +53,9 @@ async function main(): Promise<void> {
     const onFrame = (fn: (dt: number, t: number) => void): void => {
       let last = performance.now();
       const step = (now: number): void => {
-        const dt = Math.min(0.1, (now - last) / 1000);
+        // 长任务阻塞后首帧的 rAF 时间戳可能早于 setup 时的 performance.now：负 dt 夹成 0，
+        // 否则镜头与动画的指数趋近会算出 -Infinity，把场景毒成 NaN
+        const dt = Math.max(0, Math.min(0.1, (now - last) / 1000));
         last = now;
         fn(dt, now / 1000);
         requestAnimationFrame(step);

@@ -15,7 +15,7 @@ import { autoTo as drive, drivable } from './autoplay';
 import { bootGame, type GameHandle, type Snapshot } from './boot';
 import type { DemoModule } from './devApp';
 
-type SheetName = 'build' | 'hall' | 'house' | 'org' | 'personnel' | 'wh' | 'warehouse' | 'overview' | 'plot' | 'settings' | 'offline';
+type SheetName = 'build' | 'hall' | 'house' | 'org' | 'personnel' | 'wh' | 'warehouse' | 'army' | 'overview' | 'plot' | 'settings' | 'offline';
 
 /** 照着"下一步"自动点到第 target 时（见 autoplay.ts），返回那一刻的现状 */
 function autoTo(handle: GameHandle, target: number): Snapshot {
@@ -47,6 +47,9 @@ function open(handle: GameHandle, name: SheetName): void {
       break;
     case 'warehouse':
       shell.bridge.tab('warehouse');
+      break;
+    case 'army':
+      shell.bridge.tab('army');
       break;
     case 'overview':
       shell.bridge.tab('overview');

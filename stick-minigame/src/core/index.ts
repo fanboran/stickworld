@@ -36,7 +36,7 @@ export {
 export { isMilitaryOrg, staffOnce } from './sim/hr';
 export { intakeOn } from './sim/notify';
 export { tick, advance, TICK_H } from './sim/tick';
-export { armyOf, squadsOf, armyView, muster, equipArmy, releaseArmy, runTrial, SITES } from './sim/army';
+export { armyOf, squadsOf, squadSlotIds, armyRoom, armyView, muster, equipArmy, releaseArmy, runTrial, SITES, waveSite } from './sim/army';
 export type { ArmyView, SquadView, SoldierView, SiteView, TrialOutcome } from './sim/army';
 export type { SiteDef } from './sim/sites';
 export { BOARD, TAKEN_MAX, marketView, runMarket, takeOffer, dropOffer, deliverOffer } from './sim/market';

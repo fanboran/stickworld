@@ -78,6 +78,37 @@ export const SITES: readonly SiteDef[] = [
 
 export const siteOf = (id: string | undefined): SiteDef => SITES.find(d => d.id === id) ?? SITES[0];
 
+/** 装备档次序：复起轮次越高，守军换装越齐 */
+const ARM_RANK = ['tool', 'spear', 'sword', 'veteran'] as const;
+
+/** 第 round 轮复起的守军：人更多、底子更硬、装备更齐、缴获更厚。
+    六处全平后匪患按轮复起——难度在几轮后封顶，缴获继续涨，远征才不会打完一次就断线。
+    round 从 1 起；0 即初次清剿，直接用原表。 */
+export function waveSite(site: SiteDef, round: number): SiteDef {
+  if (round <= 0) return site;
+  const r = Math.floor(round);
+  const bump = Math.min(r, 4);
+  const cap = (v: number): number => Math.min(10, v + bump);
+  const base = { ...site.base };
+  for (const k of ATTR_KEYS) base[k] = cap(base[k]);
+  const chief = site.chief ? { ...site.chief } : undefined;
+  if (chief) for (const k of ATTR_KEYS) chief[k] = cap(chief[k] ?? base[k]);
+  const arm = ARM_RANK[Math.min(ARM_RANK.length - 1, ARM_RANK.indexOf(site.arm) + Math.floor(r / 3))];
+  const grow = 1 + Math.min(r, 8) * 0.5;
+  const loot = site.loot.map(l => ({ id: l.id, amount: Math.max(1, Math.round(l.amount * grow)) }));
+  return {
+    ...site,
+    desc: `匪患复起·第 ${r} 轮：${site.enemies + Math.min(r * 2, 14)} 人据守`,
+    enemies: site.enemies + Math.min(r * 2, 14),
+    base,
+    chief,
+    arm,
+    loot,
+    // 首胜额外缴获只在第一次清剿时给，复起轮次不再重复
+    first: undefined,
+  };
+}
+
 /** 一处据点的守军：按档次发装备，头目带头。人数多了就按七人一班分队 */
 export function defenders(site: SiteDef): BattleSpec['defender'] {
   const gear = (chief: boolean, i: number): FighterSpec['gear'] => {

@@ -198,6 +198,9 @@ export class Shell {
 
   /** 一帧：推进游戏、出视图与模型、处理新达成的里程碑 */
   frame(dt: number): void {
+    // 时钟倒退（长任务阻塞后首帧的 rAF 时间戳早于 performance.now）或后台睡醒的巨帧，
+    // 都不许直接喂给镜头与动画：负 dt 会让指数趋近算出 -Infinity，把镜头毒成 NaN，画面从此画不出来
+    dt = Number.isFinite(dt) ? Math.max(0, Math.min(dt, 0.1)) : 0;
     const { game, scene, ui, platform } = this.parts;
     game.update(dt);
     this.lastView = buildTownView(game.s, game.layout, game.life);

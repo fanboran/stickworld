@@ -167,15 +167,16 @@ function armyBody(ui: Ui, a: ArmyView, br: Bridge, body: Rect, paint: boolean): 
     if (ui.button('army.equip', { x: rb.x + w + 6, y: rb.y, w, h: rb.h }, '配装', { kind: 'normal', glyph: 'check', size: 14, disabled: !a.canEquip, reason: '没兵器' })) br.command({ type: 'army.equip' });
     if (ui.button('army.release', { x: rb.x + (w + 6) * 2, y: rb.y, w, h: rb.h }, '复员', { kind: 'danger', size: 14, disabled: !a.total, reason: '班里没人' })) br.command({ type: 'army.release' });
   }
-  // 远征据点：一处处往下打。门槛按"已清剿过的不同据点"算——刷同一处不会解锁下一处
-  section(ui, f, '出征', a.rest > 0 ? `休整 ${a.rest} 时` : `${a.wins} 胜`, paint);
+  // 远征据点：一处处往下打；六处全平后按轮复起，本轮进度与轮次都写在这一行
+  const wave = `${a.round > 0 ? `第 ${a.round} 轮 ` : ''}${a.waveCleared}/${a.waveTotal}`;
+  section(ui, f, '出征', a.rest > 0 ? `${wave} · 休整 ${a.rest} 时` : `${wave} · ${a.wins} 胜`, paint);
   for (const site of a.sites) {
     const r = f.row(58);
     if (!paint) continue;
     const bw = 66;
     ui.row(`army.site.${site.id}`, { x: r.x, y: r.y, w: r.w - bw - 8, h: r.h }, {
       title: site.open ? site.name : `${site.name} · 未开`,
-      sub: site.open ? site.desc : `先清剿 ${site.need} 处不同的据点`,
+      sub: site.open ? site.desc : `本轮先平 ${site.need} 处`,
       value: site.cleared ? '已平' : site.open ? `${site.enemies} 人` : '',
       tone: site.cleared ? 'success' : site.open ? 'plain' : 'dim',
       static: true,

@@ -45,7 +45,7 @@ export function newGame(seed: number): GameState {
     timers: { hr: 0, pop: 0, satHint: 0, auto: 0 },
     upgraded: false,
     feed: [],
-    army: { mobilized: [] },
+    army: { mobilized: [], wins: 0, cleared: [], round: 0, waveCleared: [], last: null, readyAt: 0 },
     market: { offers: [], nextAt: 6, nextId: 1, done: 0, missed: 0 },
     court: { pending: [], nextAt: 10, nextId: 1, decided: 0, ignored: 0 },
     world: {},

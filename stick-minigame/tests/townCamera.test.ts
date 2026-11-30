@@ -16,6 +16,16 @@ const run = (cam: TownCamera, sec: number): void => {
 const near = (a: number, b: number, tol = 0.05): boolean => Math.abs(a - b) < tol;
 
 describe('城镇镜头', () => {
+  it('时钟倒退或巨帧不把镜头毒成 NaN', () => {
+    const cam = new TownCamera(W, H);
+    cam.tick(-106, STREET);
+    expect(Number.isFinite(cam.px)).toBe(true);
+    expect(Number.isFinite(cam.gy)).toBe(true);
+    cam.tick(Number.NaN, STREET);
+    expect(Number.isFinite(cam.px)).toBe(true);
+    expect(Number.isFinite(cam.gy)).toBe(true);
+  });
+
   it('默认：市政厅在屏幕正中，街面落在可用段里', () => {
     const cam = new TownCamera(W, H);
     cam.tick(DT, STREET);

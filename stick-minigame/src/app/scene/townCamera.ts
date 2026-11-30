@@ -88,17 +88,19 @@ export class TownCamera {
 
   /** 推进一帧。bounds＝街的两端（含产地） */
   tick(dt: number, bounds: { x0: number; x1: number } | null): void {
-    this.hold = Math.max(0, this.hold - dt);
+    // 负 dt／巨帧把指数趋近算成 -Infinity 的话，镜头会永久变 NaN；入口先夹一道
+    const d = Number.isFinite(dt) ? Math.max(0, Math.min(dt, 0.25)) : 0;
+    this.hold = Math.max(0, this.hold - d);
     if (!this.userHeld && !this.paused && this.hold <= 0) {
       this.tCamX = this.activityX ?? 0;
       this.drifting = true;
     }
-    this.zoom += (this.tZoom - this.zoom) * approach(dt, 16);
-    this.vy += (this.tVy - this.vy) * approach(dt, 16);
+    this.zoom += (this.tZoom - this.zoom) * approach(d, 16);
+    this.vy += (this.tVy - this.vy) * approach(d, 16);
     this.tCamX = this.clampCam(this.tCamX, bounds);
     // 远的时候每帧只走限速那一截（匀速），指数项要更小的时候才轮到它（缓入）；两段交界处速度正好相等，不顿
-    const cap = (this.drifting ? DRIFT_SPEED : FOCUS_SPEED) * dt;
-    this.camX += clamp((this.tCamX - this.camX) * approach(dt, this.drifting ? RATE_DRIFT : RATE_FOCUS), -cap, cap);
+    const cap = (this.drifting ? DRIFT_SPEED : FOCUS_SPEED) * d;
+    this.camX += clamp((this.tCamX - this.camX) * approach(d, this.drifting ? RATE_DRIFT : RATE_FOCUS), -cap, cap);
     if (this.snap) {
       this.camX = this.tCamX;
       this.vy = this.tVy;

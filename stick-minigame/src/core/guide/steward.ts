@@ -9,7 +9,7 @@ import { idlePeople } from '../org/people';
 import { upgradePlan } from '../org/groups';
 import { expandBlocked } from '../org/expand';
 import { buildBlocked } from '../sim/plan';
-import { armyView, squadsOf } from '../sim/army';
+import { armyRoom, armyView } from '../sim/army';
 import { marketView } from '../sim/market';
 import { courtView } from '../sim/court';
 import { RECOMMENDED_JOBS } from './jobs';
@@ -83,12 +83,31 @@ export const STEWARD_STAGE: Stage = {
       const side = pickSide(s);
       if (!buildBlocked(s, 'shell', 'warehouse')) return { text: '盖仓库', progress: null, act: { kind: 'build', b: 'warehouse', side }, blocked: '', focus: { kind: 'plot', side } };
     }
-    // 常备军：班不够就编，没武器就配
+    // 常备军：班位没满就编，没武器就配；班位满了还有兵源就再盖一座兵营（每多一座多两个班）
     if (orgsOfTpl(s, 'army').length) {
       const v = armyView(s);
-      if (squadsOf(s).length < 3 && v.canMuster) return { text: '扩班', progress: null, act: { kind: 'armyMuster' }, blocked: '', focus: { kind: 'building', b: 'barracks', idx: 0 } };
+      if (v.canMuster && idle > 0) return { text: '补兵', progress: null, act: { kind: 'armyMuster' }, blocked: '', focus: { kind: 'building', b: 'barracks', idx: 0 } };
       // 还有人空手就配装；伤兵由配装自己跳过，不耽误健康的人领兵器
       if (v.total > v.armed && v.canEquip) return { text: '配装', progress: null, act: { kind: 'armyEquip' }, blocked: '', focus: { kind: 'building', b: 'barracks', idx: 0 } };
+      // 四座兵营九个班够打到复起的高轮；再多就是人浮于事，兵源留给产线
+      if (armyRoom(s) <= 0 && idle >= 8 && s.buildings.barracks.length < 4 && !buildBlocked(s, 'shell', 'barracks')) {
+        const side = pickSide(s);
+        return { text: '盖兵营', progress: null, act: { kind: 'build', b: 'barracks', side }, blocked: '', focus: { kind: 'plot', side } };
+      }
+      // 兵歇够了、伤养好了，手里兵器也够对面的人数，就摆一场远征——打不打仍是玩家点"照做"。
+      // 仗是长线的主轴，排在营建与委托前面；带伤时不劝出征：那不是建议，是送死
+      if (v.injured === 0) {
+        const site = v.sites.find(x => {
+          if (!x.open || x.cleared) return false;
+          const hard = x.form === 'fortress' || x.form === 'town';
+          const need = Math.ceil(x.enemies * (hard ? 1.25 : 1));
+          // 打寨堡/城镇得有盾：只有刀没有盾的队伍，人数够了也别送去撞墙
+          return v.armed >= need && (!hard || v.shielded >= Math.ceil(need * 0.5));
+        });
+        if (site && v.canTrial) {
+          return { text: `出征·${site.name}`, progress: null, act: { kind: 'armyTrial', site: site.id }, blocked: '', focus: { kind: 'building', b: 'barracks', idx: 0 } };
+        }
+      }
     }
     // 没盖过的作坊/设施按序补；都齐了就继续扩民居
     const nextB: BuildingId[] = ['pharmacy', 'woodshop', 'weavery', 'training_ground', 'office', 'lumber_camp', 'sawmill', 'forge', 'smelter', 'charcoal_kiln'];
@@ -164,21 +183,6 @@ export const STEWARD_STAGE: Stage = {
         blocked: '',
         focus: { kind: 'tab', id: 'overview' },
       };
-    }
-    // 兵歇够了、伤养好了，手里兵器也够对面的人数，才摆一场远征——打不打仍是玩家点"照做"。
-    // 带伤时不劝出征：那不是建议，是送死
-    const v = armyView(s);
-    const site = v.injured === 0
-      ? v.sites.find(x => {
-          if (!x.open || x.cleared) return false;
-          const hard = x.form === 'fortress' || x.form === 'town';
-          const need = Math.ceil(x.enemies * (hard ? 1.25 : 1));
-          // 打寨堡/城镇得有盾：只有刀没有盾的队伍，人数够了也别送去撞墙
-          return v.armed >= need && (!hard || v.shielded >= Math.ceil(need * 0.5));
-        })
-      : undefined;
-    if (site && v.canTrial) {
-      return { text: `出征·${site.name}`, progress: null, act: { kind: 'armyTrial', site: site.id }, blocked: '', focus: { kind: 'building', b: 'barracks', idx: 0 } };
     }
     return { text: '城市在转', progress: null, act: null, blocked: '', focus: { kind: 'building', b: 'hall', idx: 0 } };
   },

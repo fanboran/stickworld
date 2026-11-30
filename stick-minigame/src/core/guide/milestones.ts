@@ -98,6 +98,23 @@ export const MILESTONES: readonly Milestone[] = [
   { id: 'first_victory', title: '第一场胜仗', blurb: '带着常备军打下第一处山贼营地', how: '在军备页编班、配装，点「出征」打赢山贼', done: s => !!s.army.last?.won },
   ...SITE_STAMPS,
   { id: 'all_sites', title: '六处皆平', blurb: '城外的匪患清了个遍', how: '从山贼营地一路打到铁矿山口，每处都平一遍', done: s => (s.army.cleared ?? []).length >= SITES.length },
+  // 六处全平后匪患按轮复起：老地方、新匪帮，一轮比一轮凶——远征不断线，图章墙也接着长
+  {
+    id: 'wave_1', title: '匪患复起', blurb: '六处皆平之后，匪帮卷土重来，又被逐个按了回去', how: '平完六处，远征表会按轮重开——再打一遍',
+    done: s => (s.army.round ?? 0) >= 2, progress: s => Math.min(1, Math.max(0, (s.army.round ?? 0) - 1) / 1),
+  },
+  {
+    id: 'wave_3', title: '三平复起', blurb: '匪患三度复起，三度被平', how: '每轮复起的守军都更强；兵营、训练与兵装要跟着长',
+    done: s => (s.army.round ?? 0) >= 4, progress: s => Math.min(1, Math.max(0, (s.army.round ?? 0) - 1) / 3),
+  },
+  {
+    id: 'wave_5', title: '五平复起', blurb: '五轮匪患，五轮绥靖', how: '远征成了常例：编班、配装、出征，一轮接一轮',
+    done: s => (s.army.round ?? 0) >= 6, progress: s => Math.min(1, Math.max(0, (s.army.round ?? 0) - 1) / 5),
+  },
+  {
+    id: 'wave_10', title: '十平复起', blurb: '十轮匪患压下去，城外的路真正通了', how: '复起没有尽头，能打多远看军队养得多大',
+    done: s => (s.army.round ?? 0) >= 11, progress: s => Math.min(1, Math.max(0, (s.army.round ?? 0) - 1) / 10),
+  },
   { id: 'first_contract', title: '头一笔买卖', blurb: '交付了第一张商会委托', how: '在总览页接一张单，凑齐货再点交货', done: s => (s.market?.done ?? 0) >= 1 },
   { id: 'contracts_10', title: '商路通了', blurb: '交付十张商会委托', how: '总览页的委托板一直有单来——接单、交货', done: s => (s.market?.done ?? 0) >= 10, progress: s => (s.market?.done ?? 0) / 10 },
   { id: 'contracts_50', title: '老主顾', blurb: '交付五十张商会委托', how: '商队认你的货：接单交货，攒到五十张', done: s => (s.market?.done ?? 0) >= 50, progress: s => (s.market?.done ?? 0) / 50 },

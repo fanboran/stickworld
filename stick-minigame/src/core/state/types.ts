@@ -139,8 +139,12 @@ export interface ArmyState {
   mobilized: number[];
   /** 累计打赢的场数——兵营面板报"这支队伍打过几仗" */
   wins?: number;
-  /** 已经第一次打下来的据点 id：据点按清剿过的处数逐处开放 */
+  /** 已经第一次打下来的据点 id：首胜缴获与图章用，永久记录；据点按本轮已平处数逐处开放 */
   cleared?: string[];
+  /** 当前复起轮次：0＝初次清剿；每轮六处重开，守军随轮次增强 */
+  round?: number;
+  /** 本轮已平的据点 id：六处全平即开下一轮 */
+  waveCleared?: string[];
   /** 最近一场仗的战报（打的是哪处看 ArmyLast.title）；没打过为 null */
   last?: ArmyLast | null;
   /** 队伍休整到哪个游戏时才能再出征（防止无成本刷战利品） */

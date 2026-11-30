@@ -215,6 +215,8 @@ export interface Petition {
     cost?: Partial<Record<ItemId, number>>;
     gain?: Partial<Record<ItemId, number>>;
     pop?: number;
+    /** 定章程：选中后写进 GameState.charter */
+    charter?: { shift?: 'normal' | 'long' | 'short'; creed?: 'open' | 'selective' };
   }[];
   /** 过了这个时刻没拍板，就按第一项（通常是"不办"）自动了结 */
   until: number;
@@ -337,6 +339,8 @@ export interface GameState {
   army: ArmyState;
   market: MarketState;
   court: CourtState;
+  /** 议事厅定下的章程：工班与移民口径，长期改全城怎么转 */
+  charter: { shift: 'normal' | 'long' | 'short'; creed: 'open' | 'selective' };
   world: WorldState;
   meta: MetaState;
 }

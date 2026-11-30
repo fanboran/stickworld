@@ -108,6 +108,10 @@ export function alignToCatalog(s: GameState): void {
       s.court[k] = k === 'nextAt' ? 14 : k === 'nextId' ? 1 : 0;
     }
   }
+  if (!isObj(raw.charter)) raw.charter = { shift: 'normal', creed: 'open' };
+  const charter = raw.charter as { shift?: unknown; creed?: unknown };
+  if (charter.shift !== 'long' && charter.shift !== 'short') charter.shift = 'normal';
+  if (charter.creed !== 'selective') charter.creed = 'open';
   if (!isObj(raw.world)) s.world = {};
   // 世界层：旧档没有城邦，按 seed 复原平原八城邦（确定性生成，接得上）
   ensureWorld(s);

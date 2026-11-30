@@ -29,6 +29,8 @@ interface DraftChoice {
   cost?: Bill;
   gain?: Bill;
   pop?: number;
+  /** 定章程：选中后写进 GameState.charter，长期改全城怎么转 */
+  charter?: { shift?: 'normal' | 'long' | 'short'; creed?: 'open' | 'selective' };
 }
 
 interface Draft {
@@ -48,6 +50,35 @@ interface PetitionDef {
 const amt = (s: GameState, base: number): number => Math.max(1, Math.round(base * (1 + Object.keys(s.people).length / 120)));
 
 const DEFS: readonly PetitionDef[] = [
+  {
+    id: 'shift', weight: 3,
+    draft: s => {
+      const now = s.charter?.shift ?? 'normal';
+      return {
+        title: '工头们来谈班次',
+        text: `眼下行的是${now === 'long' ? '长班' : now === 'short' ? '短班' : '常班'}。工头说，班次一改，全城的产出与伤号都跟着变。`,
+        choices: [
+          { id: 'normal', label: '常班', hint: '照旧：产出与养伤都不加不减', charter: { shift: 'normal' } },
+          { id: 'long', label: '长班', hint: '全城产出 +12%，但伤号好得慢（恢复 −40%）', charter: { shift: 'long' } },
+          { id: 'short', label: '短班', hint: '全城产出 −10%，伤号好得快（恢复 +40%）', charter: { shift: 'short' } },
+        ],
+      };
+    },
+  },
+  {
+    id: 'creed', weight: 2, minPop: 12,
+    draft: s => {
+      const now = s.charter?.creed ?? 'open';
+      return {
+        title: '乡老议移民章程',
+        text: `眼下行的是${now === 'selective' ? '精选' : '广纳'}。桥头等着的流民越来越多，收谁不收谁，得有个准话。`,
+        choices: [
+          { id: 'open', label: '广纳', hint: '来的人都收：人口长得快，底子随缘', charter: { creed: 'open' } },
+          { id: 'selective', label: '精选', hint: '只收一半人，但每人多一档底子：人口慢、成色好', charter: { creed: 'selective' } },
+        ],
+      };
+    },
+  },
   {
     id: 'migrants', weight: 3,
     draft: s => {
@@ -196,6 +227,11 @@ export function decidePetition(s: GameState, id: number, choiceId: string): Resu
   if (ch.pop) {
     // 有床就住床，没床也先挤下——人来了总得安置，玩家回头再补房
     for (let i = 0; i < ch.pop; i++) addImmigrant(s);
+  }
+  if (ch.charter) {
+    if (!s.charter) s.charter = { shift: 'normal', creed: 'open' };
+    if (ch.charter.shift) s.charter.shift = ch.charter.shift;
+    if (ch.charter.creed) s.charter.creed = ch.charter.creed;
   }
   s.court.pending = s.court.pending.filter(x => x.id !== id);
   s.court.decided = (s.court.decided ?? 0) + 1;

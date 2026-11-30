@@ -4,7 +4,7 @@
    引导篇（到第一把铁剑）走完之后，"下一枚图章"卡片接着拿后面的图章当目标：所以每个都带一句"怎么拿"，
    数得出来的带进度。表序即目标顺序。 */
 
-import { BUILDING_IDS, type BuildingId } from '../catalog/buildings';
+import { BUILDING_IDS, BUILDINGS, type BuildingId } from '../catalog/buildings';
 import type { ItemId } from '../catalog/items';
 import type { OrgTplId } from '../catalog/orgs';
 import type { GameState } from '../state/types';
@@ -104,18 +104,10 @@ export const MILESTONES: readonly Milestone[] = [
     id: 'wave_1', title: '匪患复起', blurb: '六处皆平之后，匪帮卷土重来，又被逐个按了回去', how: '平完六处，远征表会按轮重开——再打一遍',
     done: s => (s.army.round ?? 0) >= 2, progress: s => Math.min(1, Math.max(0, (s.army.round ?? 0) - 1) / 1),
   },
-  {
-    id: 'wave_3', title: '三平复起', blurb: '匪患三度复起，三度被平', how: '每轮复起的守军都更强；兵营、训练与兵装要跟着长',
-    done: s => (s.army.round ?? 0) >= 4, progress: s => Math.min(1, Math.max(0, (s.army.round ?? 0) - 1) / 3),
-  },
-  {
-    id: 'wave_5', title: '五平复起', blurb: '五轮匪患，五轮绥靖', how: '远征成了常例：编班、配装、出征，一轮接一轮',
-    done: s => (s.army.round ?? 0) >= 6, progress: s => Math.min(1, Math.max(0, (s.army.round ?? 0) - 1) / 5),
-  },
-  {
-    id: 'wave_10', title: '十平复起', blurb: '十轮匪患压下去，城外的路真正通了', how: '复起没有尽头，能打多远看军队养得多大',
-    done: s => (s.army.round ?? 0) >= 11, progress: s => Math.min(1, Math.max(0, (s.army.round ?? 0) - 1) / 10),
-  },
+  { id: 'first_expand', title: '添一层班', blurb: '第一次给一株组织扩岗', how: '组织页任一株在转组织点「扩岗 +1」', done: s => Object.values(s.orgs).some(o => (o.capLv ?? 0) > 0) },
+  { id: 'first_upgrade', title: '另立一坊', blurb: '第一次把单坊升成总坊/总队', how: '攒够三座同型建筑与四级人手，在组织卡上点「扩编」', done: s => s.upgraded === true },
+  { id: 'first_auto', title: '放手让人办', blurb: '第一次给组织开托管', how: '主管在岗、编制 ≥4 的组织可开「托管」', done: s => Object.values(s.orgs).some(o => o.auto) },
+  { id: 'first_training', title: '练出个样子', blurb: '训练营把一名兵练到二级', how: '盖训练场、成立训练营，定训练目标让进度走起来', done: s => Object.values(s.orgs).some(o => o.tpl === 'training_camp' && (o.trainLv ?? 0) >= 2) },
   // 平原八城邦：地图上的世界自己会长、会互相吞并；能占下多少看军队与时机
   {
     id: 'first_city', title: '城主', blurb: '平原上第一座城邦挂上了你的旗', how: '地图页挑一座守军少的城，带常备军出征',
@@ -129,18 +121,14 @@ export const MILESTONES: readonly Milestone[] = [
     id: 'plain_all', title: '平原之王', blurb: '八城皆归，平原只剩一个声音', how: '把地图上剩下的城一座座打下来——挑弱邻先动手',
     done: s => ownedCities(s).length >= 8, progress: s => Math.min(1, ownedCities(s).length / 8),
   },
-  // 一片全占之后残部退守下一片：版图无尽，图章墙跟着疆土长
+  // 一片全占之后残部退守下一片：第一个新版图是作者性的一次，之后不再按片数发章
+  { id: 'first_region', title: '残部退守', blurb: '第一片地全占，残部退往下一片', how: '把当前版图八城全占下，下一世界日残部就会退守新地', done: s => (s.world.region ?? 0) >= 1 },
   {
-    id: 'region_3', title: '三片疆土', blurb: '平原、山地、河谷，三片八城都挂上了你的旗', how: '每片八城全占，残部就会退守下一片——兵与粮要跟得上',
-    done: s => (s.world.region ?? 0) >= 3, progress: s => Math.min(1, (s.world.region ?? 0) / 3),
-  },
-  {
-    id: 'region_6', title: '六片疆土', blurb: '远地也传你的号令', how: '版图越往后守军底子越厚：扩军、训练、兵装缺一不可',
-    done: s => (s.world.region ?? 0) >= 6, progress: s => Math.min(1, (s.world.region ?? 0) / 6),
-  },
-  {
-    id: 'region_10', title: '十片疆土', blurb: '十片版图，纳贡的车队排成了线', how: '把攻城、纳贡、扩军滚成常例，地图就没有尽头',
-    done: s => (s.world.region ?? 0) >= 10, progress: s => Math.min(1, (s.world.region ?? 0) / 10),
+    id: 'first_equip', title: '一间齐整的作坊', blurb: '第一次把一座建筑的软装装齐', how: '建筑面板里把这间作坊的设备一件件装齐',
+    done: s => BUILDING_IDS.some(b => s.buildings[b].some(inst => {
+      const interior = BUILDINGS[b].interior;
+      return interior.length > 0 && interior.every(d => inst.interior[d.id]);
+    })),
   },
   { id: 'first_contract', title: '头一笔买卖', blurb: '交付了第一张商会委托', how: '在总览页接一张单，凑齐货再点交货', done: s => (s.market?.done ?? 0) >= 1 },
   { id: 'contracts_10', title: '商路通了', blurb: '交付十张商会委托', how: '总览页的委托板一直有单来——接单、交货', done: s => (s.market?.done ?? 0) >= 10, progress: s => (s.market?.done ?? 0) / 10 },

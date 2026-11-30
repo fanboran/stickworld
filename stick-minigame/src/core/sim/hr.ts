@@ -4,7 +4,7 @@
 import { ITEMS, type ItemCat } from '../catalog/items';
 import { ORGS } from '../catalog/orgs';
 import { TERRAIN, parsePileKey } from '../catalog/terrain';
-import type { GameState, Org } from '../state/types';
+import { ATTR_KEYS, type GameState, type Org } from '../state/types';
 import { bus } from '../state/events';
 import { EPS } from '../util/math';
 import { addImmigrant, idlePeople, personById, removePerson } from '../org/people';
@@ -131,10 +131,17 @@ function immigration(ctx: TickCtx): void {
   if (free <= 0) return;
   // 留两三个闲人当筹建/从军的机动，别让移民把城塞成一片待业
   if (!hasVacancy(s) && idlePeople(s).length >= 3) return;
-  const n = Math.min(IMMIGRANT_MAX, 1 + Math.floor(free / 4));
+  const selective = s.charter?.creed === 'selective';
+  const base = Math.min(IMMIGRANT_MAX, 1 + Math.floor(free / 4));
+  // 精选章程：来的人少一半，但每人底子高一档——人口慢、成色好
+  const n = selective ? Math.max(1, Math.floor(base / 2)) : base;
   if (n >= 2) report(s, `来投 ${n}`, 'good');
   for (let i = 0; i < n; i++) {
     const p = addImmigrant(s);
+    if (selective) {
+      const key = ATTR_KEYS[p.id % ATTR_KEYS.length];
+      p.attr[key] = Math.min(10, p.attr[key] + 1);
+    }
     if (n < 2) report(s, `${p.name} 来投`, 'good');
   }
 }
@@ -193,7 +200,9 @@ function upgrade(ctx: TickCtx): void {
 /** 养伤：伤兵按游戏时自己恢复；伤重的先用药水（军需岗发药，立刻归队）。
     以前伤只在战斗里记、从不回落，打伤一个人就等于永久减员。 */
 function recover(ctx: TickCtx): void {
-  const { s, mult, dt } = ctx;
+  const { s, dt } = ctx;
+  // 养伤按实时间回落：工班章程管休养——长班伤好得慢，短班好得快
+  const heal = s.charter?.shift === 'long' ? 0.6 : s.charter?.shift === 'short' ? 1.4 : 1;
   let used = 0;
   for (const p of Object.values(s.people)) {
     if (p.injured <= 0) continue;
@@ -203,7 +212,7 @@ function recover(ctx: TickCtx): void {
       used++;
       continue;
     }
-    p.injured = Math.max(0, p.injured - mult * dt);
+    p.injured = Math.max(0, p.injured - dt * heal);
   }
   if (used) report(s, `军需发药 ${used}`, 'good');
 }

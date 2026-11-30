@@ -107,6 +107,17 @@ export function drawOverviewPage(ui: Ui, m: HudModel, br: Bridge, area: Rect): v
   }
   f.space(2);
 
+  // 章程：议事厅定下的长期口径。这里只回顾，改在议事厅的提案里拍板
+  section(ui, f, '章程', '议事厅拍板可改', true);
+  for (const [id, title, value, hint] of [
+    ['shift', '工班', m.charter.shift, '长班全城多出活、伤号好得慢；短班反过来。议事厅会再递班次的事。'],
+    ['creed', '移民', m.charter.creed, '广纳人口长得快；精选人少一半但底子高一档。议事厅会再递移民章程。'],
+  ] as const) {
+    const r = f.row(40);
+    ui.row(`charter.${id}`, r, { title, sub: value, static: true, hint });
+  }
+  f.space(2);
+
   // 一、商会委托——总览页上另一块要动手的板
   const mk = m.market;
   section(ui, f, '商会委托', `${mk.taken}/${mk.max} 已接 · 已交 ${mk.done}${mk.missed ? ` · 错过 ${mk.missed}` : ''}`, true);

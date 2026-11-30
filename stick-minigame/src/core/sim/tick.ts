@@ -24,9 +24,11 @@ export const TICK_H = 0.1;
 /** 跑一拍。返回本拍上下文（表现层取流速与借调画动效） */
 export function tick(s: GameState, dt: number): TickCtx {
   s.hours += dt;
-  // 动员兵役下，动员期间全城产率减半；常备兵役不动产率
+  // 动员兵役下，动员期间全城产率减半；常备兵役不动产率。
+  // 议事厅的工班章程再乘一道：长班多出活、短班少出活（伤好得快，见 hr.recover）
   const standing = orgsOfTpl(s, 'army').some(a => a.settings.conscription === '常备兵役');
-  const mult = s.army.mobilized.length > 0 && !standing ? 0.5 : 1;
+  const shift = s.charter?.shift === 'long' ? 1.12 : s.charter?.shift === 'short' ? 0.9 : 1;
+  const mult = (s.army.mobilized.length > 0 && !standing ? 0.5 : 1) * shift;
   const ctx = beginTick(s, dt, mult);
   runNotify(ctx);
   runGather(ctx);

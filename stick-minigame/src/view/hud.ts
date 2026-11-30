@@ -129,6 +129,10 @@ export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
     stamps: milestoneList(s),
     market,
     court,
+    charter: {
+      shift: s.charter?.shift === 'long' ? '长班（产 +12%，伤好得慢）' : s.charter?.shift === 'short' ? '短班（产 −10%，伤好得快）' : '常班',
+      creed: s.charter?.creed === 'selective' ? '精选（人少一半，底子高一档）' : '广纳',
+    },
     intake: (['log', 'iron_ore', 'crop'] as const).map(id => ({ id, name: ITEMS[id].name, on: !!s.intake[id] })),
   };
 }

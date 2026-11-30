@@ -50,10 +50,10 @@ export function closeSettingsPage(st: UiState): void {
 /** 图章分组：按玩家一路走来的阶段分。表序即组序；不认识的新图章落进「其他」，不会漏画 */
 const STAMP_GROUPS: readonly { name: string; ids: readonly string[] }[] = [
   { name: '开创', ids: ['first_org', 'first_build', 'log_in', 'first_house', 'first_immigrant', 'first_lumber', 'pop_20', 'three_lines', 'first_ore', 'first_sword'] },
-  { name: '城建', ids: ['town_10', 'pop_30', 'full_works', 'first_charcoal', 'first_ingot', 'sword_5', 'second_camp', 'wood_shop', 'weaver', 'pop_40', 'town_15', 'pop_50', 'town_20'] },
-  { name: '扩岗', ids: ['shift_5', 'shift_20'] },
-  { name: '远征', ids: ['first_army', 'first_victory', 'site_toll', 'site_ferry', 'site_keep', 'site_ruintown', 'site_mine', 'all_sites', 'wave_1', 'wave_3', 'wave_5', 'wave_10'] },
-  { name: '疆土', ids: ['first_city', 'cities_4', 'plain_all', 'region_3', 'region_6', 'region_10'] },
+  { name: '城建', ids: ['town_10', 'pop_30', 'full_works', 'first_charcoal', 'first_ingot', 'sword_5', 'second_camp', 'wood_shop', 'weaver', 'pop_40', 'town_15', 'pop_50', 'town_20', 'first_equip'] },
+  { name: '扩岗', ids: ['shift_5', 'shift_20', 'first_expand', 'first_upgrade', 'first_auto'] },
+  { name: '远征', ids: ['first_army', 'first_victory', 'site_toll', 'site_ferry', 'site_keep', 'site_ruintown', 'site_mine', 'all_sites', 'wave_1', 'first_training'] },
+  { name: '疆土', ids: ['first_city', 'cities_4', 'plain_all', 'first_region'] },
   { name: '商会', ids: ['first_contract', 'contracts_10', 'contracts_50'] },
   { name: '议事', ids: ['first_petition', 'petitions_25'] },
 ];

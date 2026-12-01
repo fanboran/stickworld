@@ -85,8 +85,8 @@ modules/world_map/
 - 战略图开/关通知统一走 `EventBus.strategic_map_opened/closed`，本地不重复声明
 
 **方法分组**：
-- 初始化/数据：`setup` / `initialize`（出生 L1）/ `open_l1(l1_label)`（下钻老 L1 视图包）/ `ensure_player_l1` / `has_l1_data(label)`（该老 L1 是否有可直接打开的包）/ `get_data` / `query_at_screen` / `get_settlement_ref` / `get_tiles` / `get_roads`
-- 玩家位置：`set_player_map(map_id)`（场景图反查聚落，命中即记到访 + 更新快速旅行起点）
+- 初始化/数据：`setup` / `initialize`（出生 L1；可选 `home_map_id` = 开局主街，聚落身份按出生聚落）/ `open_l1(l1_label)`（下钻老 L1 视图包）/ `ensure_player_l1` / `has_l1_data(label)`（该老 L1 是否有可直接打开的包）/ `get_data` / `query_at_screen` / `get_settlement_ref` / `get_tiles` / `get_roads`
+- 玩家位置：`set_player_map(map_id)`（场景图反查聚落，命中即记到访 + 更新快速旅行起点；开局主街 map_id 经 `set_home_map`/`initialize` 注入后按出生聚落算；实现在 `scripts/player_location.gd`）/ `set_home_map` / `get_home_map` / `get_home_settlement_id`
 - 快速旅行：`get_travel_status` → `TRAVEL_*` 状态码（OK/SELF/NO_SCENE/UNVISITED/UNREACHABLE/BLOCKED/BATTLE）+ `fast_travel_to`；语义 = 已到访 ∧ 路网连通 ∧ 未阻断 ∧ 非战斗
 - 步行旅行：`get_walk_status` / `walk_to`（不要求已到访——走过去正是解锁到访的手段；组装 `WorldState` 步行队列后发 `EventBus.travel_requested`）
 - 进出：`enter_settlement(settlement_id, mode)`（发 `travel_requested` 并关图）/ `close_strategic_map`

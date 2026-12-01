@@ -15,6 +15,7 @@ extends RefCounted
 
 ## 小地图底图烘焙倍率（相对显示体量；实拍分辨率不足时由烘焙口自动回落，不上采样）
 const MINIMAP_BAKE_SCALE := 2.0
+const _GateSpawnScript := preload("res://modules/world/scripts/travel/gate_spawn.gd")
 
 var _host: GameRoot
 
@@ -227,8 +228,16 @@ func _on_map_loaded(map_id: String, map_type: int) -> void:
 			else:
 				spawn_x = map.map_right - 112.5  # 24px 换轨（旧 150）
 		var spawn_y: float = map.ground_y + (map.ground_bottom - map.ground_y) * 0.5
+		# 城门链落点（spawn_hint="gate"）：目的地城门内侧而非街心；无城门图回 {}。
+		var hint := String(_host.scene_loader.get_last_spawn_hint()) \
+				if _host.scene_loader.has_method("get_last_spawn_hint") else ""
+		var gate_spawn: Dictionary = _GateSpawnScript.resolve(map, entry_side, hint)
+		if not gate_spawn.is_empty():
+			var gp: Vector2 = gate_spawn["pos"]
+			spawn_x = gp.x
+			spawn_y = gp.y
 		# 地图自定义出生点（如 HD-2D 街景图：街中心前景，而非边缘入口）
-		if map.has_method("get_spawn_point"):
+		elif map.has_method("get_spawn_point"):
 			var sp: Vector2 = map.get_spawn_point()
 			spawn_x = sp.x
 			spawn_y = sp.y
@@ -242,6 +251,9 @@ func _on_map_loaded(map_id: String, map_type: int) -> void:
 			# 接管玩家实体（地图切换时需重新接管新实体）
 		if player.has_method("set_user_controlled"):
 			player.set_user_controlled(true)
+		# 城门落点：面向城内（街心 x=0），玩家第一眼是城市而不是城墙
+		if not gate_spawn.is_empty() and player.has_method("face_towards"):
+			player.face_towards(Vector2(0.0, player.global_position.y))
 		# 真身标记（玩家死亡语义）：接管其他单位时真身仍是这条命，死亡才走惩罚；
 		# 接管单位死亡只退出接管（units 死亡收口读 meta 发不同信号，见 PlayerDeathService）
 		player.set_meta("player_avatar", true)

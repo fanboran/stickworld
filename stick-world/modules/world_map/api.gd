@@ -26,11 +26,16 @@ signal region_hovered(tile_id: String, settlement_id: String)
 
 # ===== 内部引用 =====
 
+## 玩家位置子域（场景图 map_id → 聚落反查 / 开局主街身份）
+const _PlayerLocationScript := preload("res://modules/world_map/scripts/player_location.gd")
+
 var _data: L1WorldData = null
 var _controller: Node = null
 var _renderer: Node = null
 var _camera: Node = null
 var _is_initialized: bool = false
+## 玩家位置域组件（initialize 建；RefCounted 持本 api 回引）
+var _player_location: RefCounted = null
 
 ## 出生 L1 全局 label（Tab 默认/玩家出生所在；config/strategic_map 单份数据）
 const BIRTH_L1_LABEL := 69
@@ -96,9 +101,12 @@ func setup(
 ## 初始化战略图（加载 L1 世界数据）
 ## json_path: l1_world.json 的 res:// 路径
 ## base_dir: 含 l1_base.png / l1_mask.png 的目录
+## home_map_id: 开局主街 map_id（可选；该场景图不属于 L1 聚落图，聚落身份按出生聚落）
 ## [P] setup 已调用
 ## [Q] L1WorldData 加载完成，渲染器/相机就绪
-func initialize(json_path: String, base_dir: String) -> void:
+func initialize(json_path: String, base_dir: String, home_map_id: String = "") -> void:
+	_player_location = _PlayerLocationScript.new(self)
+	_player_location.set_home_map(home_map_id)
 	_birth_data = L1WorldData.load_from(json_path, base_dir)
 	_data = _birth_data
 	_current_l1_label = BIRTH_L1_LABEL
@@ -243,32 +251,23 @@ func has_l1_data(l1_label: int) -> bool:
 
 
 ## 玩家位置动态接线（F2/C1，总体设计 §5.6）：玩家所在场景图 map_id → 反查聚落。
-## P6 增强：命中即记录到访（WorldState.visited_settlements）+ 更新玩家所在聚落
-## （快速旅行路网起点）。聚落判定以出生 L1 数据为权威（玩家只可能在 8 城邦场景内）；
-## 图钉/地块描边等视图标记仍按当前 _data 更新（下钻其他 L1 时不命中，标记保持）。
+## 逻辑在 player_location.gd（同一域对象持本 api 回引）。
 func set_player_map(map_id: String) -> bool:
-	if map_id.is_empty() or _renderer == null or _birth_data == null:
+	if _player_location == null:
 		return false
-	var hit: SettlementRef = null
-	for tile in _birth_data.tiles:
-		var s = tile.settlement
-		if s != null and s.map_id == map_id:
-			hit = s
-			break
-	if hit == null:
-		return false
-	# P6：到达即到访 + 移动快速旅行起点
-	_player_settlement_id = hit.settlement_id
-	WorldState.visited_settlements[hit.settlement_id] = true
-	if _data != null:
-		for tile in _data.tiles:
-			if tile.settlement != null and tile.settlement.map_id == map_id:
-				if _renderer.has_method("set_current_tile"):
-					_renderer.set_current_tile(tile.tile_id)
-				if _renderer.has_method("set_player_pin"):
-					_renderer.set_player_pin(tile.settlement.position)
-				break
-	return true
+	return _player_location.set_player_map(map_id)
+
+
+## 注入开局主街 map_id（场景图主街不对应任何 L1 聚落图，聚落身份按出生聚落算）。
+func set_home_map(map_id: String) -> void:
+	if _player_location != null:
+		_player_location.set_home_map(map_id)
+
+func get_home_map() -> String:
+	return _player_location.get_home_map() if _player_location != null else ""
+
+func get_home_settlement_id() -> String:
+	return _player_location.get_home_settlement_id() if _player_location != null else ""
 
 
 func get_data() -> L1WorldData:

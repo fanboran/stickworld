@@ -161,6 +161,7 @@ const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_city_gen_cards.gd",
 	"res://tests/unit/test_hd2d_card_dirs.gd",
 	"res://tests/unit/test_ui_text_leaks.gd",
+	"res://tests/unit/test_travel_flow_state.gd",
 ]
 
 ## unit 层 .tscn 反向自检豁免名单（默认空）。

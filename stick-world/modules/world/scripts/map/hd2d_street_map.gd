@@ -113,6 +113,12 @@ func _apply_hd_bounds() -> void:
 	map_right = half_px
 
 
+## 城门链落点（GameRoot map_loaded 按 spawn_hint="gate" duck 调；实现与
+## 内缩口径在城门域组件 hd2d_gate_portals.gd，基类不增行）
+func get_gate_spawn_point(entry_side: int) -> Vector2:
+	return _gate_portals.get_gate_spawn_point(entry_side)
+
+
 # ─────────────────────────────── 清单投影（玩家主街）───────────────────────────────
 ## 单一真相源＝聚落经济清单（EconomyAPI，只经其 api.gd 读写）。本图只做投影：
 ##   进图 → 按清单生成一次；之后清单变了（楼落成 / 加层 / 建立聚落 / 读档）→ 重新

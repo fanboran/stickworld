@@ -61,8 +61,10 @@ static func wall_gaps(ledger: Array, lo: float, hi: float) -> Array:
 ##
 ## candidates(x) → 该 x 所在段的候选卡名（按优先序）；card_info(card) →
 ## [画面宽, 墙宽] 或 [画面宽, 墙宽, 画面高]（格；元数据缺失按 [8, 8] 兜底）。
+## on_pick(card) 可选：每选中一枚补件回调一次，调用方据此把卡记进“本层已计划”
+## 集合，让后续槽的 candidates 避重（一次规划整层时仍能同层不重样）。
 static func plan_gap_fill(exposed: Array, slots: Array, candidates: Callable,
-		card_info: Callable) -> Array:
+		card_info: Callable, on_pick: Callable = Callable()) -> Array:
 	var out: Array = []
 	for slot: Variant in slots:
 		var lo: float = float(slot[0])
@@ -116,5 +118,9 @@ static func plan_gap_fill(exposed: Array, slots: Array, candidates: Callable,
 			out.append({"card": str(best["card"]), "x": bx, "x0": bx - pic2 * 0.5,
 				"x1": bx + pic2 * 0.5, "w0": bx - wall2 * 0.5, "w1": bx + wall2 * 0.5,
 				"h": float(best["h"])})
+			# 选卡回调：调用方把本枚补件记进“本层已计划”集合，后续候选据此避重
+			# （plan_gap_fill 一次算完整层，纯函数本身不持有跨槽状态）。
+			if on_pick.is_valid():
+				on_pick.call(str(best["card"]))
 			lo = bx + pic2 * 0.5
 	return out

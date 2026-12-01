@@ -341,10 +341,10 @@ func _exit_tree() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
-		# 门面销毁时拆掉「摆街域 → 前排摆位子域 → 摆街域」的回引环：两个 RefCounted 互相
-		# 持有，门面一死就成孤环，ObjectDB 记泄漏（每次卸图漏一组；单测建世界后退出必现）。
-		# 成员随门面的脚本实例一起释放，PREDELETE 是最后一个能拿到它们的时机
+		# 门面销毁时拆掉「摆街域 → 子域 → 摆街域」的回引环（前排/后景两个子域）：
+		# 互相持有，门面一死就成孤环，ObjectDB 记泄漏（每次卸图漏一组）。
 		placer._front_row_inst = null
+		placer._backdrop_inst = null
 
 
 # ------------------------------------------------------------------ 资源

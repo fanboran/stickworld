@@ -16,7 +16,9 @@ import { milestoneList } from '../core/guide/milestones';
 import { RECOMMENDED_JOBS } from '../core/guide/jobs';
 import { Staffer } from '../core/guide/staffing';
 import { collectCrews, hallSlotStaffed, stallFix, stallInfo, tabUnlocked, type TabId } from '../core/org/queries';
-import { orgCard } from './orgCards';
+import { orgThroughput } from '../core/org/throughput';
+import { dailyView } from '../core/sim/daily';
+import { orgCard, flowText } from './orgCards';
 import { bill } from './bill';
 export { orgCards } from './orgCards';
 import { marketView } from '../core/sim/market';
@@ -93,6 +95,12 @@ export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
   const warnTips = tips(s).filter(t => t.cls === 'warn').length;
   const market = marketView(s);
   const court = courtView(s);
+  // 产线吞吐：开工的采制组织各出一条「进→出」，卡住的排前面——总览页的机器表
+  const flows = liveOrgs(s).flatMap(o => {
+    const tp = orgThroughput(s, o);
+    if (!tp.steps.length) return [];
+    return [{ id: o.id, name: o.name, input: flowText(tp.inPerHour), output: flowText(tp.outPerHour), bind: tp.binding?.detail ?? '' }];
+  }).sort((a, b) => Number(!!b.bind) - Number(!!a.bind)).slice(0, 6);
   // 总览角标：警告类提示 + 委托板上还没接的单 + 案上待决的事
   const deals = market.rows.filter(r => !r.taken).length + court.cards.length;
   const tabs: TabChip[] = TABS.map(t => {
@@ -133,6 +141,8 @@ export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
       shift: s.charter?.shift === 'long' ? '长班（产 +12%，伤好得慢）' : s.charter?.shift === 'short' ? '短班（产 −10%，伤好得快）' : '常班',
       creed: s.charter?.creed === 'selective' ? '精选（人少一半，底子高一档）' : '广纳',
     },
+    flows,
+    daily: dailyView(s),
     intake: (['log', 'iron_ore', 'crop'] as const).map(id => ({ id, name: ITEMS[id].name, on: !!s.intake[id] })),
   };
 }

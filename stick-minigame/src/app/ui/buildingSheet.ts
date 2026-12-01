@@ -193,6 +193,15 @@ export function buildingBody(ui: Ui, sh: BuildingSheet, br: Bridge, body: Rect, 
     if (paint) crossSection(ui, sh, b, rsec);
     f.space(4);
   }
+  // 这条线的稳态吞吐：进什么、出什么、卡在哪（只在驻了采制组织时）
+  if (sh.org?.flow && (sh.org.flow.input || sh.org.flow.output)) {
+    const rf = f.row(20);
+    if (paint) {
+      const bind = sh.org.flow.bind;
+      drawText(ctx, `进 ${sh.org.flow.input || '—'} → 出 ${sh.org.flow.output || '—'}`, 0, rf.y + 12, { size: 12, color: COLOR.textDim, maxWidth: rf.w - (bind ? 110 : 0) }, ui.dpr);
+      if (bind) drawText(ctx, bind, rf.w, rf.y + 12, { size: 12, color: COLOR.warn, align: 'right', maxWidth: 108 }, ui.dpr);
+    }
+  }
 
   // 建筑归市政厅生产槽的占用者汇报：人顶岗时点回市政厅，机构入驻时点开那支组织
   if (!plot) {

@@ -10,6 +10,7 @@ import { report } from '../org/ops';
 import { armySide } from './army';
 import { SITES, defenders, siteOf, waveSite, type SiteDef } from './sites';
 import { applyOutcomes } from './outcomes';
+import { addCappedRes } from './deposit';
 
 export type TrialOutcome = Result & { report?: ArmyLast };
 
@@ -55,8 +56,9 @@ export function settleTrial(s: GameState, plan: TrialPlan, result: BattleResult)
   if (won) {
     const drops = [...site.loot, ...(firstClear ? base.first ?? [] : [])];
     for (const l of drops) {
-      s.res[l.id] = (s.res[l.id] ?? 0) + l.amount;
-      loot.push({ id: l.id, name: ITEMS[l.id].name, amount: l.amount });
+      // 战报只记真正入了库的件数：基础原料被 rawCap 挡下的部分不算缴获
+      const got = Math.round(addCappedRes(s, l.id, l.amount));
+      if (got > 0) loot.push({ id: l.id, name: ITEMS[l.id].name, amount: got });
     }
     s.army.wins = (s.army.wins ?? 0) + 1;
     if (firstClear) s.army.cleared = [...cleared, base.id];
@@ -68,8 +70,8 @@ export function settleTrial(s: GameState, plan: TrialPlan, result: BattleResult)
       s.army.round = next;
       s.army.waveCleared = [];
       const bonus = 2 + next;
-      s.res.ingot = (s.res.ingot ?? 0) + bonus;
-      s.res.cloth = (s.res.cloth ?? 0) + bonus;
+      addCappedRes(s, 'ingot', bonus);
+      addCappedRes(s, 'cloth', bonus);
       report(s, `第 ${next} 轮匪患复起·赏铁锭×${bonus}、布×${bonus}`, 'good');
     }
   }

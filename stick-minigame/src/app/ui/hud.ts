@@ -22,8 +22,6 @@ export const GAP = 8;
 /** 镜头提示亮多久（游戏时）：够新玩家读完并试着拖一下 */
 const HINT_HOURS = 45;
 
-const mmss = (sec: number): string => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
-
 /** 开局的镜头提示此刻亮不亮（亮着的时候它占着街景顶上的一行，横幅得排在它下面） */
 export const hintShowing = (m: HudModel, st: UiState, time: number): boolean => m.hours < HINT_HOURS && time < st.hintUntil;
 
@@ -124,22 +122,16 @@ function nextStep(ui: Ui, m: HudModel, st: UiState, br: Bridge, top: number): nu
   return r.y + r.h;
 }
 
-/** 提示行：待办芯片从左排开（信息类点了就照做，警告类点了带过去看），右端钉着加速胶囊 */
+/** 提示行：待办芯片从左排开（信息类点了就照做，警告类点了带过去看）。
+    加速挪去顶栏了：这一行只放真卡住的事与最近动态 */
 function tipRow(ui: Ui, m: HudModel, br: Bridge, top: number): number {
   const ctx = ui.ctx;
   const h = 44;
   const right = ui.safe.x + ui.safe.w;
-  // 文案短一些：这一行先紧着左边的待办芯片，加速胶囊只占右边一小块
-  const boostText = m.boost.active ? `加速 ${mmss(m.boost.left)}` : '广告加速';
-  const bw = Math.min(right - ui.safe.x, chipWidth(ui, boostText, true));
-  const boostRect: Rect = { x: right - bw, y: top, w: bw, h };
-  if (ui.chip('boost', boostRect, { text: boostText, glyph: 'fast', hint: '看完一段激励视频，接下来 5 分钟城镇运转加倍（叠在倍速上）。' })) {
-    if (!m.boost.active) void br.boost();
-  }
   let x = ui.safe.x;
   for (const t of m.tips) {
     // 放不下整条就截短，别整条不画——"一键派工"这种芯片不见了，玩家就卡死在没人上工上
-    const w = Math.min(chipWidth(ui, t.text, t.cls === 'warn'), boostRect.x - GAP - x);
+    const w = Math.min(chipWidth(ui, t.text, t.cls === 'warn'), right - x);
     if (w < 72) break;
     const r: Rect = { x, y: top, w, h };
     if (ui.chip(`tip.${t.id}`, r, { text: t.text, glyph: t.cls === 'warn' ? 'warn' : undefined, hint: t.cls === 'warn' ? '点一下把镜头和面板带过去' : '点一下照做' })) {
@@ -152,7 +144,7 @@ function tipRow(ui: Ui, m: HudModel, br: Bridge, top: number): number {
   // 没有待办时这一行放最近一条城镇动态：街上发生了什么，一眼有个着落（长按看全文）
   const latest = m.feed[0];
   if (!m.tips.length && latest) {
-    const tw = Math.max(40, Math.min(boostRect.x - GAP - ui.safe.x - 24, measure(ctx, latest.text, 13)));
+    const tw = Math.max(40, Math.min(right - ui.safe.x - 24, measure(ctx, latest.text, 13)));
     const pr: Rect = { x: ui.safe.x, y: top + 7, w: tw + 24, h: 30 };
     ui.panel(pr, { tone: 'dark' });
     const tone = latest.cls === 'warn' ? COLOR.warn : latest.cls === 'good' ? COLOR.success : COLOR.textDim;

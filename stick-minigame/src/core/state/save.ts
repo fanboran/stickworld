@@ -5,7 +5,7 @@ import { BUILDING_IDS } from '../catalog/buildings';
 import { ITEM_IDS, type ItemId } from '../catalog/items';
 import { ORGS, ORG_TPL_IDS } from '../catalog/orgs';
 import { orgPanelsOf } from '../catalog/panels';
-import { ATTR_KEYS, DEFAULT_KNOBS, type GameState, type Knobs } from './types';
+import { ATTR_KEYS, DAILY_KINDS, DEFAULT_KNOBS, type DailyBase, type DailyKind, type GameState, type Knobs } from './types';
 import { reindexPeople } from '../org/people';
 import { ensureWorld } from '../sim/world';
 
@@ -108,6 +108,38 @@ export function alignToCatalog(s: GameState): void {
       s.court[k] = k === 'nextAt' ? 14 : k === 'nextId' ? 1 : 0;
     }
   }
+  // 每日任务：旧档没有就从当天起挂空任务——下一拍按当时的基线生成三个；
+  // 已有的任务清洗非法 kind/target/done（半截任务不拿去考玩家）
+  const hoursNow = typeof s.hours === 'number' && Number.isFinite(s.hours) && s.hours >= 0 ? s.hours : 0;
+  const dayNow = Math.floor(hoursNow / 24) + 1;
+  if (!isObj(raw.daily)) {
+    s.daily = { day: dayNow, goals: [], base: { built: 0, contracts: 0, wins: 0, decided: 0, staffed: 0 }, done: 0 };
+  }
+  const daily = s.daily as unknown as Raw;
+  if (typeof daily.day !== 'number' || !Number.isFinite(daily.day) || daily.day < 1) daily.day = dayNow;
+  else daily.day = Math.floor(daily.day);
+  const baseRaw = isObj(daily.base) ? daily.base : {};
+  const base: DailyBase = { built: 0, contracts: 0, wins: 0, decided: 0, staffed: 0 };
+  for (const k of Object.keys(base) as (keyof DailyBase)[]) {
+    const v = baseRaw[k];
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0) base[k] = v;
+  }
+  daily.base = base;
+  if (typeof daily.done !== 'number' || !Number.isFinite(daily.done) || daily.done < 0) daily.done = 0;
+  else daily.done = Math.floor(daily.done);
+  const goals = Array.isArray(daily.goals) ? (daily.goals as unknown[]) : [];
+  daily.goals = goals
+    .filter((g): g is Raw => {
+      if (!isObj(g)) return false;
+      return DAILY_KINDS.includes(g.kind as DailyKind)
+        && typeof g.target === 'number' && Number.isFinite(g.target) && g.target > 0;
+    })
+    .map(g => ({
+      id: typeof g.id === 'string' && g.id ? g.id : (g.kind as DailyKind),
+      kind: g.kind as DailyKind,
+      target: Math.max(1, Math.floor(g.target as number)),
+      done: g.done === true,
+    }));
   if (!isObj(raw.charter)) raw.charter = { shift: 'normal', creed: 'open' };
   const charter = raw.charter as { shift?: unknown; creed?: unknown };
   if (charter.shift !== 'long' && charter.shift !== 'short') charter.shift = 'normal';

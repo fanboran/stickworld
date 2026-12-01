@@ -81,8 +81,8 @@ describe('核心：施工优先', () => {
     const s = b.s;
     s.buildOrders.length = 0;
     for (const org of [b.orgOf('sawmill')!, b.orgOf('kiln_crew')!]) org.settings.stockTarget = '满1';
-    // 产出都压到库存线：全线歇着
-    Object.assign(s.res, { lumber: 5, plank: 5, charcoal: 5, log: 5 });
+    // 产出都压到库存线：全线歇着。冶炼/锻造不在本条的考察范围，给足料免得它们缺原料报警
+    Object.assign(s.res, { lumber: 5, plank: 5, charcoal: 5, log: 5, iron_ore: 10 });
     expect(stallInfo(s, b.orgOf('kiln_crew')!)).toContain('库存达标·歇线');
     expect(tips(s).some(t => t.id.startsWith('stall:'))).toBe(false);
   });

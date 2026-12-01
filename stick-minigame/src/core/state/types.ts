@@ -233,6 +233,44 @@ export interface CourtState {
   ignored: number;
 }
 
+/** 每日任务的种类：建几座 / 收几车 / 打几仗 / 断几件 / 派几人 */
+export type DailyKind = 'build' | 'contract' | 'trial' | 'court' | 'staff';
+export const DAILY_KINDS: readonly DailyKind[] = ['build', 'contract', 'trial', 'court', 'staff'];
+
+/** 一条每日任务：目标是当天相对基线的增量（进度 = 当前累计 − base 对应项） */
+export interface DailyGoal {
+  /** 任务标识——同一天内唯一，供界面做键 */
+  id: string;
+  kind: DailyKind;
+  target: number;
+  done: boolean;
+}
+
+/** 当天开始时的计数基线：进度按增量算，跨天换基线不换历史累计 */
+export interface DailyBase {
+  /** 全城已建建筑座数之和 */
+  built: number;
+  /** 已交付商会委托数 */
+  contracts: number;
+  /** 累计打赢场数 */
+  wins: number;
+  /** 已拍板议案数 */
+  decided: number;
+  /** 在岗人数（org !== 0） */
+  staffed: number;
+}
+
+/** 每日任务：一天一换，三个一组；没做完的跨天丢弃、不计惩罚 */
+export interface DailyState {
+  /** 这一套任务属于第几天（从 1 起，与界面「第 N 天」同口径） */
+  day: number;
+  goals: DailyGoal[];
+  /** 当天开始时的基线 */
+  base: DailyBase;
+  /** 累计完成的任务数（统计/图章用，跨天不清零） */
+  done: number;
+}
+
 /** 平原上的一座城邦：人口/财富/守军都按世界日账面推进（离屏城不做建筑级细算） */
 export interface CityState {
   id: string;
@@ -339,6 +377,8 @@ export interface GameState {
   army: ArmyState;
   market: MarketState;
   court: CourtState;
+  /** 每日任务：一天一换的三个活口 */
+  daily: DailyState;
   /** 议事厅定下的章程：工班与移民口径，长期改全城怎么转 */
   charter: { shift: 'normal' | 'long' | 'short'; creed: 'open' | 'selective' };
   world: WorldState;

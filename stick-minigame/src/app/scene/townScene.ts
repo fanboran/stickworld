@@ -15,6 +15,7 @@ import { SCENE_TOP, TownCamera } from './townCamera';
 import { burstFx, constructionBar, dustFx, markers, type Burst, type Dust } from './townMarkers';
 import { labels } from './sceneText';
 import { drawSite } from './townSites';
+import { drawProps } from './townProps';
 
 interface Pickable {
   key: string;
@@ -213,6 +214,7 @@ export class TownScene implements ScenePort {
 
     drawSky(p, dayPhase);
     drawGround(p);
+    drawProps(p);
     for (const site of v.sites) {
       drawSite(p, site);
       // 名字牌写在街面以下（gy+39/46），命中也得盖到牌子；只到墙脚的话点牌子没反应

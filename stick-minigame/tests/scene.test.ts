@@ -151,7 +151,8 @@ describe('城镇场景', () => {
       expect(hidden).toBeLessThan(shown / 2);
       scene.setLabelsVisible(true);
       for (let i = 0; i < 30; i++) frame();
-      expect(frame()).toBeGreaterThan(hidden + 3);
+      // 名牌现在只写名字（状态改用记号/进度条），块数比旧版少；回来时至少要比收起时多画
+      expect(frame()).toBeGreaterThan(hidden);
       scene.dispose();
       town.dispose();
     } finally {

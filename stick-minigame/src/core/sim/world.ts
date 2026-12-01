@@ -16,6 +16,7 @@ import { addImmigrant } from '../org/people';
 import { report } from '../org/ops';
 import { armySide, armyView } from './army';
 import { applyOutcomes } from './outcomes';
+import { addCappedRes } from './deposit';
 import type { TickCtx } from './ctx';
 import { LEVEL_BANDS, citiesOfRegion, regionName, regionOf, spawnRegion, PLAYER, FACTIONS, ensureWorld } from './worldGen';
 import { EPS } from '../util/math';
@@ -163,8 +164,8 @@ function tribute(s: GameState, cities: CityState[]): void {
     crop += Math.max(1, Math.round(c.pop / 40));
     ore += Math.max(1, Math.round(c.pop / 120));
   }
-  if (crop) s.res.crop = (s.res.crop ?? 0) + crop;
-  if (ore) s.res.iron_ore = (s.res.iron_ore ?? 0) + ore;
+  if (crop) addCappedRes(s, 'crop', crop);
+  if (ore) addCappedRes(s, 'iron_ore', ore);
 }
 
 /** 世界日累积：一拍一拍攒，交给固定步长主循环调 */
@@ -287,8 +288,9 @@ export function settleAssault(s: GameState, plan: AssaultPlan, result: BattleRes
     if (city.level >= 2) drops.push({ id: 'plank', amount: city.level * 4 });
     if (city.level >= 3) drops.push({ id: 'ingot', amount: city.level * 2 });
     for (const l of drops) {
-      s.res[l.id] = (s.res[l.id] ?? 0) + l.amount;
-      loot.push({ id: l.id, name: ITEMS[l.id].name, amount: l.amount });
+      // 战报只记真正入了库的件数：基础原料被 rawCap 挡下的部分不算缴获
+      const got = Math.round(addCappedRes(s, l.id, l.amount));
+      if (got > 0) loot.push({ id: l.id, name: ITEMS[l.id].name, amount: got });
     }
     s.army.wins = (s.army.wins ?? 0) + 1;
   } else {

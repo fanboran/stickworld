@@ -29,6 +29,8 @@ export interface AgentRect {
   r: number;
 }
 
+/** 街上小人的视觉比例：在骨架基准（1H＝一人高）上整体放大一成二，街面上认得出人；脚底锚点不动 */
+const BODY_SCALE = 1.12;
 /** 干活姿态 → 每秒抡几下 */
 const WORK_RATE: Partial<Record<TownAgent['pose'], number>> = { chop: 0.9, mine: 0.9, hoe: 1.1, hammer: 1.8, saw: 3, forge: 1.6 };
 const FX_COLOR = { good: '#8be07a', warn: '#ffd24d', bad: '#ff7a6e', plain: '#fbf4e4' } as const;
@@ -54,10 +56,11 @@ export function drawAgent(p: Painter, a: TownAgent, u: Unit, dt: number, dpr: nu
   const out: AgentRect = { id: a.id, x: sx, y: 0, r: 0 };
   if (sx < -40 * p.k || sx > p.w + 40 * p.k) return null;
   const sy = p.gy + a.y * 7 * p.k;
-  const scale = p.px * (1 + a.y * 0.04);
+  const scale = p.px * (1 + a.y * 0.04) * BODY_SCALE;
   out.y = sy;
   out.r = scale;
   const ctx: Ctx = p.ctx;
+  // 影子跟着放大后的人走：锚点仍在脚底，脚下的一圈随体格略微铺开
   const r = scale * 0.34;
   ctx.beginPath();
   ctx.ellipse(sx, sy, r, r * 0.3, 0, 0, TAU);

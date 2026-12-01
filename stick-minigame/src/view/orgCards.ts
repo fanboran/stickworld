@@ -30,7 +30,7 @@ const card = (s: GameState, pid: number): PersonCard | null => {
 };
 
 /** 吞吐一行：料名＋每时量，最多三样，多了省略 */
-const flowText = (bill: Partial<Record<ItemId, number>>): string =>
+export const flowText = (bill: Partial<Record<ItemId, number>>): string =>
   Object.entries(bill)
     .filter(([, n]) => (n ?? 0) > 0.005)
     .slice(0, 3)

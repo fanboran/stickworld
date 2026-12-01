@@ -49,6 +49,8 @@ export { BOARD, TAKEN_MAX, marketView, runMarket, takeOffer, dropOffer, deliverO
 export type { MarketView, MarketRow } from './sim/market';
 export { PENDING_MAX, PETITION_GAP, PETITION_LIFE, FIRST_AT, PETITIONS, runCourt, decidePetition, courtView } from './sim/court';
 export type { CourtView, CourtCard, CourtChoiceView } from './sim/court';
+export { DAILY_NAMES, runDaily, dailyView } from './sim/daily';
+export type { DailyView, DailyGoalView } from './sim/daily';
 export {
   PLAYER, WORLD_DAY, FACTIONS, ensureWorld, cityById, ownedCities, cityDefenders, worldDay, runWorld, worldView, assaultCity, planAssault, settleAssault,
 } from './sim/world';

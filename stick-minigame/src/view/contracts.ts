@@ -348,7 +348,7 @@ export interface HudModel {
   market: import('../core/sim/market').MarketView;
   /** 议事厅：待玩家拍板的事 */
   court: import('../core/sim/court').CourtView;
-  charter: { shift: string; creed: string }; // 议事厅定下的章程：工班与移民口径
+  charter: { shift: string; creed: string }; daily: import('../core/sim/daily').DailyView; flows: { id: number; name: string; input: string; output: string; bind: string }[]; // 章程、今日任务与产线吞吐
   /** 收货政策：三种基础原料是否从场地回运入库（仓库页开关） */
   intake: { id: ItemId; name: string; on: boolean }[];
 }

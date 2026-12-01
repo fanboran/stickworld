@@ -134,6 +134,17 @@ const mod: DemoModule = {
         handle.shell.touch('up', 99, x, y, t + 30);
         handle.frame(1 / 30);
       },
+      /** 在屏幕上拖一段（滚动面列表用）：分六步喂 move，和手指一样走外壳的界面/场景分家 */
+      drag: (x0: number, y0: number, x1: number, y1: number) => {
+        const t = performance.now();
+        handle.shell.touch('down', 97, x0, y0, t);
+        for (let i = 1; i <= 6; i++) {
+          handle.shell.touch('move', 97, x0 + ((x1 - x0) * i) / 6, y0 + ((y1 - y0) * i) / 6);
+          handle.frame(2 / 30);
+        }
+        handle.shell.touch('up', 97, x1, y1, t + 220);
+        handle.frame(1 / 30);
+      },
       rectOf: (id: string) => handle.ui.rectOf(id),
       hits: () => handle.ui.ids(),
       hitsAt: (x: number, y: number) => handle.ui.hitsAt(x, y),

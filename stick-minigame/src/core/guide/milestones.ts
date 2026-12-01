@@ -135,6 +135,7 @@ export const MILESTONES: readonly Milestone[] = [
   { id: 'contracts_50', title: '老主顾', blurb: '交付五十张商会委托', how: '商队认你的货：接单交货，攒到五十张', done: s => (s.market?.done ?? 0) >= 50, progress: s => (s.market?.done ?? 0) / 50 },
   { id: 'first_petition', title: '第一次拍板', blurb: '议事厅案上第一件事办妥了', how: '总览页的待决卡片：读一读，选一项', done: s => (s.court?.decided ?? 0) >= 1 },
   { id: 'petitions_25', title: '当家人', blurb: '议事厅办妥二十五件事', how: '案上来了事就拍板，别让它搁置', done: s => (s.court?.decided ?? 0) >= 25, progress: s => (s.court?.decided ?? 0) / 25 },
+  { id: 'daily_three', title: '日理三事', blurb: '办成三件每日事', how: '总览页「今日」三个活口：建、交、断、派，办好自动入库', done: s => (s.daily?.done ?? 0) >= 3 },
   {
     id: 'shift_5', title: '加开班次', blurb: '全城组织一共加了五层班组', how: '组织页每株组织都能「扩岗 +1」，料够了就加',
     done: s => Object.values(s.orgs).reduce((n, o) => n + (o.capLv ?? 0), 0) >= 5,

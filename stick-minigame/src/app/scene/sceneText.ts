@@ -2,8 +2,7 @@
    字体走控件库的排版层（StickHand 打头、站酷快乐体兜底）；粗体用"同色细描边"伪粗，不让浏览器把字抹糊。 */
 
 import { clamp } from '@/render/sketch';
-import { clipText, setFont } from '@/ui/draw/text';
-import type { TownBuilding } from '@/view/contracts';
+import { clipText, measure, setFont } from '@/ui/draw/text';
 import type { TownView } from '@/view/contracts';
 import type { Ctx } from './sceneDraw';
 import type { Painter } from './townBackdrop';
@@ -28,27 +27,38 @@ export function inkText(ctx: Ctx, str: string, cx: number, y: number, size: numb
   ctx.fillText(s, cx, y);
 }
 
-/** 街面上的状态用短语：整句放不下，还会压到隔壁的牌子。组织卡上才写整句 */
-const SHORT: [RegExp, string][] = [
-  [/^缺原料/, '缺原料'],
-  [/^缺设备/, '缺设备'],
-  [/^料先让给施工/, '让料给施工'],
-  [/^库存达标/, '歇线'],
-  [/^卫星堆满/, '场地堆满'],
-  [/^未驻建筑/, '没进驻'],
-  [/^空着/, '空着'],
-];
-const short = (note: string): string => SHORT.find(([re]) => re.test(note))?.[1] ?? note;
-
-/** 名字牌的第二行：一句话说清这格现在怎么样 */
-function statusOf(b: TownBuilding): string {
-  if (b.build) return `${Math.round(b.build.progress * 100)}%`;
-  if (b.status === 'stalled') return short(b.note);
-  if (b.orgName) return b.staffed >= b.staffNeed ? `${b.staffed} 人在岗` : `${b.staffed}/${b.staffNeed} 人`;
-  return b.kind === 'plot' ? '' : short(b.note);
+/** 街面上的状态只留一个记号：卡住＝琥珀三角，空着＝一个加号；不再写第二行字。
+    在岗人数与卡点写在建筑面板与组织页里，街面只负责"这是哪儿、要不要点" */
+function mark(ctx: Ctx, x: number, y: number, k: number, kind: 'warn' | 'empty'): void {
+  const r = 7 * k;
+  ctx.beginPath();
+  ctx.arc(x, y - 4 * k, r, 0, Math.PI * 2);
+  ctx.fillStyle = kind === 'warn' ? 'rgba(250, 209, 77, 0.92)' : 'rgba(251, 244, 228, 0.20)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(28, 22, 14, 0.55)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.save();
+  ctx.translate(x, y - 4 * k);
+  if (kind === 'warn') {
+    // 三角里的感叹号
+    ctx.fillStyle = '#1a140a';
+    ctx.fillRect(-0.9 * k, -3.4 * k, 1.8 * k, 4 * k);
+    ctx.fillRect(-0.9 * k, 1.6 * k, 1.8 * k, 1.8 * k);
+  } else {
+    ctx.strokeStyle = 'rgba(237, 240, 245, 0.85)';
+    ctx.lineWidth = 1.6 * k;
+    ctx.beginPath();
+    ctx.moveTo(-3 * k, 0);
+    ctx.lineTo(3 * k, 0);
+    ctx.moveTo(0, -3 * k);
+    ctx.lineTo(0, 3 * k);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
-/** 街上每格一块名字牌：名字＋一句话状态（在岗几人、卡在哪、盖到几成）；产地报名字与人数。
+/** 街上每格一块名字牌：只写名字；状态用一个记号（卡住/空着）或工地进度条表示。
     写在街面上（小人的脚线以下），不被走过的人盖住；贴着屏幕边的格子，牌子整个挪进屏幕里 */
 export function labels(p: Painter, v: TownView): void {
   const ctx = p.ctx;
@@ -64,8 +74,12 @@ export function labels(p: Painter, v: TownView): void {
     const y = p.gy + 39 * k;
     const plot = b.kind === 'plot';
     const warn = b.status === 'stalled' || !!b.build?.waiting;
-    inkText(ctx, b.orgName || b.name, cx, y, Math.max(11, 12.5 * k), plot ? '#f2ad40' : warn ? '#ffd24d' : '#fbf4e4', true, maxW);
-    inkText(ctx, statusOf(b), cx, y + 14 * k, Math.max(10, 11 * k), warn ? '#ffd24d' : 'rgba(240, 236, 226, 0.84)', false, maxW);
+    const name = b.orgName || b.name;
+    inkText(ctx, name, cx, y, Math.max(11, 12.5 * k), plot ? '#f2ad40' : warn ? '#ffd24d' : '#fbf4e4', true, maxW);
+    // 名字右侧一个小记号：卡住或空着；其余状态交给画面（烟、灯、人、脚手架）
+    if (!b.build && (warn || (b.status === 'empty' && !plot && !b.orgName))) {
+      mark(ctx, cx + Math.min(maxW, measure(ctx, name, Math.max(11, 12.5 * k), true)) / 2 + 13 * k, y, k, warn ? 'warn' : 'empty');
+    }
   }
   for (const st of v.sites) {
     const cx = p.x(st.x + st.w / 2);

@@ -4,7 +4,9 @@
    · 远山/近丘/中景：横向可平铺的小图，按视差系数循环贴。
    · 地面：世界锁定（视差 1）的平铺图，含纵深带与前景；它和单位一样要随缩放变大——
      捏合期间先把旧图拉伸凑合，等缩放静止（ZoomGate）再按新缩放重画成清晰的原尺寸。
-   缩放对远景的影响打折扣（zoom 的低次幂）：拉远拉近时地面前景变得多、天边变得少，才像真的在推拉镜头。 */
+   缩放对远景的影响打折扣（zoom 的低次幂）：拉远拉近时地面前景变得多、天边变得少，才像真的在推拉镜头。
+   色调：白昼色板（scenery 的平涂色）画完后整屏过两道暮色分级（见 dusk）——薄雾降饱和、乘法压暗，
+   与城镇街景共用同一套"土黄＋灰蓝"的暮色气质；景物的几何一处不动，单位层画在这之后，不受影响。 */
 
 import type { BattleView } from "../battleView";
 import { clearOffscreen, offscreen, offscreenDpr, type Offscreen } from "../canvas";
@@ -23,7 +25,13 @@ const MID_H = 88;
 /** 地面图的横向周期：16 个身高（按 zoom=1） */
 const GROUND_W = 704;
 
-/** 云朵小图：平涂的团，下沿压一层略深的当阴影 */
+/** 天空里的太阳（scenery.paintSky 画的那个）在天空小图里的位置与半径：暮色补光叠在同一处，只换色不挪位 */
+const SUN_X = 0.8;
+const SUN_Y = 0.2;
+const SUN_R = 20;
+
+/** 云朵小图：平涂的团，下沿压一层略深的当阴影。
+    影子调成暖灰——叠在暮色分级下仍比云身暖，云底就带一圈晚照的暖边 */
 function paintCloud(ctx: Ctx, w: number, h: number): void {
   const blobs = (dy: number, color: string): void => {
     ctx.fillStyle = color;
@@ -37,8 +45,33 @@ function paintCloud(ctx: Ctx, w: number, h: number): void {
     ctx.arc(w / 2 - 36, 31 + dy, 16, 0, TAU);
     ctx.fill();
   };
-  blobs(2, "#d6d8d2");
-  blobs(0, "#fbf9f2");
+  blobs(2, "#c9a06a");
+  blobs(0, "#f6ead4");
+}
+
+/** 天空小图：paintSky 的白昼底子＋暮色补光。
+    午后的太阳该发暖黄而不是发白，于是同位置压一层暖光并把日盘染黄；暖光罩满原来的白晕，
+    免得分级后留下一圈发灰的光环。云在天空之后画，不受这层影响 */
+function paintDuskSky(ctx: Ctx, w: number, h: number): void {
+  paintSky(ctx, w, h);
+  const sx = w * SUN_X;
+  const sy = h * SUN_Y;
+  const r = Math.max(SUN_R * 2, Math.min(w, h) * 0.34);
+  const glow = ctx.createRadialGradient(sx, sy, SUN_R, sx, sy, r);
+  glow.addColorStop(0, "rgba(255, 208, 138, 0.78)");
+  glow.addColorStop(0.4, "rgba(255, 194, 126, 0.50)");
+  glow.addColorStop(0.75, "rgba(252, 186, 128, 0.22)");
+  glow.addColorStop(1, "rgba(252, 186, 128, 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, w, h);
+  // 日盘上再薄薄压一层暖金：压成比光晕略亮的一小块，别让它看起来像个暗洞
+  const disc = ctx.createRadialGradient(sx, sy, 0, sx, sy, SUN_R);
+  disc.addColorStop(0, "rgba(255, 236, 178, 0.62)");
+  disc.addColorStop(1, "rgba(255, 208, 132, 0.30)");
+  ctx.beginPath();
+  ctx.arc(sx, sy, SUN_R, 0, TAU);
+  ctx.fillStyle = disc;
+  ctx.fill();
 }
 
 export class Backdrop {
@@ -55,11 +88,16 @@ export class Backdrop {
   /** 地面图上沿在其自身投影里的 y */
   private groundTop = 0;
   private gate = new ZoomGate();
+  /** 暮色分级的两道渐变：随屏幕尺寸重建（见 dusk） */
+  private duskKey = "";
+  private duskMist: CanvasGradient | null = null;
+  private duskShade: CanvasGradient | null = null;
 
   /** 屏幕尺寸变了：天空重建，地面作废 */
   resize(): void {
     this.sky = null;
     this.groundKey = "";
+    this.duskKey = "";
   }
 
   private make(w: number, h: number, paint: (ctx: Ctx, w: number, h: number) => void, reuse?: Offscreen | null): Offscreen {
@@ -87,7 +125,7 @@ export class Backdrop {
     const base = proj.groundY(0);
 
     const skyH = proj.gyMid + 12;
-    if (!this.sky || this.sky.w !== w || this.sky.h !== skyH) this.sky = this.make(w, skyH, paintSky, this.sky);
+    if (!this.sky || this.sky.w !== w || this.sky.h !== skyH) this.sky = this.make(w, skyH, paintDuskSky, this.sky);
     ctx.drawImage(this.sky.canvas, 0, 0, w, skyH);
 
     // 云：极慢的视差＋随时间飘
@@ -116,6 +154,44 @@ export class Backdrop {
 
     drawEdgeProps(ctx, proj, form, wallX, time);
     this.drawGround(ctx, proj, form, zoom, dt);
+    this.dusk(ctx, proj);
+  }
+
+  /** 暮色分级：景物画完后整屏过两道叠加，只调色、不动任何几何。
+      ① 薄雾（source-over）：天顶一层冷雾、贴地一线暖光，整幅往低饱和的土黄/灰蓝上拉；
+      ② 压暗（multiply）：竖渐变，天顶几乎不动，越往近景越沉一档。
+      渐变只在屏幕尺寸变化时重建；每帧固定两次 fillRect。 */
+  private dusk(ctx: Ctx, proj: Projection): void {
+    const key = `${proj.w}|${proj.h}|${proj.gyMid}`;
+    // 地平线在屏幕高度里的位置：地平线以上是雾与天光，以下是地面
+    const hz = proj.gyMid / proj.h;
+    if (key !== this.duskKey) {
+      this.duskKey = key;
+      // ① 薄雾：天顶灰蓝 → 山脊一带淡青 → 地平线一线暖沙 → 地面暖灰
+      const mist = ctx.createLinearGradient(0, 0, 0, proj.h);
+      mist.addColorStop(0, "rgba(126, 150, 190, 0.54)");
+      mist.addColorStop(hz * 0.55, "rgba(150, 168, 190, 0.46)");
+      mist.addColorStop(Math.max(0, hz - 0.06), "rgba(202, 214, 224, 0.50)");
+      mist.addColorStop(hz, "rgba(246, 210, 160, 0.50)");
+      mist.addColorStop(Math.min(1, hz + 0.06), "rgba(214, 190, 156, 0.26)");
+      mist.addColorStop(Math.min(1, hz + 0.28), "rgba(172, 168, 144, 0.16)");
+      mist.addColorStop(1, "rgba(126, 132, 110, 0.14)");
+      this.duskMist = mist;
+      // ② 压暗：天顶轻、地面重；贴地平线那一段留一点暖，余晖落在地面上
+      const shade = ctx.createLinearGradient(0, 0, 0, proj.h);
+      shade.addColorStop(0, "rgba(238, 240, 246, 0.24)");
+      shade.addColorStop(hz, "rgba(242, 228, 204, 0.30)");
+      shade.addColorStop(Math.min(1, hz + 0.14), "rgba(184, 186, 168, 0.38)");
+      shade.addColorStop(1, "rgba(138, 146, 126, 0.50)");
+      this.duskShade = shade;
+    }
+    ctx.save();
+    ctx.fillStyle = this.duskMist!;
+    ctx.fillRect(0, 0, proj.w, proj.h);
+    ctx.globalCompositeOperation = "multiply";
+    ctx.fillStyle = this.duskShade!;
+    ctx.fillRect(0, 0, proj.w, proj.h);
+    ctx.restore();
   }
 
   private drawGround(ctx: Ctx, proj: Projection, form: Form, zoom: number, dt: number): void {

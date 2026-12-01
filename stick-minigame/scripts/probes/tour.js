@@ -79,4 +79,12 @@ mark('13-at420');
 __game.autoTo(540);
 mark('14-at540');
 
+//=> 15-map
+__game.tap('tabs.5');
+await new Promise(r => setTimeout(r, 900));
+
+//=> 16-overview
+__game.tap('hud.overview');
+await new Promise(r => setTimeout(r, 900));
+
 return globalThis.__tour;

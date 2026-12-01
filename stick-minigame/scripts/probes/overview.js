@@ -6,3 +6,7 @@ __game.open('overview');
 __game.advance(0.4);
 //=> overview
 return { charter: __game.hits().filter(id => id.startsWith('charter.')), court: __game.sheet()?.kind ?? null };
+//=> flows
+__game.drag(195, 1100, 195, 350);
+__game.advance(0.3);
+return { flows: __game.hits().filter(id => id.startsWith('flow.')) };

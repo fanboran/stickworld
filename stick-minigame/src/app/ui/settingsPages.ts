@@ -55,7 +55,7 @@ const STAMP_GROUPS: readonly { name: string; ids: readonly string[] }[] = [
   { name: '远征', ids: ['first_army', 'first_victory', 'site_toll', 'site_ferry', 'site_keep', 'site_ruintown', 'site_mine', 'all_sites', 'wave_1', 'first_training'] },
   { name: '疆土', ids: ['first_city', 'cities_4', 'plain_all', 'first_region'] },
   { name: '商会', ids: ['first_contract', 'contracts_10', 'contracts_50'] },
-  { name: '议事', ids: ['first_petition', 'petitions_25'] },
+  { name: '议事', ids: ['first_petition', 'petitions_25', 'daily_three'] },
 ];
 
 export interface StampGroup {

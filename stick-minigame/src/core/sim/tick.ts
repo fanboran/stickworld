@@ -16,6 +16,7 @@ import { runAutonomy } from './autonomy';
 import { runResearch, runTraining } from './learning';
 import { runMarket } from './market';
 import { runCourt } from './court';
+import { runDaily } from './daily';
 import { runWorld } from './world';
 
 /** 一拍的时长（时） */
@@ -43,6 +44,8 @@ export function tick(s: GameState, dt: number): TickCtx {
   runTraining(ctx);
   runResearch(ctx);
   runWorld(ctx);
+  // 每日任务放最后：读取本拍结束时的账（新落成的建筑、新上岗的人都在内）
+  runDaily(s);
   commitRates(ctx);
   return ctx;
 }

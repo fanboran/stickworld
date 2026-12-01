@@ -107,6 +107,21 @@ export function drawOverviewPage(ui: Ui, m: HudModel, br: Bridge, area: Rect): v
   }
   f.space(2);
 
+  // 今日：三个活口，办成自动入库。给"随时有事可做"一个每天翻新的落点
+  section(ui, f, '今日', `第 ${m.daily.day} 天 · 已办 ${m.daily.done}`, true);
+  for (const g of m.daily.goals) {
+    const r = f.row(38);
+    ui.row(`daily.${g.id}`, r, {
+      title: g.name,
+      sub: g.done ? '已办 · 奖励已入库' : `${g.progress}/${g.target}`,
+      value: g.done ? '✓' : '',
+      tone: g.done ? 'success' : 'plain',
+      static: true,
+      hint: g.done ? '这件事今天已经办成，奖励自动入了库。明天换新的三个' : '按当天的增量算：建成的房、交掉的单、打赢的仗、拍板的事、新派上工的人都算。办成自动入库，不用回来点',
+    });
+  }
+  f.space(2);
+
   // 章程：议事厅定下的长期口径。这里只回顾，改在议事厅的提案里拍板
   section(ui, f, '章程', '议事厅拍板可改', true);
   for (const [id, title, value, hint] of [
@@ -115,6 +130,26 @@ export function drawOverviewPage(ui: Ui, m: HudModel, br: Bridge, area: Rect): v
   ] as const) {
     const r = f.row(40);
     ui.row(`charter.${id}`, r, { title, sub: value, static: true, hint });
+  }
+  f.space(2);
+
+  // 产线：组织这台机器每时吃什么、出什么、卡在哪；点一行钻到那一株组织
+  section(ui, f, '产线', m.flows.length ? `${m.flows.length} 条在转` : '还没有开工的采制线', true);
+  if (!m.flows.length) {
+    const r = f.row(32);
+    ui.label(r, '成立采集或制造组织，这里就会列出每时的进出与卡点', { size: 12, color: COLOR.textFaint, maxLines: 1 });
+  }
+  for (const x of m.flows) {
+    const r = f.row(46);
+    const clicked = ui.row(`flow.${x.id}`, r, {
+      title: x.name,
+      sub: `进 ${x.input || '—'} → 出 ${x.output || '—'}`,
+      value: x.bind || '顺',
+      tone: x.bind ? 'warn' : 'success',
+      chevron: true,
+      hint: x.bind ? `${x.name} 此刻卡在：${x.bind}。点一下看它的岗位与设备` : `${x.name} 按现在的岗位、设备与属性，每时能进能出这么多。点一下看它的编制`,
+    });
+    if (clicked) br.focus({ kind: 'org', id: x.id, first: true });
   }
   f.space(2);
 

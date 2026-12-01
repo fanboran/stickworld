@@ -47,6 +47,18 @@ export function topBar(ui: Ui, m: HudModel, st: UiState, br: Bridge, tab: TabId)
   })) br.tab('overview');
   if (ov?.badge) ui.badge(ob, ov.badge);
   if (tab === 'overview') sketchBox(ui, ob, ui.seedOf('hud.overview'), { outline: COLOR.accent, lineWidth: 1.6, radius: KIT.radius * 0.75 });
+  // 广告加速：顶栏的一格，不再挤在告警行里——告警行只留真卡住的事
+  const bb: Rect = { x: ob.x - 48, y: cy - 22, w: 44, h: 44 };
+  if (ui.iconButton('hud.boost', bb, 'play', {
+    size: 0.5,
+    hint: m.boost.active ? `广告加速中：还剩 ${Math.ceil(m.boost.left / 60)} 分钟，城镇运转与倍速都翻倍` : '看一段激励视频，换 5 分钟城镇运转与倍速翻倍',
+  })) {
+    if (!m.boost.active) void br.boost();
+  }
+  if (m.boost.active) {
+    sketchBox(ui, bb, ui.seedOf('hud.boost'), { outline: COLOR.accent, lineWidth: 1.6, radius: KIT.radius * 0.75 });
+    ui.badge(bb, Math.ceil(m.boost.left / 60));
+  }
   const flow = (v: number): string => (Math.abs(v) < 0.05 ? '收支持平' : `每时${v > 0 ? '进' : '出'} ${Math.abs(v).toFixed(1)}`);
   const mk = (unit: boolean): Cell[] => [
     {
@@ -76,7 +88,7 @@ export function topBar(ui: Ui, m: HudModel, st: UiState, br: Bridge, tab: TabId)
     })),
   ];
   const left = r.x + 8;
-  const room = r.x + r.w - 94 - 6 - left;
+  const room = r.x + r.w - 142 - 6 - left;
   const gap = 6;
   let icon = 20;
   let size = 16;

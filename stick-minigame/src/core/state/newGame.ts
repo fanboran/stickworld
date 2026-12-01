@@ -48,6 +48,7 @@ export function newGame(seed: number): GameState {
     army: { mobilized: [], wins: 0, cleared: [], round: 0, waveCleared: [], last: null, readyAt: 0 },
     market: { offers: [], nextAt: 6, nextId: 1, done: 0, missed: 0 },
     court: { pending: [], nextAt: 10, nextId: 1, decided: 0, ignored: 0 },
+    daily: { day: 1, goals: [], base: { built: 0, contracts: 0, wins: 0, decided: 0, staffed: 0 }, done: 0 },
     charter: { shift: 'normal', creed: 'open' },
     world: {},
     meta: { stats: {}, stamps: {}, tutorial: { step: 0, done: false } },

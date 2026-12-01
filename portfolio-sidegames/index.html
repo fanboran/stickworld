@@ -305,7 +305,7 @@
       <div class="metrics">
         <div><b>3</b><span>map scales</span></div>
         <div><b>210k</b><span>pre-baked vertices</span></div>
-        <div><b>0.6s</b><span>first open</span></div>
+        <div><b>~30MB</b><span>web build gzip</span></div>
       </div>
     </div>
 
@@ -348,7 +348,7 @@
     <div class="proof">
       <div><b>Problem</b><span>一块大陆要在 L3 / L2 / L1 三级都读得懂。</span></div>
       <div><b>Approach</b><span>一套数据三级渲染；210k 顶点预烘焙；地形 / 政治 / 文化共用 LUT。</span></div>
-      <div><b>Result</b><span>0.6s 首开；地图可单独导出 WebGL，不拖整包。</span></div>
+      <div><b>Result</b><span>地图可单独导出 WebGL：~30MB gzip，不拖整包；引擎内三级装配约 4~5s，wasm 编译另计。</span></div>
     </div>
 
     <p class="note">WebGL 只导出地图：L3 大陆 → L2 地区 → L1 地块；地形 / 政治 / 文化三层切换，不导出整包。</p>

@@ -87,7 +87,8 @@ func _test_player_loads_anims() -> void:
 	Anims.setup_player(player)
 	var lib: AnimationLibrary = player.get_animation_library("")
 	_runner.assert_true(lib != null, "动画库应创建")
-	for name in ["idle", "idle_v2", "hit_front", "hit_back", "walk", "run", "attack", "dead"]:
+	for name in ["idle", "idle_v2", "hit_front", "hit_back", "walk", "run", "attack", "dead",
+			"work_hammer", "work_shake", "work_stir"]:
 		_runner.assert_true(lib.has_animation(name), "动画库应含 %s" % name)
 
 

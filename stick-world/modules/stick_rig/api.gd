@@ -26,6 +26,10 @@ const HEALTH_BAR_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/hea
 const CROWD_RENDERER_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/crowd_renderer.gd")
 ## 骨架定义脚本（StickmanSkeleton：骨骼拓扑/部件参数/颜色与描边常量）
 const SKELETON_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/stickman_skeleton.gd")
+## 描边宽度口径（2D/HD-2D 共用的屏宽下限、世界宽锚与换档滞回）
+const OUTLINE_PROFILE_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/stick_outline_profile.gd")
+## 武器挂载/握点视觉规格（2D 实体、裸骨架、HD-2D 镜像共用）
+const WEAPON_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/stickman_weapon.gd")
 ## 装备皮肤脚本（StickmanArmor：护甲/头盔分档程序化部件 + atlas 规格；units 喂 spec，
 ## hd2d 关节烘焙链申报格位——跨模块消费一律经本常量）
 const ARMOR_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/stickman_armor.gd")

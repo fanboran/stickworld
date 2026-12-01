@@ -26,7 +26,7 @@ const PRESETS: Array[Dictionary] = [
 	{
 		"id": "empire_overview",
 		"title": "总览报表",
-		"desc": "最高层级总览：部门报表摘要、统计指标、战略信息。界面不预设「帝国」称呼——头衔随游戏内其他组织的承认而变。",
+		"desc": "最高层级总览：部门报表摘要、统计指标、战略信息。界面不预设「帝国」称呼——头衔随实际职位、指挥链与统辖规模成长。",
 		"note": "已被总览报表接管：system_setup 登记 modules/world/ui/overview_report_panel.gd（O/顶栏）；未装配环境回退本占位",
 	},
 	{

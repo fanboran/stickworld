@@ -1009,6 +1009,11 @@ class RubbleRecipeTests(unittest.TestCase):
 #: 登记屋顶变体的公建配方（recipes.py「公建」段：R4 四类 + 大教堂）
 PUBLIC_ROOF_RECIPES = ("town_hall", "academy", "barracks", "chapel", "cathedral")
 
+#: 登记了屋面**料**变体的全部配方：铜绿公建 + 石片顶的乱石民居 + 筒瓦的阶梯山墙砖配方。
+#: 其余配方任何变体都不许带 roof_mat（见 test_other_recipes_untouched）。
+ROOF_VARIANT_RECIPES = PUBLIC_ROOF_RECIPES + ("rubble_house", "brick_house_stepped",
+                                              "brick_guildhall_stepped")
+
 #: 屋面不读块 roof_row 的角色：porch 走 porch.py、canopy 走 canopy.py，各自取屋面
 _NON_BLOCK_ROLES = ("porch", "canopy")
 
@@ -1068,10 +1073,10 @@ class PatinaRoofVariantTests(unittest.TestCase):
                     self.assertNotIn("roof_mat", p["block"],
                                      "%s v%d 轮转到现行时不该带 roof_mat" % (key, v))
 
-    # 4. 没登记屋顶变体的配方（其余十个功能配方）任何变体都不多出这个键
+    # 4. 没登记屋顶变体的配方（其余功能配方）任何变体都不多出这个键
     def test_other_recipes_untouched(self):
         for key, recipe in recipes.RECIPES.items():
-            if key in PUBLIC_ROOF_RECIPES:
+            if key in ROOF_VARIANT_RECIPES:
                 continue
             for v in range(20):
                 for b in compose.instantiate(recipe, v, key):

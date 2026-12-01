@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
 """block_roofs —— 块生成器（`block.build_block`）的屋顶子域：`docs/技术/架构/建筑管线/块组合装配器.md`
-§2.1 屋顶词表的三种屋顶，按 `spec["roof"]` 分派：
+§2.1 屋顶词表的四种屋顶，按 `spec["roof"]` 分派：
 * `eave`（檐口朝街）的敞开块直接走 `buildings.roof_gable`——单块壳体卡的既有做法，一笔不动；
 * `eave` 且有贴建侧（`spec["closed"]`）→ `eave_joined`（屋面）+ `gable_end`（贴建侧的山墙不开洞）；
 * `gable`（山墙朝街）→ `gable_front`；
+* `stepped`（阶梯山墙，红砖 + 白隅石）→ `stepped_front`：前山墙砌成一列自下而上收窄的砖阶，
+  每级压白石，屋面同 `gable`；
 * `shed`（单坡）→ `shed_line`（定屋面线）→ `shed_shell`（墙顶顺坡收口）→ `shed_frame`（前脸木骨）
   → `shed_roof`。
 
@@ -15,6 +17,7 @@
 from .eave import eave_joined, gable_end
 from .gable import gable_front
 from .shed import shed_frame, shed_line, shed_roof, shed_shell
+from .stepped import STEP_EDGE, stepped_front
 
 __all__ = ["eave_joined", "gable_end", "gable_front", "shed_line", "shed_shell", "shed_frame",
-           "shed_roof"]
+           "shed_roof", "stepped_front", "STEP_EDGE"]

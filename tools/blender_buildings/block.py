@@ -47,6 +47,8 @@
                        eave  檐口朝街——双坡、屋脊沿街，临街看到整面前坡，山墙在两侧
                              （单块壳体卡全是这种，几何走 `buildings.roof_gable`）；
                        gable 山墙朝街——屋脊垂直于街，临街看到山墙三角 + 阁楼小窗；
+                       stepped 阶梯山墙——同 gable 的屋脊朝向，但前山墙砌成一列自下而上收窄的
+                             砖阶、每级压白石（`block_roofs.stepped`；红砖 + 白隅石的做法）；
                        shed  单坡——高压边贴主导块一侧、低侧朝外（附属块用；只支持单层、非敞口）
     roof_mat     str   **可选**：屋面料的覆盖（材质 key，如 `patina` 铜绿）。只换屋面材质，
                        起坡 / 厚度 / 压顶 / 封檐板仍取顶层材质行（`layer_materials.roof_row`）；
@@ -213,7 +215,8 @@ def build_block(spec, m, t, chimney=True):
         door_w                          门宽（宽度档给）
         openings / windows              首层非窗开口 `[(kind, x, w, z0, z1)]` / 首层窗 dict
         chimney_x / chimney_y / chimney_w  烟囱位置（无烟囱则 x、y 为 None）
-        roof                            屋顶名（eave / gable / shed）
+        roof                            屋顶名（eave / gable / stepped / shed）
+        roof_lift                       阶梯山墙的阶梯顶抬过屋脊的高度（px；其余屋顶不带这个键）
         shed_line                       单坡块的 (低侧屋面高, 高压边屋面高)（屋面中面，墙皮处）；
                                         其余屋顶为 None
         stall_counter_top               敞口段柜台台面的高（橱窗架在它上面）；无敞口开间为 None
@@ -353,10 +356,11 @@ def build_block(spec, m, t, chimney=True):
     yc = y_center[top_i]
     yf_top = y_face[top_i]
     gable_mat = roof_row.get("walls_upper") or roof_row["walls"]
+    roof_extra = {}                            # 屋顶子域回给烟囱等后续件的实做事实（阶梯顶抬高等）
     # ---- 檐口压条（材质行给了 cornice 的族才有）：墙顶与屋顶之间的薄带，出屋顶前落笔。檐口朝街的
-    # 屋顶把出檐给它（压条按出檐遮挡线挂在墙顶之下，否则整条被屋面吃掉）；山墙朝街的屋顶正面没有
-    # 出檐，贴墙顶放；单坡的墙顶顺坡、不出这条压条。混材块取顶层那行（同屋顶四项）。
-    if roof in ("eave", "gable"):
+    # 屋顶把出檐给它（压条按出檐遮挡线挂在墙顶之下，否则整条被屋面吃掉）；山墙朝街 / 阶梯山墙的
+    # 正面没有出檐，贴墙顶放；单坡的墙顶顺坡、不出这条压条。混材块取顶层那行（同屋顶四项）。
+    if roof in ("eave", "gable", "stepped"):
         T.cornice(b, roof_row, W, roof_depth, eave, yc, over if roof == "eave" else None, closed)
     if roof == "eave":
         if closed:
@@ -400,6 +404,9 @@ def build_block(spec, m, t, chimney=True):
     elif roof == "gable":
         R.gable_front(b, roof_row, W, roof_depth, eave, yc, yf_top, D / 2.0,
                       roof_row["win_frame"], closed)
+    elif roof == "stepped":
+        roof_extra = R.stepped_front(b, roof_row, W, roof_depth, eave, yc, yf_top, D / 2.0,
+                                     roof_row["win_frame"], closed)
     else:
         R.shed_roof(b, roof_row, W, roof_depth, s, line, yc, yf_top, D / 2.0,
                     ao=not g["stall"] or floors > 1)
@@ -430,6 +437,13 @@ def build_block(spec, m, t, chimney=True):
             z_o, z_i = line["z_out"], line["z_in"]
             ch_top = z_i - 4.0
             ch_roof = z_o + (z_i - z_o) * (W / 2.0 - s * ch_x) / W
+        elif roof in ("gable", "stepped"):
+            # 山墙朝街 / 阶梯山墙：屋脊沿 Y、在块心，屋面高只随 x（同 attach._roof_z 的式子）。
+            # 阶梯山墙的屋面两侧只留小坡缘（`block_roofs.STEP_EDGE`），不是 `eave_over` 的大出檐；
+            # 柱顶再抬过阶梯顶的抬高量（`roof_extra["lift"]`），不然柱身整根藏在砖阶后面
+            ch_half = W / 2.0 + (R.STEP_EDGE if roof == "stepped" else over)
+            ch_top = eave + roof_row["rise"] - 4.0 + roof_extra.get("lift", 0.0)
+            ch_roof = eave + roof_row["rise"] * max(0.0, 1.0 - abs(ch_x) / ch_half)
         else:
             ch_top = eave + roof_row["rise"] - 4.0
             ch_roof = B.gable_roof_z(eave, roof_row["rise"], roof_depth / 2.0 + over,
@@ -455,6 +469,9 @@ def build_block(spec, m, t, chimney=True):
         # 实做事实带上逐层材质（cards.json 的 blocks 与调试读它）；单料块不加这个键，
         # 卡规格（`shells.shell_spec`）与指纹保持原样。
         block_spec["materials"] = list(layers["materials"])
+    if roof_extra.get("lift"):
+        # 阶梯山墙的阶梯顶抬过屋脊的高度（px）：部件（烟囱）抬过它才露得出来；其余屋顶不加这个键
+        block_spec["roof_lift"] = roof_extra["lift"]
     if plaster:
         # 同理：写了灰泥色才带这个键（缺省卡的实做事实与加这个字段之前逐一相同）
         block_spec["plaster"] = plaster

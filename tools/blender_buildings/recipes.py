@@ -3,7 +3,7 @@
 
 设计依据：docs/技术/架构/建筑管线/块组合装配器.md §2.4（配方）、
 docs/设计/系统/19-建筑规制与模块化拼接.md §六（等级规则表）。
-本文件是纯数据，不含逻辑；RECIPES 现填有十个功能配方、五个公建配方与四个乱石琢石配方（parts 由 compose.anchor_parts
+本文件是纯数据，不含逻辑；RECIPES 按功能配方、公建配方与乱石配方分段书写（parts 由 compose.anchor_parts
 读成部件挂点表）。
 
 等级（`level`）与开间数（`bays`、`ground`）
@@ -23,7 +23,9 @@ docs/设计/系统/19-建筑规制与模块化拼接.md §六（等级规则表�
     块 spec 的可选字段 `roof_mat` 覆盖屋面**料**（材质 key，如 `patina` 铜绿），屋面的起坡 /
     厚度 / 压顶 / 封檐板仍取顶层材质行。配方里用 `Rotate(None, "<料名>")` 按变体号轮转：
     None 的变体不写这个字段（走现行屋顶），其余变体换料。公建（R4 / R5 的五个配方）按
-    `PATINA_ROOF` 在现行屋顶与铜绿之间轮转；不写这个字段的配方与块逐字段不变。
+    `PATINA_ROOF` 在现行屋顶与铜绿之间轮转；屋面**排布**变体也走这条路——`pantile` 筒瓦
+    （砖族阶梯配方）与 `stone_slab` 石片顶（乱石民居）与母料同结构族（`buildings._roof_family`），
+    只换贴图排布；不写这个字段的配方与块逐字段不变。
 灰泥色（块的可选字段 `plaster`）
     写法同别的候选字段：`plaster=("butter", "ochre")` 按变体号取定一个色名（七色见
     `plaster_colors.PLASTER_NAMES`）。只对上层是灰泥填充的块有效（wood 与木层的混材）；
@@ -47,8 +49,9 @@ LEVEL_ORDER = ("R0", "R1", "R2", "R3", "R4", "R5")
 LEVEL_ODD_MIN = "R2"
 
 #: 块的屋顶词表（装配器设计 §2.1）。eave＝檐口朝街（屋脊平行于街，单块壳体卡全是这种）；
-#: gable＝山墙朝街（屋脊垂直于街，与 eave 沿街交替）；shed＝单坡（附属块用）
-ROOF_NAMES = ("eave", "gable", "shed")
+#: gable＝山墙朝街（屋脊垂直于街，与 eave 沿街交替）；stepped＝阶梯山墙（同 gable 的屋脊朝向，
+#: 前山墙砌成一列自下而上收窄的砖阶、每级压白石——红砖 + 白隅石的做法）；shed＝单坡（附属块用）
+ROOF_NAMES = ("eave", "gable", "stepped", "shed")
 
 #: 部件词表（装配器设计 §2.3）：配方 parts 里 part 的合法取值。挂法与几何对照见 attach.py
 PART_NAMES = ("porch", "awning", "sign", "dormer", "chimney", "shop_window", "arch",
@@ -394,7 +397,8 @@ RECIPES = {
     # ── 乱石琢石（城镇主流，19 §5.7；PB-11m）：民居 / 铁匠铺 / 仓库 / 市政各一个。做法照各自的功能原型
     # （house / smithy / warehouse / town_hall），只把主导块换成 rubble 材质——墙、腰线、窗形、层高全由
     # 材质行给（shell_materials 的 rubble 行：层高 267 / 257，蓝灰腰线 66 高）。附属块仍是木造。
-    # 乱石民居（R2·S2）：一到三层、三五开间；一半变体带一间木造单层侧翼（同 house）
+    # 乱石民居（R2·S2）：一到三层、三五开间；一半变体带一间木造单层侧翼（同 house）。
+    # 屋面按变体轮转石板瓦 / 石片顶（`stone_slab_roof`：大块暖灰石片，山地石片顶的构造语言）
     "rubble_house": dict(
         name="rubble_house",
         level="R2",
@@ -402,7 +406,7 @@ RECIPES = {
         opening="door_win",
         blocks=[
             dict(material="rubble", bays=OneOf(3, 5), storeys=(1, 3),
-                 roof=("eave", "gable"),
+                 roof=("eave", "gable"), roof_mat=Rotate("stone_slab", None),
                  ground={3: ["win", "door", "win"],
                          5: ["win", "win", "door", "win", "win"]}),
             dict(material="wood", role="wing", rel="abut", side="right", bays=1,
@@ -533,5 +537,39 @@ RECIPES = {
         parts=[dict(part="porch", on="main", at="door"),
                dict(part="sign", on="main", at="door"),
                dict(part="chimney", on="main")],
+    ),
+    # ── 阶梯山墙（PB-12b；19 §五「红砖 + 白隅石 + 阶梯山墙」）：主导块 roof="stepped"——前山墙砌成
+    # 一列自下而上收窄的砖阶、每级压白石（材质行 quoins = white_stone），屋面按变体轮转陶瓦 / 筒瓦。
+    # 阶梯山墙是砖族的工艺签名，只给 brick 主导块；附属块仍是木造（同各自的功能原型）。
+    # 阶梯民居（R2·S2）：两三层、三五开间；四成变体带一间木造单层侧翼
+    "brick_house_stepped": dict(
+        name="brick_house_stepped",
+        level="R2",
+        size="S2",
+        opening="door_win",
+        blocks=[
+            dict(material="brick", bays=OneOf(3, 5), storeys=(2, 3), roof="stepped",
+                 roof_mat=Rotate("pantile", None),
+                 ground={3: ["win", "door", "win"],
+                         5: ["win", "win", "door", "win", "win"]}),
+            dict(material="wood", role="wing", rel="abut", side="right", bays=1,
+                 storeys=1, roof="eave", ground={1: ["win"]}, chance=0.4),
+        ],
+        parts=[dict(part="chimney", on="main")],
+    ),
+    # 阶梯行会堂（R3·S3）：砖造三层、五到七开间，阶梯山墙 + 壁柱 + 屋脊旗
+    "brick_guildhall_stepped": dict(
+        name="brick_guildhall_stepped",
+        level="R3",
+        size="S3",
+        opening="door_win",
+        blocks=[
+            dict(material="brick", bays=OneOf(5, 7), storeys=3, roof="stepped",
+                 roof_mat=Rotate(None, "pantile"),
+                 ground={5: ["win", "win", "door", "win", "win"],
+                         7: ["win", "win", "win", "door", "win", "win", "win"]}),
+        ],
+        parts=[dict(part="pilasters", on="main"),
+               dict(part="flag", on="main")],
     ),
 }

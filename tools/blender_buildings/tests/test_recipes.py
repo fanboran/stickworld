@@ -34,6 +34,9 @@ EXPECTED_TABLE = {
     "barn": (14, 32, 52),
     "inn": (17, 32, 52),
     "guildhall": (13, 35, 49),
+    # 阶梯山墙（PB-12b）：红砖 + 白隅石 + 阶梯山墙；合法变体数与面宽范围按实测登记
+    "brick_house_stepped": (8, 21, 30),
+    "brick_guildhall_stepped": (14, 35, 49),
     # 公建（19 §十四 原型谱）：R4 四类 20 / 20 / 20 / 20，大教堂 20
     "town_hall": (20, 88, 97),
     "academy": (20, 75, 81),
@@ -221,6 +224,40 @@ class TestDeterminism(unittest.TestCase):
                 compose.compose(recipes.RECIPES[key], variant),
                 compose.compose(recipes.RECIPES[key], variant),
                 "%s 变体 %d" % (key, variant))
+
+
+class TestRoofGrammar(unittest.TestCase):
+    """阶梯山墙与屋面排布变体（PB-12b / PB-12e 方向）在配方表里的接线。"""
+
+    def test_roof_vocabulary(self):
+        self.assertIn("stepped", recipes.ROOF_NAMES, "屋顶词表要收阶梯山墙")
+
+    def test_stepped_recipes_use_stepped_roof(self):
+        for key in ("brick_house_stepped", "brick_guildhall_stepped"):
+            main = next(b for b in recipes.RECIPES[key]["blocks"]
+                        if b.get("role", "main") == "main")
+            self.assertEqual(main["roof"], "stepped", key)
+
+    def test_roof_surface_variants_reach_recipes(self):
+        """屋面排布变体（筒瓦 / 石片顶）要真的落到配方变体上，不只是材质库里多两个 key。"""
+        def surface_over_variants(key):
+            seen = set()
+            for v in range(20):
+                try:
+                    comp = compose.compose(recipes.RECIPES[key], v)
+                except compose.CompositionError:
+                    continue
+                main = next(r["block"] for r in comp["blocks"]
+                            if r["block"].get("role") == "main")
+                seen.add(main.get("roof_mat"))
+            return seen
+
+        brick = (surface_over_variants("brick_house_stepped")
+                 | surface_over_variants("brick_guildhall_stepped"))
+        self.assertIn("pantile", brick, "砖族阶梯配方要有筒瓦变体")
+        self.assertIn(None, brick, "轮转的另一半要保留材质行的陶瓦")
+        self.assertIn("stone_slab", surface_over_variants("rubble_house"),
+                      "乱石民居要有石片顶变体")
 
 
 if __name__ == "__main__":

@@ -17,6 +17,7 @@ const SKETCH_CLOUD: GDScript = preload("res://modules/ui_global/api.gd").SKETCH_
 ## 宿主门面（hd2d_world）回引：place(world) 时注入。禁循环 preload（门面 preload
 ## 本文件），故不标类型。
 var w: Node3D = null
+const Hd2dStageModel := preload("res://modules/hd2d/scripts/depth/hd2d_stage_model.gd")
 
 ## 云牌池 [{node, p, scale_f}]（p=深度风驱系数）
 var _clouds3d: Array = []
@@ -32,7 +33,7 @@ func place(world: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20260915
 	var far: float = float(w._bg_base_z.get(w.BG_LAYERS - 1,
-			w.SKYLINE_Z - w.BG_LAYER_GAP * float(w.BG_LAYERS - 1)))
+			Hd2dStageModel.back_row_z(w.BG_LAYERS - 1)))
 	for i in w.CLOUD_POOL:
 		var scale_f: float = rng.randf_range(0.7, 1.3)
 		var tex: Texture2D = await _bake_cloud_texture([5, 5, 5, 4][i % 4], scale_f, i)

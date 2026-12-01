@@ -29,6 +29,7 @@ extends RefCounted
 const Hd2dShotsScenes := preload("res://modules/hd2d/scripts/diagnostics/hd2d_shots_scenes.gd")
 
 var w: Node3D = null   # 门面回引（_ready 注入；禁循环 preload 故不标门面类型）
+const Hd2dStageModel := preload("res://modules/hd2d/scripts/depth/hd2d_stage_model.gd")
 ## 机位编排子域（a/c/r/e/s/i/k 序列，见 hd2d_shots_scenes.gd）
 var scenes := Hd2dShotsScenes.new()
 
@@ -209,9 +210,9 @@ func _add_horizon_guides() -> void:
 	#   绿 = 末排（bg2）基线 = 真实地平线（底衬远端收到同一点）
 	# z 取实测卡基线（anchor 深度偏移各卡不同，见 _spawn_bg_card）。
 	var specs := [
-		{"z": float(w._bg_base_z.get(0, w.SKYLINE_Z)), "col": Color(1.0, 0.62, 0.10)},
+		{"z": float(w._bg_base_z.get(0, Hd2dStageModel.back_row_z(0))), "col": Color(1.0, 0.62, 0.10)},
 		{"z": float(w._bg_base_z.get(w.BG_LAYERS - 1,
-			w.SKYLINE_Z - w.BG_LAYER_GAP * float(w.BG_LAYERS - 1))),
+			Hd2dStageModel.back_row_z(w.BG_LAYERS - 1))),
 			"col": Color(0.20, 1.0, 0.45)},
 	]
 	for i in specs.size():

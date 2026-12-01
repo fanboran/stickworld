@@ -5,8 +5,8 @@ extends RefCounted
 ## SkyStars 公式：线性横穿 + 抛物线高度 + 晨昏放大；太阳=屏幕后处理炫光、
 ## 月亮=实心小盘）、天幕/清屏色昼夜统一写（_set_sky_look，光照档出口调用）、
 ## 漂移云牌装配口（_place_clouds，云本体在 clouds/ 组件）。
-## 天幕色档 SKY_BLUE/SKY_NIGHT 留在门面（门面 _build_world 与光照域共用），
-## 经 w 读取。
+## 天幕色档经门面 SKY_BLUE/SKY_NIGHT 读取；数值属主 hd2d_atmosphere
+## （门面只做兼容别名）。
 ##
 ## 约定：w = 宿主门面（hd2d_world）回引，_ready 时注入；组件间经 w 互访成员属
 ## 模块内部自由域，模块对外契约仍只有 modules/hd2d/api.gd 的 duck 面。

@@ -61,6 +61,8 @@ const Hd2dInteriors := preload("res://modules/hd2d/scripts/interiors/hd2d_interi
 const Hd2dMinimapBaker := preload("res://modules/hd2d/scripts/hd2d_minimap_baker.gd")
 const Hd2dLightRig := preload("res://modules/hd2d/scripts/hd2d_light_rig.gd")
 const Hd2dShotsHarness := preload("res://modules/hd2d/scripts/diagnostics/hd2d_shots_harness.gd")
+const Hd2dStageModel := preload("res://modules/hd2d/scripts/depth/hd2d_stage_model.gd")
+const Hd2dAtmosphere := preload("res://modules/hd2d/scripts/depth/hd2d_atmosphere.gd")
 
 const CARDS_JSON := "proto25d/cards.json"
 ## 建筑卡在烘焙工作区里的相对目录（工作区分流前混放）；镜像侧按卡名分流，判据在 Hd2dAPI.card_rel_dir
@@ -88,7 +90,8 @@ const CAM_NEAR_SAFE := 16.0
 ##     里稀疏插楼（楼身站上真实地平线，穿缝可见、楼顶可越前排露出），不再整排铺；
 ##   · bg2 紧贴 bg1（层距 3.5 格——创始人 2026-09-15：第三排紧贴第二排）；
 ##   · bg2 基线 = 真实地平线（底衬远端同步收到此处）。
-const SKYLINE_Z := -6.73                 # bg1 基线压屏幕下 1/3 线：v=-h/6 → z=-(v+CY·cosθ)/sinθ
+## bg1 基线压屏幕下 1/3 线（属主 stage model 的 back_row_1 锚点，门面只做兼容别名）
+const SKYLINE_Z := Hd2dStageModel.SKYLINE_Z
 ## 战场地平线（格）：绿草地皮远端 z=0（=行走带后界 688px）。战场构图契约
 ## （全场景只有前景大地无后景）把地面高度钉在**半屏**——02-战斗系统.md 二-A
 ## Tier0「半屏高：战场高度约 1/2 屏幕高」（创始人 2026-10-05 改约，原为地平线
@@ -98,23 +101,17 @@ const BF_HORIZON_Z := 0.0
 ## 整段可行走，建筑 footprint/城墙带是真正障碍（创始人 2026-09-15：黄线以下
 ## 就是可行走地面范围，碰撞箱顶到黄线才停，不留肉眼可见的余量）
 const DEEP_WALK_Y := Hd2dPlacement.DEFAULT_BASE_PX + SKYLINE_Z * 24.0 + 1.5
-const BG_LAYERS := 3                     # 背景层数（前排+三层后景；创始人 2026-09-14 定案三层背景，2026-09-17 恢复）
-## 背景层距（格）：bg2 紧贴 bg1
-const BG_LAYER_GAP := 3.5
+const BG_LAYERS := Hd2dStageModel.BG_LAYERS   # 背景层数（前排+三层后景；属主 stage model）
+## 背景层距（格）：bg2 紧贴 bg1（属主 stage model；P2 纵深分层会拉开层距，不在这里改）
+const BG_LAYER_GAP := Hd2dStageModel.BG_LAYER_GAP
 ## bg1 选卡的画面高上限（格）：排除塔楼/教堂/宫殿等"太抬高"卡
 ## （创始人 2026-09-15：第二排尽量别出现太抬高的建筑；过滤后无卡可用则放开）
-const BG1_MAX_H := 14.0
+const BG1_MAX_H := Hd2dStageModel.BACK_ROW_1_MAX_H
 ## 远焦起点余量（格，沿视轴量）：远焦起点 = 天际线基线点真实视深 + 本值（负 = 起点在天际线之前），钉在
 ## 世界线上、不随缩放漂移（dof_far_start）；数值 = 进图默认倍率 1 下调试定下的旧起点 − 该点视深（探针实测）
 const DOF_FAR_SLACK := -5.486996
-## 背景层距离染色（空气透视：越远越淡越冷）
-const BG_TINTS: Array = [
-	Color(0.80, 0.84, 0.93), Color(0.85, 0.885, 0.945), Color(0.90, 0.925, 0.96),
-]
-## 卡窗光染色（创始人 2026-09-15：窗光去黄——旧档橙 (1.0,0.78,0.46) 把画面染黄）
-const CARD_GLOW_TINT := Color(1.0, 0.90, 0.78)
-## 后景卡窗光档（相对前排倍率）：后景窗火只做点缀，不与前排抢
-const BG_GLOW_RATIO := 0.45
+## 背景层距离染色 / 卡窗光染色 / 后景窗光倍率：属主 hd2d_atmosphere（P1 现状值；
+## P2 换成每层材质空气透视参数后退役；门面不保留副本，避免两处颜色漂移）。
 ## 云牌容器名：小地图烘焙整体隐藏（云贴图**异步**烘制——按容器隐藏才与时序无关）
 ## 容器节点即云牌组件（hd2d_clouds.gd，自带漂移 _process）
 const CLOUD_ROOT_NAME := &"Clouds"
@@ -135,10 +132,10 @@ const BAND_ROAD := Vector2(1.9, 46.0)       # 道路（角色活动面，铺到�
 ## 同用一档，野地草色一色（创始人 2026-09-17：AI 草地按原色呈现）
 const GRASS_TINT := Color(0.90, 0.93, 0.80)
 
-## 天幕色档（创始人 2026-09-16：纯蓝临时口径；夜档近黑蓝）。天幕天体域与
-## 光照域经 w 共读；换手绘贴图时只动天幕域的材质贴图口。
-const SKY_BLUE := Color(0.31, 0.47, 0.78)
-const SKY_NIGHT := Color(0.03, 0.05, 0.12)
+## 天幕色档（纯蓝临时口径；夜档近黑蓝）。属主 hd2d_atmosphere；天幕域与
+## 光照域经门面别名共读，换手绘贴图时只动 atmosphere 与天幕域材质贴图口。
+const SKY_BLUE := Hd2dAtmosphere.DAY_SKY
+const SKY_NIGHT := Hd2dAtmosphere.NIGHT_SKY
 
 ## 城墙（创始人 2026-09-14：地图两侧到城墙，城镇由城墙收口；2026-09-15
 ## 城镇扩到 ±95——"没走多久就城门"；墙高升 10 格 town 档——"城墙这么矮"）。
@@ -708,18 +705,21 @@ func _build_world() -> void:
 	_env.tonemap_exposure = 1.0
 	_env.tonemap_white = 1.0
 	# 辉光（HD-2D 的"电影感"一半来自这里；_a 基线档会关掉做对照）
+	# 基线数值属主 hd2d_atmosphere.BASE_ENV：建世界初值，随后 _apply_light 按档覆盖
+	var env_base: Dictionary = Hd2dAtmosphere.base_env()
 	_env.glow_enabled = true
-	_env.glow_intensity = 0.85
-	_env.glow_bloom = 0.10
-	_env.glow_hdr_threshold = 1.05
+	_env.glow_intensity = float(env_base["glow_intensity"])
+	_env.glow_bloom = float(env_base["glow_bloom"])
+	_env.glow_hdr_threshold = float(env_base["glow_hdr_threshold"])
 	_env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	# 深雾：给远景压出空气透视（这是"纵深"里除了 DOF 之外的另一半）。
 	# 强度要克制：雾压过头会把整条街洗成奶白（实测 density 0.85/begin 30 直接毁画面）。
-	_env.fog_enabled = true
+	# 建世界初值——现行昼/夜两档都会把 fog_enabled 置 false；P2 horizon 微雾不从这里重开全局雾。
+	_env.fog_enabled = bool(env_base["fog_enabled"])
 	_env.fog_mode = Environment.FOG_MODE_DEPTH
-	_env.fog_depth_begin = 36.0
-	_env.fog_depth_end = 92.0
-	_env.fog_density = 0.72
+	_env.fog_depth_begin = float(env_base["fog_depth_begin"])
+	_env.fog_depth_end = float(env_base["fog_depth_end"])
+	_env.fog_density = float(env_base["fog_density"])
 	var we := WorldEnvironment.new()
 	we.environment = _env
 	add_child(we)
@@ -761,7 +761,7 @@ func _build_world() -> void:
 	# 层楼根）。近端到 z=40 防前缘露底。材质=草皮合成材质（与草面同一世界网格，
 	# 露脸处不断缝）。远端取末层背景基线——街景各层基线是常量、街长变了它不变，
 	# 所以本面不随布局重建
-	var far_z: float = 0.0 if battlefield else SKYLINE_Z - BG_LAYER_GAP * 2.0
+	var far_z: float = 0.0 if battlefield else Hd2dStageModel.back_row_z(2)
 	var fb_near: float = 50.0 if battlefield else 40.0
 	var fb_mesh := PlaneMesh.new()
 	fb_mesh.size = Vector2(1200.0, fb_near - far_z)

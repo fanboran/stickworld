@@ -10,6 +10,7 @@ extends RefCounted
 ## 模块内部自由域，模块对外契约仍只有 modules/hd2d/api.gd 的 duck 面。
 
 var w: Node3D = null   # 门面回引（_ready 注入；禁循环 preload 故不标门面类型）
+const Hd2dStageModel := preload("res://modules/hd2d/scripts/depth/hd2d_stage_model.gd")
 
 
 ## 城墙转角收边（§4.5）：±墙线立石墙板（沿纵深方向，正交视角下呈窄竖条
@@ -20,7 +21,7 @@ func _build_walls() -> void:
 	# 墙纵深贯通到后景地平线（背景地面带远端，创始人：包括城墙也是一直
 	# 延伸到后景地平线）
 	var wall_far_z: float = float(w._bg_base_z.get(w.BG_LAYERS - 1,
-			w.SKYLINE_Z - w.BG_LAYER_GAP * float(w.BG_LAYERS - 1)))
+			Hd2dStageModel.back_row_z(w.BG_LAYERS - 1)))
 	var mat := _wall_material(Color(0.85, 0.83, 0.79))
 	var pmat := _wall_material(Color(0.62, 0.60, 0.57))
 	var root := Node3D.new()

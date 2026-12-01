@@ -15,6 +15,8 @@ var w: Node3D = null   # 门面回引（_ready 注入；禁循环 preload 故不
 const FrontRowScript := preload("res://modules/hd2d/scripts/placer/hd2d_front_row.gd")
 ## 后层露空补位规划（纯函数子域：目标看前层墙体露空、落位看本层画面槽）
 const GapFill := preload("res://modules/hd2d/scripts/placer/hd2d_gap_fill.gd")
+const Hd2dStageModel := preload("res://modules/hd2d/scripts/depth/hd2d_stage_model.gd")
+const Hd2dAtmosphere := preload("res://modules/hd2d/scripts/depth/hd2d_atmosphere.gd")
 var _front_row_inst = null
 
 ## 手摆主街/战场卡表与摆位意图表（纯数据域，随 hd2d_street_tables.gd；
@@ -32,8 +34,6 @@ var _bg_rng := RandomNumberGenerator.new()
 var _bg_recent: Array[String] = []
 ## 当前层各卡卡底 z 的采样（层结束取中位数写进 w._bg_base_z）
 var _bg_base_samples: Array = []
-
-
 
 ## 前排摆位求解器（原型兜底路径；游戏内前排来自 CityGen 整格吸附）：
 ##   1. 意图表的锚点只是"想要的位置"，占位/间隙一律用**画面宽**（cards.json
@@ -192,8 +192,8 @@ func _place_rows() -> void:
 				h0 += cw + 0.6
 	var wall_occ: Array = []        # 已落各层楼与补件的**墙体**占用（累计）——后层补缝的目标账本
 	for li in w.BG_LAYERS:
-		var lz: float = w.SKYLINE_Z - w.BG_LAYER_GAP * float(li)
-		var tint: Color = w.BG_TINTS[li]
+		var lz: float = Hd2dStageModel.back_row_z(li)
+		var tint: Color = Hd2dAtmosphere.BG_TINTS[li]
 		var occ: Array = []
 		if li == 0 and not w._layout.is_empty():
 			# bg1 = 布局后排第一排（plan row==1，x 由算法装填互不重叠）
@@ -281,8 +281,7 @@ func _pick_bg_card(front_card: String, fx: float, li: int, max_h: float = INF) -
 ## 只补 bg1 主天际线——bg2 是地平线补缝位，由遮挡关系自然成立，不随加建补
 func spawn_bg_for_front(front_card: String, fx: float) -> void:
 	var card: String = _pick_bg_card(front_card, fx, 0, w.BG1_MAX_H)
-	_spawn_bg_card(card, roundf(fx), w.SKYLINE_Z, w.BG_TINTS[0])
-
+	_spawn_bg_card(card, roundf(fx), Hd2dStageModel.back_row_z(0), Hd2dAtmosphere.BG_TINTS[0])
 
 func _place_props() -> void:
 	if w.battlefield and not w.resource_field:

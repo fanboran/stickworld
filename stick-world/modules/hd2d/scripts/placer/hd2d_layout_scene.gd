@@ -23,6 +23,7 @@ extends RefCounted
 ## 自由域，模块对外契约仍只有 modules/hd2d/api.gd 的 duck 面。
 
 var w: Node3D = null   # 门面回引（_ready 注入；禁循环 preload 故不标门面类型）
+const Hd2dStageModel := preload("res://modules/hd2d/scripts/depth/hd2d_stage_model.gd")
 
 ## 上一次 build 搭出来的节点（清场对象）
 var _nodes: Array = []
@@ -153,7 +154,7 @@ func _ground() -> void:
 	# 战场契约把这条线钉屏幕上 1/3 线）——若吃 SKYLINE_Z 系默认值，绿兜底会
 	# 越过地平线多铺 ~10 格，地面占比冲到 76%（创始人 2/3 口径被顶掉）
 	var far_z: float = 0.0 if w.battlefield \
-			else float(w._bg_base_z.get(2, w.SKYLINE_Z - w.BG_LAYER_GAP * 2.0))
+			else float(w._bg_base_z.get(2, Hd2dStageModel.back_row_z(2)))
 	var wx: float = w._wall_x()
 	var far_y: float = 0.0 if w.battlefield else w.PLAT_H
 	# 草地（全幅底层 + 街景墙外远景草带；战场全幅单面）：材质合成与铺设归草地域

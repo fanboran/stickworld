@@ -2,6 +2,7 @@
 
 > **定位**：HD-2D 场景图的技术层单一真相源。八方旅人式呈现：3D 场景 + Blender 烘焙卡 + 2D 逻辑角色经关节烘焙（char_rig_3d 预烘关节贴图→全局 MultiMesh）站进场景。
 > 原型可行性论证与烘焙管线见 [`2.5D与HD-2D可行性.md`](2.5D与HD-2D可行性.md)；本文写**运行时系统**怎么设计、为什么。
+> 背景分层、LOD、大气单一真相源与 BackdropSolver 的契约见 [`HD-2D纵深分层.md`](HD-2D纵深分层.md)。
 > 场景图（卷轴地图）整体架构见 [`场景与战斗架构.md`](../场景与战斗/场景与战斗架构.md)。
 
 ---
@@ -579,6 +580,8 @@ offset/limits 变化时手搓漂、变换不会）。
 
 所有地面贴图走**世界坐标锚定三平面 UV**（创始人：前后景地面必须连续对齐）——全部地皮采样同一张全球网格，同材质跨带无缝续接、缩放全局一致；各带 tile 常量 = 该材质每张贴图跨的格数。
 
+> 上表是现行运行时构图层。纵深分层的 Stage 定义（foreground/walk/transition/front_row/back_row_1/back_row_2/horizon）、逐层缩放、LOD 资产档、大气单一真相源与 BackdropSolver 契约见 [`HD-2D纵深分层.md`](HD-2D纵深分层.md)；分层落地时，本表的背景层距/距离染色/选池由契约参数接管。
+
 ### 6.4 摆街数据流
 
 - 三种来源与优先级见 §2.2。**plan 契约**：`{cell_w:32, width_cells, tier, seed, buildings[card/def/x/cells/row(0|1|2)/door/z], props[card/x/z/plat/slot], trees}`；玩家主街的前排条目另带经济身份 `instance_id/econ_type/storeys`（物化与对账按座号认楼）。
@@ -598,13 +601,14 @@ offset/limits 变化时手搓漂、变换不会）。
 - **day = 阳光明媚高调照明**：纯蓝天幕 + 主光暖白 **1.10**（创始人恢复提亮档原值；屏幕炫光太阳沿弧线驱动，主光方向固定不随天体走）+ 冷天空环境 0.58 + 冷补光 0.12 抬暗部（卡是烘焙图，场景光只做保底/氛围）；雾关；tonemap LINEAR（filmic/aces 会把烘焙卡压灰）。
 - **night（月夜档）**：天幕近黑蓝 + 环境 0.42 + 月亮方向光 0.15（月光主要烘在卡里，能量一高画面整体推蓝）+ 雾关 + 窗火 glow 0.7 + 街灯 1.3 + 角色冷蓝 tint/暖 add（灯池感）；卡侧 `night_mix=1`（整卡切夜版贴图）+ `night_comp=0.6`（EMISSION 补回烘卡亮度，见 §6.6）；后景窗火按 `BG_GLOW_RATIO` 0.45 折扣；夜雾删掉（层次交后景分层染色 + 远焦 DOF，§2.3）；夜空月盘 = 天幕弧线月盘（§太阳）。
 - 后处理 post_hd2d（layer 100）：移轴 0（**主场景零模糊=全局口径**，层次全交远焦 DOF）、暗角 0.28、曝光 1.14、饱和 1.18、lift/gain 微暖。
+- **大气单一真相源**：天空/环境光/雾/主光补光/街灯/卡窗光/后处理/DOF 常量的时段数值集中在 `scripts/depth/hd2d_atmosphere.gd` 的 day/night 剖面，光照域只负责应用；门面的 `SKY_BLUE/SKY_NIGHT` 与背景距离染色是它的兼容别名。现行昼/夜两档都关全局深雾；horizon 微雾只允许作用于 horizon 档（[`HD-2D纵深分层.md`](HD-2D纵深分层.md) §六），不重开 `Environment.fog_enabled`。
 - DOF 只开远焦：远焦起点钉在**世界线**上——＝天际线基线点沿视轴的真实视深 + `DOF_FAR_SLACK`（门面 `dof_far_start`，单一出口：缩放 `_apply_cam_framing` 与光照域 `_apply_stage` 都调它）。景深不随镜头缩放变：任意倍率下临街一排、火柴人与街面零模糊，第二排起吃模糊、逐层加重（amount 0.20、过渡 20）。远焦起点是相机本地距离，按深度定义点乘算——视深含相机高度项，只看相机 z 坐标的近似式会随倍率漂移。数值核对走 `tests/dev/hd2d_dof_probe.tscn`（改相机取景或景深后的回归口）；`--flat=1` 出辅助线核对图时关。
 
 ### 6.6 卡渲染要点（card.gdshader）
 
 - albedo 亮度差分伪法线（relief 4.5）→ 平面卡吃真 3D 光照；depth_prepass_alpha 消矩形影；alpha_cut 0.4；窗火 glow 按昼夜档 0/0.7（后景卡再乘 `BG_GLOW_RATIO` 0.45）；夜档 `night_mix=1` 日/夜贴图按同一份混色采样（亮度差分法线吃同一份混色，烘进夜版的月光方向感才不丢）、`night_comp` 把烘卡亮度经 EMISSION 补回；夜版缺失时 `_card_material` 以日版垫底（`_tex_abs_soft` 回退），夜间安全退化为"日版卡+场景光压暗"。
 - base_cut = anchor 纵深分量/卡高（0.13~0.24）：整段裁掉烘焙台基带，墙脚线=可视底=落地线（"地基上一圈浅灰方形"的处置）。
-- 背景剪影档：独立材质不注册窗火表 + 关阴影投射（免得卡影投在无物可接的空地）+ 按层 tint 距离染色。
+- 背景剪影档：独立材质不注册窗火表 + 关阴影投射（免得卡影投在无物可接的空地）+ 按层 tint 距离染色。纵深分层契约落地后，距离染色改为 `atmos_color/atmos_mix/desat/contrast_compress` 四参数材质空气透视，只对 skyline 卡生效、前排卡默认值不变；horizon 档另加有界微雾（见 [`HD-2D纵深分层.md`](HD-2D纵深分层.md) §四、§六）。
 
 ### 6.7 已知偏差与待收线（改这块之前先看）
 

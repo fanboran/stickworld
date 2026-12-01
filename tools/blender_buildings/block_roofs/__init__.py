@@ -17,7 +17,12 @@
 from .eave import eave_joined, gable_end
 from .gable import gable_front
 from .shed import shed_frame, shed_line, shed_roof, shed_shell
-from .stepped import STEP_EDGE, stepped_front
+from .stepped import (CAP_H_MAX, CAP_H_MIN, LIFT_MAX, LIFT_MIN, QUOIN_RHYTHMS,
+                      STEP_EDGE, STEPS_MAX, STEPS_MIN, TAPER_MAX, TAPER_MIN,
+                      TOP_FRAC_MAX, TOP_FRAC_MIN, stepped_front)
 
 __all__ = ["eave_joined", "gable_end", "gable_front", "shed_line", "shed_shell", "shed_frame",
-           "shed_roof", "stepped_front", "STEP_EDGE"]
+           "shed_roof", "stepped_front", "STEP_EDGE",
+           "STEPS_MIN", "STEPS_MAX", "TOP_FRAC_MIN", "TOP_FRAC_MAX",
+           "LIFT_MIN", "LIFT_MAX", "TAPER_MIN", "TAPER_MAX",
+           "CAP_H_MIN", "CAP_H_MAX", "QUOIN_RHYTHMS"]

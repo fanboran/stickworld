@@ -34,6 +34,18 @@ docs/设计/系统/19-建筑规制与模块化拼接.md §六（等级规则表�
 灰泥剥落（块的可选字段 `peeled`，布尔）
     `peeled=Rotate(None, True)` 按变体号轮转：轮到 True 的变体上层灰泥换剥落灰泥（同色，3 米见方 2~3 处
     缺口露砖），轮到 None 的变体不带这个键——街上新房旧房夹杂。只对上层是灰泥填充的块有效。
+入口变体（块的可选字段 `entrance`）
+    块条目的可选字段 `entrance=OneOf("center", "left", "right")`：按字段随机源取定入口位置，
+    `compose.instantiate` 在这一步把首层唯一的门移到目标开间（与那一间的窗对调）。写了它的
+    主导块在等级规制里改判「正门恰一处、可偏置」（`level_rules`），不再要求正中。
+阶梯山墙的族内多样性（块的可选字段 `step_count` / `step_top` / `step_lift` / `step_taper` /
+`quoin_rhythm` / `cap_t` 与窗组 `win_group`）
+    只在 `roof="stepped"` 的块上生效（`win_group` 不限屋顶）：阶数、顶阶收分、抬升（瓦带宽度）、
+    阶高渐变、白隅石节奏、压顶厚、一开间并排几窗——同一配方的变体靠这几条轴区分，不靠宽度 /
+    层数。字段口径见 `block.py` 头注与 `block_roofs.stepped`。
+变体号跨度（配方根的可选字段 `variants`）
+    配方允许的变体号总数（缺省 20，即 0~19）。族内轴多的配方扩到 32 / 40，让每配方凑得出
+    12 张以上明显可辨的合法变体；单测按这个跨度跑合法变体统计（`test_recipes._measure`）。
 """
 
 #: 体量级 → 总面宽的格数区间（闭区间）：组合出的建筑总面宽必须落进配方的体量级
@@ -539,37 +551,60 @@ RECIPES = {
                dict(part="chimney", on="main")],
     ),
     # ── 阶梯山墙（PB-12b；19 §五「红砖 + 白隅石 + 阶梯山墙」）：主导块 roof="stepped"——前山墙砌成
-    # 一列自下而上收窄的砖阶、每级压白石（材质行 quoins = white_stone），屋面按变体轮转陶瓦 / 筒瓦。
-    # 阶梯山墙是砖族的工艺签名，只给 brick 主导块；附属块仍是木造（同各自的功能原型）。
-    # 阶梯民居（R2·S2）：两三层、三五开间；四成变体带一间木造单层侧翼
+    # 一列自下而上收窄的砖阶、每级压白石（材质行 quoins = white_stone），屋面按变体号轮转
+    # 筒瓦 / 陶瓦 / 石板瓦。阶梯山墙是砖族的工艺签名，只给 brick 主导块；附属块仍是木造。
+    # 族内多样性（PB-12g）：阶数 3~6、顶阶收分、抬升（瓦带）、阶高渐变、白隅石节奏、压顶厚、
+    # 窗组 1~3、入口居中 / 偏置——同一配方 40 / 32 个变体号里凑出 12 张以上不靠宽度 / 层数区分。
+    # 阶梯民居（R2·S2）：两三层、三五开间；四成变体带一间木造单层侧翼；四成变体带门廊
     "brick_house_stepped": dict(
         name="brick_house_stepped",
         level="R2",
         size="S2",
         opening="door_win",
+        variants=40,
         blocks=[
             dict(material="brick", bays=OneOf(3, 5), storeys=(2, 3), roof="stepped",
-                 roof_mat=Rotate("pantile", None),
+                 roof_mat=Rotate("pantile", "clay_tile", "slate"),
+                 win_group=OneOf(1, 2, 3),
+                 entrance=OneOf("center", "left", "right"),
+                 step_count=OneOf(3, 4, 5, 6),
+                 step_top=OneOf(0.24, 0.34, 0.44, 0.52),
+                 step_lift=OneOf(0.40, 0.60, 0.82),
+                 step_taper=OneOf(-0.30, 0.0, 0.45),
+                 quoin_rhythm=OneOf("every", "alternate", "corner"),
+                 cap_t=OneOf(5.0, 8.0, 12.0),
                  ground={3: ["win", "door", "win"],
                          5: ["win", "win", "door", "win", "win"]}),
             dict(material="wood", role="wing", rel="abut", side="right", bays=1,
                  storeys=1, roof="eave", ground={1: ["win"]}, chance=0.4),
         ],
-        parts=[dict(part="chimney", on="main")],
+        parts=[dict(part="chimney", on="main"),
+               dict(part="porch", on="main", at="door", chance=0.4)],
     ),
-    # 阶梯行会堂（R3·S3）：砖造三层、五到七开间，阶梯山墙 + 壁柱 + 屋脊旗
+    # 阶梯行会堂（R3·S3）：砖造三层、五到七开间，阶梯山墙 + 壁柱 + 屋脊旗；
+    # 族内轴同民居（阶数 / 顶阶 / 抬升 / 阶高 / 隅石节奏 / 压顶厚 / 窗组 / 入口），半变体带门廊
     "brick_guildhall_stepped": dict(
         name="brick_guildhall_stepped",
         level="R3",
         size="S3",
         opening="door_win",
+        variants=32,
         blocks=[
             dict(material="brick", bays=OneOf(5, 7), storeys=3, roof="stepped",
-                 roof_mat=Rotate(None, "pantile"),
+                 roof_mat=Rotate("clay_tile", "pantile", "slate"),
+                 win_group=OneOf(1, 2, 3),
+                 entrance=OneOf("center", "left", "right"),
+                 step_count=OneOf(3, 4, 5, 6),
+                 step_top=OneOf(0.24, 0.34, 0.44, 0.52),
+                 step_lift=OneOf(0.40, 0.60, 0.82),
+                 step_taper=OneOf(-0.30, 0.0, 0.45),
+                 quoin_rhythm=OneOf("every", "alternate", "corner"),
+                 cap_t=OneOf(5.0, 8.0, 12.0),
                  ground={5: ["win", "win", "door", "win", "win"],
                          7: ["win", "win", "win", "door", "win", "win", "win"]}),
         ],
         parts=[dict(part="pilasters", on="main"),
-               dict(part="flag", on="main")],
+               dict(part="flag", on="main"),
+               dict(part="porch", on="main", at="door", chance=0.5)],
     ),
 }

@@ -34,9 +34,10 @@ EXPECTED_TABLE = {
     "barn": (14, 32, 52),
     "inn": (17, 32, 52),
     "guildhall": (13, 35, 49),
-    # 阶梯山墙（PB-12b）：红砖 + 白隅石 + 阶梯山墙；合法变体数与面宽范围按实测登记
-    "brick_house_stepped": (8, 21, 30),
-    "brick_guildhall_stepped": (14, 35, 49),
+    # 阶梯山墙（PB-12b / PB-12g）：红砖 + 白隅石 + 阶梯山墙；族内多样性把变体号跨度扩到
+    # house 40 / guildhall 32，合法变体数与面宽范围按实测登记（跨度见 recipes 的 `variants`）
+    "brick_house_stepped": (18, 21, 30),
+    "brick_guildhall_stepped": (21, 35, 49),
     # 公建（19 §十四 原型谱）：R4 四类 20 / 20 / 20 / 20，大教堂 20
     "town_hall": (20, 88, 97),
     "academy": (20, 75, 81),
@@ -70,6 +71,11 @@ LEVEL_BAYS_DESIGN = {"R0": (1, 2), "R1": (2, 3), "R2": (3, 5),
 ENTRANCE_KINDS = ("door", "gate")
 
 
+def _span(recipe):
+    """配方的变体号跨度：配方根写了 `variants` 就用它（族内轴多的配方扩到 32 / 40），缺省 20。"""
+    return int(recipe.get("variants", 20))
+
+
 def _is_legal(recipe, variant):
     """该变体号能否通过顶层 compose（抛 CompositionError 算不合法）。"""
     try:
@@ -80,13 +86,14 @@ def _is_legal(recipe, variant):
 
 
 def _measure(key):
-    """跑一个配方变体 0..19：返回 (合法变体数, 合法变体的面宽最小格, 最大格)。"""
+    """跑一个配方变体 0..跨度-1：返回 (合法变体数, 合法变体的面宽最小格, 最大格)。"""
+    recipe = recipes.RECIPES[key]
     count = 0
     widths = []
-    for v in range(20):
-        if _is_legal(recipes.RECIPES[key], v):
+    for v in range(_span(recipe)):
+        if _is_legal(recipe, v):
             count += 1
-            widths.append(compose.compose(recipes.RECIPES[key], v)["frontage"])
+            widths.append(compose.compose(recipe, v)["frontage"])
     if count == 0:
         return 0, None, None
     return count, min(widths), max(widths)
@@ -186,10 +193,14 @@ class TestLevels(unittest.TestCase):
                                      % (key, recipe["level"], bays))
 
     # 主块每个奇数开间的摆法：正门只有一处、落在正中开间 bays // 2；
-    # 双开间摆法（只许 R0~R1）没有正中开间，门落哪一间不限
+    # 双开间摆法（只许 R0~R1）没有正中开间，门落哪一间不限。
+    # 写了 `entrance` 的配方（入口偏置变体）豁免「正中」，由各自变体的实例化结果判：
+    # 门恰一处、落在 target 开间（见 TestSteppedDiversity）。
     def test_odd_layouts_entrance_centered(self):
         for key, recipe in recipes.RECIPES.items():
             main = next(b for b in recipe["blocks"] if b.get("role", "main") == "main")
+            if "entrance" in main:
+                continue
             for bays, layout in _layouts(main):
                 if bays % 2 == 0:
                     continue
@@ -198,6 +209,21 @@ class TestLevels(unittest.TestCase):
                 self.assertEqual(entrances, [bays // 2],
                                  "%s 主块 %d 开间的入口开间 %r 不在正中 %d"
                                  % (key, bays, entrances, bays // 2))
+
+    # 写了 entrance 的块：R2 起奇数开间的主块允许门偏置——等级规制仍查「恰一处入口」，
+    # 不再要求正中；没写 entrance 的同一配方照样报「正门须居中」
+    def test_entrance_field_relaxes_center_only(self):
+        base = dict(name="probe", level="R2", size="S2", opening="door_win", blocks=[
+            dict(material="brick", bays=3, bay_cells=7, storeys=2, roof="eave",
+                 entrance="left", ground=["win", "door", "win"])])
+        comp = compose.compose(base, 0)
+        self.assertEqual(comp["blocks"][0]["block"]["ground"], ["door", "win", "win"])
+        # 同一条偏置摆法不带 entrance 字段：仍按「正门须居中」报
+        raw = dict(base, blocks=[dict(base["blocks"][0], ground=["door", "win", "win"])])
+        raw["blocks"][0].pop("entrance")
+        with self.assertRaises(compose.CompositionError) as cm:
+            compose.compose(raw, 0)
+        self.assertIn("正中开间", str(cm.exception))
 
     # ground 按开间数分摆法（dict）时，键必须与这个块的开间数取值域一致：
     # 漏一档 → instantiate 取到那一档就抛「没有摆法」；多一档 → 那档根本取不到
@@ -239,10 +265,10 @@ class TestRoofGrammar(unittest.TestCase):
             self.assertEqual(main["roof"], "stepped", key)
 
     def test_roof_surface_variants_reach_recipes(self):
-        """屋面排布变体（筒瓦 / 石片顶）要真的落到配方变体上，不只是材质库里多两个 key。"""
+        """屋面排布变体（筒瓦 / 陶瓦 / 石板瓦）要真的落到配方变体上，不只是材质库里多几个 key。"""
         def surface_over_variants(key):
             seen = set()
-            for v in range(20):
+            for v in range(_span(recipes.RECIPES[key])):
                 try:
                     comp = compose.compose(recipes.RECIPES[key], v)
                 except compose.CompositionError:
@@ -254,10 +280,78 @@ class TestRoofGrammar(unittest.TestCase):
 
         brick = (surface_over_variants("brick_house_stepped")
                  | surface_over_variants("brick_guildhall_stepped"))
-        self.assertIn("pantile", brick, "砖族阶梯配方要有筒瓦变体")
-        self.assertIn(None, brick, "轮转的另一半要保留材质行的陶瓦")
+        self.assertTrue({"pantile", "clay_tile", "slate"} <= brick,
+                        "砖族阶梯配方的屋面轮转要覆盖筒瓦 / 陶瓦 / 石板瓦三种，实际 %r" % brick)
         self.assertIn("stone_slab", surface_over_variants("rubble_house"),
                       "乱石民居要有石片顶变体")
+
+
+class TestSteppedDiversity(unittest.TestCase):
+    """PB-12g：阶梯山墙族内多样性——同一配方的变体不靠宽度 / 层数区分。
+
+    判据是块 spec 的族内轴（阶数 / 顶阶收分 / 抬升 / 阶高渐变 / 白隅石节奏 / 压顶厚 /
+    窗组 / 入口 / 屋面料）的组合签名：同一配方 ≥12 个合法变体、签名两两不同，且每条轴
+    在合法变体里都铺得开。几何是否真读得出来由烘卡人眼判（回执里有总览图）。"""
+
+    RECIPES = ("brick_house_stepped", "brick_guildhall_stepped")
+    AXES = ("step_count", "step_top", "step_lift", "step_taper",
+            "quoin_rhythm", "cap_t", "win_group", "entrance", "roof_mat")
+
+    def _mains(self, key):
+        """该配方的合法变体 → [(变体号, 主导块 dict)]。"""
+        recipe = recipes.RECIPES[key]
+        out = []
+        for v in range(_span(recipe)):
+            try:
+                comp = compose.compose(recipe, v)
+            except compose.CompositionError:
+                continue
+            out.append((v, next(p["block"] for p in comp["blocks"]
+                                if p["block"].get("role") == "main")))
+        return out
+
+    def test_variant_span_extended(self):
+        for key in self.RECIPES:
+            self.assertGreaterEqual(_span(recipes.RECIPES[key]), 32,
+                                    "%s 的变体号跨度要够铺 12 张以上可辨变体" % key)
+
+    def test_at_least_twelve_legal_variants(self):
+        for key in self.RECIPES:
+            self.assertGreaterEqual(len(self._mains(key)), 12, key)
+
+    def test_signatures_distinct_without_width_floors(self):
+        for key in self.RECIPES:
+            sigs = {tuple(m.get(axis) for axis in self.AXES) for _, m in self._mains(key)}
+            self.assertGreaterEqual(
+                len(sigs), 12,
+                "%s 的合法变体应有 ≥12 种不同签名（阶数 / 窗组 / 入口等），实际 %d"
+                % (key, len(sigs)))
+
+    def test_each_axis_spread(self):
+        for key in self.RECIPES:
+            mains = [m for _, m in self._mains(key)]
+            self.assertEqual({m.get("step_count") for m in mains}, {3, 4, 5, 6}, key)
+            self.assertEqual({m.get("win_group") for m in mains}, {1, 2, 3}, key)
+            self.assertEqual({m.get("entrance") for m in mains},
+                             {"center", "left", "right"}, key)
+            self.assertEqual({m.get("quoin_rhythm") for m in mains},
+                             {"every", "alternate", "corner"}, key)
+            self.assertEqual({m.get("roof_mat") for m in mains},
+                             {"pantile", "clay_tile", "slate"}, key)
+            for axis in ("step_top", "step_lift", "step_taper", "cap_t"):
+                self.assertGreaterEqual(len({m.get(axis) for m in mains}), 3,
+                                        "%s 的 %s 应覆盖 ≥3 档" % (key, axis))
+
+    def test_entrance_actually_moves_door(self):
+        """入口变体不只记在字段上：首层门的位置就是 `compose._entrance_bay` 给的目标开间。"""
+        for key in self.RECIPES:
+            for v, m in self._mains(key):
+                entrances = [i for i, opening in enumerate(m["ground"])
+                             if opening in ("door", "gate")]
+                self.assertEqual(
+                    entrances, [compose._entrance_bay(m["entrance"], m["bays"])],
+                    "%s v%d 的入口 %r 与 entrance=%r 不符"
+                    % (key, v, entrances, m.get("entrance")))
 
 
 if __name__ == "__main__":

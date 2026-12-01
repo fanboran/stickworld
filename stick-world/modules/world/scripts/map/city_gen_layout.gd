@@ -12,6 +12,8 @@ extends RefCounted
 const SeqPlan := preload("res://modules/world/scripts/map/city_gen_seq.gd")
 const StreetRules := preload("res://modules/world/scripts/map/city_gen_street.gd")
 const Cards := preload("res://modules/world/scripts/map/city_gen_cards.gd")
+## 地块参数（侧院 widening x 间距；进深/退线/路缘开口在组装域消费）
+const StreetPlot := preload("res://modules/world/scripts/map/city_gen_plot.gd")
 
 ## 相邻两件（画面宽口径）的保底间隙（格）：檐口不相压；「贴墙」落位即取本值
 ## （成街规则域的 StreetRules.ABUT_GAP 是同一个数，那边算贴建率要用）
@@ -159,7 +161,9 @@ static func _place_side(placements: Array, s: int, side_seq: PackedStringArray,
 			var c: Dictionary = groups[j][k]
 			edge -= MIN_GAP + float(c["w"])
 			_put(placements, s, edge, c, "clutter", {"clutter": true})
-		_put(placements, s, b_edge, ordered[j], str(ordered[j]["zone"]), {"g_center": g})
+		# plot_rank = 本侧由内向外的座号（地块参数域按它取进深/退线/侧院；城门/杂物无座号）
+		_put(placements, s, b_edge, ordered[j], str(ordered[j]["zone"]),
+				{"g_center": g, "plot_rank": j, "plot_side": s})
 		edge = b_edge + float(ordered[j]["w"])
 
 
@@ -201,8 +205,8 @@ static func _set_sorted_gaps(placements: Array) -> void:
 			p["gap_in"] = float(placements[i - 1]["g_center"])
 
 
-## 从街心向两侧各自整格步进推开：落位不小于「前一外沿 + 目标间距 + 半宽」的最小
-## 整格（左半街取最大整格）。间隙承诺 = max(目标间距, MIN_GAP)。
+## 从街心向两侧各自整格步进推开：落位不小于「前一外沿 + 目标间距 + 侧院 + 半宽」的最小
+## 整格（左半街取最大整格）。间隙承诺 = max(目标间距, MIN_GAP) + 本件侧院（地块参数域）。
 static func _push_apart(placements: Array) -> void:
 	var n := placements.size()
 	var core_i := 0
@@ -211,15 +215,19 @@ static func _push_apart(placements: Array) -> void:
 			core_i = i
 	for i in range(core_i + 1, n):
 		var prev: Dictionary = placements[i - 1]
+		var side_gap := StreetPlot.side_gap_for(str(placements[i]["def"]),
+				int(placements[i].get("plot_rank", -1)), int(placements[i].get("plot_side", 1)))
 		var need: float = float(prev["x"]) + float(prev["w"]) * 0.5 \
-				+ maxf(float(placements[i].get("gap_in", MIN_GAP)), MIN_GAP) \
+				+ maxf(float(placements[i].get("gap_in", MIN_GAP)), MIN_GAP) + side_gap \
 				+ float(placements[i]["w"]) * 0.5
 		if float(placements[i]["x"]) < need:
 			placements[i]["x"] = float(ceilf(need))
 	for i in range(core_i - 1, -1, -1):
 		var next: Dictionary = placements[i + 1]
+		var side_gap2 := StreetPlot.side_gap_for(str(placements[i]["def"]),
+				int(placements[i].get("plot_rank", -1)), int(placements[i].get("plot_side", -1)))
 		var need2: float = float(next["x"]) - float(next["w"]) * 0.5 \
-				- maxf(float(next.get("gap_in", MIN_GAP)), MIN_GAP) \
+				- maxf(float(next.get("gap_in", MIN_GAP)), MIN_GAP) - side_gap2 \
 				- float(placements[i]["w"]) * 0.5
 		if float(placements[i]["x"]) > need2:
 			placements[i]["x"] = float(floorf(need2))

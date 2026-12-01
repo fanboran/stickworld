@@ -9,7 +9,8 @@ signal test_done(code: int)
 ##   ② 增量稳定：清单往外多一栋，原有各栋的卡与位置不变，新楼落在外侧、贴着排；
 ##   ③ 契约：空清单 → 街宽落 下限、无楼无街具；行政厅钉街心；两翼按清单序由内向外；
 ##   ④ 覆盖：全部经济建筑类型都落到已烘卡，走兜底表的恰是正查落不到卡的那几个；
-##   ⑤ 运行期重建：relayout 连续 10 次场景树节点数不增长，清场只清布局立的节点。
+##   ⑤ 地块：同街前排进深 ≥2 档 / 退线 z ≥3 个不同值 / 门口路缘开口 / 侧院拉开间距；
+##   ⑥ 运行期重建：relayout 连续 10 次场景树节点数不增长，清场只清布局立的节点。
 ## 街景世界（hd2d_world）在本套件里真建（headless：_ready 同步搭完，不等出图帧）。
 ## 依赖用 const preload，不依赖 class_name 全局注册（headless 下不可靠）。
 
@@ -21,6 +22,9 @@ const LiveGen := preload("res://modules/world/scripts/map/city_gen_live.gd")
 const StreetLayout := preload("res://modules/world/scripts/map/city_gen_layout.gd")
 const SeqPlan := preload("res://modules/world/scripts/map/city_gen_seq.gd")
 const StreetDress := preload("res://modules/world/scripts/map/city_gen_dress.gd")
+const StreetPlot := preload("res://modules/world/scripts/map/city_gen_plot.gd")
+const StreetSlots := preload("res://modules/world/scripts/map/city_gen_slots.gd")
+const StreetProps := preload("res://modules/world/scripts/map/city_gen_props.gd")
 const EconomyDB := preload("res://modules/economy/scripts/economy_db.gd")
 const HD2D_WORLD := preload("res://modules/hd2d/api.gd").WORLD_SCENE
 
@@ -42,6 +46,9 @@ func _ready() -> void:
 	_runner.add_test("覆盖: 全部经济建筑类型落到已烘卡，兜底表不多不少", _test_card_coverage)
 	_runner.add_test("成街: 同型连排不撞卡（邻楼回避）", _test_adjacent_distinct)
 	_runner.add_test("楼脚杂物: 仓储/生产带每栋一件，加楼不挪已有杂物", _test_plat_clutter)
+	_runner.add_test("街具: 插槽容量 + AABB 零穿模 + 门廊走廊为空", _test_slots_corridors)
+	_runner.add_test("街具增量: 加楼不挪已有街具（街口件除外）", _test_props_incremental)
+	_runner.add_test("地块: 主街进深/退线/侧院/路缘开口", _test_front_plots)
 	_runner.add_test("重建: relayout 连续 10 次节点数不增长，清场不伤外部节点", _test_relayout_nodes)
 	_runner.run()
 	print(_runner.summary())
@@ -153,6 +160,15 @@ func _test_incremental() -> void:
 			_runner.assert_equal(str(fb[iid]["card"]), str(fa[iid]["card"]), "原有楼 %s 的卡不变" % iid)
 			_runner.assert_approx(float(fb[iid]["x"]), float(fa[iid]["x"]), 0.0001,
 				"原有楼 %s 的位置不变" % iid)
+			# 地块参数也随楼钉死：加楼只动外侧 → 已有楼进深/退线/侧院/路缘开口逐项不变
+			for k: String in ["depth_m", "depth", "setback", "side_gap", "curb_w", "spur", "z"]:
+				_runner.assert_approx(float(fb[iid].get(k, 0.0)), float(fa[iid].get(k, 0.0)),
+					0.0001, "原有楼 %s 的 %s 不变（%s → %s）" % [iid, k,
+						str(fa[iid].get(k)), str(fb[iid].get(k))])
+			for k: String in ["curb_cut", "plot_group", "plot_rank", "plot_side"]:
+				_runner.assert_equal(fb[iid].get(k), fa[iid].get(k),
+					"原有楼 %s 的 %s 不变（%s → %s）" % [iid, k,
+						str(fa[iid].get(k)), str(fb[iid].get(k))])
 	_runner.assert_true(float(b["width_cells"]) >= float(a["width_cells"]), "加楼街宽不减")
 	# 新楼落在本翼原最外一楼的外侧
 	var right_edge := float(fa["b021"]["x"]) + float(fa["b021"]["cells"]) * 0.5
@@ -188,16 +204,20 @@ func _test_hall_and_wings() -> void:
 	for wing: Array in [[-1.0, left], [1.0, right]]:
 		# 上一栋（第一栋的内侧邻楼 = 厅）的外沿到街心的距离
 		var prev := float(front["b001"]["cells"]) * 0.5
-		for e: Dictionary in wing[1]:
+		for i in (wing[1] as Array).size():
+			var e: Dictionary = wing[1][i]
 			var b: Dictionary = front[str(e["instance_id"])]
 			var x := float(b["x"])
 			_runner.assert_true(x * float(wing[0]) > 0.0, "%s 落在自己的翼侧" % str(e["instance_id"]))
 			_runner.assert_approx(x, roundf(x), 0.0001, "%s 中心整格吸附" % str(e["instance_id"]))
 			var inner := absf(x) - float(b["cells"]) * 0.5
-			_runner.assert_true(inner - prev >= StreetLayout.MIN_GAP - 0.02,
-				"%s 与内侧邻楼间隙 ≥ 保底间隙（实 %.2f）" % [str(e["instance_id"]), inner - prev])
-			_runner.assert_true(inner - prev < StreetLayout.MIN_GAP + 1.5,
-				"%s 贴着内侧邻楼（整格吸附只增不到一格半）" % str(e["instance_id"]))
+			# 贴内侧邻楼的承诺 = 保底间隙 + 本栋侧院（地块参数域），整格吸附只增不到一格
+			var sg := StreetPlot.side_gap_for(str(b["card"]), i, int(wing[0]))
+			_runner.assert_true(inner - prev >= StreetLayout.MIN_GAP + sg - 0.02,
+				"%s 与内侧邻楼间隙 ≥ MIN_GAP + 侧院 %.1f（实 %.2f）" % [
+					str(e["instance_id"]), sg, inner - prev])
+			_runner.assert_true(inner - prev < StreetLayout.MIN_GAP + sg + 1.0 + 0.02,
+				"%s 贴着内侧邻楼（整格吸附只增不到一格）" % str(e["instance_id"]))
 			prev = absf(x) + float(b["cells"]) * 0.5
 	# 街宽：墙线在两侧触达较大者之外再留墙留边，且不小于下限
 	var half := float(plan["width_cells"]) * 0.5
@@ -248,6 +268,144 @@ func _test_adjacent_distinct() -> void:
 	_runner.assert_equal(row.size(), 4, "四座民居全部上街（不做同卡去重）")
 	for i in range(1, row.size()):
 		_runner.assert_not_equal(row[i], row[i - 1], "右翼第 %d 栋与内侧邻楼不同卡" % i)
+
+
+## 地块参数（plot）在主街同一条生成链上：同一份清单 → 进深至少 2 档、退线 z 至少
+## 3 个不同值、门口路缘开口存在且浅支路 ≥0.3 米、侧院真的拉开间距、同 plot 组共享进深。
+func _test_front_plots() -> void:
+	var left := _wing(["house", "sawmill", "smithy", "warehouse", "house", "barracks"], 10)
+	var right := _wing(["warehouse", "house", "smithy", "house", "alchemy", "house"], 30)
+	var plan := _gen(left, right)
+	var plots: Array = []
+	for b: Variant in plan["buildings"]:
+		if int(b.get("row", 0)) == 0 and b.has("depth_m"):
+			plots.append(b)
+	_runner.assert_gt(plots.size(), 7, "主街地块非退化（%d 栋）" % plots.size())
+	var zs: Dictionary = {}
+	var dbuckets: Dictionary = {}
+	var groups: Dictionary = {}
+	var cuts := 0
+	var side_gaps := 0
+	var sides := {-1: [], 1: [], 0: []}
+	for b_v: Dictionary in plots:
+		var card := str(b_v["card"])
+		(sides[int(b_v.get("plot_side", 0))] as Array).append(b_v)
+		var ground := StreetDress.GROUND_DEFS.has(card.rsplit("_w", true, 1)[0])
+		if ground:
+			_runner.assert_approx(float(b_v["z"]), StreetDress.GROUND_Z, 0.001,
+				"%s 路面楼留在路面带" % card)
+			_runner.assert_false(bool(b_v["curb_cut"]), "%s 路面楼无路缘开口" % card)
+			continue
+		zs[snappedf(float(b_v["z"]), 0.01)] = true
+		dbuckets[int(roundf(float(b_v["depth_m"]) / 1.5))] = true
+		if bool(b_v["curb_cut"]):
+			cuts += 1
+			_runner.assert_true(float(b_v["curb_w"]) >= float(StreetPlot.CURB_CUT_W[0]) - 0.011,
+				"%s 路缘开口宽在档内（实 %.2f）" % [card, float(b_v["curb_w"])])
+			_runner.assert_true(float(b_v["spur"]) * StreetPlot.M_PER_CELL >= 0.3 - 0.001,
+				"%s 门口浅支路 ≥0.3 米（实 %.2f 米）" % [card,
+					float(b_v["spur"]) * StreetPlot.M_PER_CELL])
+		if float(b_v["side_gap"]) > 0.0:
+			side_gaps += 1
+		var g := str(b_v["plot_group"])
+		if not groups.has(g):
+			groups[g] = []
+		(groups[g] as Array).append(float(b_v["depth_m"]))
+	_runner.assert_true(zs.size() >= 3,
+		"主街前排 z ≥3 个不同值（实 %d）" % zs.size())
+	_runner.assert_true(dbuckets.size() >= 2,
+		"主街前排进深 ≥2 档（实 %d）" % dbuckets.size())
+	_runner.assert_gt(cuts, 0, "主街门口路缘开口存在")
+	_runner.assert_gt(side_gaps, 0, "主街有侧院（侧院把部分相邻楼拉开）")
+	# 同侧相邻楼 z 必不同（街面不一条线）
+	for sd: int in [-1, 1]:
+		var bs: Array = sides[sd]
+		bs.sort_custom(func(a: Dictionary, c: Dictionary) -> bool:
+			return int(a.get("plot_rank", 0)) < int(c.get("plot_rank", 0)))
+		for i in range(1, bs.size()):
+			_runner.assert_gt(absf(float(bs[i]["z"]) - float(bs[i - 1]["z"])), 0.1,
+				"侧 %d 相邻地块 z 不同（%.2f / %.2f）" % [sd, float(bs[i]["z"]),
+					float(bs[i - 1]["z"])])
+	# 同 plot 组共享进深
+	for g: String in groups:
+		var ds: Array = groups[g]
+		for k in range(1, ds.size()):
+			_runner.assert_approx(float(ds[k]), float(ds[0]), 0.001,
+				"plot 组 %s 共享进深（%.2f / %.2f）" % [g, float(ds[k]), float(ds[0])])
+
+
+## 街具插槽制（主街同一条生成链）：道具全部落在地块插槽上、每槽 ≤ 容量；
+## 实际 AABB 不穿楼、不进「门格 → 路缘」走廊、道具间零重叠。
+func _test_slots_corridors() -> void:
+	var left := _wing(["house", "sawmill", "smithy", "warehouse", "house", "barracks"], 10)
+	var right := _wing(["warehouse", "house", "smithy", "house", "alchemy", "house"], 30)
+	var plan := _gen(left, right)
+	_assert_props_clean(plan)
+	_runner.assert_gt((plan["props"] as Array).size(), 3, "主街街具有产出（%d 件）"
+		% (plan["props"] as Array).size())
+
+
+## 街具增量稳定：清单往外加楼后，原有楼/中心所带的街具（旗帜、灯、楼脚杂物）
+## 卡与位置逐点不变；街口件（路标/里程碑/最外端灯）跟街端走，不计入。
+func _test_props_incremental() -> void:
+	var short := _gen(_wing(["house", "sawmill", "smithy"], 10),
+		_wing(["warehouse", "house", "smithy"], 30))
+	var full := _gen(_wing(["house", "sawmill", "smithy", "warehouse", "house", "barracks"], 10),
+		_wing(["warehouse", "house", "smithy", "house", "alchemy", "house"], 30))
+	var before: Dictionary = {}
+	for pr_v: Variant in short["props"]:
+		var pr: Dictionary = pr_v
+		var sid := str(pr.get("slot", ""))
+		# 街口件（路标/里程碑）与最外端灯跟街端走，不是「已有楼带的东西」
+		if sid == "" or sid.contains("|curb|end") or sid.contains("|curb|gate") 				or str(pr["card"]) in ["signpost", "milestone"]:
+			continue
+		before[sid] = [str(pr["card"]), float(pr["x"]), float(pr["z"])]
+	_runner.assert_gt(before.size(), 2, "加楼前有可比的固定街具（%d 件）" % before.size())
+	var after: Dictionary = {}
+	for pr_v2: Variant in full["props"]:
+		var pr2: Dictionary = pr_v2
+		var sid2 := str(pr2.get("slot", ""))
+		if sid2 != "":
+			after[sid2] = [str(pr2["card"]), float(pr2["x"]), float(pr2["z"])]
+	for sid3: String in before:
+		_runner.assert_true(after.has(sid3), "加楼后插槽 %s 的街具仍在" % sid3)
+		if after.has(sid3):
+			_runner.assert_equal(after[sid3], before[sid3],
+				"加楼不挪已有街具: %s（%s）" % [sid3, str(before[sid3])])
+
+
+## 一份主街 plan 的街具体检：全部带 slot id、不超槽容量、AABB 不穿楼 / 不进
+## 门格走廊 / 道具间零重叠（与 city_gen_props 的落位端同一套判据）。
+func _assert_props_clean(plan: Dictionary) -> void:
+	var props: Array = plan["props"]
+	var blds := StreetSlots.from_plan(plan)
+	var cors := StreetSlots.corridors(blds)
+	var prop_fp: Dictionary = CityGen.prop_footprints()
+	_runner.assert_gt(blds.size(), 3, "前排楼非退化")
+	_runner.assert_gt(cors.size(), 3, "门格走廊存在")
+	var slot_count: Dictionary = {}
+	var aabbs: Array = []
+	for pr_v: Variant in props:
+		var pr: Dictionary = pr_v
+		var card := str(pr["card"])
+		var sid := str(pr.get("slot", ""))
+		_runner.assert_not_equal(sid, "", "街具 %s 带插槽 id" % card)
+		_runner.assert_not_equal(StreetSlots.slot_type(sid), "", "街具 %s 插槽类型可读" % card)
+		slot_count[sid] = int(slot_count.get(sid, 0)) + 1
+		_runner.assert_true(int(slot_count[sid]) <= StreetSlots.slot_cap(
+			StreetSlots.slot_type(sid)), "插槽不超容量: %s ×%d" % [sid, int(slot_count[sid])])
+		var half := StreetProps.prop_half(card, prop_fp, _props)
+		var a := StreetSlots.aabb(float(pr["x"]), float(pr["z"]), half)
+		for c_v: Variant in cors:
+			_runner.assert_false(StreetSlots.overlap(a, StreetSlots.corridor_aabb(c_v), 0.0),
+				"走廊为空: %s@%.1f" % [card, float(pr["x"])])
+		for b_v: Variant in blds:
+			_runner.assert_false(StreetSlots.facade_hit(float(pr["x"]), float(pr["z"]),
+				half.x, b_v), "不穿楼: %s@%.1f" % [card, float(pr["x"])])
+		for other: Variant in aabbs:
+			_runner.assert_false(StreetSlots.overlap(a, other, 0.0),
+				"道具 AABB 零重叠: %s@%.1f" % [card, float(pr["x"])])
+		aabbs.append(a)
 
 
 ## 楼脚杂物（C8b / C8b2）：仓储带箱/桶/麻袋堆、生产带草垛/柴堆/料槽——每座楼脚一件。

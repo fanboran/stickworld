@@ -25,6 +25,8 @@ const SeqPlan := preload("res://modules/world/scripts/map/city_gen_seq.gd")
 const StreetLayout := preload("res://modules/world/scripts/map/city_gen_layout.gd")
 const StreetDress := preload("res://modules/world/scripts/map/city_gen_dress.gd")
 const Cards := preload("res://modules/world/scripts/map/city_gen_cards.gd")
+## 地块参数（侧院 widening x 间距；进深/退线/路缘开口在组装域消费）
+const StreetPlot := preload("res://modules/world/scripts/map/city_gen_plot.gd")
 
 ## 街宽下限（格）＝ city_gen_seq.TIERS.townlet.cells（townlet 档的名义街宽；单测钉两者相等）。
 ## 为什么要下限：街宽本来＝楼排完的自然跨度 + 墙留边，楼很少时两三栋只占三十来格——墙会
@@ -58,19 +60,24 @@ static func _step_place(left: Array, right: Array, hall: Dictionary,
 	for wing: Array in [[-1, left], [1, right]]:
 		var edge := hall_half   # 该翼已排到哪（距街心）
 		var neighbor: Array = [hall_card] if hall_card != "" else []
-		for e_v: Variant in wing[1]:
+		var wing_list: Array = wing[1]
+		for rank in wing_list.size():
+			var e_v: Variant = wing_list[rank]
 			var e: Dictionary = e_v if e_v is Dictionary else {}
 			var card := Cards.card_for_runtime(str(e.get("type", "")),
 					str(e.get("instance_id", "")), int(e.get("storeys", 1)), neighbor, widths, meta,
 					pool)
 			var w := float(widths.get(card, 8.0))
-			# 中心吸附整格：向上取整——间隙只增不减，保底间隙不会被取整吃掉
-			var x := ceilf(edge + StreetLayout.MIN_GAP + w * 0.5)
+			# 侧院（地块参数域）：本栋 inner 侧的窄院，贴墙段由 MIN_GAP + 侧院给出
+			var side_gap := StreetPlot.side_gap_for(card, rank, int(wing[0]))
+			# 中心吸附整格：向上取整——间隙只增不减，保底间隙与侧院都不会被取整吃掉
+			var x := ceilf(edge + StreetLayout.MIN_GAP + side_gap + w * 0.5)
 			edge = x + w * 0.5
 			var zone := Cards.zone_of(Cards.family(card))
 			if not zones.has(zone):
 				zones[zone] = float(wing[0]) * x
-			placements.append(_entry(card, float(wing[0]) * x, w, zone, e, widths))
+			placements.append(_entry(card, float(wing[0]) * x, w, zone, e, widths, rank,
+					int(wing[0])))
 			neighbor = [card]   # 下一栋的内侧邻楼 = 这一栋
 		reach = maxf(reach, edge)
 	# 街宽：墙线到街心的距离取「下限半宽 / 左翼触达 / 右翼触达」里最大者，再加墙留边。
@@ -81,9 +88,9 @@ static func _step_place(left: Array, right: Array, hall: Dictionary,
 
 
 static func _entry(card: String, x: float, w: float, zone: String, e: Dictionary,
-		widths: Dictionary) -> Dictionary:
+		widths: Dictionary, rank: int = -1, side: int = 0) -> Dictionary:
 	var type := str(e.get("type", ""))
-	return {"def": card, "x": x, "w": w, "zone": zone,
+	return {"def": card, "x": x, "w": w, "zone": zone, "plot_rank": rank, "plot_side": side,
 		"instance_id": str(e.get("instance_id", "")), "econ_type": type,
 		"storeys": maxi(1, int(e.get("storeys", 1))),
 		"own": not Cards.runtime_uses_fallback(type, widths)}
@@ -121,13 +128,18 @@ static func _step_props(tier: String, placed: Dictionary, prop_fp: Dictionary,
 		# 只认真楼：占格空档与占格杂物件（档位街专用条目）不是楼，楼脚没处摆
 		if bool(p.get("clutter", false)) or bool(p.get("gap", false)):
 			continue
-		# 楼的落位 z 与第 7 步出卡同源（dress.building_z）：路面楼（GROUND_DEFS 的
-		# barn / cottage）的楼脚件要落到楼卡之前，档里带上 z 与 ground 让 dress 分带
+		# 楼的落位 z 与第 7 步出卡同源（街心厅 rank=-1 按座号 0 取；路面楼分带在 dress）：
+		# 路面楼（GROUND_DEFS 的 barn / cottage）的楼脚件要落到楼卡之前，档里带上 z 与
+		# ground 让 dress 分带
 		var card := str(p["def"])
+		var rank := int(p.get("plot_rank", -1))
+		var sd := 0 if rank < 0 else int(p.get("plot_side", -1 if float(p["x"]) < 0.0 else 1))
+		var plot := StreetPlot.plot_for(card, maxi(rank, 0), sd)
+		var ground := StreetDress.GROUND_DEFS.has(card.rsplit("_w", true, 1)[0])
 		clutter_at.append({"x": float(p["x"]), "w": float(p["w"]), "zone": zone2,
 			"iid": str(p.get("instance_id", "")),
-			"z": StreetDress.building_z(card, float(p["x"])),
-			"ground": StreetDress.GROUND_DEFS.has(card.rsplit("_w", true, 1)[0])})
+			"z": StreetDress.GROUND_Z if ground else float(plot["z"]),
+			"ground": ground})
 	return StreetDress._step_street_props(tier, pools, prop_fp, prop_set, placements,
 			placed["zones"], int(placed["width_cells"]), rng, clutter_at)
 

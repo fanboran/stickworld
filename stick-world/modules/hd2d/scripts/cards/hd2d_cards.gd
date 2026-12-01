@@ -101,19 +101,35 @@ func _spawn_card(card: String, x: float, z_off: float, skyline: bool = false,
 ## 为什么必须补：卡片里烘的接触阴影在卡的深度面上（z≈-1.5），而路肩面（z∈[0,4]）
 ## 比它更靠近相机 → 深度测试判路肩赢，烘的接触阴影会被路肩**整片盖掉**，
 ## 建筑就"浮"在路肩上、基线读不准。补一张贴地的程序化软影，把建筑钉在路肩上。
-func _spawn_building_shadow(card: String, x: float, mi: MeshInstance3D) -> void:
+## 地块退线（base_z 非负）时影跟着楼脚走：退到台面深处的楼把影落在台面带
+## （路面影会与楼脚脱开一整段）；depth_cells = 地块进深，影长随之略增（读深度）。
+func _spawn_building_shadow(card: String, x: float, mi: MeshInstance3D,
+		base_z: float = -1.0, depth_cells: float = 0.0) -> void:
 	var meta: Dictionary = w._cards.get(card, {})
 	if meta.is_empty() or mi == null:
 		return
 	var sw: float = float(meta["units"][0]) * w.S
+	var depth: float = clampf(w.BSHADOW_DEPTH + depth_cells * 0.10,
+			w.BSHADOW_DEPTH, 4.0)
+	var z0: float = w.BSHADOW_Z
+	var y := 0.07
+	if base_z >= 0.0 and base_z < 1.0:
+		# 台面深处的楼：影落在台面带、从楼脚往前铺（BAND_SIDEWALK.y 内侧）
+		z0 = base_z + 0.08
+		y = w.PLAT_H + 0.012
+		depth = minf(depth, w.BAND_SIDEWALK.y - 0.03 - z0)
+		if depth < 0.45:
+			z0 = w.BSHADOW_Z
+			y = 0.07
+			depth = w.BSHADOW_DEPTH
 	var sq := QuadMesh.new()
-	sq.size = Vector2(sw * 0.86, w.BSHADOW_DEPTH)
+	sq.size = Vector2(sw * 0.86, depth)
 	var sh := MeshInstance3D.new()
 	sh.mesh = sq
 	var sm := ShaderMaterial.new()
 	sm.shader = BUILDING_SHADOW_SHADER
 	sh.material_override = sm
-	sh.position = Vector3(x, 0.07, w.BSHADOW_Z)
+	sh.position = Vector3(x, y, z0 + depth * 0.5)
 	sh.rotation = Vector3(deg_to_rad(-90), 0, 0)
 	sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sh.name = "BShadow_" + card

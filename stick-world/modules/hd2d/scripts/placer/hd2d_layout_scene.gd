@@ -175,8 +175,12 @@ func _ground() -> void:
 		# 草灰绿夯土带与中轴夯土东路已删——地面只有全幅绿草）
 	w.shots._add_width_guides()             # 建筑宽度辅助线（--debug 才显示）
 	w.shots._add_horizon_guides()           # 1/3 线（橙）+ 第三排基线（绿）（--debug 才显示）
-	for dx: Variant in w._door_path_xs:
-		w.ground._add_door_path(float(dx), 3.6)   # 门前短径（楼脚→台肩→路面）
+	for e_v: Variant in w._door_path_xs:
+		# 门前短径：条目 = {x, w(路宽), road_to(路面段外端 z), curb(是否路缘开口),
+		# z(楼脚基线)}——台面段从楼脚起始，退线深的楼门前径不会悬在台面半途
+		var e: Dictionary = e_v if e_v is Dictionary else {"x": float(e_v)}
+		w.ground._add_door_path(float(e["x"]), float(e.get("w", 1.6)),
+				float(e.get("road_to", 3.4)), float(e.get("z", 1.0)))
 	if not w.battlefield:
 		# 地面两态（创始人 2026-09-16：城内全部中心城区石板、城外全是草地；
 		# 城乡过渡材质与稀疏草土退役，口径详见 HD-2D街景系统.md §三点五）。

@@ -7,9 +7,11 @@ signal test_done(code: int)
 ## 「改了会静默出错」的事：
 ##   ① 确定性：同清单同种子两次生成逐字段相同；同一座楼每次反查同一张卡；
 ##   ② 增量稳定：清单往外多一栋，原有各栋的卡与位置不变，新楼落在外侧、贴着排；
-##   ③ 契约：空清单 → 街宽落 下限、无楼无街具；行政厅钉街心；两翼按清单序由内向外；
+##      去掉外侧一栋，街缩短且剩下的楼不挪；
+##   ③ 契约：空清单 → 街宽只有墙留边（不设目标街宽）、无楼无街具；行政厅钉街心；
+##      两翼按清单序由内向外**首尾相接**（间距恒 MIN_GAP，侧院不参与 x）；
 ##   ④ 覆盖：全部经济建筑类型都落到已烘卡，走兜底表的恰是正查落不到卡的那几个；
-##   ⑤ 地块：同街前排进深 ≥2 档 / 退线 z ≥3 个不同值 / 门口路缘开口 / 侧院拉开间距；
+##   ⑤ 地块：同街前排进深 ≥2 档 / 退线 z ≥3 个不同值 / 门口路缘开口 / 侧院写在数据里；
 ##   ⑥ 运行期重建：relayout 连续 10 次场景树节点数不增长，清场只清布局立的节点。
 ## 街景世界（hd2d_world）在本套件里真建（headless：_ready 同步搭完，不等出图帧）。
 ## 依赖用 const preload，不依赖 class_name 全局注册（headless 下不可靠）。
@@ -18,9 +20,7 @@ signal test_done(code: int)
 const TestRunner := preload("res://tests/core/test_runner.gd")
 const CityGen := preload("res://modules/world/scripts/map/city_gen.gd")
 const Cards := preload("res://modules/world/scripts/map/city_gen_cards.gd")
-const LiveGen := preload("res://modules/world/scripts/map/city_gen_live.gd")
 const StreetLayout := preload("res://modules/world/scripts/map/city_gen_layout.gd")
-const SeqPlan := preload("res://modules/world/scripts/map/city_gen_seq.gd")
 const StreetDress := preload("res://modules/world/scripts/map/city_gen_dress.gd")
 const StreetPlot := preload("res://modules/world/scripts/map/city_gen_plot.gd")
 const StreetSlots := preload("res://modules/world/scripts/map/city_gen_slots.gd")
@@ -41,8 +41,9 @@ func _ready() -> void:
 	_props = CityGen.prop_names()
 	_runner.add_test("确定性: 同清单同种子两次生成逐字段相同", _test_determinism)
 	_runner.add_test("增量稳定: 清单多一栋，原有各栋的卡与位置不变", _test_incremental)
-	_runner.add_test("契约: 空清单 → 街宽落下限、无楼无街具", _test_empty)
-	_runner.add_test("契约: 行政厅钉街心，两翼按清单序由内向外贴着排", _test_hall_and_wings)
+	_runner.add_test("涌现: 删一栋街缩短，剩下的楼不挪", _test_remove_shortens)
+	_runner.add_test("契约: 空清单 → 街宽只有墙留边、无楼无街具", _test_empty)
+	_runner.add_test("契约: 行政厅钉街心，两翼首尾相接由内向外排", _test_hall_and_wings)
 	_runner.add_test("覆盖: 全部经济建筑类型落到已烘卡，兜底表不多不少", _test_card_coverage)
 	_runner.add_test("成街: 同型连排不撞卡（邻楼回避）", _test_adjacent_distinct)
 	_runner.add_test("楼脚杂物: 仓储/生产带每栋一件，加楼不挪已有杂物", _test_plat_clutter)
@@ -160,8 +161,8 @@ func _test_incremental() -> void:
 			_runner.assert_equal(str(fb[iid]["card"]), str(fa[iid]["card"]), "原有楼 %s 的卡不变" % iid)
 			_runner.assert_approx(float(fb[iid]["x"]), float(fa[iid]["x"]), 0.0001,
 				"原有楼 %s 的位置不变" % iid)
-			# 地块参数也随楼钉死：加楼只动外侧 → 已有楼进深/退线/侧院/路缘开口逐项不变
-			for k: String in ["depth_m", "depth", "setback", "side_gap", "curb_w", "spur", "z"]:
+			# 地块参数也随楼钉死：加楼只动外侧 → 已有楼进深/退线/路缘开口逐项不变
+			for k: String in ["depth_m", "depth", "setback", "curb_w", "spur", "z"]:
 				_runner.assert_approx(float(fb[iid].get(k, 0.0)), float(fa[iid].get(k, 0.0)),
 					0.0001, "原有楼 %s 的 %s 不变（%s → %s）" % [iid, k,
 						str(fa[iid].get(k)), str(fb[iid].get(k))])
@@ -178,16 +179,40 @@ func _test_incremental() -> void:
 		"新楼贴着往外长（间隙 < 3 格，不留随机空档）")
 
 
+## 涌现（不变量 #1）：街长跟着建筑数走——去掉一栋，街缩短；剩下的楼卡与位置不变。
+## 右侧清单由外向内删（删最外一栋），左翼不动 → 右翼仍是最长翼，墙宽必须回缩。
+func _test_remove_shortens() -> void:
+	var left := _wing(["house", "sawmill"], 10)
+	var right_full := _wing(["warehouse", "house", "barracks", "alchemy"], 20)
+	var right_cut: Array = right_full.slice(0, 3)
+	var full := _gen(left, right_full)
+	var cut := _gen(left, right_cut)
+	var ff := _front(full)
+	var fc := _front(cut)
+	_runner.assert_equal(ff.size(), 7, "满清单前排 7 栋（厅 + 左 2 + 右 4）")
+	_runner.assert_equal(fc.size(), 6, "去掉一栋后前排 6 栋")
+	_runner.assert_lt(float(cut["width_cells"]), float(full["width_cells"]),
+		"去掉最外一栋后街宽回缩（%d < %d）" % [int(cut["width_cells"]), int(full["width_cells"])])
+	var removed := str(right_full[3]["instance_id"])
+	_runner.assert_false(fc.has(removed), "被删的楼不在街上")
+	for iid: String in fc:
+		_runner.assert_equal(str(fc[iid]["card"]), str(ff[iid]["card"]), "剩下的楼 %s 卡不变" % iid)
+		_runner.assert_approx(float(fc[iid]["x"]), float(ff[iid]["x"]), 0.0001,
+			"剩下的楼 %s 位置不变" % iid)
+
+
 func _test_empty() -> void:
 	var plan := CityGen.generate_from_city([], [], SEED, _props)
-	_runner.assert_equal(int(plan["width_cells"]), LiveGen.MIN_WIDTH_CELLS, "空清单街宽落在下限")
+	_runner.assert_equal(int(plan["width_cells"]), int(StreetLayout.WALL_MARGIN * 2.0),
+		"空清单街宽只有墙留边（不设目标街宽）")
 	_runner.assert_equal((plan["buildings"] as Array).size(), 0, "空清单无楼（无背景剪影）")
 	_runner.assert_equal((plan["props"] as Array).size(), 0, "空清单无街具")
-	_runner.assert_equal(int(LiveGen.MIN_WIDTH_CELLS), int(SeqPlan.TIERS["townlet"]["cells"]),
-		"街宽下限 = townlet 档的名义街宽（改档两处同步）")
-	# 只有厅、两翼皆空：同样落下限，街上只有厅这一栋
+	# 只有厅、两翼皆空：街宽由厅 + 墙留边推出，没有 112 格之类的目标街宽
 	var hall_only := _gen([], [])
-	_runner.assert_equal(int(hall_only["width_cells"]), LiveGen.MIN_WIDTH_CELLS, "只有厅时街宽仍落下限")
+	var hall_w := float(CityGen.card_widths().get(str(_front(hall_only)["b001"]["card"]), 12.0))
+	_runner.assert_equal(int(hall_only["width_cells"]),
+		int(ceilf((hall_w * 0.5 + StreetLayout.WALL_MARGIN) * 2.0)), "只有厅时街宽 = 厅宽 + 墙留边")
+	_runner.assert_lt(int(hall_only["width_cells"]), 60, "只有厅的街短（不撑到名义街宽）")
 	_runner.assert_equal(_front(hall_only).size(), 1, "只有厅时前排就厅一栋")
 
 
@@ -200,7 +225,8 @@ func _test_hall_and_wings() -> void:
 	_runner.assert_approx(float(front["b001"]["x"]), 0.0, 0.0001, "行政厅钉在街心 x=0")
 	_runner.assert_equal(str(front["b001"]["zone"]) if front["b001"].has("zone") else "core", "core",
 		"行政厅归核心分区")
-	# 左翼：全部 x<0，按清单序 |x| 递增（下标 0 离街心最近）；右翼镜像
+	# 左翼：全部 x<0，按清单序 |x| 递增（下标 0 离街心最近）；右翼镜像。
+	# 首尾相接：相邻楼间距恰为 MIN_GAP（侧院不参与 x），没有随机开间 / 空档。
 	for wing: Array in [[-1.0, left], [1.0, right]]:
 		# 上一栋（第一栋的内侧邻楼 = 厅）的外沿到街心的距离
 		var prev := float(front["b001"]["cells"]) * 0.5
@@ -209,15 +235,9 @@ func _test_hall_and_wings() -> void:
 			var b: Dictionary = front[str(e["instance_id"])]
 			var x := float(b["x"])
 			_runner.assert_true(x * float(wing[0]) > 0.0, "%s 落在自己的翼侧" % str(e["instance_id"]))
-			_runner.assert_approx(x, roundf(x), 0.0001, "%s 中心整格吸附" % str(e["instance_id"]))
 			var inner := absf(x) - float(b["cells"]) * 0.5
-			# 贴内侧邻楼的承诺 = 保底间隙 + 本栋侧院（地块参数域），整格吸附只增不到一格
-			var sg := StreetPlot.side_gap_for(str(b["card"]), i, int(wing[0]))
-			_runner.assert_true(inner - prev >= StreetLayout.MIN_GAP + sg - 0.02,
-				"%s 与内侧邻楼间隙 ≥ MIN_GAP + 侧院 %.1f（实 %.2f）" % [
-					str(e["instance_id"]), sg, inner - prev])
-			_runner.assert_true(inner - prev < StreetLayout.MIN_GAP + sg + 1.0 + 0.02,
-				"%s 贴着内侧邻楼（整格吸附只增不到一格）" % str(e["instance_id"]))
+			_runner.assert_approx(inner - prev, StreetLayout.MIN_GAP, 0.03,
+				"%s 与内侧邻楼间距 = MIN_GAP（实 %.3f）" % [str(e["instance_id"]), inner - prev])
 			prev = absf(x) + float(b["cells"]) * 0.5
 	# 街宽：墙线在两侧触达较大者之外再留墙留边，且不小于下限
 	var half := float(plan["width_cells"]) * 0.5
@@ -227,6 +247,20 @@ func _test_hall_and_wings() -> void:
 	# 经济身份回填到前排条目（物化 / 对账用）
 	_runner.assert_equal(str(front["b010"]["econ_type"]), "house", "前排条目带经济类型")
 	_runner.assert_equal(int(front["b010"]["storeys"]), 1, "前排条目带层数")
+	# 中心广场：厅在街心 → 广场跨街心；该段楼后退但 x 仍首尾相接（上一条已逐栋核过）
+	var plaza: Dictionary = plan.get("plaza", {})
+	_runner.assert_false(plaza.is_empty(), "主街街心段有广场")
+	if not plaza.is_empty():
+		_runner.assert_true(float(plaza["x0"]) < 0.0 and float(plaza["x1"]) > 0.0,
+			"广场跨街心（%.1f~%.1f）" % [float(plaza["x0"]), float(plaza["x1"])])
+		var n_plaza := 0
+		for b: Dictionary in front.values():
+			if bool(b.get("plaza", false)):
+				n_plaza += 1
+				_runner.assert_true(float(b.get("setback", 0.0)) >= StreetLayout.PLAZA_SETBACK - 0.01,
+					"广场段 %s 后退（setback %.2f）" % [str(b.get("instance_id", "")),
+						float(b.get("setback", 0.0))])
+		_runner.assert_gt(n_plaza, 0, "广场段至少一栋楼")
 
 
 func _test_card_coverage() -> void:
@@ -271,7 +305,8 @@ func _test_adjacent_distinct() -> void:
 
 
 ## 地块参数（plot）在主街同一条生成链上：同一份清单 → 进深至少 2 档、退线 z 至少
-## 3 个不同值、门口路缘开口存在且浅支路 ≥0.3 米、侧院真的拉开间距、同 plot 组共享进深。
+## 3 个不同值、门口路缘开口存在且浅支路 ≥0.3 米、同 plot 组共享进深；
+## 中心广场段（厅前）的楼后退一档，其余楼仍 0~3 格退线。
 func _test_front_plots() -> void:
 	var left := _wing(["house", "sawmill", "smithy", "warehouse", "house", "barracks"], 10)
 	var right := _wing(["warehouse", "house", "smithy", "house", "alchemy", "house"], 30)
@@ -285,7 +320,6 @@ func _test_front_plots() -> void:
 	var dbuckets: Dictionary = {}
 	var groups: Dictionary = {}
 	var cuts := 0
-	var side_gaps := 0
 	var sides := {-1: [], 1: [], 0: []}
 	for b_v: Dictionary in plots:
 		var card := str(b_v["card"])
@@ -305,8 +339,6 @@ func _test_front_plots() -> void:
 			_runner.assert_true(float(b_v["spur"]) * StreetPlot.M_PER_CELL >= 0.3 - 0.001,
 				"%s 门口浅支路 ≥0.3 米（实 %.2f 米）" % [card,
 					float(b_v["spur"]) * StreetPlot.M_PER_CELL])
-		if float(b_v["side_gap"]) > 0.0:
-			side_gaps += 1
 		var g := str(b_v["plot_group"])
 		if not groups.has(g):
 			groups[g] = []
@@ -316,7 +348,6 @@ func _test_front_plots() -> void:
 	_runner.assert_true(dbuckets.size() >= 2,
 		"主街前排进深 ≥2 档（实 %d）" % dbuckets.size())
 	_runner.assert_gt(cuts, 0, "主街门口路缘开口存在")
-	_runner.assert_gt(side_gaps, 0, "主街有侧院（侧院把部分相邻楼拉开）")
 	# 同侧相邻楼 z 必不同（街面不一条线）
 	for sd: int in [-1, 1]:
 		var bs: Array = sides[sd]

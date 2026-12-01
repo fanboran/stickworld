@@ -64,13 +64,15 @@ func recent(stage: String) -> Array:
 ## 手摆：bg1 主题段自由铺退役，改专用池自由铺；bg2/bg3 补缝+补洞。
 func place() -> void:
 	reset()
-	_bg_lo = -93.0
-	_bg_hi = 93.0
 	var w: Node3D = p.w
 	w._bg_span_x = 0.0   # 背景横向跨度账本按本次重算，不继承上一次布局
 	var layout_mode: bool = not w._layout.is_empty()
 	var row2_src: Array = []
 	if layout_mode:
+		# 背景跨度 = plan 后排实际跨度（街短背景也短；无后排退墙宽，空街 0）；
+		# 不再固定 -93..93，否则短街会配出超大城背景。
+		_bg_lo = INF
+		_bg_hi = -INF
 		for b: Variant in w._layout.get("buildings", []):
 			if int(b.get("row", 0)) == 2:
 				row2_src.append(b)
@@ -78,6 +80,13 @@ func place() -> void:
 			if int(b.get("row", 0)) >= 1:
 				_bg_lo = minf(_bg_lo, float(b["x"]) - float(b.get("cells", 8.0)) * 0.5)
 				_bg_hi = maxf(_bg_hi, float(b["x"]) + float(b.get("cells", 8.0)) * 0.5)
+		if is_inf(_bg_lo):
+			var half_w := float(w._layout.get("width_cells", 0)) * 0.5
+			_bg_lo = -half_w
+			_bg_hi = half_w
+	else:
+		_bg_lo = -93.0
+		_bg_hi = 93.0
 	var wall_occ: Array = []   # 前面各层墙体占用（累计）——后层补缝的目标账本
 	for li in w.BG_LAYERS:
 		var lz: float = Hd2dStageModel.back_row_z(li)

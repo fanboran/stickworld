@@ -1,15 +1,22 @@
 extends RefCounted
-## 城市生成·主街序列规划域（city_gen 管线第 1~3.7 段，由 CityGen.generate 编排）。
-## 职责：档位配置解析 → 分区侧位配平 → 各区建筑队列 → 两侧序列拼接
-## （浮动建筑插位 / 杂物占格 / 刻意空档 / 前排 2 层补额）。
+## 城市生成·前排需求域（city_gen 管线第 1~3 段，由 CityGen.generate 编排）。
+## 职责：档位配置解析 → 分区侧位配平 → 各区建筑队列 → **需求序列**（街序的卡名列表）。
+##
+## 需求 = 这一档真正需要的功能建筑（区队列 + 浮动建筑 + 行政厅），按街序从最左到
+## 最右排列。**只出功能建筑**：不补装饰、不补空档、不按 2 层配额复制凑数——街上有多
+## 少栋由需求决定，街长再由楼排完的跨度决定（生成器契约见 city_gen_layout）。
+## 数量上限 `INGAME_FRONT_CAP` 是需求上限（不是长度目标），超了从两翼外侧丢楼。
+## 经济 / 人口需求表接 `CityGen.generate(front_demand=...)` 同一个接口；本域只提供
+## 档位默认需求（NPC 城 / 村B / 出图工位）。
+##
 ## 纯静态纯函数：入参状态、出参结果，rng 显式传参（种子驱动，确定性契约）。
 ## 属主常量在 city_gen_seq_tables.gd（子域助手，同目录）：TIERS / ZONE_POOLS /
-## FLOAT_DEFS / TALL2_* / GAP_*——本文件原样转出，调用方名字不变。
+## FLOAT_DEFS / INGAME_FRONT_CAP / TALL2_*——本文件原样转出，调用方名字不变。
 ## 选池受成街规则约束（《建筑规制与模块化拼接》19 §八~九，规则属主 city_gen_street.gd）：
-## 同一张卡全排至多 StreetRules.CARD_COPIES_MAX 张，区队列 / 浮动建筑 / 2 层补额三处
-## 共用这一份额度——排序那边只管把同卡隔开，这里管不让它多出来。
+## 同一张卡每区至多 StreetRules.CARD_COPIES_MAX 张，区队列共用这一份额度。
 
 const StreetRules := preload("res://modules/world/scripts/map/city_gen_street.gd")
+const Cards := preload("res://modules/world/scripts/map/city_gen_cards.gd")
 
 const Tables := preload("res://modules/world/scripts/map/city_gen_seq_tables.gd")
 
@@ -17,12 +24,9 @@ const Tables := preload("res://modules/world/scripts/map/city_gen_seq_tables.gd"
 const TIERS := Tables.TIERS
 const ZONE_POOLS := Tables.ZONE_POOLS
 const FLOAT_DEFS := Tables.FLOAT_DEFS
-const GAP_SLOT := Tables.GAP_SLOT
-const GAP_SLOT_WIDE := Tables.GAP_SLOT_WIDE
-const GAP_SLOT_CHANCE := Tables.GAP_SLOT_CHANCE
-const GAP_SLOT_WIDE_CHANCE := Tables.GAP_SLOT_WIDE_CHANCE
+const INGAME_FRONT_CAP := Tables.INGAME_FRONT_CAP
+const PASSAGE_SLOT := Tables.PASSAGE_SLOT
 const TALL2_DEFS := Tables.TALL2_DEFS
-const TALL2_QUOTA := Tables.TALL2_QUOTA
 
 
 ## 2 层街屋判定（实现在 tables，见那里的口径）；行数棘轮拆表后这里只留转出。
@@ -65,7 +69,7 @@ static func _step_zone_queues(prof: Dictionary, pools: Dictionary,
 	# seed 的楼群配比各异）；池不长于配额 → 按书写序循环。同名卡每区只取一张，
 	# 2 层卡（TALL2_DEFS）每区至多 2 张；同一张卡全排至多 StreetRules.CARD_COPIES_MAX
 	# 张——跨区共用的卡共用额度，先到的区先用。行政卡占满额度：街心那一栋全排唯一，
-	# 两侧首楼与它必不同卡。落选的名额不补、不顺延——分区配额是上限，栋数不靠
+	# 两侧首楼与它必不同卡。落选的名额不补、不顺延——分区配额是需求上限，栋数不靠
 	# 重复同名卡凑。
 	var used: Dictionary = {}   # 卡 → 全排已取张数
 	for a: String in prof["admin"]:
@@ -95,126 +99,88 @@ static func _step_zone_queues(prof: Dictionary, pools: Dictionary,
 	return {"sides": sides, "queues": queues}
 
 
-## 全排已取卡数（区队列合计；行政卡记满额——与 _step_zone_queues 同一口径）：
-## 浮动建筑与 2 层补额插入前查它，别把同卡加到 CARD_COPIES_MAX 张以上
-static func _row_usage(tier: String, widths: Dictionary, queues: Dictionary) -> Dictionary:
-	var used: Dictionary = {}
-	for z: String in queues:
-		for d: String in queues[z]:
-			used[d] = int(used.get(d, 0)) + 1
-	for a: String in TIERS.get(tier, TIERS["townlet"])["admin"]:
-		if widths.has(a):
-			used[a] = StreetRules.CARD_COPIES_MAX
-			break
-	return used
+## 步骤 3：需求序列（街序：最左 → 最右的卡名列表）。
+## 组成 = 左翼（由外向内）+ 行政厅 + 右翼（由内向外），两翼各自过成街规则排序
+## （相邻不同卡 / 层数台阶 / 不同宽），浮动建筑（教堂 / 法师塔 / 兵营等不属分区
+## 的地标）随机侧插位。**不补装饰、不补空档、不按配额复制补位**。
+## 数量超过该档需求上限时从较长一翼的外侧丢楼（上限是约束不是目标）。
+## widths/meta 缺省时延迟取卡库（不用 const preload：city_gen 预载本文件，常量互引成环）。
+static func demand_for_tier(tier: String, seed_v: int = 0, widths: Dictionary = {},
+		meta: Dictionary = {}) -> Array:
+	if widths.is_empty() or meta.is_empty():
+		var gen: GDScript = load("res://modules/world/scripts/map/city_gen.gd")
+		if widths.is_empty():
+			widths = gen.card_widths()
+		if meta.is_empty():
+			meta = gen.card_meta()
+	var conf := resolve_profile(tier)
+	var prof: Dictionary = conf["prof"]
+	var pools: Dictionary = conf["pools"]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_v
+	var zq: Dictionary = _step_zone_queues(prof, pools, widths, rng, meta)
+	var sides: Dictionary = zq["sides"]
+	var queues: Dictionary = zq["queues"]
 
-
-## 步骤 3~3.7：两侧序列拼接 + 浮动建筑随机插位（未烘过滤）+ 杂物占格/
-## 刻意空档 + 前排 2 层配额补位。
-## 返回 {"seq": {-1/1: PackedStringArray}, "clutter": {杂物def: true}}。
-static func _step_build_sequences(tier: String, pools: Dictionary,
-		widths: Dictionary, prop_set: Dictionary, sides: Dictionary,
-		queues: Dictionary, rng: RandomNumberGenerator, meta: Dictionary = {}) -> Dictionary:
-	# ── 3. 两侧序列拼接 + 浮动建筑随机插位（未烘过滤）─────────────────
-	var seq := {-1: PackedStringArray(), 1: PackedStringArray()}
-	# queues 键序 = 步骤 1 的分区洗牌序（Dictionary 保插入序），与原实现遍历
-	# zones 数组逐位同序，rng 调用序列不变
+	# 各区队列按侧位拼两翼（区队列整体进同一侧；侧位 0 的随机分一侧）
+	var wings := {-1: [], 1: []}
 	for z: String in queues:
-		var target: int = int(sides[z])
-		if target == 0:
-			target = -1 if rng.randf() < 0.5 else 1
+		var s := int(sides.get(z, 0))
+		if s == 0:
+			s = -1 if rng.randf() < 0.5 else 1
 		for d: String in queues[z]:
-			seq[target].append(d)
-	var float_list: Array = []
-	for d: String in FLOAT_DEFS.get(tier, []):
-		float_list.append(d)
-	for d: String in ZONE_POOLS.get(tier, {}).get("float_extra", []):
+			(wings[s] as Array).append({"card": d, "zone": z})
+
+	# 行政厅：当级候选的第一张已烘卡（§二）；占全排同卡额度，两侧首楼与它必不同卡
+	var admin := ""
+	for d: String in prof["admin"]:
 		if widths.has(d):
-			float_list.append(d)
-	# 全排同卡额度：浮动建筑先查后插（浮动卡不进分区池，正常只有名单里写了两次的
-	# 同名卡才会触到额度）
-	var used := _row_usage(tier, widths, queues)
-	for d: String in float_list:
+			admin = d
+			break
+
+	# 浮动建筑：不属分区的地标，随机侧随机插位（同名重复书写 = 该档放 2 座）
+	var float_count: Dictionary = {}
+	if admin != "":
+		float_count[admin] = StreetRules.CARD_COPIES_MAX
+	for d: String in FLOAT_DEFS.get(tier, []):
 		if not widths.has(d):
 			continue
-		if int(used.get(d, 0)) >= StreetRules.CARD_COPIES_MAX:
+		if int(float_count.get(d, 0)) >= StreetRules.CARD_COPIES_MAX:
 			continue
-		used[d] = int(used.get(d, 0)) + 1
-		var side2: int = -1 if rng.randf() < 0.5 else 1
-		var at: int = rng.randi_range(0, seq[side2].size())
-		seq[side2].insert(at, d)
+		float_count[d] = int(float_count.get(d, 0)) + 1
+		var fs: int = -1 if rng.randf() < 0.5 else 1
+		(wings[fs] as Array).insert(rng.randi_range(0, (wings[fs] as Array).size()),
+				{"card": d, "zone": "float"})
 
-	# ── 3.5 建筑间杂物（占格件，创始人定案）：与建筑同 Z 的杂物默认占水平
-	#     格——塞入所属分区侧序列的随机位置段，随建筑一起整格排布推挤；
-	#     随机插入位让空档分布不均（偶尔空一格自然出现）。未烘卡跳过。
-	#     2026-09-16 创始人定案"小件全撤"：杂物缩回仓储/生产两带（箱桶麻袋
-	#     /草垛柴堆料槽——都是撑得起两格以上槽位的体量件），盆/筐/花箱等
-	#     又矮又小的不上街。
-	var clutter_defs := {
-		"storage": ["crate", "barrel", "sack_stack"],
-		"production": ["haystack", "log_pile", "trough"],
-	}
-	var clutter_per_zone: int = 1 if tier in ["hamlet", "village", "townlet"] else 2
-	var clutter_all: Dictionary = {}
-	for z: String in clutter_defs:
-		var side3: int = int(sides.get(z, 0))
-		if side3 == 0:
-			side3 = -1 if rng.randf() < 0.5 else 1
-		var lst: Array = (clutter_defs[z] as Array).duplicate()
-		_shuffle_rng(lst, rng)
-		var taken := 0
-		for d: String in lst:
-			if taken >= clutter_per_zone:
+	# 需求上限：超了从较长一翼的外侧丢楼（wing 内序 = 街心 → 外，外侧是尾部）
+	var cap := int(INGAME_FRONT_CAP.get(tier, 0))
+	if cap > 0:
+		var budget: int = cap - (1 if admin != "" else 0)
+		var left: Array = wings[-1]
+		var right: Array = wings[1]
+		while left.size() + right.size() > budget:
+			if left.size() >= right.size() and not left.is_empty():
+				left.pop_back()
+			elif not right.is_empty():
+				right.pop_back()
+			else:
 				break
-			if not prop_set.is_empty() and not prop_set.has(d):
-				continue
-			clutter_all[d] = true
-			seq[side3].insert(rng.randi_range(0, seq[side3].size()), d)
-			taken += 1
-	# 一格/两格空位：从尾向头插（插入不扰动未遍历下标），每位置小概率出空档
-	for gap_side: int in [-1, 1]:
-		var gi2: int = int(seq[gap_side].size()) - 1
-		while gi2 >= 0:
-			var r: float = rng.randf()
-			if r < GAP_SLOT_WIDE_CHANCE:
-				seq[gap_side].insert(gi2, GAP_SLOT_WIDE)
-			elif r < GAP_SLOT_WIDE_CHANCE + GAP_SLOT_CHANCE:
-				seq[gap_side].insert(gi2, GAP_SLOT)
-			gi2 -= 1
 
-	# ── 3.7 前排 2 层配额（创始人：主街别千篇一律一层楼）：配额按档取
-	#     （TALL2_QUOTA），缺额从已有 2 层卡的区队列复制补位——只补还有全排额度
-	#     的卡（每张最多补到第 2 张），逐张轮着补到配额为止；额度用尽时差多少
-	#     就差多少，配额是上限不是指标。池内无 2 层卡（hamlet/village）不动。
-	var quota: int = int(TALL2_QUOTA.get(tier, 0))
-	if quota > 0:
-		var n_tall := 0
-		for s: int in [-1, 1]:
-			for d: String in seq[s]:
-				if is_tall2(str(d), meta):
-					n_tall += 1
-		used = _row_usage(tier, widths, queues)
-		var guard := 0
-		while n_tall < quota and guard < 64:
-			guard += 1
-			var placed := false
-			for z: String in queues:
-				for d: String in queues[z]:
-					if is_tall2(d, meta) \
-							and int(used.get(d, 0)) < StreetRules.CARD_COPIES_MAX:
-						var side4: int = int(sides.get(z, -1))
-						if side4 == 0:
-							continue
-						seq[side4].append(d)
-						used[d] = int(used.get(d, 0)) + 1
-						n_tall += 1
-						placed = true
-						break
-				if placed:
-					break
-			if not placed:
-				break
-	return {"seq": seq, "clutter": clutter_all}
+	# 两翼各自过成街规则排序（段内重排；prev = 街心行政卡，首楼不与它同卡）
+	var attrs_of := func(card: String) -> Dictionary:
+		return Cards.attrs(card, meta.get(card, {}))
+	var left_o: Array = StreetRules.order(wings[-1], attrs_of, admin)
+	var right_o: Array = StreetRules.order(wings[1], attrs_of, admin)
+
+	# 街序：左翼由外向内（order 是街心 → 外，反转）+ 行政厅 + 右翼由内向外
+	var demand: Array = []
+	for i in range(left_o.size() - 1, -1, -1):
+		demand.append(str(left_o[i]["card"]))
+	if admin != "":
+		demand.append(admin)
+	for it: Dictionary in right_o:
+		demand.append(str(it["card"]))
+	return demand
 
 
 ## 种子驱动洗牌（Fisher-Yates）：替代 Array.shuffle()——后者用全局随机源，

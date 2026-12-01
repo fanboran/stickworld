@@ -1,33 +1,35 @@
 class_name CityGen
 extends RefCounted
-## 初始城市生成器（GD 运行时版，与 tools/blender_buildings/gen_initial_city.py
-## 同算法；建筑池按 docs/设计/系统/16-聚落等级与建筑分级.md 的**级别窗口表**取）。
+## 初始城市生成器（建筑池按 docs/设计/系统/16-聚落等级与建筑分级.md 的**级别窗口表**
+## 取；前排排布是涌现式需求链，不再与 Blender 侧脚本同算法）。
 ##
-## 语义（创始人 2026-09-15 裁决）：
-##   · 城市大小 = 建筑排完的自然跨度 + 墙留边，不写死——建筑变多城市扩展，
-##     城墙自动前移（运行时从 width_cells 推导），野地资源窗随之露出；
-##   · 核心居中，市场/工匠/居住/生产/仓储五带随机分配到某侧（轻量配平，非镜像）；
-##   · 居住/仓储随机塞；教堂等特殊建筑浮动插位；从中心向两侧逐栋排布；
-##   · 画面宽推挤 + 产物级修复，零重叠；
-##   · 背景两层（row1/row2）随分区锚点落。
+## 语义（创始人 2026-09-15 裁决 + 2026-11-26 涌现口径）：
+##   · **建筑数量由需求决定，街长 = 需求楼排完的跨度 + 墙留边**，不写死、不设目标
+##     街宽（不变量 #1：城市规模是涌现的，有多少建筑城市就多长）；
+##   · 前排**首尾相接**：相邻楼间距恒为保底间隙 MIN_GAP，没有装饰性空档（不变量 #2：
+##     大街不要有空白的地方）；合法空隙只有城门、显式通道、施工 / 废墟；中心广场是
+##     楼前大铺装（该段楼后退），不是 x 空隙；
+##   · 需求 = `front_demand`（街序卡名列表）；缺省由 demand_for_tier 从档位池取
+##     **功能建筑**（区队列 + 浮动地标 + 行政厅），不补装饰、不补空档；
+##   · 构建入口可传显式需求（经济 / 人口需求表接同一个口；本批只留接口）；
+##   · 背景两层（row1/row2）随分区锚点落，跨度跟前排真实楼走。
 ##
 ## 选池铁律（级别窗口表 §三）：铁匠 3 级封顶、草棚/干草棚村舍进城消亡、
 ## 花店 town 起（DRESS）、仓库 city 起——别把村舍摆进首都。
-## 行政槽：每档主街中心必有一件当级行政建筑（§二），候选按优先级取
-## 第一张**已烘卡**（未烘自动降级，不阻塞生成）。
+## 行政槽：默认需求必含当级行政建筑（§二），候选按优先级取第一张**已烘卡**
+## （未烘自动降级，不阻塞生成）。
 ##
 ## 生成时机：宿主首次进入该城时按**确定性种子**生成（多局尽量一致）。
 ##
 ## 管线分域（generate 只做编排，各段实现在同目录的纯函数域文件）：
-##   city_gen_seq.gd    第 1~3.7 段 序列规划（档位配置/侧位配平/区队列/拼接杂物配额）
-##   city_gen_layout.gd 第 4~5 段   街道排布（行政居中整格排布/背景两层）
-##   city_gen_dress.gd  第 6~7 段   街具与组装（道具互斥落位/组装修复）
-## 成街规则（19 §八）横跨选池与排布两段，规则本身另立两份只读域：
-##   city_gen_street.gd 同卡额度 / 前排排序 / 贴建率四档间距的规则属主
+##   city_gen_seq.gd    第 1~3 段   档位配置 / 侧位配平 / 区队列 / 需求序列
+##   city_gen_layout.gd 第 4~5 段   前排首尾相接排布（城门收两端 / 墙宽由跨度推出）/ 背景两层
+##   city_gen_dress.gd  第 6~7 段   街具与组装（插槽落位 / 组装修复）
+## 成街规则（19 §八）的排序属主在 city_gen_street.gd（间距不再由成街规则给）；
 ##   city_gen_cards.gd  卡属性查询层（层数/材质/开间/体量级，卡库元数据优先；经济清单 → 卡的反查）
 ##   city_gen_live.gd   清单生成（generate_from_city：主街＝聚落经济清单的投影，不做凑街）
 ##
-## 两条生成入口：generate 按档位表铺街（村B / NPC 聚落 / 出图工位）；generate_from_city 按
+## 两条生成入口：generate 按需求铺街（村B / NPC 聚落 / 出图工位）；generate_from_city 按
 ## 聚落真实拥有的建筑铺街（玩家主街——街上有几栋楼、什么楼由经济清单决定，19 §九）。
 
 const SeqPlan := preload("res://modules/world/scripts/map/city_gen_seq.gd")
@@ -99,34 +101,40 @@ static func prop_footprints() -> Dictionary:
 
 ## 生成布局（tier ∈ 八档链，查 SeqPlan.TIERS；seed 确定性 → 多局尽量一致）。
 ## 返回 proto_hd2d 的 layout_data 契约（width_cells/buildings/props/trees）。
-## 编排顺序即原 7 段管线顺序；全部随机走同一个 rng（种子驱动，确定性契约）；
+## front_demand：显式需求——按街序（最左 → 最右）的卡名列表；空 = 用 demand_for_tier
+##   从档位池取默认需求（功能建筑，不补装饰 / 空档）。经济 / 人口需求表接这个口：
+##   传进来的楼一栋不少、一栋不多，街长由它们排完的跨度决定。
+## 编排顺序即管线域顺序；各段随机源独立按 seed 播种（同 seed 同 plan，确定性契约）；
 ## 段间共享中间态走局部 Dictionary 传递，无类级可变状态。
-static func generate(tier: String, seed_v: int, prop_set: Dictionary = {}) -> Dictionary:
+static func generate(tier: String, seed_v: int, prop_set: Dictionary = {},
+		front_demand: Array = []) -> Dictionary:
 	var widths := card_widths()
-	var meta := card_meta()   # 层数/材质/开间：成街规则的排序与退界查它
-	var prop_fp := prop_footprints()   # 杂物占格宽/贴楼 z 用（footprint=[宽,纵深])
+	var meta := card_meta()
+	var prop_fp := prop_footprints()
 	var conf: Dictionary = SeqPlan.resolve_profile(tier)
-	var prof: Dictionary = conf["prof"]
-	var pools: Dictionary = conf["pools"]
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_v
-
-	# 1+2 分区侧位配平 / 各区建筑队列；3~3.7 序列拼接 + 浮动插位 + 杂物/空档 + 2 层配额
-	var zq: Dictionary = SeqPlan._step_zone_queues(prof, pools, widths, rng, meta)
-	var seq_out: Dictionary = SeqPlan._step_build_sequences(tier, pools, widths,
-			prop_set, zq["sides"], zq["queues"], rng, meta)
-	# 4 行政居中 + 两侧序列按成街规则（排序 / 贴建率四档间距）排开（整格吸附 +
-	# 推挤保底）；5 背景两层随分区锚点落
-	var front: Dictionary = StreetLayout._step_layout_front_row(prof, zq["queues"],
-			widths, prop_fp, prop_set, seq_out["seq"], seq_out["clutter"],
-			StreetLayout.stage_of_tier(tier), rng, meta)
-	var bg: Dictionary = StreetLayout._step_background_rows(pools, widths,
-			front["placements"], rng)
+	var demand: Array = front_demand.duplicate()
+	if demand.is_empty():
+		demand = SeqPlan.demand_for_tier(tier, seed_v, widths, meta)
+	# 4 需求 → 首尾相接的前排（城门收两端；街宽 = 跨度 + 墙留边）；5 背景两层随分区锚点落
+	var front: Dictionary = StreetLayout._step_layout_front_row(demand, widths,
+			SeqPlan.FLOAT_DEFS.get(tier, []))
+	var bg_rng := RandomNumberGenerator.new()
+	bg_rng.seed = seed_v
+	var bg: Dictionary = StreetLayout._step_background_rows(conf["pools"], widths,
+			front["placements"], bg_rng)
 	# 6 街具/道具落位；7 组装 + 产物级重叠修复
-	var props: Array = StreetDress._step_street_props(tier, pools, prop_fp,
-			prop_set, front["placements"], bg["zone_anchor"], int(front["width_cells"]), rng)
+	var prop_rng := RandomNumberGenerator.new()
+	prop_rng.seed = seed_v ^ 0x5bd1e995
+	var props: Array = StreetDress._step_street_props(tier, conf["pools"], prop_fp,
+			prop_set, front["placements"], bg["zone_anchor"], int(front["width_cells"]), prop_rng)
 	return StreetDress._step_assemble(tier, seed_v, prop_fp, front["placements"],
-			bg["rows"], props, int(front["width_cells"]))
+			bg["rows"], props, int(front["width_cells"]), front.get("plaza", {}))
+
+
+## 该档默认需求（街序卡名列表）：功能建筑，不补装饰 / 空档；数量受 INGAME_FRONT_CAP
+## 约束（上限不是目标）。供出图工位 / 测试 / 后续经济需求表对照。
+static func demand_for_tier(tier: String, seed_v: int = 0) -> Array:
+	return SeqPlan.demand_for_tier(tier, seed_v, card_widths(), card_meta())
 
 
 ## 该档选池：六区卡名合并去重（顺序＝ZONE_POOLS 分区的书写序，取卡只看成员资格）。

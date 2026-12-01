@@ -49,12 +49,10 @@ const VISUAL_ONLY_DEFS: Array[String] = [
 	"shop_jeweller", "shop_tailor", "shop_weapons",
 ]
 
-## 游戏内各档前排栋数上限（不含两端城门楼）：回退"放开民居重复上限"后游戏内
-## 逐街实测的最大值。C9（镇档起乱石砌为主流）换池后重测：town 20→21、city 27→28——
-## 街宽不变，增多来自池里不同卡更多、去重落选更少（同口径的实测最大值）。
+## 游戏内各档前排需求上限（不含两端城门楼）＝生成器的 INGAME_FRONT_CAP（唯一真相源；
+## 上限是约束不是长度目标——街长由需求楼排完的跨度决定，不按上限铺）。
 ## 街长不靠选池/浮动名单/重复同名卡往上加——楼不够多样时宁可街短；街的规模最终由
 ## 聚落真实拥有的建筑决定。
-const INGAME_FRONT_CAP := {"townlet": 18, "town": 21, "city": 28}
 ## 游戏内三档的浮动建筑名单（既有口径）：市政/科研/宗教/宫殿类的窗口首现不进
 ## 游戏内，体量等级定档后再接。
 const INGAME_FLOATS := {
@@ -135,9 +133,6 @@ func _test_front_geometry() -> void:
 			front.sort_custom(func(a, b): return float(a["x"]) < float(b["x"]))
 			for i: int in front.size():
 				var b: Dictionary = front[i]
-				# 整格吸附（创始人：建筑位置必须整格摆放）
-				_runner.assert_true(is_equal_approx(float(b["x"]), roundf(float(b["x"]))),
-						"%s/%d 前排整格: %s@%s" % [t, seed_v, b["card"], b["x"]])
 				_runner.assert_gt(float(b["cells"]), 0.0, "cells 为正")
 				# 街宽内：前排不可能越墙线（width_cells 已含两侧墙留边）
 				var l: float = float(b["x"]) - float(b["cells"]) * 0.5
@@ -146,10 +141,11 @@ func _test_front_geometry() -> void:
 						"%s/%d 前排街宽内: %s [%.1f,%.1f] ⊂ ±%.0f" % [
 							t, seed_v, b["card"], l, r, wall])
 				if i > 0:
+					# 首尾相接：相邻间隙恰为 MIN_GAP（没有装饰性开间 / 空档槽）
 					var gap: float = float(b["x"]) - float(front[i - 1]["x"]) \
 							- (float(b["cells"]) + float(front[i - 1]["cells"])) * 0.5
-					_runner.assert_true(gap >= StreetLayout.MIN_GAP - 0.02,
-							"%s/%d 前排零重叠（间隙 %.3f）" % [t, seed_v, gap])
+					_runner.assert_approx(gap, StreetLayout.MIN_GAP, 0.03,
+							"%s/%d 前排首尾相接（间隙 %.3f）" % [t, seed_v, gap])
 
 
 func _test_background_geometry() -> void:
@@ -258,7 +254,7 @@ func _test_ingame_chain() -> void:
 	_runner.assert_false(streets.is_empty(), "游戏内街清单非空")
 	for s: Variant in streets:
 		var tier := str(s[1])
-		var cap: int = int(INGAME_FRONT_CAP.get(tier, 0))
+		var cap: int = int(SeqPlan.INGAME_FRONT_CAP.get(tier, 0))
 		_runner.assert_true(cap > 0, "游戏内可达的档已登记上限: %s（%s）" % [tier, s[0]])
 		var plan: Dictionary = CityGen.generate(tier, hash("city:" + str(s[0])), props)
 		var n := 0

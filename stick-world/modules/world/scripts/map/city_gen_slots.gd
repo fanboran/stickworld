@@ -2,9 +2,10 @@ extends RefCounted
 ## 城市生成·地块插槽域（city_gen 的横切只读域，街具落位与测试共用）。
 ##
 ## 街具不再按「固定 z 带 + 全局互斥登记表」落位，而是**挂在地块插槽上**：
-##   · 每栋前排楼按地块给出门口两侧 / 墙钩 / 楼脚 / 院角插槽；
+##   · 每栋前排楼按地块给出门口两侧 / 墙钩 / 楼脚 / 楼前路缘插槽；
 ##   · 市集楼额外出市集面（front）/ 广场（square）/ 喷泉位；
-##   · 相邻地块之间与街口额外出路缘插槽（灯 / 路标 / 里程碑）；
+##   · 街口额外出路缘插槽（灯 / 路标 / 里程碑）。
+## 前排首尾相接（楼间只有 MIN_GAP），插槽只服务门脸 / 市集 / 街具的功能位。
 ## 每槽有类型、容量（本版全 1）与允许挂的类别（工位件 / 旗 / 椅 / 摊 / 井 /
 ## 喷泉 / 杂物 / 灯 / 街口件），落位端先占槽、再做 AABB 兜底。
 ##
@@ -73,18 +74,14 @@ static func build(buildings: Array) -> Dictionary:
 		(sides[sd] as Array).append(b)
 		corridors.append(_corridor_of(b))
 		_add_building_slots(slots, b)
-	# 每侧：街心 → 外，相邻地块之间出路缘槽（灯 / 街口件）与院角槽
+	# 每侧：街心 → 外，只给最外楼外沿的街口路缘槽（灯 / 街口件）；楼前路缘槽在
+	# _add_building_slots 里逐栋给——前排首尾相接后楼间不再有插槽
 	for sd: int in [-1, 1]:
 		var bs: Array = sides[sd]
 		bs.sort_custom(func(a: Dictionary, c: Dictionary) -> bool:
 			return int(a.get("plot_rank", 0)) < int(c.get("plot_rank", 0)))
-		var hall: Array = sides[0]
-		if not hall.is_empty() and not bs.is_empty():
-			_add_gap_slots(slots, hall[0], bs[0], sd)
 		for i in bs.size():
-			if i + 1 < bs.size():
-				_add_gap_slots(slots, bs[i], bs[i + 1], sd)
-			else:
+			if i + 1 == bs.size():
 				_add_end_slots(slots, bs[i], sd)
 	# 城门内侧：街口件锚点（城门是城防锚点，不占左右侧座号，只贡献街口槽）
 	for g_v: Variant in gates:
@@ -225,6 +222,9 @@ static func _add_building_slots(slots: Array, b: Dictionary) -> void:
 		_add_slot(slots, b, "wall", x + float(lr) * (ch + 1.6),
 			clampf(z + 0.25, 0.4, 1.5), true, ["banner"],
 			"LR"[0 if lr < 0 else 1])
+	# 楼前路缘槽（灯 / 街口件）：前排楼首尾相接后楼间没有可站灯的空隙，灯改落脚在
+	# 楼前的路面带（z 5.8 / 7.0）——不穿楼、不挡门格走廊，也不占台面带。
+	_add_curb_pair(slots, x, b, _side_of(b), "front")
 	if zone != "market":
 		return
 	# 市集面：两档纵深 × 两档横向偏移 × 两侧（摊 / 桌 / 果篮）
@@ -261,20 +261,6 @@ static func _door_side_allow(zone: String) -> Array:
 			return ["bench", "planter"]
 		_:
 			return []
-
-
-## 相邻地块之间：路缘槽（远/近两档）+ 院角槽（缝够宽才给，给楼脚杂物/花箱）
-static func _add_gap_slots(slots: Array, inner: Dictionary, next: Dictionary, sd: int) -> void:
-	var e1: float = float(inner.get("x", 0.0)) + float(sd) * float(inner.get("cells", 0.0)) * 0.5
-	var e2: float = float(next.get("x", 0.0)) - float(sd) * float(next.get("cells", 0.0)) * 0.5
-	var gap: float = float(sd) * (e2 - e1)
-	if gap < 0.8:
-		return
-	var cx := (e1 + e2) * 0.5
-	_add_curb_pair(slots, cx, inner, sd, "gap")
-	if gap >= 2.2:
-		_add_slot(slots, inner, "yard", cx, Z_PLAT, true, ["clutter", "planter"],
-			"yard@%.1f" % cx)
 
 
 ## 某侧最外楼之外：街口路缘槽（路标 / 里程碑 / 末盏灯）
@@ -318,3 +304,11 @@ static func owner_id(b: Dictionary) -> String:
 ## 台面件纵深：贴楼脚但不超过台面带（1.55）
 static func _plat_z(z: float) -> float:
 	return clampf(z + 0.6, 0.55, Z_PLAT)
+
+
+## 楼所属街侧（-1 左 / 1 右）：地块座号优先；街心厅与无座号条目按 x 定一侧——
+## 路灯槽按侧归组（_place_lamps 分翼取槽），街心那一栋也要归进某一翼。
+static func _side_of(b: Dictionary) -> int:
+	if int(b.get("plot_rank", -1)) >= 0:
+		return 1 if int(b.get("plot_side", 1)) > 0 else -1
+	return -1 if float(b.get("x", 0.0)) <= 0.0 else 1

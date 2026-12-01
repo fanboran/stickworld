@@ -195,6 +195,20 @@ func _add_platform() -> void:
 		_kerb_ramp((float(c[0]) + float(c[1])) * 0.5, float(c[1]) - float(c[0]))
 
 
+## 中心广场铺装（创始人：#2 唯一合法的大空隙）：连续楼排前方的大块铺装，从路肩
+## 外缘铺到 plan.plaza.front_z——铺在路面带之上（y 比路面 / 脏旧层高、比门前径低，
+## 不抬升行走面也不盖门前径），用干净方板 flagstone + 比街面更亮的 tint 读出
+## 「这里是广场」；该段楼 setback 已加大（city_gen_plot / _apply_plots），广场在楼前
+## 而不是楼间。
+func _add_plaza(x0: float, x1: float, z_front: float) -> void:
+	var width: float = x1 - x0
+	var depth: float = z_front - w.BAND_SIDEWALK.y
+	if width <= 0.1 or depth <= 0.1:
+		return
+	_add_ground_plane_at("flagstone_128.png", (x0 + x1) * 0.5, width,
+		w.BAND_SIDEWALK.y, z_front, 0.028, 3.2, Color(1.10, 1.05, 0.96))
+
+
 ## 原天空贴图剪影板：复用 2D 游戏的 assets/sky/*（SkyDecor 同源），两张不透明
 ## 剪影 quad（billboard 相机基）立在末层背景之后、底衬远端之前——基线落在地面内，
 ## 不露"3D 天空直连地面"的缝，楼群缝隙里透出远山/树线。

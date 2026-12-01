@@ -8,12 +8,13 @@ extends RefCounted
 ## （city_gen_cards.card_for_runtime：同卡 / 同材质同层 / 同材质或同层的候选依次排后）。
 ##
 ## 增量稳定（进图 / 重建 / 加楼都不挪已有楼）：街心（行政厅）钉在 x=0，两翼按清单序
-## （下标 0 离街心最近）从街心向外逐栋贴着排——每栋的位置只由「内侧已排的楼」决定，与
-## 外侧后来的楼无关。间距恒为贴墙保底间隙 MIN_GAP（楼挨着楼往外长），不走成街规则的
-## 随机开间：那套按整段预算校正贴建率，段尾多一栋会改动段内每一处间距。
+## （下标 0 离街心最近）从街心向外逐栋**首尾相接**排——每栋的位置只由「内侧已排的楼」
+## 决定，与外侧后来的楼无关。间距恒为贴墙保底间隙 MIN_GAP（x_{i+1} = x_i +
+## (w_i + w_{i+1})/2 + MIN_GAP），不走成街规则的随机开间。
 ##
-## 不走的前排步骤（都是凑街）：档位选池、浮动建筑、杂物占格（主街改按楼脚件摆：
-## 仓储 / 生产带每栋楼脚一件，见 _step_props）、刻意留白、前排 2 层补额。
+## 街宽 = 最长一翼的触达 + 两侧墙留边（墙线绕街心对称；需求少街就短，不设目标街宽）。
+##
+## 不走的前排步骤（都是凑街）：档位选池、浮动建筑、刻意留白、2 层补额。
 ## 保留的布景只有背景两层（天际线剪影，复用 _step_background_rows）：它是这套街景的地平线
 ## 机制——bg1 整排是主天际线、bg2/bg3 吸缝补洞到地平线，缺了 bg1 后两层会悬空透天
 ## （实测穿帮）。剪影不是聚落的楼：不物化、不上小地图，跨度随前排真实楼收（「后景只比
@@ -25,14 +26,8 @@ const SeqPlan := preload("res://modules/world/scripts/map/city_gen_seq.gd")
 const StreetLayout := preload("res://modules/world/scripts/map/city_gen_layout.gd")
 const StreetDress := preload("res://modules/world/scripts/map/city_gen_dress.gd")
 const Cards := preload("res://modules/world/scripts/map/city_gen_cards.gd")
-## 地块参数（侧院 widening x 间距；进深/退线/路缘开口在组装域消费）
+## 地块参数（进深/退线/路缘开口；中心广场段退线加深在组装域应用）
 const StreetPlot := preload("res://modules/world/scripts/map/city_gen_plot.gd")
-
-## 街宽下限（格）＝ city_gen_seq.TIERS.townlet.cells（townlet 档的名义街宽；单测钉两者相等）。
-## 为什么要下限：街宽本来＝楼排完的自然跨度 + 墙留边，楼很少时两三栋只占三十来格——墙会
-## 贴到楼脚，街窄成一条走廊，城门 / 野地窗 / 台面挤成一团，也没地方往外长。下限让开局的
-## 小聚落也围出一圈城内空地（墙随楼长才外移；下限只在头几栋时生效）。
-const MIN_WIDTH_CELLS := 112
 
 
 ## 步骤 A：清单条目 → 前排落位。
@@ -68,10 +63,8 @@ static func _step_place(left: Array, right: Array, hall: Dictionary,
 					str(e.get("instance_id", "")), int(e.get("storeys", 1)), neighbor, widths, meta,
 					pool)
 			var w := float(widths.get(card, 8.0))
-			# 侧院（地块参数域）：本栋 inner 侧的窄院，贴墙段由 MIN_GAP + 侧院给出
-			var side_gap := StreetPlot.side_gap_for(card, rank, int(wing[0]))
-			# 中心吸附整格：向上取整——间隙只增不减，保底间隙与侧院都不会被取整吃掉
-			var x := ceilf(edge + StreetLayout.MIN_GAP + side_gap + w * 0.5)
+			# 首尾相接：间距只有保底间隙 MIN_GAP（侧院只作地块视觉，不参与 x）
+			var x := edge + StreetLayout.MIN_GAP + w * 0.5
 			edge = x + w * 0.5
 			var zone := Cards.zone_of(Cards.family(card))
 			if not zones.has(zone):
@@ -80,11 +73,12 @@ static func _step_place(left: Array, right: Array, hall: Dictionary,
 					int(wing[0])))
 			neighbor = [card]   # 下一栋的内侧邻楼 = 这一栋
 		reach = maxf(reach, edge)
-	# 街宽：墙线到街心的距离取「下限半宽 / 左翼触达 / 右翼触达」里最大者，再加墙留边。
-	# 两翼等长时即排布域口径「建筑排完的自然跨度 + 墙留边」；厅钉在原点而两翼不等长时，
-	# 短的一侧城内留空（那是往后长的地方），长的一侧不能被截在墙外
-	var half := maxi(int(MIN_WIDTH_CELLS * 0.5), ceili(reach + StreetLayout.WALL_MARGIN))
-	return {"placements": placements, "zones": zones, "width_cells": half * 2}
+	# 街宽：墙线绕街心对称，取最长一翼的触达 + 墙留边。两翼等长时即「楼排完的自然跨度
+	# + 墙留边」；需求少街就短（不设目标街宽 / 街宽下限）。
+	var half := reach + StreetLayout.WALL_MARGIN
+	# 中心广场：厅 / 市集在街心 → 该段楼后退、楼前铺大铺装（不改 x，前排仍首尾相接）
+	return {"placements": placements, "zones": zones, "width_cells": int(ceilf(half * 2.0)),
+		"plaza": StreetLayout.mark_plaza(placements)}
 
 
 static func _entry(card: String, x: float, w: float, zone: String, e: Dictionary,
@@ -108,9 +102,9 @@ static func _step_backdrop(tier: String, placements: Array, widths: Dictionary,
 ## 步骤 C：街具落位——复用档位生成的 _step_street_props（每件道具都有功能理由：旗帜在
 ## 行政楼前、铁砧磨石跟铁匠、灯沿街、路标里程碑守街口）。分区锚点只认该分区**首栋**
 ## （最靠街心）：清单往外长时已有街具不挪。空街不摆（灯与街口件都因楼而起）。
-## 楼脚杂物（档位街走「杂物占格」随建筑序列整格排布，主街没有那一段）：仓储 / 生产带
-## 每栋楼脚一件，按楼整理成 clutter_at 传下去——位置只由该楼的 x / 面宽 / 座号决定，
-## 已有楼不挪 → 已有杂物不挪（加楼只增不改）。落位分带交给 dress：台面楼踩 1.55，
+## 楼脚杂物（档位街不再有建筑序列杂物占格，主街与档位街都只走楼脚插槽）：仓储 /
+## 生产带每栋楼脚一件，按楼整理成 clutter_at 传下去——位置只由该楼的 x / 面宽 / 座号
+## 决定，已有楼不挪 → 已有杂物不挪（加楼只增不改）。落位分带交给 dress：台面楼踩 1.55，
 ## 路面楼（GROUND_DEFS 的 barn / cottage，楼卡在 z=2.4）落到楼卡之前（z = 楼 z + 0.35）。
 static func _step_props(tier: String, placed: Dictionary, prop_fp: Dictionary,
 		prop_set: Dictionary, rng: RandomNumberGenerator) -> Array:
@@ -124,9 +118,6 @@ static func _step_props(tier: String, placed: Dictionary, prop_fp: Dictionary,
 	for p: Dictionary in placements:
 		var zone2 := str(p.get("zone", ""))
 		if not StreetDress.PLAT_CLUTTER.has(zone2):
-			continue
-		# 只认真楼：占格空档与占格杂物件（档位街专用条目）不是楼，楼脚没处摆
-		if bool(p.get("clutter", false)) or bool(p.get("gap", false)):
 			continue
 		# 楼的落位 z 与第 7 步出卡同源（街心厅 rank=-1 按座号 0 取；路面楼分带在 dress）：
 		# 路面楼（GROUND_DEFS 的 barn / cottage）的楼脚件要落到楼卡之前，档里带上 z 与
@@ -151,7 +142,7 @@ static func _step_assemble(tier: String, seed_v: int, prop_fp: Dictionary,
 		placed: Dictionary, bg_rows: Dictionary, props: Array) -> Dictionary:
 	var placements: Array = placed["placements"]
 	var plan := StreetDress._step_assemble(tier, seed_v, prop_fp, placements, bg_rows, props,
-			int(placed["width_cells"]))
+			int(placed["width_cells"]), placed.get("plaza", {}))
 	for i in placements.size():
 		var p: Dictionary = placements[i]
 		var b: Dictionary = plan["buildings"][i]

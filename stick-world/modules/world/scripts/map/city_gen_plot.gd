@@ -2,9 +2,9 @@ extends RefCounted
 ## 城市生成·地块参数域（city_gen 的横切只读域，排布 / 清单 / 组装三处共用）。
 ##
 ## 每栋前排楼有一块 **plot（地块）**：前宽（沿用卡画面宽）、进深 `depth_m`、退线
-## `setback`（z 方向，格）、侧院 `side_gap`（inner 侧，格）、门口路缘开口 `curb_cut`
-## （开口宽 + 浅支路长）。参数只由「卡名 + 内到外座号 + 街道侧」哈希推出：同座楼每次
-## 重建同一块地，加楼只动外侧 → 已有地块不挪（增量稳定契约，city_gen_live 同口径）。
+## `setback`（z 方向，格）、门口路缘开口 `curb_cut`（开口宽 + 浅支路长）。参数只由
+## 「卡名 + 内到外座号 + 街道侧」哈希推出：同座楼每次重建同一块地，加楼只动外侧 →
+## 已有地块不挪（增量稳定契约，city_gen_live 同口径）。
 ##
 ## 三条多样性下限靠**座号序列**兑现（不靠抽签碰运气，测试可断言）：
 ##   · 退线：左右两侧各一条 8 座循环，任何相邻座退线不同、任一侧首三座两两不同
@@ -32,10 +32,6 @@ const SETBACK_CYCLE := {
 }
 ## 退线抖动（格，< 档距 0.5，不破坏退线档的区分）
 const SETBACK_JITTER := 0.08
-## 侧院（格）：多数贴墙，约三分之一留 0.5~1 格窄院
-const SIDE_GAPS := [0.0, 0.0, 0.0, 0.0, 0.5, 1.0]
-## 侧院上限（格）：live 排布「贴外墙」判据的上限，与 city_gen_live / 测试同源
-const SIDE_GAP_MAX := 1.0
 ## 进深档位（族区间内的取点）：lo / 偏高 / 中——同族相邻座位错档
 const DEPTH_TIER_T := [0.0, 0.85, 0.45]
 ## 相邻楼共享进深的概率（同 plot 组；两族进深区间须相交）
@@ -81,7 +77,7 @@ static func depth_range(fam: String) -> Vector2:
 
 
 ## 地块参数：rank = 本侧由内向外的座号（0 = 最靠街心），side = -1 左 / 1 右 / 0 街心。
-## 返回 {depth_m, depth, setback, side_gap, curb_cut, curb_w, spur, join_depth, z}。
+## 返回 {depth_m, depth, setback, curb_cut, curb_w, spur, join_depth, z}。
 ##   · depth_m 米、depth 格（0.01 吸附）；z = CURB_Z − setback − 抖动（格）；
 ##   · curb_w 格、spur 格（≥ 0.3 米）；join_depth = 组装域结组提示（见文件头）。
 static func plot_for(card: String, rank: int, side: int) -> Dictionary:
@@ -96,9 +92,6 @@ static func plot_for(card: String, rank: int, side: int) -> Dictionary:
 	var t: float = float(DEPTH_TIER_T[tier_i]) + (_unit(card, r, sd, "d") - 0.5) * 0.06
 	var depth_m := snappedf(lerpf(dr.x, dr.y, clampf(t, 0.0, 1.0)), 0.1)
 	var zone := Cards.zone_of(fam)
-	var gap_i: int = mini(int(_unit(card, r, sd, "gap") * float(SIDE_GAPS.size())),
-			SIDE_GAPS.size() - 1)
-	var side_gap: float = float(SIDE_GAPS[gap_i])
 	var door := not NO_DOOR.has(fam)
 	var cut: bool = door and (r == 0 \
 			or _unit(card, r, sd, "cut") < float(CURB_CHANCE.get(zone, 0.4)))
@@ -114,20 +107,12 @@ static func plot_for(card: String, rank: int, side: int) -> Dictionary:
 		"depth_m": depth_m,
 		"depth": snappedf(depth_m / M_PER_CELL, 0.01),
 		"setback": setback,
-		"side_gap": side_gap,
 		"curb_cut": cut,
 		"curb_w": cut_w,
 		"spur": spur,
 		"join_depth": r > 0 and _unit(card, r, sd, "join") < JOIN_CHANCE,
 		"z": snappedf(CURB_Z - setback - jitter, 0.01),
 	}
-
-
-## 侧院（格）：排布/清单两处排 x 用；rank < 0（街心 / 城门 / 杂物）不给侧院
-static func side_gap_for(card: String, rank: int, side: int) -> float:
-	if rank < 0:
-		return 0.0
-	return float(plot_for(card, rank, side)["side_gap"])
 
 
 ## 两族进深区间是否相交（共享进深的前提：作坊不跟仓库共享深地块）

@@ -114,7 +114,7 @@ SIZE_BASELINE = {
     # 指挥传输辅助），长期贴 400 线运行——入册冻结现值，后续增行须显式拆子域
     "modules/world/scripts/setup/system_setup_core_systems.gd": 397,
     "modules/world/scripts/setup/system_setup_strategic_map.gd": 402,
-    "modules/world_map/api.gd": 627,
+    "modules/world_map/api.gd": 626,
     "modules/world_map/data/l2_world_data.gd": 412,
     "modules/world_map/scripts/l2_map_renderer.gd": 407,
     "modules/world_map/scripts/l3_map_renderer.gd": 849,

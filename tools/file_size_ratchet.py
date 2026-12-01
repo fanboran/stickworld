@@ -77,7 +77,6 @@ SIZE_BASELINE = {
     "modules/fx/scripts/crystal_sparkles.gd": 519,
     "modules/hd2d/scripts/char_rig_3d.gd": 762,
     "modules/hd2d/scripts/hd2d_world.gd": 911,
-    "modules/hd2d/scripts/placer/hd2d_street_placer.gd": 454,
     "modules/organization/api.gd": 419,
     "modules/organization/scripts/organization_manager.gd": 734,
     "modules/organization/ui/command_chain_board.gd": 676,

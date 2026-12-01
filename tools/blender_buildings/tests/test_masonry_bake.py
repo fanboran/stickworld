@@ -324,6 +324,121 @@ class PipelineTexturesTests(unittest.TestCase):
         self.assertGreater(b - r, 20, (r, g, b))
 
 
+class HandStoneTests(unittest.TestCase):
+    """手绘乱石生成器（`hand_stone.py`）的量化口径：尺寸 / 层缝位置 / 明度差 / 确定性。"""
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            from PIL import Image  # noqa: F401
+            if BAKE_DIR not in sys.path:
+                sys.path.insert(0, BAKE_DIR)
+            import hand_stone as hs
+        except ImportError as e:                       # pragma: no cover
+            raise unittest.SkipTest("没有 Pillow / numpy，跳过手绘贴图用例（%s）" % e)
+        cls.hs = hs
+        cls.tmp = tempfile.mkdtemp(prefix="handstone_")
+        cls._old = hs.OUT
+        hs.OUT = cls.tmp
+        os.makedirs(cls.tmp, exist_ok=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        if hasattr(cls, "hs"):
+            cls.hs.OUT = cls._old
+            shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def _img(self, name):
+        from PIL import Image
+        return Image.open(os.path.join(self.tmp, name)).convert("RGB")
+
+    def test_size_and_rows(self):
+        """宽度档 × 300 px/m 宽；纵向 2.45 m → 735 px；5 层 / 9 层。"""
+        self.hs.build("limestone", 7)
+        self.hs.build("bluestone", 7)
+        self.assertEqual(self._img("limestone_w7_albedo.png").size, (2100, 735))
+        self.assertEqual(self._img("bluestone_w7_albedo.png").size, (2100, 735))
+
+    def test_row_joints_at_uniform_boundaries(self):
+        """层缝落在 k·H/rows：缝行是暗的、层中是亮的——`course_fit` 按 49 cm 整数层拟合的前提。"""
+        self.hs.build("limestone", 7)
+        im = self._img("limestone_w7_albedo.png")
+        px = im.load()
+        W, H = im.size
+        rows = self.hs.MATS["limestone"]["rows"]
+        for k in range(1, rows):
+            y = int(round(H * k / float(rows)))
+            seam = [sum(px[x, y]) for x in range(0, W, 7)]
+            seam.sort()
+            self.assertLess(seam[len(seam) // 2], 260,
+                            "第 %d 条层缝（y=%d）不是暗缝" % (k, y))
+        # 每条缝的中点（层中）必须亮：取第一层 1/4 高度处
+        for k in range(rows):
+            y = int(round(H * (k + 0.5) / float(rows)))
+            face = [sum(px[x, y]) for x in range(0, W, 7)]
+            face.sort()
+            self.assertGreater(face[len(face) // 2], 380,
+                               "第 %d 层中（y=%d）没有被石头填充" % (k + 1, y))
+
+    def test_u_edges_are_joints(self):
+        """贴图左右边界是半条石缝：两列都暗，块与块相接时合成一条整缝。"""
+        self.hs.build("limestone", 7)
+        im = self._img("limestone_w7_albedo.png")
+        px = im.load()
+        W, H = im.size
+        for x in (0, W - 1):
+            col = [sum(px[x, y]) for y in range(0, H, 5)]
+            col.sort()
+            self.assertLess(col[len(col) // 2], 300, "边界列 x=%d 不是石缝" % x)
+
+    def test_luminance_spread(self):
+        """逐石明度差：石面 p5~p95 的明度差 ≥ 0.12（手绘平涂口径，浅米黄不压黑）。"""
+        self.hs.build("limestone", 7)
+        im = self._img("limestone_w7_albedo.png")
+        if _np is None:
+            self.skipTest("没有 numpy")
+        a = _np.asarray(im, dtype=float) / 255.0
+        lum = 0.2126 * a[:, :, 0] + 0.7152 * a[:, :, 1] + 0.0722 * a[:, :, 2]
+        m = lum > 0.30
+        spread = float(_np.percentile(lum[m], 95) - _np.percentile(lum[m], 5))
+        self.assertGreaterEqual(spread, 0.12, "石面明度差 %.3f < 0.12" % spread)
+
+    def test_ao_is_dark_in_joints_not_on_faces(self):
+        """AO 方向：缝暗、石面亮（反过来会把缝提亮、整墙压灰）。"""
+        self.hs.build("limestone", 7)
+        im = self._img("limestone_w7_albedo.png")
+        ao = self._img("limestone_w7_ao.png").convert("L")
+        px, ap = im.load(), ao.load()
+        W, H = im.size
+        rows = self.hs.MATS["limestone"]["rows"]
+        seam_ao, face_ao = [], []
+        for k in range(1, rows):
+            y = int(round(H * k / float(rows)))
+            for x in range(0, W, 11):
+                if sum(px[x, y]) < 260:                 # 只取确实是缝的像素
+                    seam_ao.append(ap[x, y])
+        for k in range(rows):
+            y = int(round(H * (k + 0.5) / float(rows)))
+            for x in range(0, W, 11):
+                if sum(px[x, y]) > 380:
+                    face_ao.append(ap[x, y])
+        self.assertTrue(seam_ao and face_ao)
+        self.assertLess(sum(seam_ao) / float(len(seam_ao)),
+                        sum(face_ao) / float(len(face_ao)) - 40)
+
+    def test_deterministic_bytes(self):
+        """同 key / 同宽档连烘两次逐字节相同（种子确定，无进程随机）。"""
+        def _read(p):
+            with open(p, "rb") as f:
+                return f.read()
+        self.hs.build("limestone", 7)
+        a = _read(os.path.join(self.tmp, "limestone_w7_albedo.png"))
+        b = _read(os.path.join(self.tmp, "limestone_w7_ao.png"))
+        self.hs.build("limestone", 7)
+        self.assertEqual(a, _read(os.path.join(self.tmp, "limestone_w7_albedo.png")))
+        self.assertEqual(b, _read(os.path.join(self.tmp, "limestone_w7_ao.png")))
+
+
 class GeneratorSourceTests(unittest.TestCase):
     """pbr_stone.js 是从样例 HTML 逐字抽出的：不许被手改；materials.py 的贴图前缀与它对得上。"""
 

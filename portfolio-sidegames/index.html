@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Side Games · Stick World / Stick Mini-game</title>
+<style>
+  :root {
+    --bg: #0c0d10;
+    --panel: #14161a;
+    --line: #2a2d33;
+    --text: #f4efe6;
+    --muted: #9a958b;
+    --stick: #e8641c;
+    --mini: #7ec46a;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: .035;
+    z-index: 99;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  a { color: inherit; }
+  .wrap { width: min(1380px, calc(100% - 48px)); margin: 0 auto; }
+
+  .top {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 14px 0;
+    background: rgba(12, 13, 16, .86);
+    border-bottom: 1px solid var(--line);
+    backdrop-filter: blur(14px);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .mark {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--stick);
+    font-weight: 900;
+    letter-spacing: -.04em;
+    font-size: 13px;
+  }
+  .brand h1 { margin: 0; font-size: 15px; letter-spacing: .18em; }
+  .brand p { margin: 3px 0 0; color: var(--muted); font-size: 11px; letter-spacing: .06em; }
+  .meta { color: var(--muted); font-size: 10.5px; letter-spacing: .14em; white-space: nowrap; }
+
+  .game { padding: 76px 0 84px; border-top: 1px solid var(--line); }
+  .game:first-of-type { border-top: 0; }
+  .game-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(300px, .65fr);
+    gap: 40px;
+    align-items: end;
+    margin-bottom: 28px;
+  }
+  .eyebrow {
+    margin: 0 0 10px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+  }
+  h2 {
+    margin: 0;
+    font-size: clamp(42px, 6vw, 78px);
+    line-height: .92;
+    letter-spacing: -.04em;
+  }
+  .lede {
+    max-width: 620px;
+    margin: 18px 0 0;
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1.7;
+  }
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1px;
+    background: var(--line);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .metrics div { padding: 16px 14px; background: var(--panel); }
+  .metrics b { display: block; font-size: 24px; letter-spacing: -.03em; }
+  .metrics span { display: block; margin-top: 4px; color: var(--muted); font-size: 10.5px; line-height: 1.3; }
+
+  .hero { margin: 0 0 12px; }
+  .hero img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: 18px;
+    border: 1px solid var(--line);
+  }
+  figcaption { margin-top: 8px; color: var(--muted); font-size: 11px; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .shot { margin: 0; cursor: zoom-in; }
+  .shot img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    transition: transform .25s ease, border-color .25s ease;
+  }
+  .shot:hover img { transform: translateY(-2px); border-color: var(--accent); }
+  .shot figcaption { margin-top: 6px; }
+
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 26px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .tags li {
+    padding: 7px 10px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: .04em;
+  }
+  .role {
+    margin: 12px 0 0;
+    color: var(--accent);
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+  }
+  .proof {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1px;
+    margin-top: 18px;
+    background: var(--line);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .proof div { padding: 15px 16px; background: var(--panel); }
+  .proof b {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--accent);
+    font-size: 10px;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+  }
+  .proof span { color: var(--muted); font-size: 12px; line-height: 1.6; }
+  .note {
+    margin: 22px 0 0;
+    padding: 16px 18px;
+    border-left: 2px solid var(--accent);
+    background: linear-gradient(90deg, rgba(255,255,255,.03), transparent);
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.7;
+  }
+
+  .game--stick { --accent: var(--stick); }
+  .game--mini { --accent: var(--mini); }
+
+  .phones {
+    display: flex;
+    justify-content: center;
+    gap: clamp(18px, 4vw, 54px);
+    margin-top: 8px;
+    padding: 34px 0 10px;
+  }
+  .phone {
+    margin: 0;
+    width: min(260px, 28vw);
+    padding: 10px;
+    border-radius: 34px;
+    border: 1px solid #3a3d44;
+    background: #050506;
+    box-shadow: 0 24px 60px rgba(0,0,0,.5);
+  }
+  .phone img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 780 / 1688;
+    object-fit: cover;
+    border-radius: 25px;
+  }
+  .phone figcaption { text-align: center; margin-top: 10px; }
+
+  footer {
+    padding: 34px 0 46px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: .08em;
+  }
+
+  .lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    display: none;
+    place-items: center;
+    padding: 4vw;
+    background: rgba(5,5,6,.94);
+  }
+  .lightbox.on { display: grid; }
+  .lightbox img {
+    max-width: 100%;
+    max-height: 90vh;
+    border-radius: 10px;
+    box-shadow: 0 30px 120px rgba(0,0,0,.7);
+  }
+  .lightbox button {
+    position: fixed;
+    top: 18px;
+    right: 22px;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    border: 1px solid #3a3d44;
+    background: #14161a;
+    color: #f4efe6;
+    font-size: 22px;
+    cursor: pointer;
+  }
+
+  @media (max-width: 900px) {
+    .wrap { width: min(100% - 32px, 1380px); }
+    .game-head { grid-template-columns: 1fr; gap: 24px; }
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .phones { flex-wrap: wrap; }
+    .phone { width: min(240px, 78vw); }
+  }
+  @media (max-width: 620px) {
+    .game { padding: 52px 0 60px; }
+    .grid { grid-template-columns: 1fr; }
+    .proof { grid-template-columns: 1fr; }
+    .metrics { grid-template-columns: 1fr 1fr 1fr; }
+    .metrics b { font-size: 19px; }
+    .meta { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap" style="display:flex;align-items:center;justify-content:space-between;gap:20px;">
+    <div class="brand">
+      <span class="mark">SG</span>
+      <div>
+        <h1>SIDE GAMES</h1>
+        <p>两个副游戏 · 两种平台约束</p>
+      </div>
+    </div>
+    <div class="meta">CLIENT PROGRAMMING · 2026</div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="game game--stick">
+    <div class="game-head">
+      <div>
+        <p class="eyebrow">SIDE GAME 01 / MAP SLICE / GODOT 4 / WEBGL</p>
+        <h2>Stick World</h2>
+        <p class="lede">一张自己长出来的大陆，三级战略图。这里只放世界地图切片，不冒充完整游戏。</p>
+        <p class="role">SOLO · CLIENT / ENGINE · MAP-ONLY WEBGL</p>
+      </div>
+      <div class="metrics">
+        <div><b>3</b><span>map scales</span></div>
+        <div><b>210k</b><span>pre-baked vertices</span></div>
+        <div><b>0.6s</b><span>first open</span></div>
+      </div>
+    </div>
+
+    <figure class="hero shot">
+      <img src="assets/stick-map-terrain.webp" alt="Stick World 战略图地形视图" loading="eager">
+      <figcaption>L3 大陆地形 · 地形 / 政治 / 文化三层共用一套数据</figcaption>
+    </figure>
+
+    <div class="grid">
+      <figure class="shot">
+        <img src="assets/stick-map-political.webp" alt="战略图政治分区视图">
+        <figcaption>政治层 · 193 个政权</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/stick-street-hd2d.webp" alt="HD-2D 主街实机">
+        <figcaption>HD-2D 主街 · 同一条生成链的落地结果</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/stick-city-city.webp" alt="城市档完整街面">
+        <figcaption>city 档 · 前排门面 + 后排天际线</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/stick-battle.webp" alt="96 人战斗">
+        <figcaption>96 人战斗 · 客户端侧实时表现</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/stick-settlement.webp" alt="聚落总览面板">
+        <figcaption>聚落总览 · 信息密度最高的界面</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/stick-scale-audit.webp" alt="45 档建筑比例审计">
+        <figcaption>45 档建筑比例审计 · 管线产物</figcaption>
+      </figure>
+    </div>
+
+    <ul class="tags">
+      <li>Godot 4</li><li>GDScript</li><li>Procedural mesh</li><li>WebGL2</li><li>L3 / L2 / L1</li>
+    </ul>
+
+    <div class="proof">
+      <div><b>Problem</b><span>一块大陆要在 L3 / L2 / L1 三级都读得懂。</span></div>
+      <div><b>Approach</b><span>一套数据三级渲染；210k 顶点预烘焙；地形 / 政治 / 文化共用 LUT。</span></div>
+      <div><b>Result</b><span>0.6s 首开；地图可单独导出 WebGL，不拖整包。</span></div>
+    </div>
+
+    <p class="note">WebGL 只导出地图：L3 大陆 → L2 地区 → L1 地块；地形 / 政治 / 文化三层切换，不导出整包。</p>
+  </section>
+
+  <section class="game game--mini">
+    <div class="game-head">
+      <div>
+        <p class="eyebrow">SIDE GAME 02 / 0.5 SLICE / TYPESCRIPT / WECHAT MINI GAME</p>
+        <h2>Stick Mini-game</h2>
+        <p class="lede">没有引擎，只有 Canvas 2D、单画布和触屏。1.1MB 主包里的放置小城。</p>
+        <p class="role">CLIENT / PLATFORM · 0.5 VERTICAL SLICE</p>
+      </div>
+      <div class="metrics">
+        <div><b>1.1MB</b><span>main package</span></div>
+        <div><b>218</b><span>TS files</span></div>
+        <div><b>0</b><span>engine deps</span></div>
+      </div>
+    </div>
+
+    <div class="phones">
+      <figure class="phone shot">
+        <img src="assets/mini-main.webp" alt="小游戏城镇主界面">
+        <figcaption>城镇 · 建造与派工</figcaption>
+      </figure>
+      <figure class="phone shot">
+        <img src="assets/mini-org.webp" alt="小游戏组织面板">
+        <figcaption>组织 · 岗位与建制</figcaption>
+      </figure>
+      <figure class="phone shot">
+        <img src="assets/mini-build.webp" alt="小游戏建造菜单">
+        <figcaption>建造 · 工程队与材料</figcaption>
+      </figure>
+    </div>
+
+    <ul class="tags">
+      <li>TypeScript</li><li>Canvas 2D</li><li>WeChat Mini Game</li><li>Zero engine</li><li>Deterministic sim</li>
+    </ul>
+
+    <div class="proof">
+      <div><b>Problem</b><span>没有引擎、主包 4MB、竖屏触控，还要能上微信小游戏。</span></div>
+      <div><b>Approach</b><span>自研 Canvas 2D 控件；单上屏画布 + 触点分家；核心模拟层零 DOM / 平台依赖。</span></div>
+      <div><b>Result</b><span>1.1MB 主包；218 个 TS 文件；黄金路径 + soak 测试。</span></div>
+    </div>
+
+    <p class="note">竖屏、单上屏画布、触点分家、平台适配层；核心模拟层零 DOM / 零平台依赖，1.1MB 主包，上限 4MB。</p>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">SIDE GAMES · STICK WORLD / STICK MINI-GAME · 2026</div>
+</footer>
+
+<div class="lightbox" id="lightbox">
+  <button type="button" aria-label="关闭" id="close">×</button>
+  <img id="lightboxImg" alt="">
+</div>
+
+<script>
+  const lightbox = document.getElementById('lightbox');
+  const lightboxImg = document.getElementById('lightboxImg');
+  document.querySelectorAll('.shot img').forEach((img) => {
+    img.addEventListener('click', () => {
+      lightboxImg.src = img.src;
+      lightboxImg.alt = img.alt;
+      lightbox.classList.add('on');
+    });
+  });
+  function close() {
+    lightbox.classList.remove('on');
+    lightboxImg.src = '';
+  }
+  document.getElementById('close').addEventListener('click', close);
+  lightbox.addEventListener('click', (e) => { if (e.target === lightbox) close(); });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+</script>
+</body>
+</html>

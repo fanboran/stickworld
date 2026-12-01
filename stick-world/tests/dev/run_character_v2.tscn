@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/unit/test_character_v2_runtime.gd" id="1_v2rt"]
+
+[node name="RunCharacterV2Runtime" type="Node"]
+script = ExtResource("1_v2rt")

@@ -5,7 +5,9 @@
     "craft": "材质/工艺形制族：决定构造语言/开间模数/屋顶坡度/屋面/窗形/檐口/转角/装饰",
     "fusion": "功能族 × 工艺族的融合改写：屋面、窗形、檐口、附属物做法；不合的组合不生成",
     "depth_m": "进深范围（可有限解耦，同类可随机；同位置相邻建筑可共享）",
-    "signature": "同城不重样签名 = function + craft + massing + roof + roof_surface + entrance + rhythm"
+    "signature": "同城不重样签名 = function + craft + massing + roof + roof_surface + entrance + rhythm",
+    "interior": "功能族对室内模板的引用（template）；完整字段解析自 interior_defaults",
+    "interior_defaults": "按室内模板 id 存外立面必须输出的字段：mode/floors/floor_heights_px/door_bays/window_bays/stair_core/flues/anchors。floors>=2 且 mode!=none 必须给 stair_core；smithy/bakery 声明室内必须给 flues+anchors。房间与家具明细在 config/buildings/interiors/<template>.json"
   },
   "functions": {
     "mill": {
@@ -14,7 +16,8 @@
       "openings": ["small_high", "loading_hatch"],
       "attachments": ["water_wheel", "wind_sails", "sack_yard"],
       "depth_m": [4.0, 6.0],
-      "rhythm": ["narrow_bays", "irregular"]
+      "rhythm": ["narrow_bays", "irregular"],
+      "interior": {"mode": "none", "template": ""}
     },
     "tavern": {
       "massing": ["wide_2_3", "corner_2"],
@@ -22,7 +25,8 @@
       "openings": ["grouped_windows", "cellar_door", "sign_bracket"],
       "attachments": ["hanging_sign", "stable_wing", "benches", "barrel_stack"],
       "depth_m": [8.0, 12.0],
-      "rhythm": ["wide_ground", "grouped"]
+      "rhythm": ["wide_ground", "grouped"],
+      "interior": {"template": "tavern"}
     },
     "smithy": {
       "massing": ["low_1_2", "annex_shed"],
@@ -30,7 +34,8 @@
       "openings": ["forge_opening", "small_window", "thick_chimney"],
       "attachments": ["anvil_yard", "coal_shed", "tool_rack"],
       "depth_m": [6.0, 8.0],
-      "rhythm": ["wide_bays", "open_front"]
+      "rhythm": ["wide_bays", "open_front"],
+      "interior": {"template": "smithy"}
     },
     "barn": {
       "massing": ["tall_wide_1_2", "gable_end"],
@@ -38,7 +43,8 @@
       "openings": ["hayloft_door", "slit_vents"],
       "attachments": ["hoist_beam", "hay_stack", "cart_shed"],
       "depth_m": [10.0, 14.0],
-      "rhythm": ["wide_bays", "center_big_door"]
+      "rhythm": ["wide_bays", "center_big_door"],
+      "interior": {"template": "warehouse"}
     },
     "bakery": {
       "massing": ["compact_1_2", "oven_wing"],
@@ -46,7 +52,8 @@
       "openings": ["shop_window", "oven_chimney"],
       "attachments": ["oven_wing", "flour_sacks", "bread_rack"],
       "depth_m": [7.0, 9.0],
-      "rhythm": ["shop_ground", "narrow_upper"]
+      "rhythm": ["shop_ground", "narrow_upper"],
+      "interior": {"template": "bakery"}
     },
     "inn": {
       "massing": ["large_2_3", "wing_wing"],
@@ -54,7 +61,8 @@
       "openings": ["grouped_windows", "balcony", "sign_bracket"],
       "attachments": ["hanging_sign", "stable_wing", "coach_gate", "balcony_rail"],
       "depth_m": [9.0, 12.0],
-      "rhythm": ["regular_bays", "wide_center"]
+      "rhythm": ["regular_bays", "wide_center"],
+      "interior": {"template": "tavern"}
     }
   },
   "crafts": {
@@ -104,6 +112,101 @@
         "barn": {"roof": "steep_gable_shingle", "windows": "slit", "attachments": "timber_hoist"},
         "bakery": {"roof": "gable_shingle", "windows": "shop_cross", "attachments": "timber_oven_lean"},
         "inn": {"roof": "gable_shingle", "windows": "cross", "attachments": "timber_coach_gate"}
+      }
+    }
+  },
+  "interior_defaults": {
+    "house_small": {
+      "template": "house_small",
+      "mode": "cutaway",
+      "bays": 3,
+      "floors": 1,
+      "floor_heights_px": [208],
+      "depth_px": 200,
+      "door_bays": [0],
+      "window_bays": [[1, 2]],
+      "stair_core": null,
+      "flues": [{"bay": 1, "x_cells": 4.0}],
+      "anchors": {}
+    },
+    "tavern": {
+      "template": "tavern",
+      "mode": "cutaway",
+      "bays": 3,
+      "floors": 2,
+      "floor_heights_px": [229, 229],
+      "depth_px": 208,
+      "door_bays": [0],
+      "window_bays": [[1, 2], [0, 1, 2]],
+      "stair_core": {"bay": 2, "kind": "straight", "from": 0, "to": 1},
+      "flues": [{"bay": 1, "x_cells": 4.0}],
+      "anchors": {
+        "counter": {"floor": 0, "bay": 1, "cells": [5, 2, 3, 1]},
+        "barrel_rack": {"floor": 0, "bay": 1, "cells": [6, 0, 2, 1]}
+      }
+    },
+    "smithy": {
+      "template": "smithy",
+      "mode": "cutaway",
+      "bays": 2,
+      "floors": 1,
+      "floor_heights_px": [205],
+      "depth_px": 176,
+      "door_bays": [0],
+      "window_bays": [[1]],
+      "stair_core": null,
+      "flues": [{"bay": 0, "x_cells": 3.75}],
+      "anchors": {
+        "forge": {"floor": 0, "bay": 0, "cells": [2, 0, 2, 1]},
+        "anvil": {"floor": 0, "bay": 1, "cells": [4, 1, 1, 1]}
+      }
+    },
+    "bakery": {
+      "template": "bakery",
+      "mode": "cutaway",
+      "bays": 3,
+      "floors": 1,
+      "floor_heights_px": [221],
+      "depth_px": 196,
+      "door_bays": [2],
+      "window_bays": [[0, 1]],
+      "stair_core": null,
+      "flues": [{"bay": 2, "x_cells": 8.125}],
+      "anchors": {
+        "oven": {"floor": 0, "bay": 2, "cells": [8, 0, 2, 1]}
+      }
+    },
+    "warehouse": {
+      "template": "warehouse",
+      "mode": "cutaway",
+      "bays": 3,
+      "floors": 1,
+      "floor_heights_px": [230],
+      "depth_px": 204,
+      "door_bays": [0, 1, 2],
+      "window_bays": [[1]],
+      "stair_core": null,
+      "flues": [],
+      "anchors": {
+        "shelf_row": {"floor": 0, "bay": 0, "cells": [0, 0, 2, 1]},
+        "counter": {"floor": 0, "bay": 2, "cells": [9, 0, 3, 1]}
+      }
+    },
+    "town_hall": {
+      "template": "town_hall",
+      "mode": "cutaway",
+      "bays": 3,
+      "floors": 2,
+      "floor_heights_px": [260, 260],
+      "depth_px": 208,
+      "door_bays": [1],
+      "window_bays": [[0, 2], [0, 2]],
+      "stair_core": {"bay": 1, "kind": "straight", "from": 0, "to": 1},
+      "flues": [{"bay": 0, "x_cells": 0.5625}, {"bay": 2, "x_cells": 11.4375}],
+      "anchors": {
+        "registry_desk": {"floor": 0, "bay": 0, "cells": [2, 0, 2, 1]},
+        "council_dais": {"floor": 1, "bay": 0, "cells": [2, 0, 2, 1]},
+        "player_bed": {"floor": 1, "bay": 2, "cells": [8, 0, 2, 3]}
       }
     }
   },

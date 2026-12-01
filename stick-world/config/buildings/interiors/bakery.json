@@ -1,0 +1,41 @@
+{
+  "id": "bakery",
+  "name": "面包房",
+  "note": "面包房基准档（bakery w12）：烤房 + 售卖间。烤炉落在烟囱正下方（x ≈ 8.1 格，见 bakery 装配器 free_gap 取垛），炉门朝前留 1 格操作面；面包架在临街大窗下，便于从窗外读货。",
+  "base_def": "bakery",
+  "base_width": 12,
+  "grid_cells": [12, 4],
+  "floors": 1,
+  "floor_heights_px": [221],
+  "rooms": [
+    {"id": "bakehouse", "floor": 0, "rect": [0, 0, 7, 4], "type": "workshop", "tags": ["work", "production"]},
+    {"id": "oven_nook", "floor": 0, "rect": [7, 0, 5, 2], "type": "workshop", "tags": ["work", "production"]},
+    {"id": "shop", "floor": 0, "rect": [7, 2, 5, 2], "type": "shop", "tags": ["public"]}
+  ],
+  "stairs": [],
+  "doors": [
+    {"floor": 0, "cell": [10, 3], "to": "street", "kind": "door"},
+    {"floor": 0, "cell": [6, 1], "to": "oven_nook", "kind": "inner"},
+    {"floor": 0, "cell": [7, 2], "to": "bakehouse", "kind": "inner"}
+  ],
+  "windows": [
+    {"floor": 0, "wall": "front", "cells": [1, 2]},
+    {"floor": 0, "wall": "front", "cells": [5, 6]}
+  ],
+  "flues": [
+    {"floor": 0, "cell": [8, 0], "serves": "oven"}
+  ],
+  "required": [
+    {"id": "oven", "role": "oven", "room": "oven_nook", "cell": [8, 0], "rot": 0},
+    {"id": "bread_rack", "room": "bakehouse", "cell": [5, 3], "rot": 180},
+    {"id": "table", "room": "bakehouse", "cell": [1, 1], "rot": 0},
+    {"id": "barrel", "room": "bakehouse", "cell": [0, 1], "rot": 0},
+    {"id": "sack", "room": "bakehouse", "cell": [0, 2], "rot": 0},
+    {"id": "sack", "room": "bakehouse", "cell": [0, 3], "rot": 0},
+    {"id": "crate", "room": "shop", "cell": [11, 2], "rot": 0}
+  ],
+  "optional": [
+    {"id": "wall_lamp", "room": "bakehouse", "cell": [0, 0], "rot": 0},
+    {"id": "chandelier", "room": "shop", "cell": [9, 2], "rot": 0}
+  ]
+}

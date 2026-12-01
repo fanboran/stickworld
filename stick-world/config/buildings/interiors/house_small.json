@@ -1,0 +1,40 @@
+{
+  "id": "house_small",
+  "name": "小型民居",
+  "note": "民居基准档（house w12）：起居 + 卧。房间 rect 为细格 [x, y, w, h]（x 从建筑左缘、y 从后墙内侧起，1 格 = 0.42 m = 32 px）；rot 0 朝 +y（前墙），90 朝 +x，180 朝 -y，270 朝 -x。",
+  "base_def": "house",
+  "base_width": 12,
+  "grid_cells": [12, 5],
+  "floors": 1,
+  "floor_heights_px": [208],
+  "rooms": [
+    {"id": "living", "floor": 0, "rect": [0, 0, 7, 5], "type": "hall", "tags": ["public", "living"]},
+    {"id": "bedroom", "floor": 0, "rect": [7, 0, 5, 5], "type": "bedroom", "tags": ["private"]}
+  ],
+  "stairs": [],
+  "doors": [
+    {"floor": 0, "cell": [2, 4], "to": "street", "kind": "door"},
+    {"floor": 0, "cell": [6, 2], "to": "bedroom", "kind": "inner"}
+  ],
+  "windows": [
+    {"floor": 0, "wall": "front", "cells": [5, 6]},
+    {"floor": 0, "wall": "front", "cells": [9, 10]}
+  ],
+  "flues": [
+    {"floor": 0, "cell": [4, 0], "serves": "fireplace"}
+  ],
+  "required": [
+    {"id": "fireplace", "room": "living", "cell": [4, 0], "rot": 0},
+    {"id": "table", "room": "living", "cell": [5, 4], "rot": 0},
+    {"id": "stool", "room": "living", "cell": [5, 3], "rot": 0},
+    {"id": "chest", "room": "living", "cell": [0, 4], "rot": 180},
+    {"id": "barrel", "room": "living", "cell": [0, 0], "rot": 0},
+    {"id": "bed_single", "room": "bedroom", "cell": [10, 0], "rot": 0},
+    {"id": "chest", "room": "bedroom", "cell": [7, 0], "rot": 0},
+    {"id": "table", "room": "bedroom", "cell": [9, 4], "rot": 0},
+    {"id": "stool", "room": "bedroom", "cell": [8, 4], "rot": 0}
+  ],
+  "optional": [
+    {"id": "wall_lamp", "room": "living", "cell": [3, 0], "rot": 0}
+  ]
+}

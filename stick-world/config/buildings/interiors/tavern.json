@@ -1,0 +1,57 @@
+{
+  "id": "tavern",
+  "name": "酒馆",
+  "note": "酒馆基准档（tavern w12）：一层吧台/散座/壁炉炖锅，二层两间客房。楼梯核在端部开间（bay 2），梯段 2 格宽、梯间不摆家具。",
+  "base_def": "tavern",
+  "base_width": 12,
+  "grid_cells": [12, 5],
+  "floors": 2,
+  "floor_heights_px": [229, 229],
+  "rooms": [
+    {"id": "taproom", "floor": 0, "rect": [0, 0, 9, 5], "type": "hall", "tags": ["public"]},
+    {"id": "stair", "floor": 0, "rect": [9, 0, 3, 5], "type": "stair", "tags": ["vertical"]},
+    {"id": "guest_a", "floor": 1, "rect": [0, 0, 5, 5], "type": "bedroom", "tags": ["private"]},
+    {"id": "guest_b", "floor": 1, "rect": [5, 0, 4, 5], "type": "bedroom", "tags": ["private"]},
+    {"id": "stair", "floor": 1, "rect": [9, 0, 3, 5], "type": "stair", "tags": ["vertical"]}
+  ],
+  "stairs": [
+    {"id": "main", "kind": "straight", "from": 0, "to": 1, "rect": [10, 0, 2, 3]}
+  ],
+  "doors": [
+    {"floor": 0, "cell": [2, 4], "to": "street", "kind": "door"},
+    {"floor": 0, "cell": [8, 3], "to": "stair", "kind": "inner"},
+    {"floor": 1, "cell": [4, 3], "to": "guest_b", "kind": "inner"},
+    {"floor": 1, "cell": [8, 3], "to": "stair", "kind": "inner"}
+  ],
+  "windows": [
+    {"floor": 0, "wall": "front", "cells": [5, 6]},
+    {"floor": 0, "wall": "front", "cells": [9, 10]},
+    {"floor": 1, "wall": "front", "cells": [1, 2]},
+    {"floor": 1, "wall": "front", "cells": [5, 6]},
+    {"floor": 1, "wall": "front", "cells": [9, 10]}
+  ],
+  "flues": [
+    {"floor": 0, "cell": [4, 0], "serves": "fireplace"}
+  ],
+  "required": [
+    {"id": "fireplace", "room": "taproom", "cell": [4, 0], "rot": 0},
+    {"id": "cauldron", "room": "taproom", "cell": [4, 1], "rot": 0},
+    {"id": "counter", "role": "counter", "room": "taproom", "cell": [5, 2], "rot": 0},
+    {"id": "barrel_rack", "role": "barrel_rack", "room": "taproom", "cell": [6, 0], "rot": 0},
+    {"id": "table", "room": "taproom", "cell": [0, 2], "rot": 0},
+    {"id": "stool", "room": "taproom", "cell": [0, 3], "rot": 0},
+    {"id": "stool", "room": "taproom", "cell": [1, 3], "rot": 0},
+    {"id": "bed_single", "room": "guest_a", "cell": [0, 0], "rot": 0},
+    {"id": "bed_single", "room": "guest_a", "cell": [2, 0], "rot": 0},
+    {"id": "chest", "room": "guest_a", "cell": [4, 0], "rot": 0},
+    {"id": "bed_single", "room": "guest_b", "cell": [5, 0], "rot": 0},
+    {"id": "chest", "room": "guest_b", "cell": [8, 0], "rot": 0},
+    {"id": "table", "room": "guest_b", "cell": [5, 4], "rot": 0},
+    {"id": "stool", "room": "guest_b", "cell": [7, 4], "rot": 0}
+  ],
+  "optional": [
+    {"id": "wall_lamp", "room": "taproom", "cell": [8, 0], "rot": 0},
+    {"id": "chandelier", "room": "taproom", "cell": [3, 2], "rot": 0},
+    {"id": "candlestick", "room": "guest_a", "cell": [4, 4], "rot": 0}
+  ]
+}

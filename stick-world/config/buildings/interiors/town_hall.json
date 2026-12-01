@@ -1,0 +1,62 @@
+{
+  "id": "town_hall",
+  "name": "市政厅",
+  "note": "市政厅基准档（town_hall w12，二层）：一层门厅/办公/档案，二层议事厅 + 玩家居室。楼梯核在中间开间（bay 1），梯段 2 格宽、梯间不摆家具；玩家床靠后墙、床脚留 1 格通道，窗下放桌；两座落地烟囱在山墙两端（x ≈ 0.56 / 11.44 格，见 town_hall 装配器 ±(W/2−18)），分别对位议事厅壁炉与玩家居室壁炉。",
+  "base_def": "town_hall",
+  "base_width": 12,
+  "grid_cells": [12, 5],
+  "floors": 2,
+  "floor_heights_px": [260, 260],
+  "rooms": [
+    {"id": "lobby", "floor": 0, "rect": [0, 0, 4, 5], "type": "hall", "tags": ["public"]},
+    {"id": "stair", "floor": 0, "rect": [4, 0, 4, 5], "type": "stair", "tags": ["vertical", "public"]},
+    {"id": "office", "floor": 0, "rect": [8, 0, 4, 3], "type": "office", "tags": ["work"]},
+    {"id": "archive", "floor": 0, "rect": [8, 3, 4, 2], "type": "archive", "tags": ["work", "storage"]},
+    {"id": "council", "floor": 1, "rect": [0, 0, 4, 5], "type": "hall", "tags": ["public", "reinforced"]},
+    {"id": "stair", "floor": 1, "rect": [4, 0, 4, 5], "type": "stair", "tags": ["vertical"]},
+    {"id": "player_room", "floor": 1, "rect": [8, 0, 4, 5], "type": "bedroom", "tags": ["private", "housing", "reinforced"]}
+  ],
+  "stairs": [
+    {"id": "main", "kind": "straight", "from": 0, "to": 1, "rect": [4, 0, 2, 3]}
+  ],
+  "doors": [
+    {"floor": 0, "cell": [6, 4], "to": "street", "kind": "door"},
+    {"floor": 0, "cell": [3, 3], "to": "stair", "kind": "inner"},
+    {"floor": 0, "cell": [7, 3], "to": "archive", "kind": "inner"},
+    {"floor": 0, "cell": [9, 3], "to": "office", "kind": "inner"},
+    {"floor": 1, "cell": [3, 4], "to": "stair", "kind": "inner"},
+    {"floor": 1, "cell": [7, 3], "to": "player_room", "kind": "inner"}
+  ],
+  "windows": [
+    {"floor": 0, "wall": "front", "cells": [1, 2]},
+    {"floor": 0, "wall": "front", "cells": [9, 10]},
+    {"floor": 1, "wall": "front", "cells": [1, 2]},
+    {"floor": 1, "wall": "front", "cells": [10, 11]}
+  ],
+  "flues": [
+    {"floor": 1, "cell": [0, 0], "serves": "fireplace"},
+    {"floor": 1, "cell": [11, 0], "serves": "fireplace"}
+  ],
+  "required": [
+    {"id": "desk", "role": "registry_desk", "room": "lobby", "cell": [2, 0], "rot": 0},
+    {"id": "bench", "room": "lobby", "cell": [0, 2], "rot": 0},
+    {"id": "bookcase", "room": "office", "cell": [8, 0], "rot": 90},
+    {"id": "desk", "room": "office", "cell": [10, 0], "rot": 0},
+    {"id": "table", "room": "archive", "cell": [10, 4], "rot": 0},
+    {"id": "crate", "room": "archive", "cell": [11, 3], "rot": 0},
+    {"id": "fireplace", "room": "council", "cell": [0, 0], "rot": 0},
+    {"id": "desk", "role": "council_dais", "room": "council", "cell": [2, 0], "rot": 0},
+    {"id": "table", "room": "council", "cell": [0, 2], "rot": 0},
+    {"id": "bench", "room": "council", "cell": [0, 3], "rot": 0},
+    {"id": "banner", "room": "council", "cell": [3, 0], "rot": 0},
+    {"id": "bed_single", "role": "player_bed", "room": "player_room", "cell": [8, 0], "rot": 0},
+    {"id": "fireplace", "room": "player_room", "cell": [10, 0], "rot": 0},
+    {"id": "chest", "room": "player_room", "cell": [11, 2], "rot": 180},
+    {"id": "table", "room": "player_room", "cell": [10, 4], "rot": 0},
+    {"id": "stool", "room": "player_room", "cell": [8, 4], "rot": 0}
+  ],
+  "optional": [
+    {"id": "chandelier", "room": "council", "cell": [2, 2], "rot": 0},
+    {"id": "wall_lamp", "room": "lobby", "cell": [0, 0], "rot": 0}
+  ]
+}

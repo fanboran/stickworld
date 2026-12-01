@@ -24,6 +24,10 @@ lantern / dome / clock / bell）的定位与几何分别在 `portal.py`、`belfr
     awning       `awning_rail` 横贯该开间，宽 = 开间宽 × 0.86。挂在 `stall` 开间的压在檐枋（18 厚、
                  顶在墙顶）之下 16——正是敞口段自带横杆那条线，本件比它宽到开间界线前，钩子只补两端
                  两个（中段自带横杆已有 4 个）；挂在门 / 窗开间的压在层间腰线之下 24，并让开一层窗楣。
+    awning_canvas 条纹布棚（PB-12d）：挂在敞口开间顶（檐枋下的横杆线之上 8）或窗开间的窗楣之上 12，
+                 宽 = 开间宽 × 0.94，前伸 58、外缘低 22，前缘垂三幅不等长布幔。`style="blue"`
+                 用靛蓝条纹布（`canvas_stripe_blue`），不写用茜红条纹布（`canvas_stripe`）。
+                 与 `awning` 分工：那个是道具层挂的**铁横杆**（布篷的挂点），本件是建筑自带的**布棚**。
     shop_window  `shop_window` 立在敞口开间里：台面架在敞口段柜台（柜身 82 + 台板 9）之上，窗头封檐
                  顶到自带横杆下皮（−2），两侧留 32 给前柱与墙垛。**不重复出柜台**——柜台沿用敞口段
                  那一段，本件只做框 / 玻璃 / 分格 / 台面外挑板，上檐封板关掉（檐枋就是顶带）。
@@ -71,8 +75,12 @@ CHIMNEY_W, CHIMNEY_D = 30.0, 28.0     # 与 `block.build_block` 的自动烟囱�
 PILASTER_W = 16.0
 FLAG_H = 250.0
 
-#: 部件名 → 定坐标的函数（`recipes.PART_NAMES` 里接了的十三件；`lamp` 还没接）
+#: 部件名 → 定坐标的函数（`recipes.PART_NAMES` 里接了的十四件；`lamp` 还没接）
 _SITE = {}
+
+#: 条纹布棚（PB-12d）的尺寸口径（px）
+CANVAS_W_FRAC = 0.94        # 布棚宽 / 开间宽
+CANVAS_DEPTH, CANVAS_DROP = 58.0, 22.0
 
 
 def _r(v):
@@ -199,6 +207,31 @@ def _awning(h, a, px, ctx=None):
     return dict(px=px, y=_y_face(h), z=z, w=w, hooks=hooks), ""
 
 
+def _awning_canvas(h, a, px, ctx=None):
+    """条纹布棚的挂点（PB-12d）：敞口开间挂檐枋下、窗开间挂窗楣之上。
+
+    宽度取开间宽 × 0.94（不压到邻间窗），前伸 / 下垂取 `CANVAS_DEPTH` / `CANVAS_DROP`。
+    敞口开间：墙侧上沿压在敞口檐枋下 26——布棚前缘（再低 22）仍在一层橱窗上沿之上；
+    窗开间：上沿取 `max(层高线−16, 最高洞口顶 + 12)`，布棚前缘不切窗楣。
+    颜色按挂点的 `style`：`blue` = 靛蓝条纹布（酒馆），其余 = 茜红条纹布（店面）。
+    """
+    sp = h["spec"]
+    w = _r(min(h["bay_px"] * CANVAS_W_FRAC, 246.0))
+    if w < 96.0:
+        return None, "开间太窄，装不下布棚"
+    top1 = _f1(sp)
+    if a.get("opening") == "stall":
+        z = top1 - 26.0
+    else:
+        heads = [it[4] for it in sp["openings"]] + [w_["z1"] for w_ in sp["windows"]]
+        z = max(top1 - 16.0, (max(heads) + 12.0) if heads else top1 - 16.0)
+    if not sp["plinth_h"] + 70.0 < z - CANVAS_DROP < sp["eave_h"] - 4.0:
+        return None, "一层没有装布棚的位置"
+    cloth = "canvas_stripe_blue" if a.get("style") == "blue" else "canvas_stripe"
+    return dict(px=px, y=_y_face(h), z=z, w=w, depth=CANVAS_DEPTH, drop=CANVAS_DROP,
+                cloth=cloth, valance=max(3, int(round(w / 56.0)))), ""
+
+
 def _shop_window(h, a, px, ctx=None):
     sp = h["spec"]
     if a.get("opening") != "stall":
@@ -314,9 +347,10 @@ def _pilaster(h, a, px, ctx=None):
                 or ("white_stone" if h["material"] in ("stone", "brick") else "timber")), ""
 
 
-_SITE.update(porch=_porch, sign=_sign, awning=_awning, shop_window=_shop_window,
-             dormer=_dormer, chimney=_chimney, flag=_flag, pilasters=_pilaster,
-             arch=_arch, lantern=_lantern, dome=_dome, clock=_clock, bell=_bell)
+_SITE.update(porch=_porch, sign=_sign, awning=_awning, awning_canvas=_awning_canvas,
+             shop_window=_shop_window, dormer=_dormer, chimney=_chimney, flag=_flag,
+             pilasters=_pilaster, arch=_arch, lantern=_lantern, dome=_dome,
+             clock=_clock, bell=_bell)
 
 #: 实做表里的 z 坐标键：crown 上的宿主（塔 / 穹顶）整块被抬到宿主墙顶，挂在上面的部件
 #: 全都要跟着加 `hosts()` 的 dz（x / y 已由各 `_*()` 各自加 dx / dy，z 统一在这里补）。
@@ -376,6 +410,9 @@ def attach_parts(b, comp, built, cell):
             B.hang_sign_iron(b, it["px"], it["y"], it["z_top"], w=it["w"], h=it["h"])
         elif k == "awning":
             B.awning_rail(b, it["w"], it["y"], it["z"], x=it["px"], hooks=it["hooks"])
+        elif k == "awning_canvas":
+            B.canvas_awning(b, it["px"], it["y"], it["z"], w=it["w"], depth=it["depth"],
+                            drop=it["drop"], cloth=it["cloth"], valance=it["valance"])
         elif k == "shop_window":
             # 上檐封板关掉：敞口段的檐枋就是顶带（不叠第二道）
             B.shop_window(b, it["px"], it["w"], it["y"], it["z_sill"], it["h"],

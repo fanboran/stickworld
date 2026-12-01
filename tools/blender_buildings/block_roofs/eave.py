@@ -35,8 +35,10 @@ def eave_joined(b, m, W, roof_depth, over, eave, yc, ao_faces, ao, closed):
         s = -1.0 if right else 1.0            # 敞开侧的方向（右侧贴建 → 敞开侧在左）
         w, x = W + over, s * over / 2.0
     r = B.roof_gable(b, w, roof_depth, m["rise"], over, m["roof"], x=x, y=yc, z=eave,
-                     thickness=m["roof_thickness"], mat_under="wood_dark",
-                     gable_overhang=0.0, cap_size=m["roof_cap"], board_h=m["roof_board"],
+                     thickness=m["roof_thickness"],
+                     mat_under=m.get("roof_under") or "wood_dark",
+                     gable_overhang=0.0, cap_size=m["roof_cap"],
+                     cap_mat=m.get("roof_cap_mat"), board_h=m["roof_board"],
                      eave_ao=False, rafter_ends=0)
     rise, t, fam = m["rise"], m["roof_thickness"], B._roof_family(m["roof"])
     if ao:

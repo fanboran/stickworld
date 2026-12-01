@@ -3,8 +3,8 @@
 
 设计依据：docs/技术/架构/建筑管线/块组合装配器.md §2.4（配方）、
 docs/设计/系统/19-建筑规制与模块化拼接.md §六（等级规则表）。
-本文件是纯数据，不含逻辑；RECIPES 现填有十个功能配方、五个公建配方与四个乱石琢石配方（parts 由 compose.anchor_parts
-读成部件挂点表）。
+本文件是纯数据，不含逻辑；RECIPES 现填有十个功能配方、五个公建配方、四个乱石琢石配方、
+四个乱石商业配方与一个玻璃花房配方（parts 由 compose.anchor_parts 读成部件挂点表）。
 
 等级（`level`）与开间数（`bays`、`ground`）
     每个配方点名一个等级 R0~R5，主导块的开间数必须落进 `LEVEL_BAYS[level]`；R2 起主导块
@@ -32,6 +32,10 @@ docs/设计/系统/19-建筑规制与模块化拼接.md §六（等级规则表�
 灰泥剥落（块的可选字段 `peeled`，布尔）
     `peeled=Rotate(None, True)` 按变体号轮转：轮到 True 的变体上层灰泥换剥落灰泥（同色，3 米见方 2~3 处
     缺口露砖），轮到 None 的变体不带这个键——街上新房旧房夹杂。只对上层是灰泥填充的块有效。
+屋顶形制（块的可选字段 `roof_shape`）
+    `roof_shape=Rotate(None, "round")` 按变体号轮转：轮到 "round" 的变体把檐口朝街的**茅草**顶
+    换成圆润厚重的胖拱截面 + 垂坠草须（PB-12g），轮到 None 的变体不带这个键——同一排茅舍里
+    两种草顶夹杂。只接 `roof="eave"` 的茅草顶（见 `block.build_block` 的校验）。
 """
 
 #: 体量级 → 总面宽的格数区间（闭区间）：组合出的建筑总面宽必须落进配方的体量级
@@ -50,9 +54,14 @@ LEVEL_ODD_MIN = "R2"
 #: gable＝山墙朝街（屋脊垂直于街，与 eave 沿街交替）；shed＝单坡（附属块用）
 ROOF_NAMES = ("eave", "gable", "shed")
 
+#: 屋顶形制词表（`roof_shape` 块字段）：round = 圆润厚重茅草（胖拱截面 + 垂坠草须，PB-12g）。
+#: 形制是「同一个屋顶词条下的截面变体」——只接檐口朝街的茅草顶（见 `block.build_block`）。
+ROOF_SHAPES = ("round",)
+
 #: 部件词表（装配器设计 §2.3）：配方 parts 里 part 的合法取值。挂法与几何对照见 attach.py
-PART_NAMES = ("porch", "awning", "sign", "dormer", "chimney", "shop_window", "arch",
-              "pilasters", "lantern", "dome", "clock", "bell", "flag", "lamp")
+PART_NAMES = ("porch", "awning", "awning_canvas", "sign", "dormer", "chimney",
+              "shop_window", "arch", "pilasters", "lantern", "dome", "clock", "bell",
+              "flag", "lamp")
 
 
 class OneOf(tuple):
@@ -86,6 +95,15 @@ class Rotate(tuple):
 PATINA_ROOF = Rotate(None, "patina")
 
 
+#: 鱼鳞石板瓦轮转（PB-12e）：偶数变体走材质行的现行屋顶（乱石 = 大石板瓦），奇数变体换深蓝
+#: 鱼鳞瓦（`materials.slate_scale`）。写法与铜绿同：None 的变体不写 roof_mat。
+SLATE_SCALE_ROOF = Rotate(None, "slate_scale")
+
+#: 圆润厚重茅草轮转（PB-12g）：奇数变体把主楼的草顶换成胖拱截面 + 垂坠草须
+#: （块 spec 的 `roof_shape="round"`）；偶数变体不带这个键，走现行三角草顶。
+ROUND_THATCH = Rotate(None, "round")
+
+
 #: 配方表：功能名 → dict(level, size, opening, blocks=[...], parts=[...])
 RECIPES = {
     # 小宅（R1·S1）：茅草单层，两三开间；四成变体带一间单层附属。R1 允许双开间，门在左间
@@ -96,6 +114,7 @@ RECIPES = {
         opening="door_win",
         blocks=[
             dict(material="thatch", bays=(2, 3), storeys=1, roof="eave",
+                 roof_shape=ROUND_THATCH,
                  ground={2: ["door", "win"],
                          3: ["win", "door", "win"]}),
             dict(material="thatch", role="annex", rel="abut", bays=1, storeys=1, roof="shed",
@@ -146,10 +165,11 @@ RECIPES = {
                  ground={1: ["blank"], 2: ["blank", "blank"]}, chance=0.4),
         ],
         parts=[dict(part="awning", on="main", at="stall"),
+               dict(part="awning_canvas", on="main", at="stall", chance=0.65),
                dict(part="sign", on="main", at="door"),
                dict(part="shop_window", on="main", at="stall")],
     ),
-    # 酒馆（R2·S3）：砖造两三层；六成变体带木造单层侧翼
+    # 酒馆（R2·S3）：砖造两三层；六成变体带木造单层侧翼；一层窗上挂靛蓝条纹布棚
     "tavern": dict(
         name="tavern",
         level="R2",
@@ -164,6 +184,8 @@ RECIPES = {
                  ground={1: ["win"], 2: ["win", "win"]}, chance=0.6),
         ],
         parts=[dict(part="porch", on="main", at="door"),
+               dict(part="awning_canvas", on="main", at="win", count=1, chance=0.6,
+                    style="blue"),
                dict(part="sign", on="main", at="door"),
                dict(part="dormer", on="main", count=(1, 2)),
                dict(part="chimney", on="wing")],
@@ -394,7 +416,8 @@ RECIPES = {
     # ── 乱石琢石（城镇主流，19 §5.7；PB-11m）：民居 / 铁匠铺 / 仓库 / 市政各一个。做法照各自的功能原型
     # （house / smithy / warehouse / town_hall），只把主导块换成 rubble 材质——墙、腰线、窗形、层高全由
     # 材质行给（shell_materials 的 rubble 行：层高 267 / 257，蓝灰腰线 66 高）。附属块仍是木造。
-    # 乱石民居（R2·S2）：一到三层、三五开间；一半变体带一间木造单层侧翼（同 house）
+    # 乱石民居（R2·S2）：一到三层、三五开间；一半变体带一间木造单层侧翼（同 house）；
+    # 奇数变体主楼换深蓝鱼鳞石板顶（PB-12e）
     "rubble_house": dict(
         name="rubble_house",
         level="R2",
@@ -403,6 +426,7 @@ RECIPES = {
         blocks=[
             dict(material="rubble", bays=OneOf(3, 5), storeys=(1, 3),
                  roof=("eave", "gable"),
+                 roof_mat=SLATE_SCALE_ROOF,
                  ground={3: ["win", "door", "win"],
                          5: ["win", "win", "door", "win", "win"]}),
             dict(material="wood", role="wing", rel="abut", side="right", bays=1,
@@ -533,5 +557,20 @@ RECIPES = {
         parts=[dict(part="porch", on="main", at="door"),
                dict(part="sign", on="main", at="door"),
                dict(part="chimney", on="main")],
+    ),
+    # ── 玻璃花房 / 炼金温室（PB-12f）：锻铁骨架 + 铅条玻璃。主导块的材质族 `greenhouse`
+    # （墙与顶都是 leaded 玻璃、木骨换 iron 骨架），一层各开间是铁框大铅条玻璃窗；单层或两层、
+    # 五开间宽面（R3 的玻棚 / 温室），坡顶（山墙朝街 / 檐口朝街各半）。不设烟囱，只在门上挂店招。
+    "greenhouse": dict(
+        name="greenhouse",
+        level="R3",
+        size="S3",
+        opening="door_win",
+        blocks=[
+            dict(material="greenhouse", bays=5, bay_cells=OneOf(7, 8), storeys=(1, 2),
+                 roof=("gable", "eave"),
+                 ground={5: ["win", "win", "door", "win", "win"]}),
+        ],
+        parts=[dict(part="sign", on="main", at="door")],
     ),
 }

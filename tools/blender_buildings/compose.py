@@ -52,7 +52,7 @@ import ground_rules
 import layer_materials
 import level_rules
 import plaster_colors
-from recipes import OneOf, PART_NAMES, ROOF_NAMES, Rotate, SIZE_CLASS_CELLS
+from recipes import OneOf, PART_NAMES, ROOF_NAMES, ROOF_SHAPES, Rotate, SIZE_CLASS_CELLS
 from shell_materials import MATERIAL_WEIGHT, SHELL_MATERIALS
 
 #: bay_cells 字段缺省时的取值池（19 §三：每开间 6/7/8 格）
@@ -586,6 +586,25 @@ def validate(placement: list[dict], recipe: dict = None) -> None:
             raise CompositionError(
                 "违反规制：块 index=%s 的屋顶 %r 不在词表 %s 里"
                 % (block["index"], block.get("roof"), ROOF_NAMES))
+        # 屋顶形制（可选字段 roof_shape）：词表里、且「round」只接檐口朝街的茅草顶——
+        # 规则与块生成器同一份判据（`block.build_block` 的 roof_shape 校验），
+        # 组合器放行的变体必须建得出来。
+        shape = block.get("roof_shape")
+        if shape is not None:
+            if shape not in ROOF_SHAPES:
+                raise CompositionError(
+                    "违反规制：块 index=%s 的屋顶形制 %r 不在词表 %s 里"
+                    % (block["index"], shape, ROOF_SHAPES))
+            top_mat = (materials[-1] if materials else material)
+            top_roof = SHELL_MATERIALS[top_mat]["roof"]
+            if block.get("roof_mat"):
+                top_roof = block["roof_mat"]
+            if shape == "round" and (block.get("roof", "eave") != "eave"
+                                     or top_roof != "thatch"):
+                raise CompositionError(
+                    "违反规制：块 index=%s 的 roof_shape='round' 只接檐口朝街的茅草顶"
+                    "（收到 roof=%r、屋面料 %r）"
+                    % (block["index"], block.get("roof", "eave"), top_roof))
         if block.get("bay_cells") not in (6, 7, 8):
             raise CompositionError(
                 "违反规制：块 index=%s 的 bay_cells=%r 不在 (6, 7, 8) 里"

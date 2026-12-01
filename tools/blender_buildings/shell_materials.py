@@ -15,6 +15,8 @@
 * rubble 乱石琢石：**城镇主流**（19 §5.7）。米黄近方形大石的主墙 + 蓝灰小石的腰线 / 勒脚 / 檐口压条，
   石板顶；不出隅石，窗框窗拱石与主墙同料；层数 1~4。墙与腰线是贴图材质（`materials.MASONRY_TEX`，
   贴图取自创始人给的砖石材质样例）。
+* greenhouse 玻璃花房：锻铁骨架 + 铅条玻璃（墙与顶都是 leaded 玻璃、骨架全是铁件），
+  低窗台铁框大铅条玻璃窗；单层或两层。不是砌体，重量同木（2）——玻璃与铁，比砖石轻。
 
 材质行里「只有部分族才写」的可选键（没写 = 既有做法，逐一见 `block.py` / `block_trim.py` / `block_openings.py`）：
 * `belt_h` / `belt_out` / `belt_side_out`   腰线的高、正面外扩、侧面外扩（缺省 14 / 5 / 上限 5 px；
@@ -117,8 +119,29 @@ SHELL_MATERIALS = {
         build_materials={"stone": 10, "lime": 2},
         desc="乱石琢石+蓝灰腰线 / 石板顶",
     ),
+    # 玻璃花房 / 炼金温室（PB-12f）：**锻铁骨架 + 铅条玻璃**。墙与顶都是 leaded 玻璃
+    # （`glass_lead`：菱形铅条分格、透光），木骨换成 `iron`——竖棂 / 横带 / 斜撑全是铁件；
+    # 窗是整开间的大铅条玻璃（`WINDOW_SPEC["greenhouse"]`：低窗台、铁框铁窗台、4×5 分格）。
+    # 玻璃顶的檐口不做瓦当：屋面料的压顶 / 封檐 / 望板按行的 `roof_cap_mat` / `roof_under`
+    # 走铁件（`block.build_block` 透传给 `buildings.roof_gable` / `roof_gable_y`）。
+    # 层高比民居高一档（240 / 226）：温室要高窗台以上的净空，单层也不显矮。
+    "greenhouse": dict(
+        max_floors=2, min_floors=1,
+        walls="glass_lead", roof="glass_roof", frame="iron",
+        win_frame="iron", win_layout="single",
+        footing="stone_dark", footing_h=14.0, wt=10.0,
+        storeys=(240.0, 226.0), rise=96.0,
+        win_ground="greenhouse", win_upper="greenhouse",
+        win_scale=1.0, upper_win_scale=0.88,
+        quoins=None, belt="iron", jetty=0.0,
+        walls_upper="glass_lead",
+        roof_thickness=10.0, roof_cap=(24.0, 10.0), roof_board=8.0,
+        roof_cap_mat="iron", roof_under="iron",
+        build_materials={"iron": 8, "glass": 6, "stone": 2},
+        desc="锻铁骨架+铅条玻璃 / 玻璃顶",
+    ),
 }
 
 #: 上轻下重的材质权重（装配器设计 §四；19 §5.6）：垂直堆叠的块自下而上权重不增——
-#: 茅草 1 < 木 2 < 乱石琢石 3 = 石砖 3 = 砖 3。
-MATERIAL_WEIGHT = {"thatch": 1, "wood": 2, "stone": 3, "brick": 3, "rubble": 3}
+#: 茅草 1 < 木 2 = 玻璃花房 2 < 乱石琢石 3 = 石砖 3 = 砖 3。
+MATERIAL_WEIGHT = {"thatch": 1, "wood": 2, "greenhouse": 2, "stone": 3, "brick": 3, "rubble": 3}

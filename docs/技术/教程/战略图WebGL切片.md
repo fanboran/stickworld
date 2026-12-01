@@ -72,6 +72,9 @@ bash tools/dev/export_map_web.sh
 `l1_travel`），导出 Web 构建到 `stick-world/build/web-map/`，结束后无条件还原。产物大小与
 gzip 后大小由脚本末行打印；pck 不内压，正式托管需要服务器开 gzip/Brotli。
 
+重新导出前先停掉本机预览服务器：它的工作目录在产物目录内，Windows 会锁住目录导致
+`rm -rf` 失败。
+
 本机验收：
 
 ```bash

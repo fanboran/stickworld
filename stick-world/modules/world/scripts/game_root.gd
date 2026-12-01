@@ -644,11 +644,11 @@ func _on_map_loaded(map_id: String, map_type: int) -> void:
 	_map_flow._on_map_loaded(map_id, map_type)
 
 
-## 请求地图旅行（由 ChunkTrigger 调用，详见 §6.2 步行流程）
-func request_map_travel(target_map_id: String, entry_side: int) -> void:
+## 请求地图旅行（由 ChunkTrigger 调用；spawn_hint="gate" 落目标图城门内侧）
+func request_map_travel(target_map_id: String, entry_side: int, spawn_hint: String = "") -> void:
 	if scene_loader == null or not scene_loader.has_method("travel_to_map"):
 		return
-	scene_loader.travel_to_map(target_map_id, WorldAPI.TravelMode.WALK, entry_side)
+	scene_loader.travel_to_map(target_map_id, WorldAPI.TravelMode.WALK, entry_side, {"spawn_hint": spawn_hint})
 
 
 ## 主动按指定 cell_x 触发建造（供调试 / 集成测试调用）。

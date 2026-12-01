@@ -137,7 +137,7 @@ func _setup_l1_strategic_map() -> void:
 	if api != null and api.has_method("initialize"):
 		api.initialize(
 			"res://config/strategic_map/l1_world.json",
-			"res://config/strategic_map"
+			"res://config/strategic_map", String(_host._root.START_MAP_ID)
 		)
 
 

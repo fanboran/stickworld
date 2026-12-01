@@ -125,3 +125,27 @@ func get_wall_px() -> float:
 	if hd != null and hd.has_method("get_wall_x"):
 		return hd.get_wall_x() * _map.CELL_PX
 	return 0.0
+
+
+## 城门链落点（SceneLoader opts.spawn_hint="gate" 时 GameRoot 经宿主壳调）：
+## 按进图侧落对应城门内侧，面向城内。无城门（战场/资源图）返回 Vector2.INF
+## 让调用方回退默认出生点。
+## 内缩 168px（7 格）的理由：城门选项框触发带 = 墙内 24~132px，传送带外缘
+## ≈ 墙内 91px——落 132 以内会"到站即弹选项框"，落 91 以内会被静默带再送
+## 一次；168 同时避开两者，又以一屏内可走回的距离贴着城门。
+const GATE_SPAWN_INSET_PX := 168.0
+
+func get_gate_spawn_point(entry_side: int) -> Vector2:
+	var hd: Node3D = _map._hd
+	if hd == null or not hd.has_method("get_gates"):
+		return Vector2.INF
+	var want_west: bool = entry_side == WorldAPI.EntrySide.LEFT
+	for g: Variant in hd.get_gates():
+		var gx_cell: float = float(g["x"])
+		if (gx_cell < 0.0) != want_west:
+			continue
+		var gx: float = gx_cell * _map.CELL_PX
+		var inward: float = -signf(gx)   # 城门向城内的方向（西门 +1 / 东门 -1）
+		var y: float = (float(g["y0"]) + float(g["y1"])) * 0.5
+		return Vector2(gx + inward * GATE_SPAWN_INSET_PX, y)
+	return Vector2.INF

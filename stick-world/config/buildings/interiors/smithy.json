@@ -1,0 +1,39 @@
+{
+  "id": "smithy",
+  "name": "铁匠铺",
+  "note": "铁匠铺基准档（smithy1 w8 开放棚，兼作 smithy3 封闭档的工坊）。作坊 + 料仓；炉/砧/淬火桶/工具架/工作台齐全，炉膛烟道对位山墙端烟囱（x ≈ 3.75 格，见 smithy1/3 装配器）。",
+  "base_def": "smithy1",
+  "base_width": 8,
+  "grid_cells": [8, 4],
+  "floors": 1,
+  "floor_heights_px": [205],
+  "rooms": [
+    {"id": "workshop", "floor": 0, "rect": [0, 0, 6, 4], "type": "workshop", "tags": ["work", "production"]},
+    {"id": "store", "floor": 0, "rect": [6, 0, 2, 4], "type": "storage", "tags": ["storage"]}
+  ],
+  "stairs": [],
+  "doors": [
+    {"floor": 0, "cell": [2, 3], "to": "street", "kind": "opening"},
+    {"floor": 0, "cell": [5, 2], "to": "store", "kind": "inner"}
+  ],
+  "windows": [
+    {"floor": 0, "wall": "front", "cells": [6, 6]}
+  ],
+  "flues": [
+    {"floor": 0, "cell": [3, 0], "serves": "forge"}
+  ],
+  "required": [
+    {"id": "forge", "role": "forge", "room": "workshop", "cell": [2, 0], "rot": 0},
+    {"id": "anvil", "role": "anvil", "room": "workshop", "cell": [4, 1], "rot": 0},
+    {"id": "quench_barrel", "room": "workshop", "cell": [4, 3], "rot": 0},
+    {"id": "table", "room": "workshop", "cell": [0, 0], "rot": 0},
+    {"id": "sack", "room": "workshop", "cell": [0, 2], "rot": 0},
+    {"id": "tool_rack", "room": "workshop", "cell": [0, 0], "rot": 0},
+    {"id": "shelf", "room": "store", "cell": [6, 3], "rot": 180},
+    {"id": "barrel", "room": "store", "cell": [6, 0], "rot": 0},
+    {"id": "crate", "room": "store", "cell": [7, 0], "rot": 0}
+  ],
+  "optional": [
+    {"id": "wall_lamp", "room": "workshop", "cell": [5, 0], "rot": 0}
+  ]
+}

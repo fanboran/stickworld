@@ -1,7 +1,8 @@
 /* 吞吐与瓶颈——只读快照：这株组织按现在的在岗、设备、料与库存目标，每时能进多少、出多少，
    以及卡在哪一环。口径与模拟同源（sim/craft.ts、sim/gather.ts、org/queries.ts），但只算不写：
    不推进时间、不扣料、不借人，表现层可以每帧调用。
-   这是"自动化管线"的第一层仪表：先让玩家看见机器怎么转，再谈规则槽与自动排产。 */
+   这是"自动化管线"的仪表层：先让玩家看见机器怎么转，再谈规则、接线、汇报与自动化等级
+   （阶梯口径见 docs/设计/系统/01-组织系统.md §4.7）。 */
 
 import { ITEMS, WIP_NAMES, type Bill, type ItemId, type WipId } from '../catalog/items';
 import { BUILDINGS } from '../catalog/buildings';

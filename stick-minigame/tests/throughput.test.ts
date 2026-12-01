@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  addOrgRaw, advance, newGame, newPerson, orgThroughput, productionOverview, putPerson, resOf,
+  addOrgRaw, advance, newGame, newPerson, orgThroughput, productionOverview, putPerson,
   type GameState, type Org,
 } from '@/core';
 
@@ -86,9 +86,10 @@ describe('组织吞吐：工序岗的卡点', () => {
     expect(row.outputs.find(l => l.id === 'lumber')?.perHour).toBeCloseTo(0.6, 6);
     // 其余工序岗空着是可选空位，不盖过"这株正在转"的结论
     expect(orgThroughput(s, saw).binding).toBeNull();
-    const start = resOf(s, 'lumber');
+    // 产出先堆在门口货堆，运输队来收才进仓；这一局没有运输队，所以看门口
+    const start = s.buildings.sawmill[0].out?.lumber ?? 0;
     advance(s, 10);
-    const made = resOf(s, 'lumber') - start;
+    const made = (s.buildings.sawmill[0].out?.lumber ?? 0) - start;
     expect(made).toBeCloseTo(6, 1);
   });
 });

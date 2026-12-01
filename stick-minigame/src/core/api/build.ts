@@ -1,16 +1,18 @@
-/* 施工类指令——排队/撤单/拆除。排队只查"能不能排"（重复、层数、格宽）；料在各环节开工时才付。 */
+/* 施工类指令——排队/撤单/拆除/拓街。排队只查"能不能排"（重复、层数、格宽、街面）；
+   料在各环节开工时才付，拓街是市政工程，料到即办。 */
 
-import { BUILDINGS } from '../catalog/buildings';
+import { BUILDINGS, CITY_W } from '../catalog/buildings';
 import type { GameState } from '../state/types';
 import { feed } from '../state/feed';
 import { fail, ok, type Result } from '../util/result';
-import { gain, liveOrgs } from '../org/base';
+import { canPay, gain, lacking, liveOrgs, pay } from '../org/base';
 import { delOrg } from '../org/ops';
 import type { Command } from './types';
 import { makeOrder, planTotal } from '../sim/plan';
 import { buildBlocked } from '../sim/plan';
+import { extendBlocked, pickBuildSide, STREET_EXTEND } from '../street';
 
-export type BuildCmd = Extract<Command, { type: 'build.queue' | 'build.cancel' | 'build.dismantle' }>;
+export type BuildCmd = Extract<Command, { type: 'build.queue' | 'build.cancel' | 'build.dismantle' | 'street.extend' }>;
 
 /** 拆除回收：按新建料单的四分之一退料 */
 const SALVAGE = 0.25;
@@ -20,13 +22,23 @@ export function buildCmd(s: GameState, c: BuildCmd): Result {
     case 'build.queue': {
       const item = c.item ?? '';
       const idx = c.idx ?? -1;
-      const side = c.side ?? 'right';
-      const why = buildBlocked(s, c.kind, c.b, item, idx);
+      const side = c.side ?? pickBuildSide(s, CITY_W[c.b]);
+      const why = buildBlocked(s, c.kind, c.b, item, idx, side);
       if (why) return fail(why);
       s.buildOrders.push(makeOrder(c.kind, c.b, item, idx, side));
       const name = BUILDINGS[c.b].name;
       const what = c.kind === 'shell' ? name : c.kind === 'floor' ? `${name}的加层` : `${name}的${BUILDINGS[c.b].interior.find(i => i.id === item)?.name ?? '软装'}`;
       feed(s, `${what}·已排`);
+      return ok;
+    }
+    case 'street.extend': {
+      const gate = extendBlocked(s, c.side);
+      if (!gate.ok) return fail(gate.why);
+      if (!canPay(s, gate.cost)) return fail(`缺少：${lacking(s, gate.cost).join(' ')}`);
+      pay(s, gate.cost);
+      s.street[c.side] += STREET_EXTEND;
+      s.street.lv[c.side] += 1;
+      feed(s, `${c.side === 'left' ? '左街' : '右街'}·拓街 +${STREET_EXTEND}格`, 'good');
       return ok;
     }
     case 'build.cancel': {

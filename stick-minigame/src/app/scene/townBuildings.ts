@@ -250,6 +250,28 @@ export function drawBuilding(p: Painter, b: TownBuilding, x0: number, base: numb
     const wave = Math.sin(p.time * 4) * 3 * k;
     polygon(ctx, [fx, ridgeY - 1.2 * px, fx + 0.9 * px, ridgeY - 1.1 * px + wave, fx, ridgeY - 0.82 * px], '#f2ad40', 1.5 * k);
   }
+  // 门口货堆：运输队还没收走的成品堆在墙脚，越堆越多——一眼看出哪座坊堵了
+  const out = b.out ?? 0;
+  if (out > 0.5) {
+    const n = Math.min(4, Math.max(1, Math.ceil(out / 12)));
+    const bw = 0.4 * px;
+    const bh = 0.34 * px;
+    const bx0 = x0 + w - 0.62 * px;
+    for (let i = 0; i < n; i++) {
+      const cx = bx0 - (i % 2) * 0.46 * px;
+      // 往前压一点、用比墙更亮的木色：和棚架的原木垛分开，堆货是"成品在门口等车"
+      const cy = base - Math.floor(i / 2) * 0.31 * px - bh + 0.05 * px;
+      block(ctx, cx, cy, bw, bh, i % 2 ? '#dcb274' : '#cfa264', 1.3 * k);
+      ctx.strokeStyle = 'rgba(70, 46, 24, 0.7)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(cx + 2, cy + 2);
+      ctx.lineTo(cx + bw - 2, cy + bh - 2);
+      ctx.moveTo(cx + bw - 2, cy + 2);
+      ctx.lineTo(cx + 2, cy + bh - 2);
+      ctx.stroke();
+    }
+  }
   return ridgeY;
 }
 

@@ -17,6 +17,8 @@ function instanceOf(a: Act): string {
   switch (a.kind) {
     case 'build':
       return `build:${a.b}`;
+    case 'streetExtend':
+      return `streetExtend:${a.side}`;
     case 'install':
       return `install:${a.b}:${a.item}`;
     case 'ensureOrg':

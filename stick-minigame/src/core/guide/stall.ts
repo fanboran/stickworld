@@ -13,6 +13,11 @@ export function stallFocus(s: GameState, org: Org): Focus {
   if (!fix) return org.bldg ? { kind: 'building', ...org.bldg } : orgFirst;
   if (fix.kind === 'staff') return orgFirst;
   if (fix.kind === 'equip') return org.bldg ? { kind: 'building', ...org.bldg } : orgFirst;
+  // 门口货堆满：去运输队看搬运，没有运输队就回组织页找人
+  if (fix.kind === 'haul') {
+    const team = liveOrgs(s).find(o => o.tpl === 'transport');
+    return team ? { kind: 'org', id: team.id, first: true } : orgFirst;
+  }
   // 缺料：有产房就去看哪条线停了；没有就开建造菜单，把该盖的那座排最前
   const b = fix.item ? producerOf(fix.item) : undefined;
   if (b) {

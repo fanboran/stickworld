@@ -8,6 +8,7 @@ export const DONE_TEXT: Partial<Record<Command['type'], string>> = {
   'build.queue': '已排进施工队列',
   'build.cancel': '施工单已撤',
   'build.dismantle': '已拆除，料回了一部分',
+  'street.extend': '街面拓开了',
   'slot.pull': '已撤下',
   'person.pull': '已撤下',
   'train.set': '训练目标已定',

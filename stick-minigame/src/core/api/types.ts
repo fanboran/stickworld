@@ -27,6 +27,8 @@ export type Command =
   | { type: 'build.queue'; kind: OrderKind; b: BuildingId; item?: string; idx?: number; side?: Side }
   | { type: 'build.cancel'; index: number }
   | { type: 'build.dismantle'; b: BuildingId; idx: number }
+  /** 拓街：花料把一翼的街面加宽；不占施工队，料到即办 */
+  | { type: 'street.extend'; side: 'left' | 'right' }
   | { type: 'policy.intake'; item: ItemId; on: boolean }
   | { type: 'policy.accepts'; item: ItemId; on: boolean }
   | { type: 'train.set'; org: number; goal: string }

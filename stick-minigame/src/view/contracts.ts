@@ -5,7 +5,6 @@
 import type { BuildingId, Form } from '../core/catalog/buildings';
 import type { ItemCat, ItemId } from '../core/catalog/items';
 import type { TerrainId } from '../core/catalog/terrain';
-import type { Side } from '../core/api/types';
 import type { OrgTplId } from '../core/catalog/orgs';
 import type { TabId } from '../core/org/queries';
 import type { AttrKey } from '../core/state/types';
@@ -41,6 +40,8 @@ export interface TownBuilding {
   note: string;
   /** 有人上工：亮灯、冒烟、出声 */
   lit: boolean;
+  /** 门口货堆件数：>0 时在门口画几只箱子，堆得多一眼看出运输没跟上 */
+  out?: number;
   /** 刚落成或刚装好：让镜头和特效找得到 */
   fresh: boolean;
 }
@@ -241,84 +242,8 @@ export interface OrgCard {
   flow: { input: string; output: string; bind: string } | null;
 }
 
-export interface FoundOption {
-  tpl: string;
-  name: string;
-  desc: string;
-  /** 现在成立不了的原因；能成立是空串 */
-  blocked: string;
-}
-
-export interface InteriorRow {
-  id: string;
-  name: string;
-  installed: boolean;
-  cost: { id: ItemId; name: string; need: number; have: number }[];
-  canInstall: boolean;
-  why: string;
-  effect?: string;
-  /** 这件设备解锁的工序（建筑目录里的 unlock 文案） */
-  unlock?: string;
-  /** 驻在这座建筑里的组织正缺这件设备：行标红、写"缺" */
-  needFix: boolean;
-}
-
-export interface BuildingSheet {
-  key: string;
-  name: string;
-  desc: string;
-  storeys: number;
-  maxStoreys: number;
-  status: SpotStatus;
-  note: string;
-  /** 在建时的进度 */
-  build: { progress: number; phase: string; waiting: boolean } | null;
-  org: OrgCard | null;
-  /** 这座建筑归谁汇报：市政厅生产槽的占用者（人顶岗或机构入驻）；空岗为 null */
-  steward: { kind: 'person' | 'org'; name: string; orgId: number } | null;
-  /** 建筑空着时可以在这里成立的组织 */
-  foundable: FoundOption[];
-  interior: InteriorRow[];
-  /** 加层：现在能不能下单、不能的原因 */
-  floor: { can: boolean; why: string };
-}
-
-/** 建造菜单里的一张卡 */
-export interface BuildCard {
-  b: BuildingId;
-  name: string;
-  desc: string;
-  /** 盖好之后能成立什么 */
-  unlocks: string;
-  cost: { id: ItemId; name: string; need: number; have: number }[];
-  canBuild: boolean;
-  why: string;
-  owned: number;
-  /** 下单后落在哪一侧的扩建位；两边的位子都占着为 null */
-  side: Side | null;
-  /** 施工队列里已经排了几座 */
-  queued: number;
-  /** 队列里前面还排着几张单：新单要等这些先干完 */
-  ahead: number;
-  /** 从停摆提示点进来时，这张卡是推荐先盖的 */
-  rec: boolean;
-}
-
-/** 施工队的现状：建造菜单把单子交给工程队，没成立/没大匠/没人时把原因说清 */
-export interface BuildCrew {
-  ok: boolean;
-  /** 大匠名字；没大匠为空串 */
-  leader: string;
-  /** 木作/泥瓦/小工总人数 */
-  total: number;
-  why: string;
-  /** 队头施工单的短名（"锻造坊·门窗"）；没单为空串 */
-  head: string;
-  /** 去组织页时优先打开哪支组织（工程队 → 生产局 → 聚落） */
-  target: number | null;
-  /** 卡在哪一层：prod＝市政厅生产岗空着（先去派人），crew＝工程队编制问题（工程队/大匠/匠人） */
-  gate: 'prod' | 'crew';
-}
+// 建造与建筑面板的契约已分到 ./contracts/build.ts，从本文件统一再导出，调用方不用改导入。
+export type { FoundOption, InteriorRow, BuildingSheet, BuildSideInfo, BuildCard, BuildCrew } from './contracts/build';
 
 export interface HudModel {
   resources: ResChip[];

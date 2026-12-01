@@ -7,12 +7,12 @@
    成立一个组织时，界面只说"成立伐木队"；它挂在哪条上级链上（生产局 → 采集中心 → 伐木队）由 applyAct 逐级补齐。
    它自己也是无头验证的对象：照着"下一步"一步步做，必须走到第一把铁剑（tests/guide.test.ts）。 */
 
-import { BUILDINGS, type BuildingId } from '../catalog/buildings';
+import { BUILDINGS, CITY_W, type BuildingId } from '../catalog/buildings';
 import { ORGS, type OrgTplId } from '../catalog/orgs';
 import type { GameState } from '../state/types';
 import type { Side } from '../api/types';
 import { EPS } from '../util/math';
-import { catRoom, housingCap, liveOrgs, orgsOfTpl, resOf } from '../org/base';
+import { housingCap, liveOrgs, orgsOfTpl, resOf } from '../org/base';
 import { idlePeople } from '../org/people';
 import { QUIET, stallInfo } from '../org/queries';
 import { buildBlocked } from '../sim/plan';
@@ -24,6 +24,8 @@ import { Staffer } from './staffing';
 import { INTAKE_ITEMS } from './actions';
 import { orgLink } from './links';
 import { currentPhase, foundingEta, orderEtaText, orderFocus, orderProgress, orderWaiting, pickSide, type Drift } from './format';
+import { pickExtendSide } from '../street';
+import { layoutTips } from './layoutTips';
 import { STEWARD_STAGE } from './steward';
 
 export { applyAct } from './actions';
@@ -35,6 +37,7 @@ export type { Drift } from './format';
 export type Act =
   | { kind: 'ensureOrg'; tpl: OrgTplId }
   | { kind: 'build'; b: BuildingId; side: Side }
+  | { kind: 'streetExtend'; side: 'left' | 'right' }
   | { kind: 'install'; b: BuildingId; idx: number; item: string }
   | { kind: 'intake' }
   | { kind: 'pullLead'; org: number; slot: string }
@@ -128,9 +131,13 @@ const buildStage = (id: string, goal: string, b: BuildingId, count = 1): Stage =
     if (order) {
       return { text: `盖${name}·${currentPhase(order)}`, progress: orderProgress(order), eta: orderEtaText(s, order, drift), act: null, blocked: orderWaiting(order) ? '等料' : '', focus: orderFocus(order) };
     }
-    const side = pickSide(s);
-    const why = buildBlocked(s, 'shell', b);
-    if (why) return { text: `${name}排不了`, progress: null, act: null, blocked: why, focus: { kind: 'plot', side } };
+    const side = pickSide(s, CITY_W[b]);
+    const why = buildBlocked(s, 'shell', b, '', -1, side);
+    if (why) {
+      // 两翼街面都放不下：下一步改成拓街。否则自动玩家会反复点同一张排不进的单
+      if (why.includes('街面满了')) return { text: '拓街', progress: null, act: { kind: 'streetExtend', side: pickExtendSide(s) }, blocked: '', focus: { kind: 'build' } };
+      return { text: `${name}排不了`, progress: null, act: null, blocked: why, focus: { kind: 'plot', side } };
+    }
     return { text: `盖${name}`, progress: null, act: { kind: 'build', b, side }, blocked: '', focus: { kind: 'plot', side } };
   },
 });
@@ -389,10 +396,8 @@ export function tips(s: GameState): Tip[] {
   if (off.length && firstHouseOrdered(s)) {
     out.push({ id: 'intake', cls: 'warn', text: '收货关', act: { kind: 'intake' }, focus: null });
   }
-  // 仓库哪一类快满了就提示再盖一座（料装不进仓，全线停产）
-  if ((['basic', 'mat', 'prod'] as const).some(c => catRoom(s, c) < 60) && !buildBlocked(s, 'shell', 'warehouse')) {
-    out.push({ id: 'warehouse', cls: 'warn', text: '仓库快满', act: { kind: 'build', b: 'warehouse', side: pickSide(s) }, focus: null });
-  }
+  // 布局类提示（仓库快满、街面满了）分在 layoutTips，判据与建造菜单同源
+  out.push(...layoutTips(s));
   // "下一步"已经写着等料时，提示行不再逐单重复——一排同样的黄条只会把别的事挤没
   if (step?.blocked !== '等料') {
     for (const o of s.buildOrders) {

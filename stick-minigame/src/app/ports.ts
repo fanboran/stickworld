@@ -3,7 +3,7 @@
 
 import type { BuildingId } from '../core/catalog/buildings';
 import type { BattleResult, BattleSpec } from '../core/battle';
-import type { BuildCard, BuildCrew, BuildingSheet, HudModel, OfflineReport, OrgCard, PersonRow, TownView, WarehouseRow } from '../view/contracts';
+import type { BuildCard, BuildCrew, BuildSideInfo, BuildingSheet, HudModel, OfflineReport, OrgCard, PersonRow, TownView, WarehouseRow } from '../view/contracts';
 import type { ArmyView } from '../core/sim/army';
 import type { WorldView } from '../core/sim/world';
 import type { ArmyLast } from '../core/state/types';
@@ -65,8 +65,9 @@ export interface BattlePort {
 /** 抽屉或整页面板当前展示的内容 */
 export type SheetModel =
   | { kind: 'building'; sheet: BuildingSheet }
-  /** prefer＝从停摆提示点进来要扩的那座/那支：排到最前并标推荐 */
-  | { kind: 'buildMenu'; cards: BuildCard[]; crew: BuildCrew; prefer?: BuildingId }
+  /** prefer＝从停摆提示点进来要扩的那座/那支：排到最前并标推荐；
+      side＝当前选中的一翼（建造菜单顶部可换，含矿场侧），streets＝各翼街面与运距 */
+  | { kind: 'buildMenu'; cards: BuildCard[]; crew: BuildCrew; prefer?: BuildingId; side: 'left' | 'right' | 'sat'; streets: Record<'left' | 'right' | 'sat', BuildSideInfo> }
   | { kind: 'org'; orgs: OrgCard[]; prefer?: number }
   | { kind: 'warehouse'; rows: WarehouseRow[] }
   | { kind: 'personnel'; rows: PersonRow[] }

@@ -28,6 +28,8 @@ export function applyAct(s: GameState, act: Act, spare = 0): Result {
     }
     case 'build':
       return dispatch(s, { type: 'build.queue', kind: 'shell', b: act.b, side: act.side });
+    case 'streetExtend':
+      return dispatch(s, { type: 'street.extend', side: act.side });
     case 'install':
       return dispatch(s, { type: 'build.queue', kind: 'interior', b: act.b, item: act.item, idx: act.idx });
     case 'intake': {

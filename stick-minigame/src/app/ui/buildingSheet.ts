@@ -202,6 +202,22 @@ export function buildingBody(ui: Ui, sh: BuildingSheet, br: Bridge, body: Rect, 
       if (bind) drawText(ctx, bind, rf.w, rf.y + 12, { size: 12, color: COLOR.warn, align: 'right', maxWidth: 108 }, ui.dpr);
     }
   }
+  // 门口货堆与运距：产出先堆门口，运输队来收才进仓；离仓越远，一趟越久
+  if (!plot && (sh.haul.out > 0 || sh.org)) {
+    const rh = f.row(20);
+    if (paint) {
+      const full = sh.haul.out >= sh.haul.cap - 0.01;
+      const stack = sh.haul.items.map(i => `${i.name}×${Math.round(i.amount)}`).join('、');
+      const text = full
+        ? `门口货堆满了 ${Math.round(sh.haul.out)}/${sh.haul.cap} · 到仓 ${Math.round(sh.haul.distance)}格`
+        : `门口 ${sh.haul.out > 0 ? `${Math.round(sh.haul.out)}/${sh.haul.cap}` : '空'} · 到仓 ${Math.round(sh.haul.distance)}格 · 运 ${sh.haul.factor.toFixed(2)}×`;
+      drawText(ctx, text, 0, rh.y + 12, { size: 12, color: full ? COLOR.danger : COLOR.textDim, maxWidth: rh.w }, ui.dpr);
+      ui.hit('bs.haul', rh, {
+        hint: `坊里的产出先堆在门口，运输队来收才进仓；离仓越远，一趟越久。货堆满了产线就停。${stack ? `门口：${stack}` : ''}`,
+        pass: true,
+      });
+    }
+  }
 
   // 建筑归市政厅生产槽的占用者汇报：人顶岗时点回市政厅，机构入驻时点开那支组织
   if (!plot) {

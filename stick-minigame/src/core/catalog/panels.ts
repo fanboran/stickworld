@@ -67,8 +67,8 @@ const orgPanels: Partial<Record<OrgTplId, PanelOption[]>> = {
       key: 'vehicle',
       label: '载具',
       choices: [
-        { name: '人力搬运', tip: '1.2/人时' },
-        { name: '手推车', tip: '1.8/人时——一队一车按队占编，库中需有车（木工房出品）', need: 'cart' },
+        { name: '人力搬运', tip: '1.8/人时' },
+        { name: '手推车', tip: '2.7/人时——一队一车按队占编，库中需有车（木工房出品）', need: 'cart' },
       ],
     },
     {

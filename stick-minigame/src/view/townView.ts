@@ -7,6 +7,7 @@ import { ORGS } from '../core/catalog/orgs';
 import { TERRAIN, TERRAIN_IDS, pileKey, type TerrainId } from '../core/catalog/terrain';
 import type { BuildOrder, GameState } from '../core/state/types';
 import { membersOf, mineCap } from '../core/org/base';
+import { outTotal } from '../core/org/outbox';
 import { stallInfo } from '../core/org/queries';
 import type { TownBuilding, TownSite, TownView } from './contracts';
 import type { Layout, Spot } from './layout';
@@ -79,6 +80,7 @@ function spotView(s: GameState, sp: Spot, life: TownLife): TownBuilding {
     status,
     note,
     lit: !!org && staffed > 0 && life.isWorking(s, org),
+    out: inst ? outTotal(inst) : 0,
   };
 }
 

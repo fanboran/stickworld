@@ -10,6 +10,7 @@ import { resOf } from '../org/base';
 import { report } from '../org/ops';
 import { fail, ok, type Result } from '../util/result';
 import { u01 } from '../util/hash';
+import { addCappedRes } from './deposit';
 
 /** 板上同时挂几张单 */
 export const BOARD = 3;
@@ -110,10 +111,10 @@ export function deliverOffer(s: GameState, id: number): Result {
   const have = resOf(s, o.want);
   if (have < o.n) return fail(`仓库只有 ${Math.floor(have)}，还差 ${Math.ceil(o.n - have)}`);
   s.res[o.want] = have - o.n;
-  s.res[o.get] = resOf(s, o.get) + o.getN;
+  const got = addCappedRes(s, o.get, o.getN);
   s.market.done = (s.market.done ?? 0) + 1;
   s.market.offers = s.market.offers.filter(x => x.id !== id);
-  report(s, `交付·换回${ITEMS[o.get].name}×${o.getN}`, 'good');
+  report(s, `交付·换回${ITEMS[o.get].name}×${Math.round(got)}`, 'good');
   return ok;
 }
 

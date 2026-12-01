@@ -1,19 +1,15 @@
-/* 城镇布局——把核心状态里的两条街翼摆成一条横版街景：市政厅居中，两翼向外长，街尾各留一个扩建位，
-   再往外是产地（左边树林，右边耕地、矿洞）。位置只由状态决定：同一份状态永远摆成同一个样子，
-   新建筑只会接在街尾，已有的不挪窝。 */
+/* 城镇布局——把核心街面（core/street.ts，单位格）换成场景坐标（单位 H）：
+   市政厅居中，两翼向外长，街尾各留一个扩建位，再往外是产地（左边树林，右边耕地、矿洞）。
+   位置只由状态决定：同一份状态永远摆成同一个样子；新建筑接在街尾，已有的不挪窝。
+   排序与占宽的唯一真相源在核心——这里只乘 CELL，不再自己排一遍。 */
 
-import { CITY_W, type BuildingId } from '../core/catalog/buildings';
+import type { BuildingId } from '../core/catalog/buildings';
 import type { TerrainId } from '../core/catalog/terrain';
 import type { GameState } from '../core/state/types';
+import { streetOf } from '../core/street';
 
 /** 一格的宽（H）。民居 4 格、设施 8 格、市政厅 16 格 */
 export const CELL = 0.8;
-/** 相邻两座建筑之间、建筑与扩建位之间的缝（H） */
-const GAP = 0.8;
-/** 扩建位的宽（H）：够立牌子围木桩，盖起来的房子可以比它宽 */
-const PLOT_W = 4;
-/** 产地离街尾多远（H） */
-const SITE_GAP = 1.6;
 
 export type SpotSide = 'hall' | 'left' | 'right' | 'sat';
 
@@ -37,47 +33,23 @@ export interface Layout {
 }
 
 export function layoutTown(s: GameState): Layout {
-  const spots: Spot[] = [];
-  const byKey = new Map<string, Spot>();
-  const add = (sp: Spot): void => {
-    spots.push(sp);
-    byKey.set(sp.key, sp);
-  };
-  const hallW = CITY_W.hall * CELL;
-  add({ key: 'hall#0', b: 'hall', idx: 0, x: -hallW / 2, w: hallW, side: 'hall' });
-
-  let right = hallW / 2 + GAP;
-  for (const c of s.cityRight) {
-    const w = CITY_W[c.b] * CELL;
-    add({ key: `${c.b}#${c.idx}`, b: c.b, idx: c.idx, x: right, w, side: 'right' });
-    right += w + GAP;
-  }
-  add({ key: 'plot:right', b: 'plot', idx: -1, x: right, w: PLOT_W, side: 'right' });
-  right += PLOT_W + SITE_GAP;
-  const field = { x: right, w: 6 };
-  right = field.x + field.w + SITE_GAP;
-  const mine = { x: right, w: 6 };
-  right = mine.x + mine.w + GAP;
-  // 卫星建筑（矿洞口的卫星仓）接在矿洞右边，矿洞口自己不挪
-  for (const c of s.citySat) {
-    const w = CITY_W[c.b] * CELL;
-    add({ key: `${c.b}#${c.idx}`, b: c.b, idx: c.idx, x: right, w, side: 'sat' });
-    right += w + GAP;
-  }
-  const x1 = right + 2;
-
-  let left = -hallW / 2 - GAP;
-  for (const c of s.cityLeft) {
-    const w = CITY_W[c.b] * CELL;
-    left -= w;
-    add({ key: `${c.b}#${c.idx}`, b: c.b, idx: c.idx, x: left, w, side: 'left' });
-    left -= GAP;
-  }
-  left -= PLOT_W;
-  add({ key: 'plot:left', b: 'plot', idx: -1, x: left, w: PLOT_W, side: 'left' });
-  left -= SITE_GAP;
-  const forest = { x: left - 14, w: 14 };
-
+  const st = streetOf(s);
+  const spots: Spot[] = st.spans.map(sp => ({
+    key: sp.key,
+    b: sp.b,
+    idx: sp.idx,
+    x: sp.x * CELL,
+    w: sp.w * CELL,
+    side: sp.side,
+  }));
   spots.sort((a, b) => a.x - b.x);
-  return { spots, byKey, sites: { forest, field, mine }, bounds: { x0: forest.x - 2, x1 } };
+  const byKey = new Map(spots.map(sp => [sp.key, sp]));
+  const sites: Record<TerrainId, { x: number; w: number }> = {
+    forest: { x: st.sites.forest.x * CELL, w: st.sites.forest.w * CELL },
+    field: { x: st.sites.field.x * CELL, w: st.sites.field.w * CELL },
+    mine: { x: st.sites.mine.x * CELL, w: st.sites.mine.w * CELL },
+  };
+  const minX = Math.min(...spots.map(sp => sp.x), sites.forest.x);
+  const maxX = Math.max(...spots.map(sp => sp.x + sp.w), sites.mine.x + sites.mine.w);
+  return { spots, byKey, sites, bounds: { x0: minX - 2, x1: maxX + 2 } };
 }

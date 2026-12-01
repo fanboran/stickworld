@@ -11,7 +11,7 @@ import { drawText, measure } from '@/ui/draw/text';
 import { KIT } from '@/ui/draw/theme';
 import { sketchBox } from '@/ui/draw/sketch';
 import { vflow } from '@/ui/layout/flow';
-import type { BuildCard, BuildCrew } from '@/view/contracts';
+import type { BuildCard } from '@/view/contracts';
 import type { ArmyView } from '@/core/sim/army';
 import type { ArmyLast } from '@/core/state/types';
 import type { SheetModel } from '../ports';
@@ -51,13 +51,14 @@ export function shell(ui: Ui, o: ShellOpts, title: string, icon: string | undefi
 
 const CARD_H = 150;
 
-/** 建造菜单里的一张卡：盖好能干什么、要什么料、现在能不能点。料齐的卡描琥珀边——"现在就能开工" */
+/** 建造菜单里的一张卡：盖好能干什么、要什么料、现在能不能点。
+    选中的一翼放得下、料也齐才描琥珀边——"现在就能开工" */
 function buildCard(ui: Ui, c: BuildCard, r: Rect, br: Bridge): void {
   const ctx = ui.ctx;
   const id = `bc.${c.b}`;
   const seed = ui.seedOf(id);
-  const ready = c.canBuild && c.side !== null && !c.cost.some(k => k.have < k.need);
-  const off = !c.canBuild || c.side === null;
+  const ready = c.canBuild && c.sideOk && !c.cost.some(k => k.have < k.need);
+  const off = !c.canBuild || !c.sideOk;
   const down = !off && ui.isDown(id);
   sketchBox(ui, r, seed, {
     fill: down ? COLOR.btnHover : ready ? COLOR.accentBg : off ? COLOR.btnDisabled : COLOR.btnBg,
@@ -68,7 +69,7 @@ function buildCard(ui: Ui, c: BuildCard, r: Rect, br: Bridge): void {
   ui.hit(id, r, {
     hint: `${c.desc}。${c.unlocks}`,
     onTap: () => {
-      if (c.canBuild && c.side) br.act({ kind: 'build', b: c.b, side: c.side });
+      if (c.canBuild && c.sideOk) br.act({ kind: 'build', b: c.b, side: c.side });
       else if (c.why) ui.toast(c.why, 'warn');
     },
   });
@@ -99,8 +100,42 @@ function buildCard(ui: Ui, c: BuildCard, r: Rect, br: Bridge): void {
   }, ui.dpr);
 }
 
-function buildMenu(ui: Ui, cards: BuildCard[], crew: BuildCrew, br: Bridge, body: Rect, paint: boolean): number {
+function buildMenu(ui: Ui, sheet: Extract<SheetModel, { kind: 'buildMenu' }>, br: Bridge, body: Rect, paint: boolean): number {
   const f = vflow({ x: 0, y: 4, w: body.w, h: 1e5 }, 10);
+  // 选哪一翼：街面余量与到仓距离都摆在面上——落位就是决策，不藏在二级菜单里。
+  // 矿场侧不占街面，只接仓库（卫星仓）。
+  const st = f.row(38);
+  if (paint) {
+    const idx = ui.segmented('bm.side', st, [
+      `左余${Math.floor(sheet.streets.left.room)}格`,
+      `右余${Math.floor(sheet.streets.right.room)}格`,
+      '矿场',
+    ], sheet.side === 'left' ? 0 : sheet.side === 'right' ? 1 : 2, { hint: '街面还能接多宽（格）；矿场侧只接仓库' });
+    if (idx === 0 && sheet.side !== 'left') br.buildSide('left');
+    else if (idx === 1 && sheet.side !== 'right') br.buildSide('right');
+    else if (idx === 2 && sheet.side !== 'sat') br.buildSide('sat');
+  }
+  const info = sheet.streets[sheet.side];
+  const sr = f.row(30);
+  if (paint) {
+    drawText(ui.ctx, info.sat
+      ? '仓贴着矿洞 · 矿场堆容 +80/座'
+      : `街尾到仓 ${Math.round(info.distance)} 格 · 运力 ${info.factor.toFixed(2)}×`, sr.x, sr.y + 19, {
+      size: 12,
+      color: COLOR.textDim,
+    }, ui.dpr);
+    if (!info.sat) {
+      const bw = 132;
+      if (ui.button('bm.extend', { x: sr.x + sr.w - bw, y: sr.y + 1, w: bw, h: 28 }, `拓街 +16 · ${info.extendCost.log}木${info.extendCost.plank}板`, {
+        kind: 'accent',
+        size: 12,
+        disabled: !info.extendOk,
+        reason: info.extendWhy,
+        hint: `花原木 ${info.extendCost.log}、木板 ${info.extendCost.plank}，把${sheet.side === 'left' ? '左' : '右'}街加宽 16 格（不占施工队）`,
+      })) br.command({ type: 'street.extend', side: sheet.side as 'left' | 'right' });
+    }
+  }
+  const crew = sheet.crew;
   const lead = f.row(crew.ok ? (crew.head ? 40 : 22) : 42);
   if (paint) {
     if (crew.ok) {
@@ -125,6 +160,7 @@ function buildMenu(ui: Ui, cards: BuildCard[], crew: BuildCrew, br: Bridge, body
     }
   }
   f.space(4);
+  const cards = sheet.cards;
   for (let i = 0; i < cards.length; i += 2) {
     const [a, b] = f.pair(CARD_H);
     if (paint) {
@@ -271,7 +307,7 @@ function battleBody(ui: Ui, rep: ArmyLast, br: Bridge, body: Rect, paint: boolea
 
 /** 画抽屉。组织页与仓库页是整页面板（见 pages.ts），不从这里走 */
 export function drawSheet(ui: Ui, sheet: SheetModel, o: ShellOpts, br: Bridge): void {
-  if (sheet.kind === 'buildMenu') shell(ui, o, '建造', '房屋', (body, paint) => buildMenu(ui, sheet.cards, sheet.crew, br, body, paint));
+  if (sheet.kind === 'buildMenu') shell(ui, o, '建造', '房屋', (body, paint) => buildMenu(ui, sheet, br, body, paint));
   else if (sheet.kind === 'building') {
     const sh = sheet.sheet;
     const at = sh.key.indexOf('#');

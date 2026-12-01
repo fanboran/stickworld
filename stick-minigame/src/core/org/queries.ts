@@ -8,6 +8,7 @@ import { HELPER_STEP, ORGS, type OrgTplId, type SlotDef, type StepDef } from '..
 import type { BuildingInst, CityCell, GameState, Org, Person } from '../state/types';
 import { EPS } from '../util/math';
 import { personById } from './people';
+import { outFullOfOrg, outOfOrg } from './outbox';
 import {
   canPay, catRoom, itemCat, liveOrgs, mineCap, onDuty, orgEquip, orgsOfTpl, resOf,
 } from './base';
@@ -91,12 +92,14 @@ export function stockTargetOf(org: Org): number {
   return Number.isFinite(n) ? n : Infinity;
 }
 
-/** 产物全部压到库存线——这道工序该歇 */
+/** 产物全部压到库存线——这道工序该歇。门口货堆也算在途：不能因为还没运走就接着囤 */
 export function stepAtTarget(s: GameState, org: Org, st: StepDef): boolean {
   if (!st.outCity) return false;
   const target = stockTargetOf(org);
+  if (!Number.isFinite(target)) return false;
+  const out = outOfOrg(s, org);
   for (const id of Object.keys(st.outCity)) {
-    if (resOf(s, id as ItemId) + EPS < target) return false;
+    if (resOf(s, id as ItemId) + (out[id as ItemId] ?? 0) + EPS < target) return false;
   }
   return true;
 }
@@ -153,8 +156,13 @@ export function stepReady(s: GameState, org: Org, st: StepDef, equip?: Set<strin
   if (st.wip && wipOf(s, org, st.wip) >= WIP_CAP - EPS) return false;
   if (st.outCity) {
     if (stepAtTarget(s, org, st)) return false;
-    for (const id of Object.keys(st.outCity)) {
-      if (catRoom(s, itemCat(id as ItemId)) <= EPS) return false;
+    // 有驻址：产出先堆门口，门口满了才停；无驻址（少数工装搭台）仍按仓库容量算
+    if (org.bldg) {
+      if (outFullOfOrg(s, org)) return false;
+    } else {
+      for (const id of Object.keys(st.outCity)) {
+        if (catRoom(s, itemCat(id as ItemId)) <= EPS) return false;
+      }
     }
   }
   return true;
@@ -184,8 +192,12 @@ export function stallInfo(s: GameState, org: Org): string[] {
     } else if (on.every(st => !equip.has(st.equip))) {
       out.push('缺设备');
     } else if (!on.some(st => stepReady(s, org, st, equip))) {
-      if (on.every(st => st.outCity && stepAtTarget(s, org, st))) {
+      // 出成品的工序全都到库存线了：上游半成品堆满只是"这条线歇着"，不是卡住
+      const finals = on.filter(st => !!st.outCity);
+      if (finals.length && finals.every(st => stepAtTarget(s, org, st))) {
         out.push(RESTING);
+      } else if (outFullOfOrg(s, org)) {
+        out.push('出货口堆满·等运输队');
       } else if (on.every(st => !!st.inCity && canPay(s, st.inCity))) {
         out.push(HELD);
       } else {
@@ -204,9 +216,9 @@ export function stallInfo(s: GameState, org: Org): string[] {
   return out;
 }
 
-/** 停摆的解法：把"为什么停工"翻成该点哪儿——加人 / 补设备 / 扩产 */
+/** 停摆的解法：把"为什么停工"翻成该点哪儿——加人 / 补设备 / 扩产 / 催运输 */
 export interface StallFix {
-  kind: 'staff' | 'equip' | 'produce';
+  kind: 'staff' | 'equip' | 'produce' | 'haul';
   /** produce：缺的是哪样料 */
   item?: ItemId;
   /** equip：缺哪几件软装（建筑实例里的 id） */
@@ -222,6 +234,10 @@ export function stallFix(s: GameState, org: Org): StallFix | null {
   if (!on.length) return { kind: 'staff' };
   if (on.every(st => !equip.has(st.equip))) return { kind: 'equip', interior: [...new Set(on.map(st => st.equip))] };
   if (!on.some(st => stepReady(s, org, st, equip))) {
+    // 库存已到线不算卡住；上游半成品堆满、门口堆满都不算（前者是歇线，后者是等运输）
+    const finals = on.filter(st => !!st.outCity);
+    if (finals.length && finals.every(st => stepAtTarget(s, org, st))) return null;
+    if (outFullOfOrg(s, org)) return { kind: 'haul' };
     // 停摆：找出第一样不够的仓料，告诉玩家该扩哪条产线
     for (const st of on) {
       for (const bill of [st.inCity, st.altCity]) {

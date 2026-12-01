@@ -17,6 +17,7 @@ import type { TickCtx } from './ctx';
 import { enqueue } from './construct';
 import { buildBlocked } from './plan';
 import { intakeOn } from './notify';
+import { pickBuildSide } from '../street';
 
 /** 待业多久离城 */
 export const IDLE_LEAVE = 72;
@@ -104,8 +105,9 @@ function autoExpand(ctx: TickCtx): void {
   if (s.buildOrders.length) return;
   const tight = CATS.some(c => catRoom(s, c) < catCap(s, c) * 0.1);
   if (!tight) return;
-  if (buildBlocked(s, 'shell', 'warehouse')) return;
-  const side = s.cityLeft.length <= s.cityRight.length ? 'left' : 'right';
+  const side = pickBuildSide(s, 8);
+  // 两翼街面都放不下就先不排——自动扩建不能把城市塞爆
+  if (buildBlocked(s, 'shell', 'warehouse', '', -1, side)) return;
   enqueue(s, 'shell', 'warehouse', '', -1, side);
   report(s, '仓库·自动加建');
 }

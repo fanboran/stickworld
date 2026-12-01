@@ -10,6 +10,7 @@ import { addImmigrant } from '../org/people';
 import { report } from '../org/ops';
 import { fail, ok, type Result } from '../util/result';
 import { u01 } from '../util/hash';
+import { addCappedRes } from './deposit';
 
 /** 案上同时压几件 */
 export const PENDING_MAX = 2;
@@ -223,7 +224,7 @@ export function decidePetition(s: GameState, id: number, choiceId: string): Resu
   if (!ch) return fail('没有这个选项');
   if (ch.cost && !canPay(s, ch.cost)) return fail('仓库里的料不够');
   if (ch.cost) pay(s, ch.cost);
-  if (ch.gain) for (const [k, n] of Object.entries(ch.gain)) s.res[k as ItemId] = resOf(s, k as ItemId) + (n ?? 0);
+  if (ch.gain) for (const [k, n] of Object.entries(ch.gain)) addCappedRes(s, k as ItemId, n ?? 0);
   if (ch.pop) {
     // 有床就住床，没床也先挤下——人来了总得安置，玩家回头再补房
     for (let i = 0; i < ch.pop; i++) addImmigrant(s);

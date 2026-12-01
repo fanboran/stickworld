@@ -6,6 +6,7 @@ import type { ItemId } from '../catalog/items';
 import { ORGS } from '../catalog/orgs';
 import { aboutHours, etaText, orderEta } from '../sim/eta';
 import type { BuildOrder, GameState } from '../state/types';
+import { pickBuildSide } from '../street';
 import type { Focus } from './advisor';
 import type { Link } from './links';
 
@@ -38,5 +39,5 @@ export const foundingEta = (s: GameState, link: Link): string => {
   return task ? aboutHours(task.need - task.prog) : '';
 };
 
-/** 盖在街的短的那一翼，城两头匀着长 */
-export const pickSide = (s: GameState): Side => (s.cityLeft.length <= s.cityRight.length ? 'left' : 'right');
+/** 盖在街的短的那一翼，城两头匀着长；放不下就换另一翼 */
+export const pickSide = (s: GameState, w = 8): Side => pickBuildSide(s, w);

@@ -40,6 +40,7 @@ interface Envelope {
 const OK_TEXT: Record<Act['kind'], string> = {
   ensureOrg: '开始筹建',
   build: '已排进施工队列',
+  streetExtend: '街面已拓开',
   install: '已排进施工队列',
   intake: '收货已打开',
   pullLead: '人手已调整',

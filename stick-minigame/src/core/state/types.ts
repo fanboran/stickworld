@@ -73,6 +73,8 @@ export interface BuildingInst {
   org: number;
   /** 已建层数 */
   storeys: number;
+  /** 门口货堆：坊里的产出先堆在这里，运输队来收才进仓。缺省视为空 */
+  out?: Partial<Record<ItemId, number>>;
   /** 专收某类货（预留） */
   accepts?: string;
 }
@@ -334,7 +336,8 @@ export interface Knobs {
 export const DEFAULT_KNOBS: Knobs = {
   gather: 0.8,
   deptGather: 0.4,
-  haul: 1.2,
+  // 1.8：运输队现在既跑场地堆也收门口货堆，单人的基准运量比只跑产地时高
+  haul: 1.8,
   craft: 0.6,
   uninfo: 0.5,
   notify: 40,
@@ -365,6 +368,8 @@ export interface GameState {
   cityLeft: CityCell[];
   cityRight: CityCell[];
   citySat: CityCell[];
+  /** 每翼街面（格）：用完就接不下新建筑，要拓街或拆旧 */
+  street: { left: number; right: number; lv: { left: number; right: number } };
   buildOrders: BuildOrder[];
   orgTasks: OrgTask[];
   /** 收货开关：某场地货是否搬回仓 */

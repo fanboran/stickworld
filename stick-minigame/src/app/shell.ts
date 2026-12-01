@@ -5,16 +5,17 @@
 
 import {
   armyView, dispatch, personById, tabUnlocked, worldView,
-  type Act, type Command, type Focus, type HandOut, type Result, type TabId,
+  type Act, type BuildingId, type Command, type Focus, type HandOut, type Result, type TabId,
 } from '../core';
 import type { Platform } from '../platform/types';
-import { buildCrew, buildHud, buildMenu, buildingSheet, orgCards, personnelRows, warehouseRows } from '../view/hud';
+import { buildHud, buildingSheet, orgCards, personnelRows, warehouseRows } from '../view/hud';
 import { buildTownView } from '../view/townView';
 import { BattleFlow } from './battleFlow';
 import { Game } from './game';
 import { DONE_TEXT, TAB_NAME, TAB_SLOT } from './copy';
 import { Gestures, type GestureSink } from './gestures';
 import type { BattlePort, Frames, ScenePort, SheetModel, UiPort } from './ports';
+import { buildMenuSheet, refreshSheet as refreshSheetOf } from './sheetRefresh';
 import type { TownView, SettingsData } from '../view/contracts';
 import { buildSettingsData } from '../view/settings';
 
@@ -40,6 +41,8 @@ export interface Bridge {
   skipBattle(): void;
   /** 打开建造菜单（不动镜头） */
   buildMenu(): void;
+  /** 建造菜单换一翼：左街/右街/矿场侧，街面与运距跟着换 */
+  buildSide(side: 'left' | 'right' | 'sat'): void;
   /** 设置二级页的汇总数据（统计与图鉴）：由当前局面直接出数，界面不碰游戏状态 */
   settingsData(): SettingsData;
   /** 删档重开 */
@@ -117,8 +120,10 @@ export class Shell {
         return r;
       },
       buildMenu: () => {
-        const s = this.parts.game.s;
-        this.sheet = { kind: 'buildMenu', cards: buildMenu(s), crew: buildCrew(s) };
+        this.openBuildMenu();
+      },
+      buildSide: side => {
+        this.openBuildMenu(side, this.sheet?.kind === 'buildMenu' ? this.sheet.prefer : undefined);
       },
       settingsData: () => buildSettingsData(this.parts.game.s),
       help: () => {
@@ -234,25 +239,12 @@ export class Shell {
 
   /** 抽屉开着时内容跟着状态走（派了人、装了设备，面板上立刻变） */
   private refreshSheet(): void {
-    const s = this.parts.game.s;
-    const cur = this.sheet;
-    if (!cur) return;
-    if (cur.kind === 'building') {
-      const key = cur.sheet.key;
-      this.sheet = { kind: 'building', sheet: buildingSheet(s, key) ?? { ...cur.sheet, note: '这座建筑已经不在了' } };
-    } else if (cur.kind === 'buildMenu') {
-      this.sheet = { kind: 'buildMenu', cards: buildMenu(s, cur.prefer), crew: buildCrew(s), prefer: cur.prefer };
-    } else if (cur.kind === 'org') {
-      this.sheet = { kind: 'org', orgs: orgCards(s, cur.prefer), prefer: cur.prefer };
-    } else if (cur.kind === 'warehouse') {
-      this.sheet = { kind: 'warehouse', rows: warehouseRows(s) };
-    } else if (cur.kind === 'personnel') {
-      this.sheet = { kind: 'personnel', rows: personnelRows(s) };
-    } else if (cur.kind === 'army') {
-      this.sheet = { kind: 'army', sheet: armyView(s) };
-    } else if (cur.kind === 'map') {
-      this.sheet = { kind: 'map', world: worldView(s) };
-    }
+    this.sheet = refreshSheetOf(this.parts.game.s, this.sheet);
+  }
+
+  /** 开建造菜单：side 缺省按当前城形推荐一翼；prefer 把某张卡排到第一张 */
+  openBuildMenu(side?: 'left' | 'right' | 'sat', prefer?: BuildingId): void {
+    this.sheet = buildMenuSheet(this.parts.game.s, prefer, side);
   }
 
   openBuilding(key: string): void {
@@ -290,7 +282,7 @@ export class Shell {
     if (!f) return;
     if (f.kind === 'plot') {
       this.parts.scene.focusOn(`plot:${f.side}`);
-      this.sheet = { kind: 'buildMenu', cards: buildMenu(s), crew: buildCrew(s) };
+      this.openBuildMenu(f.side === 'left' ? 'left' : f.side === 'right' ? 'right' : undefined);
     } else if (f.kind === 'building') {
       this.openBuilding(`${f.b}#${f.idx}`);
     } else if (f.kind === 'org') {
@@ -302,7 +294,7 @@ export class Shell {
       this.sheet = { kind: 'org', orgs: orgCards(s, first), prefer: first };
     } else if (f.kind === 'build') {
       // 扩产：建造菜单里把该盖的那座排到第一张；不动镜头
-      this.sheet = { kind: 'buildMenu', cards: buildMenu(s, f.b), crew: buildCrew(s), prefer: f.b };
+      this.openBuildMenu(undefined, f.b);
     } else if (f.kind === 'tab') {
       this.openTab(f.id);
     } else {

@@ -9,8 +9,8 @@ import { HELPER_STEP, ORGS, type OrgTplId, type StepDef } from '../catalog/orgs'
 import { TERRAIN, parsePileKey, pileKey } from '../catalog/terrain';
 import type { GameState, Org, Person } from '../state/types';
 import { EPS } from '../util/math';
-import { attrMult, liveOrgs, mineCap, onDuty, orgActive, orgEquip, orgsOfTpl, resOf } from './base';
-import { idlePeople } from './people';
+import { attrMult, mineCap, onDuty, orgActive, orgEquip, orgsOfTpl, resOf } from './base';
+import { OUT_CAP, outFullOfOrg, outTotalOfOrg } from './outbox';
 import {
   ALL_PILES, WIP_CAP, catRoom, freeOf, hasInputs, heldForConstruction, itemCat, stepAtTarget, stepSlotId, wipOf,
 } from './queries';
@@ -69,31 +69,13 @@ export interface OrgThroughput {
   inPerHour: Bill;
   /** 每时产出（工序入库＋采集进场堆；厂内半成品不计） */
   outPerHour: Bill;
+  /** 门口货堆：坊的产出还没被运输队收走的件数／上限 */
+  outbox: { total: number; cap: number };
   steps: StepFlow[];
   /** 最要紧的卡点：缺人/缺设备/缺料/库容优先；只有库存目标时给第一条目标线 */
   binding: OrgBinding | null;
   /** 真正卡住的工序（不含库存目标歇线） */
   blocked: StepFlow[];
-}
-
-export interface OverviewBottleneck extends OrgBinding {
-  org: number;
-  orgName: string;
-}
-
-export interface ProductionOverview {
-  /** 有采制岗的组织（按成立顺序，遍历稳定） */
-  orgs: OrgThroughput[];
-  /** 仓料每时投入合计 */
-  inPerHour: Bill;
-  /** 每时产出合计（含采集进场堆） */
-  outPerHour: Bill;
-  /** 其中采集直接进场堆的部分——还没过搬运这一关 */
-  pilePerHour: Bill;
-  /** 各组织真正卡住的工序（库存目标歇线不列） */
-  bottlenecks: OverviewBottleneck[];
-  /** 待业人数：缺人的第一手解法 */
-  idle: number;
 }
 
 /** 与 sim/craft.ts 的 HELPER_BOOST 同口径：增益岗在编时该工序提速两成 */
@@ -225,11 +207,20 @@ function craftRows(s: GameState, org: Org): StepFlow[] {
       continue;
     }
     if (st.outCity) {
-      const full = Object.keys(st.outCity).filter(id => catRoom(s, itemCat(id as ItemId)) <= EPS);
-      if (full.length) {
-        c.bind = 'store';
-        c.detail = `库容满：${full.map(id => ITEMS[id as ItemId].name).join('、')}`;
-        continue;
+      // 有驻址：产出先堆门口，门口满了才停；无驻址仍看仓库容量
+      if (org.bldg) {
+        if (outFullOfOrg(s, org)) {
+          c.bind = 'store';
+          c.detail = '出货口堆满：等运输队来收';
+          continue;
+        }
+      } else {
+        const full = Object.keys(st.outCity).filter(id => catRoom(s, itemCat(id as ItemId)) <= EPS);
+        if (full.length) {
+          c.bind = 'store';
+          c.detail = `库容满：${full.map(id => ITEMS[id as ItemId].name).join('、')}`;
+          continue;
+        }
       }
     }
     c.weight = c.workers.length * stepWeight(org, st);
@@ -356,31 +347,8 @@ export function orgThroughput(s: GameState, org: Org): OrgThroughput {
     : null;
   return {
     id: org.id, tpl: org.tpl, name: org.name, active: orgActive(s, org),
-    staff, inPerHour, outPerHour, steps: rows, binding, blocked,
+    staff, inPerHour, outPerHour,
+    outbox: { total: outTotalOfOrg(s, org), cap: OUT_CAP },
+    steps: rows, binding, blocked,
   };
-}
-
-/** 全城生产总览：各株吞吐、仓料总投入产出、采集进场堆部分、卡点清单与待业人数 */
-export function productionOverview(s: GameState): ProductionOverview {
-  const orgs = liveOrgs(s).map(o => orgThroughput(s, o)).filter(o => o.steps.length > 0);
-  const inPerHour: Bill = {};
-  const outPerHour: Bill = {};
-  const pilePerHour: Bill = {};
-  const bottlenecks: OverviewBottleneck[] = [];
-  for (const o of orgs) {
-    for (const [id, n] of Object.entries(o.inPerHour)) addBill(inPerHour, id as ItemId, n ?? 0);
-    for (const [id, n] of Object.entries(o.outPerHour)) addBill(outPerHour, id as ItemId, n ?? 0);
-    for (const r of o.steps) {
-      if (r.kind === 'craft') continue;
-      for (const l of r.outputs) if (!l.wip) addBill(pilePerHour, l.id as ItemId, l.perHour);
-    }
-    for (const b of o.blocked) {
-      // 全株没人上工时各工序都是同一个"缺人"，只报一条；有人在转时只报有人的卡点
-      if (o.staff === 0) {
-        if (b !== o.blocked[0]) continue;
-      } else if (b.staff === 0) continue;
-      bottlenecks.push({ org: o.id, orgName: o.name, step: b.id, name: b.name, bind: b.bind, detail: b.detail });
-    }
-  }
-  return { orgs, inPerHour, outPerHour, pilePerHour, bottlenecks, idle: idlePeople(s).length };
 }

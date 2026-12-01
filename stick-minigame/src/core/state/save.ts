@@ -8,6 +8,7 @@ import { orgPanelsOf } from '../catalog/panels';
 import { ATTR_KEYS, DAILY_KINDS, DEFAULT_KNOBS, type DailyBase, type DailyKind, type GameState, type Knobs } from './types';
 import { reindexPeople } from '../org/people';
 import { ensureWorld } from '../sim/world';
+import { STREET_BASE, STREET_MAX_LV, streetUsed } from '../street';
 
 export const SAVE_VERSION = 1;
 
@@ -56,6 +57,20 @@ export function alignToCatalog(s: GameState): void {
   for (const o of s.buildOrders) {
     if (typeof o.helped !== 'number' || !Number.isFinite(o.helped) || o.helped < 0) o.helped = 0;
   }
+  // 街面：旧档没有就按已占宽度补齐，并留一次拓街的余量；旧的超长档也不会被卡成负数
+  const street = isObj(raw.street) ? raw.street : undefined;
+  const lv = street && isObj(street.lv) ? street.lv : {};
+  const wingCap = (side: 'left' | 'right'): number => {
+    const n = street?.[side];
+    const base = typeof n === 'number' && Number.isFinite(n) ? n : STREET_BASE;
+    return Math.max(base, streetUsed(s, side) + 8);
+  };
+  const wingLv = (side: 'left' | 'right'): number => {
+    const n = lv[side];
+    if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) return 0;
+    return Math.min(STREET_MAX_LV, Math.floor(n));
+  };
+  s.street = { left: wingCap('left'), right: wingCap('right'), lv: { left: wingLv('left'), right: wingLv('right') } };
   if (!isObj(raw.buildings)) raw.buildings = {};
   for (const id of BUILDING_IDS) {
     if (!Array.isArray(s.buildings[id])) s.buildings[id] = [];
@@ -63,6 +78,15 @@ export function alignToCatalog(s: GameState): void {
       if (!isObj(inst.interior)) inst.interior = {};
       if (typeof inst.org !== 'number') inst.org = 0;
       if (!(inst.storeys >= 1)) inst.storeys = 1;
+      // 门口货堆：只留目录里还有的、非负的数量；旧档没有就是空
+      if (inst.out !== undefined) {
+        if (!isObj(inst.out)) inst.out = {};
+        else {
+          for (const [item, n] of Object.entries(inst.out)) {
+            if (!ITEM_IDS.includes(item as ItemId) || typeof n !== 'number' || !Number.isFinite(n) || n <= 0) delete inst.out[item as ItemId];
+          }
+        }
+      }
     }
   }
   if (!isObj(raw.wear)) raw.wear = {};
@@ -281,6 +305,9 @@ export function sanityCheck(s: GameState): string[] {
   for (const [b, list] of Object.entries(s.buildings)) {
     list.forEach((inst, i) => {
       if (inst.storeys < 1) bad.push(`building ${b}[${i}] storeys=${inst.storeys}`);
+      for (const [id, n] of Object.entries(inst.out ?? {})) {
+        if (typeof n !== 'number' || !Number.isFinite(n) || n < -1e-6) bad.push(`out ${b}[${i}].${id}=${n}`);
+      }
       if (inst.org !== 0) {
         const org = s.orgs[inst.org];
         if (!org) bad.push(`building ${b}[${i}] → missing org ${inst.org}`);
@@ -292,6 +319,9 @@ export function sanityCheck(s: GameState): string[] {
     for (const c of cells) {
       if (!s.buildings[c.b]?.[c.idx]) bad.push(`city ${name} → missing building ${c.b}[${c.idx}]`);
     }
+  }
+  for (const side of ['left', 'right'] as const) {
+    if (!(s.street[side] >= streetUsed(s, side))) bad.push(`street ${side} ${s.street[side]} < used ${streetUsed(s, side)}`);
   }
   if (!Number.isFinite(s.hours) || s.hours < 0) bad.push(`hours=${s.hours}`);
   return bad;

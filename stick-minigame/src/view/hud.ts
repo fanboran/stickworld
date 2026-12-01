@@ -2,7 +2,7 @@
    全部由核心状态派生；只有"跨帧才看得出"的东西（流速、见过哪些资源、当前倍速、弹出的结果）记在 Tracker 里。
    流速是采样估的：每隔一时记一次库存，拿十来时前的账和现在比。 */
 
-import { BUILDINGS, BUILDING_IDS, type BuildingId } from '../core/catalog/buildings';
+import { BUILDINGS, BUILDING_IDS, CITY_W, type BuildingId } from '../core/catalog/buildings';
 import { ITEMS, ITEM_IDS, type ItemId } from '../core/catalog/items';
 import { ORGS, ORG_TPL_IDS, type OrgTplId } from '../core/catalog/orgs';
 import { planTotal, buildBlocked } from '../core/sim/plan';
@@ -17,15 +17,16 @@ import { RECOMMENDED_JOBS } from '../core/guide/jobs';
 import { Staffer } from '../core/guide/staffing';
 import { collectCrews, hallSlotStaffed, stallFix, stallInfo, tabUnlocked, type TabId } from '../core/org/queries';
 import { orgThroughput } from '../core/org/throughput';
+import { OUT_CAP, outTotal } from '../core/org/outbox';
+import { extendBlocked, haulFactor, nearestWarehouseCells, spanCenter, streetCap, streetOf, streetRoom, streetUsed } from '../core/street';
 import { dailyView } from '../core/sim/daily';
 import { orgCard, flowText } from './orgCards';
 import { bill } from './bill';
 export { orgCards } from './orgCards';
 import { marketView } from '../core/sim/market';
 import { courtView } from '../core/sim/court';
-import type { Side } from '../core/api/types';
 import type { AttrKey, GameState } from '../core/state/types';
-import type { BuildingSheet, BuildCard, BuildCrew, FoundOption, HudModel, PersonRow, TabChip, WarehouseRow } from './contracts';
+import type { BuildingSheet, BuildCard, BuildCrew, BuildSideInfo, FoundOption, HudModel, PersonRow, TabChip, WarehouseRow } from './contracts';
 import { orderPhase, orderProgress, orderWaiting } from './spots';
 
 /** 顶部资源条一直显示的基础原料；其余的见过才出现 */
@@ -157,6 +158,7 @@ export function buildingSheet(s: GameState, key: string): BuildingSheet | null {
       key, name: '扩建位', desc: '在这里盖新房。街两头各有一个扩建位。', storeys: 0, maxStoreys: 0,
       status: order ? 'building' : 'empty', note: name ? `正在盖${name}` : '',
       build: order ? { progress: orderProgress(order), phase: orderPhase(order), waiting: orderWaiting(order) } : null,
+      haul: { out: 0, cap: OUT_CAP, distance: 0, factor: 1, items: [] },
       org: null, steward: null, foundable: [], interior: [],
       floor: { can: false, why: '扩建位上加不了层' },
     };
@@ -200,6 +202,21 @@ export function buildingSheet(s: GameState, key: string): BuildingSheet | null {
     status,
     note: order ? `正在${orderPhase(order)}` : (stalls[0] ?? ''),
     build: order ? { progress: orderProgress(order), phase: orderPhase(order), waiting: orderWaiting(order) } : null,
+    haul: (() => {
+      const street = streetOf(s);
+      const sp = street.byKey.get(key);
+      const d = sp ? nearestWarehouseCells(street, spanCenter(sp)) : Number.POSITIVE_INFINITY;
+      const items = Object.entries(inst.out ?? {})
+        .filter(([, n]) => (n ?? 0) > 1e-6)
+        .map(([id, n]) => ({ id: id as ItemId, name: ITEMS[id as ItemId].name, amount: n ?? 0 }));
+      return {
+        out: outTotal(inst),
+        cap: OUT_CAP,
+        distance: Number.isFinite(d) ? d : 0,
+        factor: Number.isFinite(d) ? haulFactor(d) : 1,
+        items,
+      };
+    })(),
     org: org ? orgCard(s, org) : null,
     steward,
     foundable,
@@ -237,18 +254,62 @@ export function buildCrew(s: GameState): BuildCrew {
   return { ok: !!eng && !!leader && total > 0, leader, total, why, head, target, gate: 'crew' };
 }
 
+/** 建造菜单的一翼：还剩多少街面、拓街价、下一座接在这里离仓多远。
+    矿场侧不占街面，只接仓库（卫星仓）。 */
+export function buildStreets(s: GameState): Record<'left' | 'right' | 'sat', BuildSideInfo> {
+  const st = streetOf(s);
+  const plotRight = st.byKey.get('plot:right');
+  const plotLeft = st.byKey.get('plot:left');
+  // 下一座建筑接在街尾：右翼左缘＝扩建位 x；左翼右缘＝扩建位右缘
+  const nextX = {
+    right: (plotRight?.x ?? 0) + 4,
+    left: (plotLeft ? plotLeft.x + plotLeft.w : 0) - 4,
+  };
+  const one = (side: 'left' | 'right' | 'sat'): BuildSideInfo => {
+    if (side === 'sat') {
+      return {
+        side, sat: true, used: s.citySat.length, cap: 0, room: 0, lv: 0,
+        extendOk: false, extendWhy: '矿场侧不用拓街', extendCost: { log: 0, plank: 0 },
+        distance: 0, factor: 1,
+      };
+    }
+    const gate = extendBlocked(s, side);
+    const d = nearestWarehouseCells(st, nextX[side]);
+    return {
+      side,
+      sat: false,
+      used: streetUsed(s, side),
+      cap: streetCap(s, side),
+      room: streetRoom(s, side),
+      lv: s.street.lv[side],
+      extendOk: gate.ok,
+      extendWhy: gate.why,
+      extendCost: gate.cost,
+      distance: Number.isFinite(d) ? d : 0,
+      factor: Number.isFinite(d) ? haulFactor(d) : 1,
+    };
+  };
+  return { left: one('left'), right: one('right'), sat: one('sat') };
+}
+
 /** 建造菜单：每种建筑一张卡——要什么料、库里有多少、盖好能干什么。
-    prefer＝从停摆提示点进来要扩的那座：排到第一张，标"推荐" */
-export function buildMenu(s: GameState, prefer?: BuildingId): BuildCard[] {
+    prefer＝从停摆提示点进来要扩的那座：排到第一张，标"推荐"。
+    side＝当前选中的一翼；卡上按这一翼算放不放得下与落位运距。 */
+export function buildMenu(s: GameState, prefer?: BuildingId, side?: 'left' | 'right' | 'sat'): BuildCard[] {
   const crew = buildCrew(s);
+  const chosen = side ?? (pickSide(s) === 'left' ? 'left' : 'right');
   const cards = BUILDING_IDS.filter(b => b !== 'hall').map((b): BuildCard => {
     const def = BUILDINGS[b];
-    const why = buildBlocked(s, 'shell', b) ?? '';
+    const globalWhy = buildBlocked(s, 'shell', b) ?? '';
     const cost = bill(s, planTotal('shell', b).cost);
     const lacking = cost.some(c => c.have < c.need);
     const orgs: OrgTplId[] = ORG_TPL_IDS.filter(t => ORGS[t].bldg === b);
-    // 排得进扩建位才知道落在哪一侧
-    const side: Side | null = why ? null : pickSide(s);
+    const rooms = { left: streetRoom(s, 'left') - CITY_W[b], right: streetRoom(s, 'right') - CITY_W[b] };
+    // 矿场侧只接仓库；两翼按剩余街面判
+    const sideOk = chosen === 'sat' ? b === 'warehouse' : rooms[chosen] >= -1e-6;
+    const sideWhy = chosen === 'sat'
+      ? (sideOk ? '' : '矿场侧只接仓库')
+      : sideOk ? '' : `${chosen === 'left' ? '左街' : '右街'}街面满了——先拓街或拆一座`;
     return {
       b,
       name: def.name,
@@ -256,11 +317,13 @@ export function buildMenu(s: GameState, prefer?: BuildingId): BuildCard[] {
       unlocks: orgs.length ? `→${orgs.map(t => ORGS[t].name).join('、')}` : def.housing ? `床位+${def.housing * def.floors}` : '容量·搬运',
       cost,
       // 施工队没起来时先别让人下单：单子排进去也没人干，只会变得莫名其妙
-      canBuild: !why && crew.ok,
+      canBuild: !globalWhy && crew.ok,
       // 施工队未立是全局原因，只在菜单顶部说一次；卡上不再逐张重复
-      why: why || (crew.ok && lacking ? '料不齐' : ''),
+      why: globalWhy || sideWhy || (crew.ok && lacking ? '料不齐' : ''),
       owned: s.buildings[b].length,
-      side,
+      side: chosen,
+      sideOk,
+      rooms,
       queued: s.buildOrders.filter(o => o.b === b).length,
       // 自己没排单时，前面还有多少张单要等：菜单上写"等队 N"，别让人以为点了没反应
       ahead: s.buildOrders.length,

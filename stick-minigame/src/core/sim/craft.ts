@@ -8,6 +8,7 @@ import type { ItemId } from '../catalog/items';
 import type { Org, Person } from '../state/types';
 import { attrMult, liveOrgs, onDuty } from '../org/base';
 import { WIP_CAP, catRoom, freeOf, heldForConstruction, itemCat, stepCanRun, stepSlotId, wipOf } from '../org/queries';
+import { outAdd, outRoom } from '../org/outbox';
 import { EPS } from '../util/math';
 import { TickCtx, addRes, addWip, borrow, present } from './ctx';
 
@@ -27,6 +28,8 @@ function stepWeight(org: Org, st: StepDef): number {
 function craftStep(ctx: TickCtx, org: Org, st: StepDef, budget: number): void {
   const { s } = ctx;
   if (budget <= EPS) return;
+  // 产出先落自家门口货堆；没有驻址的（工装搭台）仍直接入库
+  const inst = org.bldg ? s.buildings[org.bldg.b]?.[org.bldg.idx] : undefined;
   let runs = budget;
   if (st.wip) runs = Math.min(runs, Math.max(0, WIP_CAP - wipOf(s, org, st.wip)));
   // 仓库料先扣掉队头施工单留的那份：施工优先，产线只动余量
@@ -54,7 +57,13 @@ function craftStep(ctx: TickCtx, org: Org, st: StepDef, budget: number): void {
     runs = Math.min(runs, fromWip + fromCity);
   }
   if (st.outCity) {
-    for (const [id, n] of Object.entries(st.outCity)) runs = Math.min(runs, catRoom(s, itemCat(id as ItemId)) / (n ?? 0));
+    if (inst) {
+      // 门口货堆是共用一个坪：一批几种产物按总件数占地方
+      const batch = Object.values(st.outCity).reduce((a, n) => a + (n ?? 0), 0);
+      runs = Math.min(runs, outRoom(inst) / Math.max(EPS, batch));
+    } else {
+      for (const [id, n] of Object.entries(st.outCity)) runs = Math.min(runs, catRoom(s, itemCat(id as ItemId)) / (n ?? 0));
+    }
   }
   if (runs <= EPS) return;
   if (st.inCity) {
@@ -66,7 +75,11 @@ function craftStep(ctx: TickCtx, org: Org, st: StepDef, budget: number): void {
   if (st.wipIn && fromWip > 0) addWip(ctx, org.id, st.wipIn, -fromWip);
   if (st.wip) addWip(ctx, org.id, st.wip, runs);
   if (st.outCity) {
-    for (const [id, n] of Object.entries(st.outCity)) addRes(ctx, id as ItemId, (n ?? 0) * runs);
+    if (inst) {
+      for (const [id, n] of Object.entries(st.outCity)) outAdd(inst, id as ItemId, (n ?? 0) * runs);
+    } else {
+      for (const [id, n] of Object.entries(st.outCity)) addRes(ctx, id as ItemId, (n ?? 0) * runs);
+    }
   }
 }
 

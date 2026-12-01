@@ -5,6 +5,7 @@ import { ITEM_IDS, type ItemId } from '../catalog/items';
 import { BUILDINGS, BUILDING_IDS, type BuildingId } from '../catalog/buildings';
 import { TERRAIN, TERRAIN_IDS, pileKey } from '../catalog/terrain';
 import { DEFAULT_KNOBS, type AttrKey, type BuildingInst, type GameState } from './types';
+import { STREET_BASE } from '../street';
 import { feed } from './feed';
 import { SAVE_VERSION } from './save';
 import { addOrgRaw } from '../org/ops';
@@ -38,6 +39,7 @@ export function newGame(seed: number): GameState {
     cityLeft: [],
     cityRight: [],
     citySat: [],
+    street: { left: STREET_BASE, right: STREET_BASE, lv: { left: 0, right: 0 } },
     buildOrders: [],
     orgTasks: [],
     intake: { log: false, iron_ore: false, crop: false },

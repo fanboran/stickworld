@@ -29,6 +29,7 @@ export function dispatch(s: GameState, cmd: Command): Result {
     case 'build.queue':
     case 'build.cancel':
     case 'build.dismantle':
+    case 'street.extend':
       return buildCmd(s, cmd);
     case 'policy.intake':
     case 'policy.accepts':

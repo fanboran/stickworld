@@ -2,13 +2,14 @@
    环节定义在目录（PHASE_LIB/FORM_PHASES），这里只负责按建筑形制与体量折算。 */
 
 import {
-  BUILDINGS, BUILDING_IDS, FORM_PHASES, PHASE_DEPS, PHASE_LIB,
+  BUILDINGS, BUILDING_IDS, CITY_W, FORM_PHASES, PHASE_DEPS, PHASE_LIB,
   type BuildingId, type TradeId, unitOf,
 } from '../catalog/buildings';
 import type { Bill } from '../catalog/items';
 import type { BuildOrder, GameState, OrderKind, OrderPhase } from '../state/types';
 import { EPS } from '../util/math';
 import { hallSlotStaffed, interiorRoom } from '../org/queries';
+import { streetRoom } from '../street';
 
 export interface PlanPhase {
   id: string;
@@ -80,8 +81,9 @@ export function planTotal(kind: OrderKind, b: BuildingId, item = ''): { vol: num
   return { vol, cost };
 }
 
-/** 这张施工单被什么卡住；返回 null 即可排队。料不查——各环节开工时才付料，缺料只是停工等料 */
-export function buildBlocked(s: GameState, kind: OrderKind, b: BuildingId, item = '', idx = -1): string | null {
+/** 这张施工单被什么卡住；返回 null 即可排队。料不查——各环节开工时才付料，缺料只是停工等料。
+    side 只对新建有意义：街面放不下就不接单（排队中的同翼单也占着街面）。 */
+export function buildBlocked(s: GameState, kind: OrderKind, b: BuildingId, item = '', idx = -1, side?: 'left' | 'right' | 'sat'): string | null {
   const def = BUILDINGS[b];
   if (!def) return '没有这种建筑';
   // 建造归市政厅生产槽的占用者汇报：生产岗空着，没人接这张单
@@ -89,6 +91,10 @@ export function buildBlocked(s: GameState, kind: OrderKind, b: BuildingId, item 
   if (kind === 'shell') {
     if (b === 'hall') return '市政厅不能再建';
     if (s.buildOrders.some(o => o.b === b)) return `${def.name}已在施工队列里`;
+    if (side === 'sat' && b !== 'warehouse') return '矿场侧只接仓库——把仓建在矿洞口';
+    if (side && side !== 'sat' && streetRoom(s, side) + EPS < CITY_W[b]) {
+      return `${side === 'left' ? '左街' : '右街'}街面满了——先拓街或拆一座`;
+    }
     return null;
   }
   const inst = s.buildings[b][idx];

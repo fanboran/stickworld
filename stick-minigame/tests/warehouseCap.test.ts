@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  ATTR_KEYS, BASIC_ITEMS, PLAYER, addImmigrant, addOrgRaw, ensureWorld, equipArmy, muster, newGame,
+  ATTR_KEYS, BASIC_ITEMS, PLAYER, addImmigrant, addOrgRaw, decidePetition, deliverOffer, ensureWorld, equipArmy, muster, newGame,
   planTrial, settleTrial, worldDay, type GameState,
 } from '@/core';
 import { runBattle } from '@/core/battle';
@@ -104,5 +104,23 @@ describe('仓库入库上限', () => {
     expect(s.res.iron_ore ?? 0).toBeGreaterThan(0);
     expect(s.res.iron_ore ?? 0).toBeLessThanOrEqual(50);
     expect(s.feed.some(f => f.text.includes('农作物库满'))).toBe(true);
+  });
+
+  it('商会回礼与议事回礼也受 rawCap 约束：账面直达不能把基础原料塞过上限', () => {
+    const s = newGame(7);
+    s.knobs.rawCap = 20;
+    s.res.crop = 20;
+    s.res.iron_ore = 18;
+    s.market.offers = [{ id: 1, want: 'crop', n: 5, get: 'iron_ore', getN: 10, until: 100, taken: true }];
+    expect(deliverOffer(s, 1).ok).toBe(true);
+    expect(s.res.iron_ore).toBe(20);
+    expect(s.feed.some(f => f.text.includes('铁矿库满'))).toBe(true);
+    s.court.pending = [{
+      id: 2, def: 'test', title: '测试', text: '', until: 100,
+      choices: [{ id: 'a', label: '收下', hint: '', gain: { log: 10 } }],
+    }];
+    s.res.log = 18;
+    expect(decidePetition(s, 2, 'a').ok).toBe(true);
+    expect(s.res.log).toBe(20);
   });
 });

@@ -124,7 +124,7 @@ SIZE_BASELINE = {
 # 放置小游戏 TS 基线：路径相对仓库根（stick-minigame/…）。新工程自零起，入册须带理由。
 TS_SIZE_BASELINE = {
     # 引导阶段表：十余个阶段按序求值，判据、文案、进度挤在一张表里，拆开会让阶段顺序散到多处。
-    "stick-minigame/src/core/guide/advisor.ts": 418,
+    "stick-minigame/src/core/guide/advisor.ts": 412,
 }
 
 

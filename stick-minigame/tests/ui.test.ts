@@ -8,7 +8,7 @@ import { autoTo, drivable, SETTLE } from '@/app/autoplay';
 import { Game } from '@/app/game';
 import { Shell } from '@/app/shell';
 import { TownUi } from '@/app/ui/uiPort';
-import { Ui } from '@/ui/index';
+import { ScrollState, Ui } from '@/ui/index';
 import type { ScenePort } from '@/app/ports';
 import type { OfflineReport } from '@/view/contracts';
 import { fakeCanvas } from './helpers/fakeCanvas';
@@ -269,5 +269,29 @@ describe('界面适配器', () => {
     expect(ui.rectOf('res.log')).not.toBeNull();
     expect(ui.rectOf('hud.gear')).not.toBeNull();
     expect(ui.rectOf('hud.build')).not.toBeNull();
+  });
+
+  it('长抽屉真的能滚：内容高按实际内容报，拖一下能把下半截卷上来', () => {
+    const { shell, ui, frame } = setup(360, 780);
+    shell.bridge.buildMenu();
+    frame(SHEET_FRAMES);
+    const raw = ui.ui;
+    const st = raw.remember('scroll:sheet', () => new ScrollState());
+    // 建造菜单一屏放不下：内容高必须大于视口高（以前报的是被上限夹过的抽屉高，max 恒为 0）
+    expect(st.view).not.toBeNull();
+    expect(st.contentH).toBeGreaterThan(st.view!.h);
+    expect(st.max).toBeGreaterThan(0);
+    const v = st.view!;
+    const x = v.x + v.w / 2;
+    const y0 = v.y + v.h - 30;
+    shell.touch('down', 7, x, y0, 1000);
+    for (let i = 1; i <= 6; i++) {
+      shell.touch('move', 7, x, y0 - i * 16, 1000 + i * 16);
+      frame(1);
+    }
+    shell.touch('up', 7, x, y0 - 96, 1100);
+    frame(1);
+    expect(st.offset).toBeGreaterThan(0);
+    shell.dispose();
   });
 });

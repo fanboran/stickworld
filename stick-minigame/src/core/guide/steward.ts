@@ -2,7 +2,7 @@
    先派人、再消化施工单、补床位仓容、扩军、盖没盖过的作坊、按人口扩产、把单厂扩成总坊，
    最后在委托板与远征之间找下一件要拍板的事；都齐了才说"城市在转"。 */
 
-import { BUILDINGS, type BuildingId } from '../catalog/buildings';
+import { BUILDINGS, CITY_W, type BuildingId } from '../catalog/buildings';
 import type { GameState } from '../state/types';
 import { catRoom, canPay, housingCap, liveOrgs, orgsOfTpl } from '../org/base';
 import { idlePeople } from '../org/people';
@@ -15,8 +15,9 @@ import { regionOf } from '../sim/worldGen';
 import { marketView } from '../sim/market';
 import { courtView } from '../sim/court';
 import { RECOMMENDED_JOBS } from './jobs';
-import type { Stage } from './advisor';
-import { currentPhase, orderEtaText, orderFocus, orderProgress, orderWaiting, pickSide } from './format';
+import type { Stage, StageView } from './advisor';
+import { pickBuildSide } from '../street';
+import { currentPhase, orderEtaText, orderFocus, orderProgress, orderWaiting } from './format';
 import { anySeatCommand, Staffer } from './staffing';
 
 /** 优先补的软装：先兵装（盾/甲），再床位与主产线设备，最后才是各种增益件 */
@@ -61,6 +62,15 @@ export function nextInstall(s: GameState): { b: BuildingId; idx: number; item: s
   return null;
 }
 
+/** 长线管家排一张建造单：先挑放得下这座的翼。两翼都放不下就返回 null——
+    不能给一张落不了地的单（下一步一直喊"盖仓库"，点了却因街面满了排不进）。
+    调用方返回 null 时接着往下找别的事做；街面满了的根治是拓街或拆旧。 */
+function place(s: GameState, b: BuildingId, text: string): StageView | null {
+  const side = pickBuildSide(s, CITY_W[b]);
+  if (buildBlocked(s, 'shell', b, '', -1, side)) return null;
+  return { text, progress: null, act: { kind: 'build', b, side }, blocked: '', focus: { kind: 'plot', side } };
+}
+
 export const STEWARD_STAGE: Stage = {
   // 长线管家：没有"最后一章"，城市一直有下一件该做的事——扩床位、补仓、编军、盖没盖过的作坊
   id: 'steward',
@@ -77,15 +87,30 @@ export const STEWARD_STAGE: Stage = {
         if (idle > 0 && av.canMuster) {
           return { text: '补兵', progress: null, act: { kind: 'armyMuster' }, blocked: '', focus: { kind: 'building', b: 'barracks', idx: 0 } };
         }
-        // 班位不够养到目标编制：先盖兵营（最多四座、九个班）
-        if (s.buildings.barracks.length < 4 && !buildBlocked(s, 'shell', 'barracks')) {
-          const side = pickSide(s);
-          return { text: '盖兵营', progress: null, act: { kind: 'build', b: 'barracks', side }, blocked: '', focus: { kind: 'plot', side } };
+        // 班位不够养到目标编制：先盖兵营（最多四座、九个班）；街面放不下就往下走别的活
+        if (s.buildings.barracks.length < 4) {
+          const act = place(s, 'barracks', '盖兵营');
+          if (act) return act;
         }
       }
     }
     const cmd = new Staffer(RECOMMENDED_JOBS).step(s, 0);
     if (cmd && idle > 0) return { text: `派工 ${idle}`, progress: null, act: { kind: 'staff' }, blocked: '', focus: null };
+    // 扩编/扩岗是人口泵，排在"补任意空岗"前面：空岗永远吃得掉闲人，排在后面扩岗就永远轮不到。
+    // 扩岗加的是班组坑位（先有坑才来人），补岗是把人塞进已有的坑，两件事的次序不能反
+    if (idle >= 1) {
+      for (const org of liveOrgs(s)) {
+        const up = upgradePlan(s, org);
+        if (!up || up.why) continue;
+        return { text: `扩编${up.name}`, progress: null, act: { kind: 'orgUpgrade', org: org.id }, blocked: '', focus: { kind: 'org', id: org.id } };
+      }
+    }
+    if (idle >= 3) {
+      for (const org of liveOrgs(s)) {
+        if (expandBlocked(s, org)) continue;
+        return { text: `扩岗·${org.name}`, progress: null, act: { kind: 'orgExpand', org: org.id }, blocked: '', focus: { kind: 'org', id: org.id } };
+      }
+    }
     if (!cmd && idle > 0 && anySeatCommand(s)) return { text: `补岗 ${idle}`, progress: null, act: { kind: 'staffAny' }, blocked: '', focus: null };
     const house = s.buildOrders.find(o => o.b === 'house' && o.kind === 'shell');
     if (house) return { text: '盖民居', progress: orderProgress(house), eta: orderEtaText(s, house, drift), act: null, blocked: '', focus: orderFocus(house) };
@@ -93,13 +118,13 @@ export const STEWARD_STAGE: Stage = {
     const first = s.buildOrders[0];
     if (first) return { text: `盖${BUILDINGS[first.b].name}·${currentPhase(first)}`, progress: orderProgress(first), eta: orderEtaText(s, first, drift), act: null, blocked: orderWaiting(first) ? '等料' : '', focus: orderFocus(first) };
     if (housingCap(s) - Object.keys(s.people).length < 4) {
-      const side = pickSide(s);
-      return { text: '盖民居', progress: null, act: { kind: 'build', b: 'house', side }, blocked: '', focus: { kind: 'plot', side } };
+      const act = place(s, 'house', '盖民居');
+      if (act) return act;
     }
-    // 仓容紧：先加仓库
+    // 仓容紧：先加仓库；街面放不下就往下走，别给一张落不了地的单
     if ((['basic', 'mat', 'prod'] as const).some(c => catRoom(s, c) < 40)) {
-      const side = pickSide(s);
-      if (!buildBlocked(s, 'shell', 'warehouse')) return { text: '盖仓库', progress: null, act: { kind: 'build', b: 'warehouse', side }, blocked: '', focus: { kind: 'plot', side } };
+      const act = place(s, 'warehouse', '盖仓库');
+      if (act) return act;
     }
     // 常备军：班位没满就编，没武器就配；班位满了还有兵源就再盖一座兵营（每多一座多两个班）
     if (orgsOfTpl(s, 'army').length) {
@@ -108,9 +133,9 @@ export const STEWARD_STAGE: Stage = {
       // 还有人空手就配装；伤兵由配装自己跳过，不耽误健康的人领兵器
       if (v.total > v.armed && v.canEquip) return { text: '配装', progress: null, act: { kind: 'armyEquip' }, blocked: '', focus: { kind: 'building', b: 'barracks', idx: 0 } };
       // 四座兵营九个班够打到复起的高轮；再多就是人浮于事，兵源留给产线
-      if (armyRoom(s) <= 0 && idle >= 8 && s.buildings.barracks.length < 4 && !buildBlocked(s, 'shell', 'barracks')) {
-        const side = pickSide(s);
-        return { text: '盖兵营', progress: null, act: { kind: 'build', b: 'barracks', side }, blocked: '', focus: { kind: 'plot', side } };
+      if (armyRoom(s) <= 0 && idle >= 8 && s.buildings.barracks.length < 4) {
+        const act = place(s, 'barracks', '盖兵营');
+        if (act) return act;
       }
       // 兵歇够了、伤养好了，手里兵器也够对面的人数，就摆一场远征——打不打仍是玩家点"照做"。
       // 带伤时不劝出征：那不是建议，是送死
@@ -144,10 +169,8 @@ export const STEWARD_STAGE: Stage = {
     const nextB: BuildingId[] = ['pharmacy', 'woodshop', 'weavery', 'training_ground', 'office', 'lumber_camp', 'sawmill', 'forge', 'smelter', 'charcoal_kiln'];
     for (const b of nextB) {
       if (s.buildings[b].length) continue;
-      const why = buildBlocked(s, 'shell', b);
-      if (why) continue;
-      const side = pickSide(s);
-      return { text: `盖${BUILDINGS[b].name}`, progress: null, act: { kind: 'build', b, side }, blocked: '', focus: { kind: 'plot', side } };
+      const act = place(s, b, `盖${BUILDINGS[b].name}`);
+      if (act) return act;
     }
     // 设备没装完，坊就是空转：先把在驻组织的软装补齐（兵装线优先），再谈扩产
     const ins = nextInstall(s);
@@ -164,29 +187,12 @@ export const STEWARD_STAGE: Stage = {
     const want = 1 + Math.floor(Object.keys(s.people).length / 50);
     for (const b of ['sawmill', 'forge', 'smelter', 'lumber_camp', 'warehouse'] as BuildingId[]) {
       if (s.buildings[b].length >= want) continue;
-      const why = buildBlocked(s, 'shell', b);
-      if (why) continue;
-      const side = pickSide(s);
-      return { text: `盖${BUILDINGS[b].name}`, progress: null, act: { kind: 'build', b, side }, blocked: '', focus: { kind: 'plot', side } };
-    }
-    // 闲人多了先看能不能扩编：单厂升总坊，岗位与产能一起翻——比再盖一座没有组织的作坊有用
-    if (idle >= 1) {
-      for (const org of liveOrgs(s)) {
-        const up = upgradePlan(s, org);
-        if (!up || up.why) continue;
-        return { text: `扩编${up.name}`, progress: null, act: { kind: 'orgUpgrade', org: org.id }, blocked: '', focus: { kind: 'org', id: org.id } };
-      }
-    }
-    // 扩岗是人口泵：加一层就多出几个岗位，移民才有地方来。留两三个闲人当兵源与筹备，别把城抽干
-    if (idle >= 3) {
-      for (const org of liveOrgs(s)) {
-        if (expandBlocked(s, org)) continue;
-        return { text: `扩岗·${org.name}`, progress: null, act: { kind: 'orgExpand', org: org.id }, blocked: '', focus: { kind: 'org', id: org.id } };
-      }
+      const act = place(s, b, `盖${BUILDINGS[b].name}`);
+      if (act) return act;
     }
     if (housingCap(s) - Object.keys(s.people).length < 4) {
-      const side = pickSide(s);
-      return { text: '盖民居', progress: null, act: { kind: 'build', b: 'house', side }, blocked: '', focus: { kind: 'plot', side } };
+      const act = place(s, 'house', '盖民居');
+      if (act) return act;
     }
     // 委托：手里有货先交，板上没接的单挑一张接——这是长线里最稳的一条实物循环
     const mv = marketView(s);

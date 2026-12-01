@@ -15,7 +15,7 @@ import { orgSlotDef, slotOrder } from '../core/org/base';
 import { milestoneList } from '../core/guide/milestones';
 import { RECOMMENDED_JOBS } from '../core/guide/jobs';
 import { Staffer } from '../core/guide/staffing';
-import { collectCrews, hallSlotStaffed, stallFix, stallInfo, tabUnlocked, type TabId } from '../core/org/queries';
+import { QUIET, collectCrews, hallSlotStaffed, stallFix, stallInfo, tabUnlocked, type TabId } from '../core/org/queries';
 import { orgThroughput } from '../core/org/throughput';
 import { OUT_CAP, outTotal } from '../core/org/outbox';
 import { extendBlocked, haulFactor, nearestWarehouseCells, spanCenter, streetCap, streetOf, streetRoom, streetUsed } from '../core/street';
@@ -96,12 +96,13 @@ export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
   const warnTips = tips(s).filter(t => t.cls === 'warn').length;
   const market = marketView(s);
   const court = courtView(s);
-  // 产线吞吐：开工的采制组织各出一条「进→出」，卡住的排前面——总览页的机器表
+  // 产线吞吐：开工的采制组织各出一条「进→出」，真卡住的排最前，其次歇线的，最后在转的
   const flows = liveOrgs(s).flatMap(o => {
     const tp = orgThroughput(s, o);
     if (!tp.steps.length) return [];
-    return [{ id: o.id, name: o.name, input: flowText(tp.inPerHour), output: flowText(tp.outPerHour), bind: tp.binding?.detail ?? '' }];
-  }).sort((a, b) => Number(!!b.bind) - Number(!!a.bind)).slice(0, 6);
+    const quiet = !tp.binding || tp.binding.bind === 'target' || tp.binding.bind === 'rule';
+    return [{ id: o.id, name: o.name, input: flowText(tp.inPerHour), output: flowText(tp.outPerHour), bind: tp.binding?.detail ?? '', quiet }];
+  }).sort((a, b) => Number(!!b.bind && !b.quiet) - Number(!!a.bind && !a.quiet) || Number(!!b.bind) - Number(!!a.bind)).slice(0, 6);
   // 总览角标：警告类提示 + 委托板上还没接的单 + 案上待决的事
   const deals = market.rows.filter(r => !r.taken).length + court.cards.length;
   const tabs: TabChip[] = TABS.map(t => {
@@ -174,7 +175,9 @@ export function buildingSheet(s: GameState, key: string): BuildingSheet | null {
   const stalls = org ? stallInfo(s, org) : [];
   const fix = org ? stallFix(s, org) : null;
   const missing = new Set(fix?.kind === 'equip' ? fix.interior ?? [] : []);
-  const status: BuildingSheet['status'] = !org ? 'empty' : stalls.length ? 'stalled' : 'ok';
+  // 规则停线/库存达标只是"歇着"，建筑状态仍是 ok；面板便签会写原因，不报红
+  const hard = stalls.some(x => !QUIET.includes(x));
+  const status: BuildingSheet['status'] = !org ? 'empty' : hard ? 'stalled' : 'ok';
   // 建筑是生产槽占用者的汇报：人顶岗时归他，机构入驻时归那支机构
   const hall = orgsOfTpl(s, 'hall')[0];
   const holder = hall ? slotHolder(s, hall, 'prod') : null;

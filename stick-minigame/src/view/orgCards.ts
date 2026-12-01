@@ -16,6 +16,7 @@ import { personById } from '../core/org/people';
 import type { GameState, Org } from '../core/state/types';
 import type { OrgCard, PersonCard, SlotRow } from './contracts';
 import { bill } from './bill';
+import { ruleRows } from './rules';
 
 const card = (s: GameState, pid: number): PersonCard | null => {
   const p = personById(s, pid);
@@ -53,7 +54,13 @@ export const orgCard = (s: GameState, org: Org): OrgCard => {
     homeless: !org.bldg && !!ORGS[org.tpl]?.bldg,
     home: org.bldg ? `${org.bldg.b}#${org.bldg.idx}` : '',
     flow: tp.steps.length
-      ? { input: flowText(tp.inPerHour), output: flowText(tp.outPerHour), bind: tp.binding?.detail ?? '' }
+      ? {
+        input: flowText(tp.inPerHour),
+        output: flowText(tp.outPerHour),
+        bind: tp.binding?.detail ?? '',
+        // target（库存/配额到线）与 rule（规则停线）都是"歇着"，不是故障
+        quiet: !tp.binding || tp.binding.bind === 'target' || tp.binding.bind === 'rule',
+      }
       : null,
     slots: slotOrder(org).flatMap((id): SlotRow[] => {
       const seat = org.slots[id];
@@ -82,6 +89,7 @@ export const orgCard = (s: GameState, org: Org): OrgCard => {
       options: p.choices.map(c => c.name),
       hint: `${p.label}：${p.choices.map(c => `${c.name}（${c.tip}）`).join('；')}。点一下换下一项。`,
     })),
+    rules: ruleRows(org),
     sub: { orgs: roll.orgs, on: roll.on, need: roll.need, stalled: roll.stalled },
     outputs: roll.outputs,
     upgrade: (() => {

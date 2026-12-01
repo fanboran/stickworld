@@ -8,7 +8,7 @@ import { TERRAIN, TERRAIN_IDS, pileKey, type TerrainId } from '../core/catalog/t
 import type { BuildOrder, GameState } from '../core/state/types';
 import { membersOf, mineCap } from '../core/org/base';
 import { outTotal } from '../core/org/outbox';
-import { stallInfo } from '../core/org/queries';
+import { QUIET, stallInfo } from '../core/org/queries';
 import type { TownBuilding, TownSite, TownView } from './contracts';
 import type { Layout, Spot } from './layout';
 import { orderPhase, orderProgress, orderWaiting } from './spots';
@@ -61,9 +61,11 @@ function spotView(s: GameState, sp: Spot, life: TownLife): TownBuilding {
   const inst = s.buildings[sp.b][sp.idx];
   const org = inst?.org ? s.orgs[inst.org] : undefined;
   const stalls = org ? stallInfo(s, org) : [];
+  // 规则停线/库存达标这类"歇着"不是故障：街上不亮红点，只在便签里写一句
+  const hard = stalls.some(x => !QUIET.includes(x));
   const staffed = org ? membersOf(org).length : 0;
   const staffNeed = org ? (ORGS[org.tpl]?.slots ?? []).filter(x => x.pos === 'must').reduce((a, x) => a + (x.n ?? 1), 0) : 0;
-  const status: TownBuilding['status'] = !inst ? 'empty' : stalls.length ? 'stalled' : staffed === 0 ? 'empty' : 'ok';
+  const status: TownBuilding['status'] = !inst ? 'empty' : hard ? 'stalled' : staffed === 0 ? 'empty' : 'ok';
   const note = build ? `正在${build.phase}` : (stalls[0] ?? (staffed === 0 ? '空着——点这里安排' : ''));
   return {
     ...base,

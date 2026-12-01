@@ -9,6 +9,7 @@ import type { BuildingInst, CityCell, GameState, Org, Person } from '../state/ty
 import { EPS } from '../util/math';
 import { personById } from './people';
 import { outFullOfOrg, outOfOrg } from './outbox';
+import { ruleQuota, ruleStopped } from './rules';
 import {
   canPay, catRoom, itemCat, liveOrgs, mineCap, onDuty, orgEquip, orgsOfTpl, resOf,
 } from './base';
@@ -92,14 +93,21 @@ export function stockTargetOf(org: Org): number {
   return Number.isFinite(n) ? n : Infinity;
 }
 
-/** 产物全部压到库存线——这道工序该歇。门口货堆也算在途：不能因为还没运走就接着囤 */
+/** 产物全部压到库存线——这道工序该歇。
+    默认库存目标把门口货堆算在途：不能因为还没运走就接着囤。
+    规则配额只按仓库判：门口压着 9 件、仓里只剩 1 件时，下游其实拿不到料——把在途算进配额
+    会让产线"看起来到线"而停，仓库见底。配额管的是仓里的供货线，在途由运输队自然收走。 */
 export function stepAtTarget(s: GameState, org: Org, st: StepDef): boolean {
   if (!st.outCity) return false;
+  const ids = Object.keys(st.outCity) as ItemId[];
+  // 规则里的按工序配额优先于组织统一目标：一株多产物要分别设线，靠的就是这一层覆盖
+  const quota = ruleQuota(s, org, st.id);
+  if (quota !== undefined) return ids.every(id => resOf(s, id) + EPS >= quota);
   const target = stockTargetOf(org);
   if (!Number.isFinite(target)) return false;
   const out = outOfOrg(s, org);
-  for (const id of Object.keys(st.outCity)) {
-    if (resOf(s, id as ItemId) + (out[id as ItemId] ?? 0) + EPS < target) return false;
+  for (const id of ids) {
+    if (resOf(s, id) + (out[id] ?? 0) + EPS < target) return false;
   }
   return true;
 }
@@ -152,6 +160,8 @@ export function hasInputs(s: GameState, org: Org, st: StepDef): boolean {
 export function stepReady(s: GameState, org: Org, st: StepDef, equip?: Set<string>): boolean {
   const eq = equip ?? orgEquip(s, org);
   if (st.equip && !eq.has(st.equip)) return false;
+  // 规则停线：玩家自己下的令，不是故障；后面对它按"歇着"处理
+  if (ruleStopped(s, org, st.id)) return false;
   if (!hasInputs(s, org, st)) return false;
   if (st.wip && wipOf(s, org, st.wip) >= WIP_CAP - EPS) return false;
   if (st.outCity) {
@@ -173,10 +183,12 @@ export const stepCanRun = (s: GameState, org: Org, st: StepDef): boolean => step
 
 /** 产线歇着，但不是毛病：产出够用了就停，等下游来取 */
 export const RESTING = '库存达标·歇线';
+/** 产线歇着，但不是毛病：玩家给它下了规则停线令 */
+export const RULE_STOP = '规则停线·歇';
 /** 产线歇着，但不是毛病：仓库里有料，不过是队头施工单留着的 */
 export const HELD = '料先让给施工';
 /** 歇着不算毛病的：提示里不报（无工作场所只是升级提示，不是卡死） */
-export const QUIET = [RESTING, HELD, '无工作场所'];
+export const QUIET = [RESTING, RULE_STOP, HELD, '无工作场所'];
 
 /** 这个组织眼下为什么不产出——一句话一条，直接显示在组织卡上。
     无建筑不再是一票否决：组织照样在册/基础运转，建筑只是工作场所/进阶设备。 */
@@ -191,6 +203,9 @@ export function stallInfo(s: GameState, org: Org): string[] {
       out.push('没人上工');
     } else if (on.every(st => !equip.has(st.equip))) {
       out.push('缺设备');
+    } else if (on.every(st => ruleStopped(s, org, st.id))) {
+      // 在转的工序全被规则停了：这是玩家下的令，按歇线报，不亮黄条
+      out.push(RULE_STOP);
     } else if (!on.some(st => stepReady(s, org, st, equip))) {
       // 出成品的工序全都到库存线了：上游半成品堆满只是"这条线歇着"，不是卡住
       const finals = on.filter(st => !!st.outCity);
@@ -233,6 +248,8 @@ export function stallFix(s: GameState, org: Org): StallFix | null {
   const on = steps.filter((st, i) => onDuty(s, org, stepSlotId(org, i)).length > 0 || helperCount(s, org, st.id) > 0);
   if (!on.length) return { kind: 'staff' };
   if (on.every(st => !equip.has(st.equip))) return { kind: 'equip', interior: [...new Set(on.map(st => st.equip))] };
+  // 规则停线是玩家的决定，没有"该点哪儿"可修
+  if (on.every(st => ruleStopped(s, org, st.id))) return null;
   if (!on.some(st => stepReady(s, org, st, equip))) {
     // 库存已到线不算卡住；上游半成品堆满、门口堆满都不算（前者是歇线，后者是等运输）
     const finals = on.filter(st => !!st.outCity);

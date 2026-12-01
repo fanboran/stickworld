@@ -16,7 +16,7 @@ export {
   orgEquip, slotOrder, attrAvg, attrMult,
 } from './org/base';
 export {
-  stallInfo, RESTING, HELD, QUIET, interiorCap, interiorUsed, interiorLayout, cityCells, stockTargetOf, stepAtTarget, hasInputs,
+  stallInfo, RESTING, RULE_STOP, HELD, QUIET, interiorCap, interiorUsed, interiorLayout, cityCells, stockTargetOf, stepAtTarget, hasInputs,
   reservedOf, heldForConstruction, freeOf,
   stepReady, stepCanRun, wipOf, WIP_CAP, tabUnlocked, hasDesigner, hasArmy, collectCrews,
   intelInterval, staffingByTpl, militaryStaffed, ALL_PILES, stallFix, producerOf, rawOrgOf,
@@ -24,6 +24,12 @@ export {
 export type { TabId, Crews, InteriorCell, StallFix } from './org/queries';
 export { orgOutputs, orgRollup } from './org/rollup';
 export type { OrgRollup } from './org/rollup';
+export {
+  ORG_RULE_SLOTS, RULE_BOOST, COND_LEVELS, QUOTA_LEVELS,
+  rulesOf, ruleActive, condHolds, ruleFx, ruleStopped, ruleQuota, condText, actText, ruleText,
+  condOptions, ruleSteps, ruleValid, stepDefOf,
+} from './org/rules';
+export type { RuleFx } from './org/rules';
 export { OUT_CAP, outTotal, outItem, outRoom, outTake, outOfOrg, outTotalOfOrg, outFullOfOrg } from './org/outbox';
 export {
   streetOf, streetUsed, streetReserved, streetCap, streetRoom, pickBuildSide,

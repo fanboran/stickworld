@@ -126,6 +126,11 @@ const mod: DemoModule = {
       sheet: () => handle.shell.sheet,
       focus: (f: Parameters<typeof handle.shell.bridge.focus>[0]) => handle.shell.bridge.focus(f),
       command: (cmd: Parameters<typeof handle.shell.bridge.command>[0]) => handle.shell.bridge.command(cmd),
+      /** 验收工位：直接打开某株组织的规则位（抽屉内容与从组织卡点进去同一条路径） */
+      openRule: (org: number, index: number) => {
+        handle.shell.bridge.openRule(org, index);
+        handle.frame(1 / 30);
+      },
       tap: (id: string) => uiTap(handle, id),
       /** 在屏幕某点按一下（走外壳的触点分家，和手指一样） */
       tapAt: (x: number, y: number) => {

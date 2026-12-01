@@ -9,7 +9,7 @@
 
 import { BUILDINGS, CITY_W, type BuildingId } from '../catalog/buildings';
 import { ORGS, type OrgTplId } from '../catalog/orgs';
-import type { GameState } from '../state/types';
+import type { GameState, OrgRule } from '../state/types';
 import type { Side } from '../api/types';
 import { EPS } from '../util/math';
 import { housingCap, liveOrgs, orgsOfTpl, resOf } from '../org/base';
@@ -26,8 +26,8 @@ import { orgLink } from './links';
 import { currentPhase, foundingEta, orderEtaText, orderFocus, orderProgress, orderWaiting, pickSide, type Drift } from './format';
 import { pickExtendSide } from '../street';
 import { layoutTips } from './layoutTips';
+import { ruleTips } from './ruleTips';
 import { STEWARD_STAGE } from './steward';
-
 export { applyAct } from './actions';
 export { chainOf, orgLink } from './links';
 export type { Link } from './links';
@@ -47,8 +47,8 @@ export type Act =
   | { kind: 'worldAssault'; city: string }
   | { kind: 'orgUpgrade'; org: number }
   | { kind: 'orgExpand'; org: number }
-  | { kind: 'marketTake'; id: number }
-  | { kind: 'marketDeliver'; id: number }
+  | { kind: 'orgRule'; org: number; index: number; rule: OrgRule }
+  | { kind: 'marketTake' | 'marketDeliver'; id: number }
   | { kind: 'staff' }
   | { kind: 'staffAny' };
 
@@ -396,8 +396,8 @@ export function tips(s: GameState): Tip[] {
   if (off.length && firstHouseOrdered(s)) {
     out.push({ id: 'intake', cls: 'warn', text: '收货关', act: { kind: 'intake' }, focus: null });
   }
-  // 布局类提示（仓库快满、街面满了）分在 layoutTips，判据与建造菜单同源
-  out.push(...layoutTips(s));
+  // 布局类提示（仓库快满、街面满了）分在 layoutTips，判据与建造菜单同源；规则类（门口堆货）分在 ruleTips
+  out.push(...layoutTips(s), ...ruleTips(s));
   // "下一步"已经写着等料时，提示行不再逐单重复——一排同样的黄条只会把别的事挤没
   if (step?.blocked !== '等料') {
     for (const o of s.buildOrders) {

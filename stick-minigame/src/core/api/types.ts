@@ -4,7 +4,7 @@
 import type { ItemId } from '../catalog/items';
 import type { BuildingId } from '../catalog/buildings';
 import type { OrgTplId } from '../catalog/orgs';
-import type { OrderKind } from '../state/types';
+import type { OrderKind, RuleAct, RuleWhen } from '../state/types';
 
 export type { Result } from '../util/result';
 export { fail, ok } from '../util/result';
@@ -24,6 +24,8 @@ export type Command =
   | { type: 'org.expand'; org: number }
   | { type: 'org.auto'; org: number; on: boolean }
   | { type: 'org.setting'; org: number; key: string; value: string }
+  /** 搭规则：只改给出的那半（when/act），另一半保持；两半都给 null 即清空这个规则位 */
+  | { type: 'org.rule'; org: number; index: number; when?: RuleWhen | null; act?: RuleAct | null }
   | { type: 'build.queue'; kind: OrderKind; b: BuildingId; item?: string; idx?: number; side?: Side }
   | { type: 'build.cancel'; index: number }
   | { type: 'build.dismantle'; b: BuildingId; idx: number }

@@ -3,6 +3,7 @@
 
 import { armyView, pickBuildSide, worldView, type BuildingId, type GameState } from '../core';
 import { buildCrew, buildMenu, buildStreets, buildingSheet, orgCards, personnelRows, warehouseRows } from '../view/hud';
+import { ruleSheet } from '../view/rules';
 import type { SheetModel } from './ports';
 
 export type BuildMenuSheet = Extract<SheetModel, { kind: 'buildMenu' }>;
@@ -32,5 +33,10 @@ export function refreshSheet(s: GameState, cur: SheetModel | null): SheetModel |
   if (cur.kind === 'personnel') return { kind: 'personnel', rows: personnelRows(s) };
   if (cur.kind === 'army') return { kind: 'army', sheet: armyView(s) };
   if (cur.kind === 'map') return { kind: 'map', world: worldView(s) };
+  if (cur.kind === 'rule') {
+    // 规则一改，摘要与选中态立刻变；kindSel 是玩家正在挑的动作类型，保留
+    const sheet = ruleSheet(s, cur.sheet.org, cur.sheet.index);
+    return sheet ? { ...cur, sheet } : null;
+  }
   return cur;
 }

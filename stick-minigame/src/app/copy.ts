@@ -13,6 +13,7 @@ export const DONE_TEXT: Partial<Record<Command['type'], string>> = {
   'person.pull': '已撤下',
   'train.set': '训练目标已定',
   'org.auto': '托管已切换',
+  'org.rule': '规则已下令',
   'army.muster': '编进常备军了',
   'army.equip': '从仓库配了装',
   'army.release': '兵已复员回城',

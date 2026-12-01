@@ -9,6 +9,7 @@ import {
 } from '../core';
 import type { Platform } from '../platform/types';
 import { buildHud, buildingSheet, orgCards, personnelRows, warehouseRows } from '../view/hud';
+import { ruleSheet } from '../view/rules';
 import { buildTownView } from '../view/townView';
 import { BattleFlow } from './battleFlow';
 import { Game } from './game';
@@ -43,6 +44,9 @@ export interface Bridge {
   buildMenu(): void;
   /** 建造菜单换一翼：左街/右街/矿场侧，街面与运距跟着换 */
   buildSide(side: 'left' | 'right' | 'sat'): void;
+  /** 规则编辑器：打开某株组织的某个规则位；kind 只是面板本地状态（停线/增产/配额），不下指令 */
+  openRule(org: number, index: number): void;
+  ruleKind(kind: 'stop' | 'boost' | 'quota'): void;
   /** 设置二级页的汇总数据（统计与图鉴）：由当前局面直接出数，界面不碰游戏状态 */
   settingsData(): SettingsData;
   /** 删档重开 */
@@ -106,8 +110,11 @@ export class Shell {
       },
       tab: id => this.openTab(id),
       closeSheet: () => {
-        // 战报关了回打之前那一页：军备来的回编制，地图来的回城邦
-        if (this.sheet?.kind !== 'battle') this.sheet = null;
+        // 战报关了回打之前那一页：军备来的回编制，地图来的回城邦；规则编辑器是从组织卡点开的，回组织页
+        if (this.sheet?.kind === 'rule') {
+          this.tab = 'org';
+          this.sheet = { kind: 'org', orgs: orgCards(this.parts.game.s, this.sheet.sheet.org), prefer: this.sheet.sheet.org };
+        } else if (this.sheet?.kind !== 'battle') this.sheet = null;
         else if (this.sheet.from === 'map') this.sheet = { kind: 'map', world: worldView(this.parts.game.s) };
         else this.sheet = { kind: 'army', sheet: armyView(this.parts.game.s) };
       },
@@ -119,12 +126,13 @@ export class Shell {
         if (r.ok) this.parts.platform.vibrate(10);
         return r;
       },
-      buildMenu: () => {
-        this.openBuildMenu();
+      buildMenu: () => this.openBuildMenu(),
+      buildSide: side => this.openBuildMenu(side, this.sheet?.kind === 'buildMenu' ? this.sheet.prefer : undefined),
+      openRule: (org, index) => {
+        const sh = ruleSheet(this.parts.game.s, org, index);
+        if (sh) this.sheet = { kind: 'rule', sheet: sh, kindSel: sh.act?.kind ?? 'stop' };
       },
-      buildSide: side => {
-        this.openBuildMenu(side, this.sheet?.kind === 'buildMenu' ? this.sheet.prefer : undefined);
-      },
+      ruleKind: kind => { if (this.sheet?.kind === 'rule') this.sheet = { ...this.sheet, kindSel: kind }; },
       settingsData: () => buildSettingsData(this.parts.game.s),
       help: () => {
         const r = this.parts.game.help();

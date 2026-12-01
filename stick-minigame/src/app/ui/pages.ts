@@ -4,7 +4,7 @@
    与抽屉共用的小件（槽位行、料单文字）也从这里出口。 */
 
 import type { BuildingId } from '@/core';
-import { ITEMS, ORGS, ORG_TPL_IDS } from '@/core';
+import { ITEMS, ORGS, ORG_TPL_IDS, QUIET } from '@/core';
 import { COLOR } from '@/render/tokens';
 import type { Ui } from '@/ui/core/ui';
 import { Rect } from '@/ui/core/types';
@@ -77,7 +77,8 @@ export function slotRow(ui: Ui, o: OrgCard, s: SlotRow, r: Rect, br: Bridge, ind
 /** 组织卡头：名字、在岗人数、有没有卡住；点了把镜头带到它驻的建筑 */
 export function orgHead(ui: Ui, o: OrgCard, r: Rect, br: Bridge): void {
   const { on, need } = headcount(o);
-  const stalled = o.stalls.length > 0;
+  // 规则停线/库存达标是"歇着"：卡头不报红、不写"卡住"
+  const stalled = o.stalls.some(x => !QUIET.includes(x));
   const under = o.sub.orgs ? ` · 下辖 ${o.sub.orgs}` : '';
   // 有下辖时卡头只报总在岗：子树里大半是增益岗，拿"总坑位"当分母会把父组织永远显示成缺人
   const value = stalled ? '卡住' : on === 0 ? '没人' : o.sub.orgs ? `${on} 人` : `${on}/${need}`;
@@ -113,7 +114,7 @@ export function orgCard(ui: Ui, o: OrgCard, br: Bridge, y: number, w: number, ga
   if (o.flow && (o.flow.input || o.flow.output || o.flow.bind)) {
     const text = o.flow.input || o.flow.output ? `进 ${o.flow.input || '—'} → 出 ${o.flow.output || '—'}` : '';
     if (text) drawText(ui.ctx, text, 14, cy + 17, { size: 12, color: COLOR.textDim, maxWidth: w - (o.flow.bind ? 132 : 28) }, ui.dpr);
-    if (o.flow.bind) drawText(ui.ctx, o.flow.bind, w, cy + 17, { size: 12, color: COLOR.warn, align: 'right', maxWidth: 126 }, ui.dpr);
+    if (o.flow.bind) drawText(ui.ctx, o.flow.bind, w, cy + 17, { size: 12, color: o.flow.quiet ? COLOR.textDim : COLOR.warn, align: 'right', maxWidth: 126 }, ui.dpr);
     cy += 26;
   }
   for (const s of o.slots) {
@@ -191,6 +192,25 @@ export function orgCard(ui: Ui, o: OrgCard, br: Bridge, y: number, w: number, ga
       else ui.toast(a.why || '还不能托管', 'warn');
     }
   }
+  // 规则：条件→动作的管线，组织页上先摆出来；点开才进搭规则的抽屉。
+  // 规则是"机器怎么自己转"，排在运行策略前面——策略是单点开关，规则是编好的连锁反应
+  if (o.rules.length) {
+    ui.label({ x: 14, y: cy, w: w - 14, h: 20 }, '规则 · 条件 → 动作', { size: 12, color: COLOR.textDim, maxLines: 1 });
+    cy += 22;
+    for (const r of o.rules) {
+      const rect: Rect = { x: 0, y: cy, w, h: 44 };
+      const clicked = ui.row(`rule.${o.id}.${r.index}`, rect, {
+        title: `规则 ${r.index + 1}`,
+        sub: r.summary || '点开搭：则 → 当',
+        value: r.done ? '生效' : r.summary ? '待补' : '搭',
+        tone: r.done ? 'success' : r.summary ? 'warn' : 'dim',
+        chevron: true,
+        hint: r.summary ? `改规则：${r.summary}` : '搭一条规则：先选动作（停线／增产／配额落在哪道工序），再按需收紧条件（仓里某样料低于多少）；动作一选即生效',
+      });
+      cy += 44 + 2;
+      if (clicked) br.openRule(o.id, r.index);
+    }
+  }
   // 运行策略：库存目标、运输计划、兵役制度……每点一下换一项，是本作主要的"调参"决策
   for (const p of o.panels) {
     const r: Rect = { x: 0, y: cy, w, h: 42 };
@@ -206,7 +226,8 @@ export function orgCard(ui: Ui, o: OrgCard, br: Bridge, y: number, w: number, ga
     if (clicked) br.command({ type: 'org.setting', org: o.id, key: p.key, value: nextPanelValue(p) });
   }
   for (const text of o.stalls) {
-    ui.label({ x: 14, y: cy, w: w - 14, h: 22 }, text, { size: 13, color: COLOR.warn, maxLines: 1 });
+    // 歇线（库存达标/规则停线/规则配额到线）用灰字；只有真卡住的才用黄字
+    ui.label({ x: 14, y: cy, w: w - 14, h: 22 }, text, { size: 13, color: QUIET.includes(text) ? COLOR.textDim : COLOR.warn, maxLines: 1 });
     cy += 22;
   }
   // 父组织只报结论：下级有几支卡住；具体原因在各支自己的卡上
@@ -272,7 +293,7 @@ export function drawOrgPage(ui: Ui, m: HudModel, orgs: OrgCard[], br: Bridge, ar
   const prev = SELECTED_ORG.get(ui);
   const sel = prev !== undefined && orgs.some(o => o.id === prev)
     ? prev
-    : (orgs.find(o => o.stalls.length) ?? orgs[0])?.id ?? 0;
+    : (orgs.find(o => o.stalls.some(x => !QUIET.includes(x))) ?? orgs[0])?.id ?? 0;
   if (sel) SELECTED_ORG.set(ui, sel);
   const treeH = 24 + rows.length * TREE_ROW + 6;
   const rt = f.row(treeH);

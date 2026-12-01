@@ -1,7 +1,7 @@
 /* 建筑面板的正文——这座是什么、归谁汇报、谁在这儿、卡没卡、能装什么、空着时能成立什么。
    布局只走 vflow 与控件库；料单、槽位行从 pages 共用，面板自己不读核心状态。 */
 
-import type { Act, BuildingId, OrgTplId, Side } from '@/core';
+import { QUIET, type Act, type BuildingId, type OrgTplId, type Side } from '@/core';
 import { COLOR } from '@/render/tokens';
 import type { Ui } from '@/ui/core/ui';
 import type { Rect } from '@/ui/core/types';
@@ -264,7 +264,8 @@ export function buildingBody(ui: Ui, sh: BuildingSheet, br: Bridge, body: Rect, 
     }
     for (const w of o.stalls) {
       const rw = f.row(20);
-      if (paint) ui.label(rw, w, { size: 13, color: COLOR.warn, maxLines: 1 });
+      // 歇线（库存达标/规则停线/配额到线）灰字，真卡住才黄字
+      if (paint) ui.label(rw, w, { size: 13, color: QUIET.includes(w) ? COLOR.textDim : COLOR.warn, maxLines: 1 });
     }
     if (o.slots.some(s => s.on < s.cap && s.cap > 0)) {
       const rf = f.row(46);

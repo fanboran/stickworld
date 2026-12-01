@@ -1,6 +1,7 @@
 /* 组织页的编制图——整摊组织接成树：一行一株，状态点＋在岗数；点节点由页面选中那一株，下面摊开它的卡。
    只读 OrgCard（parent/hostSlot 接线），不碰游戏状态；树形与行高在页面里统一，别处不再画第二套组织图。 */
 
+import { QUIET } from '@/core';
 import type { OrgCard } from '@/view/contracts';
 import { COLOR } from '@/render/tokens';
 import type { Ui } from '@/ui/core/ui';
@@ -50,7 +51,8 @@ function treeState(o: OrgCard): { text: string; tone: string; dot: string } {
     on += s.on;
     cap += s.cap;
   }
-  if (o.stalls.length || o.sub.stalled) return { text: '卡住', tone: COLOR.danger, dot: COLOR.danger };
+  // 规则停线/库存达标是歇着：编制图上不亮红点
+  if (o.stalls.some(x => !QUIET.includes(x)) || o.sub.stalled) return { text: '卡住', tone: COLOR.danger, dot: COLOR.danger };
   if (cap > 0) {
     // 中层组织自己的岗空着、但下辖在转：不是"停摆"，是上面少个人盯着——给黄不给红
     if (on === 0) {

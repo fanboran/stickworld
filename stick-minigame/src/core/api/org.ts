@@ -13,11 +13,12 @@ import {
 import { upgradeOrg } from '../org/groups';
 import { expandOrg } from '../org/expand';
 import { autoBlocked } from '../sim/autonomy';
+import { ORG_RULE_SLOTS } from '../org/rules';
 import type { Command } from './types';
 
 export type OrgCmd = Extract<
   Command,
-  { type: 'slot.putBest' | 'slot.put' | 'slot.pull' | 'person.pull' | 'org.found' | 'org.foundNow' | 'org.cancelTask' | 'org.dissolve' | 'org.upgrade' | 'org.expand' | 'org.auto' | 'org.setting' }
+  { type: 'slot.putBest' | 'slot.put' | 'slot.pull' | 'person.pull' | 'org.found' | 'org.foundNow' | 'org.cancelTask' | 'org.dissolve' | 'org.upgrade' | 'org.expand' | 'org.auto' | 'org.setting' | 'org.rule' }
 >;
 
 const orgOf = (s: GameState, id: number): Org | null => s.orgs[id] ?? null;
@@ -103,6 +104,36 @@ export function orgCmd(s: GameState, c: OrgCmd): Result {
       if (!choice) return fail('没有这个选项');
       if (choice.need && resOf(s, choice.need) < 1) return fail(`库里得先有${ITEMS[choice.need].name}`);
       org.settings[c.key] = c.value;
+      return ok;
+    }
+    case 'org.rule': {
+      const org = orgOf(s, c.org);
+      if (!org) return fail('没有这个组织');
+      const steps = ORGS[org.tpl].steps;
+      if (!steps?.length) return fail('这株组织没有可编排的工序');
+      if (!Number.isInteger(c.index) || c.index < 0 || c.index >= ORG_RULE_SLOTS) return fail('没有这个规则位');
+      // 只改给出的那半：先选条件、再选动作是两个独立动作，中途不逼玩家一次选完
+      const rules = org.rules ?? (org.rules = []);
+      const cur = rules[c.index] ?? { when: null, act: null };
+      if (c.when !== undefined && c.when !== null && c.when !== 'always') {
+        if (!ITEMS[c.when.item]) return fail('没有这种料');
+        if (!Number.isFinite(c.when.below) || c.when.below <= 0) return fail('阈值不对');
+      }
+      if (c.act !== undefined && c.act !== null) {
+        const act = c.act;
+        if (act.kind !== 'stop' && act.kind !== 'boost' && act.kind !== 'quota') return fail('没有这种规则动作');
+        if (!steps.some(st => st.id === act.step)) return fail('这株组织没有这道工序');
+        if (act.kind === 'quota' && (!Number.isFinite(act.n) || act.n <= 0)) return fail('配额不对');
+      }
+      const next = {
+        when: c.when !== undefined ? c.when : cur.when,
+        act: c.act !== undefined ? c.act : cur.act,
+      };
+      // 先选动作时条件缺省"始终"：规则要立刻能生效，条件可以之后再收紧
+      if (next.act !== null && next.when === null) next.when = 'always';
+      rules[c.index] = next.when === null && next.act === null ? null : next;
+      // 尾部的空位收掉，存档里不留一串 null
+      while (rules.length && rules[rules.length - 1] === null) rules.pop();
       return ok;
     }
   }

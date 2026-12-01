@@ -145,9 +145,11 @@ export function drawOverviewPage(ui: Ui, m: HudModel, br: Bridge, area: Rect): v
       title: x.name,
       sub: `进 ${x.input || '—'} → 出 ${x.output || '—'}`,
       value: x.bind || '顺',
-      tone: x.bind ? 'warn' : 'success',
+      tone: x.quiet ? (x.bind ? 'dim' : 'success') : x.bind ? 'warn' : 'success',
       chevron: true,
-      hint: x.bind ? `${x.name} 此刻卡在：${x.bind}。点一下看它的岗位与设备` : `${x.name} 按现在的岗位、设备与属性，每时能进能出这么多。点一下看它的编制`,
+      hint: x.bind
+        ? `${x.name} ${x.quiet ? '此刻歇着' : '此刻卡在'}：${x.bind}。点一下看它的岗位与设备`
+        : `${x.name} 按现在的岗位、设备与属性，每时能进能出这么多。点一下看它的编制`,
     });
     if (clicked) br.focus({ kind: 'org', id: x.id, first: true });
   }

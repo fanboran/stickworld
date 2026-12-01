@@ -3,7 +3,7 @@
 
 import type { BuildingId } from '../core/catalog/buildings';
 import type { BattleResult, BattleSpec } from '../core/battle';
-import type { BuildCard, BuildCrew, BuildSideInfo, BuildingSheet, HudModel, OfflineReport, OrgCard, PersonRow, TownView, WarehouseRow } from '../view/contracts';
+import type { BuildCard, BuildCrew, BuildSideInfo, BuildingSheet, HudModel, OfflineReport, OrgCard, PersonRow, RuleKind, RuleSheet, TownView, WarehouseRow } from '../view/contracts';
 import type { ArmyView } from '../core/sim/army';
 import type { WorldView } from '../core/sim/world';
 import type { ArmyLast } from '../core/state/types';
@@ -69,6 +69,8 @@ export type SheetModel =
       side＝当前选中的一翼（建造菜单顶部可换，含矿场侧），streets＝各翼街面与运距 */
   | { kind: 'buildMenu'; cards: BuildCard[]; crew: BuildCrew; prefer?: BuildingId; side: 'left' | 'right' | 'sat'; streets: Record<'left' | 'right' | 'sat', BuildSideInfo> }
   | { kind: 'org'; orgs: OrgCard[]; prefer?: number }
+  /** 规则编辑器：某株组织的某个规则位。kindSel＝当前选的动作类型（面板本地状态，不下指令） */
+  | { kind: 'rule'; sheet: RuleSheet; kindSel: RuleKind }
   | { kind: 'warehouse'; rows: WarehouseRow[] }
   | { kind: 'personnel'; rows: PersonRow[] }
   | { kind: 'army'; sheet: ArmyView }

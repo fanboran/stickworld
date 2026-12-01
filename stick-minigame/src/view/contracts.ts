@@ -210,6 +210,15 @@ export interface PersonRow {
   idle: boolean;
 }
 
+/** 组织卡上的一个规则位 */
+export interface RuleRow {
+  index: number;
+  /** 一句话（条件→动作）；空位/半截为空串或"先选条件"一类的提示 */
+  summary: string;
+  /** 条件和动作都齐了，规则正在生效 */
+  done: boolean;
+}
+
 export interface OrgCard {
   id: number;
   name: string;
@@ -228,6 +237,8 @@ export interface OrgCard {
   stalls: string[];
   /** 这个组织的运行策略：库存目标、运输计划、兵役制度……点一下换下一项 */
   panels: { key: string; label: string; value: string; options: string[]; hint: string }[];
+  /** 规则位：条件→动作（停线／增产／配额）。切页后点开规则编辑器搭 */
+  rules: RuleRow[];
   /** 下辖组织的汇总（不含自己）——父组织的功能是子槽功能的并集，卡头报整摊 */
   sub: { orgs: number; on: number; need: number; stalled: number };
   /** 这条线产什么（自己＋下辖的工序仓产出与采集地形产出）——组织页上看一眼就知道这条线通向哪 */
@@ -238,12 +249,15 @@ export interface OrgCard {
   expand: { lv: number; max: number; cost: { id: string; name: string; need: number; have: number }[]; why: string } | null;
   /** 托管：自己补必须岗。can=false 时 why 写差什么（主管/编制） */
   auto: { on: boolean; can: boolean; why: string } | null;
-  /** 稳态吞吐（只读快照）：每时进/出的仓料与最要紧卡点；没有采制岗为 null */
-  flow: { input: string; output: string; bind: string } | null;
+  /** 稳态吞吐（只读快照）：每时进/出的仓料与最要紧卡点；没有采制岗为 null。
+      quiet＝卡点只是歇着（库存达标/规则停线/规则配额到线），界面用灰字不用黄字 */
+  flow: { input: string; output: string; bind: string; quiet: boolean } | null;
 }
 
 // 建造与建筑面板的契约已分到 ./contracts/build.ts，从本文件统一再导出，调用方不用改导入。
 export type { FoundOption, InteriorRow, BuildingSheet, BuildSideInfo, BuildCard, BuildCrew } from './contracts/build';
+// 规则编辑器契约同样分文件，统一从这里导出。
+export type { RuleSheet, RuleKind } from './contracts/rules';
 
 export interface HudModel {
   resources: ResChip[];
@@ -273,7 +287,7 @@ export interface HudModel {
   market: import('../core/sim/market').MarketView;
   /** 议事厅：待玩家拍板的事 */
   court: import('../core/sim/court').CourtView;
-  charter: { shift: string; creed: string }; daily: import('../core/sim/daily').DailyView; flows: { id: number; name: string; input: string; output: string; bind: string }[]; // 章程、今日任务与产线吞吐
+  charter: { shift: string; creed: string }; daily: import('../core/sim/daily').DailyView; flows: { id: number; name: string; input: string; output: string; bind: string; quiet: boolean }[]; // 章程、今日任务与产线吞吐（quiet＝只是歇着，不是卡住）
   /** 收货政策：三种基础原料是否从场地回运入库（仓库页开关） */
   intake: { id: ItemId; name: string; on: boolean }[];
 }

@@ -12,11 +12,12 @@ import { EPS } from '../util/math';
 import { attrMult, mineCap, onDuty, orgActive, orgEquip, orgsOfTpl, resOf } from './base';
 import { OUT_CAP, outFullOfOrg, outTotalOfOrg } from './outbox';
 import {
-  ALL_PILES, WIP_CAP, catRoom, freeOf, hasInputs, heldForConstruction, itemCat, stepAtTarget, stepSlotId, wipOf,
+  ALL_PILES, RULE_STOP, WIP_CAP, catRoom, freeOf, hasInputs, heldForConstruction, itemCat, stepAtTarget, stepSlotId, wipOf,
 } from './queries';
+import { RULE_BOOST, ruleFx, ruleQuota, ruleStopped } from './rules';
 
-/** 卡点分类：缺人／缺设备／缺料／库存目标／库容；none＝在转 */
-export type BindKind = 'staff' | 'equip' | 'input' | 'target' | 'store' | 'none';
+/** 卡点分类：缺人／缺设备／缺料／库存目标／库容／规则停线；none＝在转 */
+export type BindKind = 'staff' | 'equip' | 'input' | 'target' | 'store' | 'rule' | 'none';
 
 /** 一条物料流：仓料或厂内半成品，按当前产能折算的每时量 */
 export interface FlowLine {
@@ -179,11 +180,18 @@ function craftRows(s: GameState, org: Org): StepFlow[] {
   }
   const everyone: Person[] = cells.flatMap(c => c.workers);
   const pool = s.knobs.craft * attrMult(everyone, 'cft') * everyone.length * paceMult(s);
+  const fx = ruleFx(s, org);
   for (const c of cells) {
     const { st } = c;
     if (!c.workers.length) {
       c.bind = 'staff';
       c.detail = '缺人：这一岗没人上工';
+      continue;
+    }
+    // 规则停线优先报：这是玩家自己下的令，再报缺设备/缺料只是噪音
+    if (ruleStopped(s, org, st.id)) {
+      c.bind = 'rule';
+      c.detail = RULE_STOP;
       continue;
     }
     if (st.equip && !equip.has(st.equip)) {
@@ -193,7 +201,8 @@ function craftRows(s: GameState, org: Org): StepFlow[] {
     }
     if (stepAtTarget(s, org, st)) {
       c.bind = 'target';
-      c.detail = `库存目标已到：${outNames(st)}`;
+      const quota = ruleQuota(s, org, st.id);
+      c.detail = quota !== undefined ? `规则配额已到：${outNames(st)} ${quota}` : `库存目标已到：${outNames(st)}`;
       continue;
     }
     if (!hasInputs(s, org, st)) {
@@ -223,7 +232,7 @@ function craftRows(s: GameState, org: Org): StepFlow[] {
         }
       }
     }
-    c.weight = c.workers.length * stepWeight(org, st);
+    c.weight = c.workers.length * stepWeight(org, st) * (fx.boost.has(st.id) ? RULE_BOOST : 1);
   }
   const wSum = cells.reduce((a, c) => a + c.weight, 0);
   return cells.map((c): StepFlow => {
@@ -335,11 +344,11 @@ export function orgThroughput(s: GameState, org: Org): OrgThroughput {
     for (const l of r.inputs) if (!l.wip) addBill(inPerHour, l.id as ItemId, l.perHour);
     for (const l of r.outputs) if (!l.wip) addBill(outPerHour, l.id as ItemId, l.perHour);
   }
-  const blocked = rows.filter(r => r.bind !== 'none' && r.bind !== 'target');
+  const blocked = rows.filter(r => r.bind !== 'none' && r.bind !== 'target' && r.bind !== 'rule');
   // 门面先说"正在干的人被什么卡住"；没人上工的岗只是空位，排在有人的卡点之后
   const staffed = rows.filter(r => r.staff > 0);
-  const hard = staffed.filter(r => r.bind !== 'none' && r.bind !== 'target');
-  const target = staffed.find(r => r.bind === 'target');
+  const hard = staffed.filter(r => r.bind !== 'none' && r.bind !== 'target' && r.bind !== 'rule');
+  const target = staffed.find(r => r.bind === 'target' || r.bind === 'rule');
   const vacant = rows.find(r => r.bind === 'staff');
   const pick = hard[0] ?? target ?? (staffed.length ? undefined : vacant);
   const binding: OrgBinding | null = pick

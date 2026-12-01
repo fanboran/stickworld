@@ -5,10 +5,14 @@ import { BUILDING_IDS } from '../catalog/buildings';
 import { ITEM_IDS, type ItemId } from '../catalog/items';
 import { ORGS, ORG_TPL_IDS } from '../catalog/orgs';
 import { orgPanelsOf } from '../catalog/panels';
-import { ATTR_KEYS, DAILY_KINDS, DEFAULT_KNOBS, type DailyBase, type DailyKind, type GameState, type Knobs } from './types';
+import {
+  ATTR_KEYS, DAILY_KINDS, DEFAULT_KNOBS, type DailyBase, type DailyKind, type GameState, type Knobs,
+  type OrgRule, type RuleAct, type RuleWhen,
+} from './types';
 import { reindexPeople } from '../org/people';
 import { ensureWorld } from '../sim/world';
 import { STREET_BASE, STREET_MAX_LV, streetUsed } from '../street';
+import { ORG_RULE_SLOTS } from '../org/rules';
 
 export const SAVE_VERSION = 1;
 
@@ -200,6 +204,34 @@ export function alignToCatalog(s: GameState): void {
     if (typeof org.trainProg !== 'number') org.trainProg = 0;
     if (typeof org.capLv !== 'number' || !Number.isFinite(org.capLv) || org.capLv < 0) org.capLv = 0;
     if (typeof org.auto !== 'boolean') org.auto = false;
+    // 规则：只留能指回当前目录的；半截规则（只选了条件或只选了动作）保留，等玩家补完。
+    // 悬空的半截（料/工序已不在目录里）各自清掉，别让旧档把模拟带进无效动作。
+    const rawRules = Array.isArray(org.rules) ? (org.rules as unknown[]) : [];
+    org.rules = rawRules.slice(0, ORG_RULE_SLOTS).map(r => {
+      if (!isObj(r)) return null;
+      const w = r.when;
+      const a = r.act;
+      let when: RuleWhen | null = null;
+      if (w === 'always') when = 'always';
+      else if (isObj(w) && ITEM_IDS.includes(w.item as ItemId)
+        && typeof w.below === 'number' && Number.isFinite(w.below) && w.below > 0) {
+        when = { item: w.item as ItemId, below: w.below };
+      }
+      let act: RuleAct | null = null;
+      if (isObj(a) && (a.kind === 'stop' || a.kind === 'boost' || a.kind === 'quota')
+        && typeof a.step === 'string' && def.steps?.some(st => st.id === a.step)) {
+        if (a.kind === 'quota') {
+          if (typeof a.n === 'number' && Number.isFinite(a.n) && a.n > 0) act = { kind: 'quota', step: a.step, n: a.n };
+        } else {
+          act = { kind: a.kind, step: a.step };
+        }
+      }
+      if (when === null && act === null) return null;
+      // 有动作没条件的档同样按"始终"读（旧档/手改档都收口到同一条语义）
+      if (act !== null && when === null) when = 'always';
+      return { when, act } satisfies OrgRule;
+    });
+    while (org.rules.length && org.rules[org.rules.length - 1] === null) org.rules.pop();
   }
   s.orgOrder = s.orgOrder.filter(id => s.orgs[id] !== undefined);
   for (const id of Object.keys(s.orgs).map(Number)) {
@@ -288,6 +320,16 @@ export function sanityCheck(s: GameState): string[] {
       const inst = s.buildings[org.bldg.b]?.[org.bldg.idx];
       if (!inst) bad.push(`org ${org.id} → missing building ${org.bldg.b}[${org.bldg.idx}]`);
       else if (inst.org !== org.id) bad.push(`building ${org.bldg.b}[${org.bldg.idx}].org=${inst.org} but claimed by ${org.id}`);
+    }
+    for (const r of org.rules ?? []) {
+      if (!r) continue;
+      if (r.when !== null && r.when !== 'always' && !ITEM_IDS.includes(r.when.item)) {
+        bad.push(`org ${org.id} rule → unknown item ${r.when.item}`);
+      }
+      if (r.act !== null) {
+        if (!ORGS[org.tpl]?.steps?.some(st => st.id === r.act!.step)) bad.push(`org ${org.id} rule → unknown step ${r.act.step}`);
+        if (r.act.kind === 'quota' && !(r.act.n > 0)) bad.push(`org ${org.id} rule quota=${r.act.n}`);
+      }
     }
   }
   for (const [id, n] of Object.entries(s.res)) {

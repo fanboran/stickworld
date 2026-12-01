@@ -16,8 +16,9 @@ import type { ArmyView } from '@/core/sim/army';
 import type { ArmyLast } from '@/core/state/types';
 import type { SheetModel } from '../ports';
 import type { Bridge } from '../shell';
-import { BUILDING_ICON, itemIcon } from './icons';
+import { BUILDING_ICON, itemIcon, orgIcon } from './icons';
 import { buildingBody } from './buildingSheet';
+import { ruleBody } from './ruleSheet';
 import { section } from './sheetParts';
 
 interface ShellOpts {
@@ -42,8 +43,10 @@ export function shell(ui: Ui, o: ShellOpts, title: string, icon: string | undefi
   const body = ui.beginSheet(id, { open: o.open, height, title, icon, onRequestClose: o.close, onClosed: o.closed });
   if (!body) return;
   ui.beginScroll(id, body);
-  content(body, true);
-  ui.endScroll(height);
+  // 报实际画出来的内容高：低于抽屉高时不出滚动条，高于时抽屉里才滚得动。
+  // 以前这里报的是 height（已被 cap 夹过），contentH==viewH，抽屉永远滚不了，底部内容被裁掉
+  const contentH = content(body, true);
+  ui.endScroll(contentH);
   ui.endSheet();
 }
 
@@ -315,4 +318,5 @@ export function drawSheet(ui: Ui, sheet: SheetModel, o: ShellOpts, br: Bridge): 
   } else if (sheet.kind === 'placeholder') shell(ui, o, sheet.title, '旗帜', (body, paint) => placeholder(ui, sheet, br, body, paint));
   else if (sheet.kind === 'army') shell(ui, o, '军备', '战鼓', (body, paint) => armyBody(ui, sheet.sheet, br, body, paint));
   else if (sheet.kind === 'battle') shell(ui, o, '战报', '旗帜', (body, paint) => battleBody(ui, sheet.report, br, body, paint));
+  else if (sheet.kind === 'rule') shell(ui, o, sheet.sheet.title, orgIcon(sheet.sheet.tpl), (body, paint) => ruleBody(ui, sheet, br, body, paint));
 }

@@ -27,6 +27,7 @@ const COLUMNS := 8
 var _out_dir := "res://temp/anim_review/procedural"
 var _viewport: SubViewport
 var _rig: Node2D
+var _player: AnimationPlayer
 var _caption: Label
 var _high_ground: ColorRect
 var _rest_rot: Dictionary = {}
@@ -36,6 +37,9 @@ var _failures: Array[String] = []
 var _solver = null
 var _scene_ground := GROUND_Y
 var _traveled := 0.0
+## 主地图马路牙子：hd2d_world.PLAT_H(0.65 格) × 24px/格 × cos(TILT_DEG=26°)
+var kerb_lift_px: float = 0.65 * 24.0 * cos(deg_to_rad(26.0))
+var _kerb_screen_x := 200.0
 var _ground_prev := 0.0
 var _max_slip := 0.0
 var _max_settle_shift := 0.0
@@ -57,6 +61,23 @@ func _ready() -> void:
 
 func _ground_at(_x: float) -> float:
 	return _scene_ground
+
+
+## 真实主地图路缘的屏幕等价采样：石坎随地面后退，角色固定机位踩过去。
+## 返回 {height, normal}，与 hd2d_ground.get_ground_sample 同一口径。
+func _kerb_ground(x: float) -> Dictionary:
+	var blend := 8.0
+	var t := clampf((_kerb_screen_x + blend * 0.5 - x) / blend, 0.0, 1.0)
+	var eased := t * t * (3.0 - 2.0 * t)
+	var slope := 0.0
+	if t > 0.0 and t < 1.0:
+		slope = kerb_lift_px * 6.0 * t * (1.0 - t) / blend
+	return {
+		"height": GROUND_Y - kerb_lift_px * eased,
+		"normal": Vector2(-slope, -1.0).normalized() if slope > 0.0 else Vector2(0.0, -1.0),
+		"kerb": t > 0.0 and t < 1.0,
+		"t": t,
+	}
 
 
 func _build_stage() -> void:
@@ -97,13 +118,19 @@ func _build_stage() -> void:
 	_rig.call("set_anim_update_hz", 0.0)
 	var tree := _rig.get_node("AnimationTree") as AnimationTree
 	tree.active = false
+	_player = _rig.get_node("AnimationPlayer") as AnimationPlayer
+	_player.speed_scale = 0.0
 	var weapon_scene: PackedScene = load(RigAPI.WEAPON_SWORD_PATH) as PackedScene
 	RigAPI.WEAPON_SCRIPT.mount_to_bone(weapon_scene,
 			_rig.get_node_or_null(HAND_BONE) as Node2D, "Weapon")
 	for id in _rig.call("get_bone_ids"):
 		var bone := _rig.call("get_bone_by_id", id) as Bone2D
 		if bone != null:
-			_rest_rot[id] = bone.rotation
+			# 骨架 rest 旋转恒为 0（stickman_skeleton.build_from_scratch 只写
+			# Transform2D(0.0, position)）。这里绝不能记 bone.rotation：
+			# AnimationTree 在进树首帧已应用过一版姿势，把它当 rest 会让整具
+			# 骨架带着残留倾斜，角色看起来像「图标被旋转了 20 度」。
+			_rest_rot[id] = 0.0
 			_rest_pos[id] = bone.position
 	_caption = Label.new()
 	_caption.position = Vector2(7, 296)
@@ -117,14 +144,17 @@ func _run() -> void:
 	await _capture("run_flat", 320.0, false, false)
 	await _capture("step_up", 160.0, true, false)
 	await _capture("stop", 160.0, false, true)
+	await _capture("kerb_curb", 160.0, false, false, true)
 
 
-func _capture(scene_id: String, speed: float, with_step: bool, with_stop: bool) -> void:
+func _capture(scene_id: String, speed: float, with_step: bool,
+		with_stop: bool, with_kerb: bool = false) -> void:
 	_solver = SolverScript.new()
 	_solver.pelvis_height = GROUND_Y - RIG_ORIGIN.y
-	_solver.set_ground_sampler(Callable(self, "_ground_at"))
+	_solver.set_ground_sampler(Callable(self, "_kerb_ground" if with_kerb else "_ground_at"))
 	_scene_ground = GROUND_Y
 	_traveled = 0.0
+	_kerb_screen_x = 200.0
 	_ground_prev = GROUND_Y
 	_max_slip = 0.0
 	_max_settle_shift = 0.0
@@ -146,7 +176,15 @@ func _capture(scene_id: String, speed: float, with_step: bool, with_stop: bool) 
 		if with_step and _traveled >= 40.0:
 			_scene_ground = GROUND_Y - 24.0
 			_high_ground.visible = true
-		var buf = _solver.step(dt, RIG_ORIGIN.x, _scene_ground, locomotion,
+		var gy := _scene_ground
+		if with_kerb:
+			# 石坎随已行进距离向画面后方移动；角色脚下高度按真实 PLAT_H 采样
+			_kerb_screen_x -= travel
+			_high_ground.visible = true
+			_high_ground.position = Vector2(0, GROUND_Y - kerb_lift_px)
+			_high_ground.size = Vector2(clampf(_kerb_screen_x, 0.0, float(CELL.x)), kerb_lift_px)
+			gy = SolverScript._as_height(_kerb_ground(RIG_ORIGIN.x))
+		var buf = _solver.step(dt, RIG_ORIGIN.x, gy, locomotion,
 				"walk", [], travel)
 		_measure_slip(buf, locomotion)
 		_apply_pose(buf)
@@ -195,18 +233,26 @@ func _measure_slip(buf, locomotion: bool) -> void:
 
 
 func _apply_pose(buf) -> void:
-	# 唯一的骨骼写入者：先把全部骨骼复位，再只写 PoseBuffer 给出的通道。
+	# 分层姿态求值：K 帧 idle 提供躯干/头/手臂的母姿势（骨架 rest 本身带
+	# ~16° 前倾，全归零会让人像图标被旋转），程序化层只接管下肢 IK 与
+	# 加性摆动。上肢/躯干是「母姿势 + 加性」，下肢是「IK 绝对解」。
+	_player.play("idle")
+	_player.seek(0.0, true)
+	var base: Dictionary = {}
 	for id in _rest_rot:
-		var bone := _rig.call("get_bone_by_id", id) as Bone2D
-		bone.rotation = _rest_rot[id]
-		bone.position = _rest_pos[id]
+		var b := _rig.call("get_bone_by_id", id) as Bone2D
+		base[id] = b.rotation
 	for bone_name in buf.bone_rotations:
 		var id: int = int(Skeleton.BONE_NAME_TO_ID.get(bone_name, -1))
 		if id < 0 or not _rest_rot.has(id):
 			_failures.append("未知骨通道: " + str(bone_name))
 			continue
 		var bone := _rig.call("get_bone_by_id", id) as Bone2D
-		bone.rotation = float(_rest_rot[id]) + float(buf.bone_rotations[bone_name])
+		var is_leg: bool = String(bone_name).begins_with("thigh") \
+				or String(bone_name).begins_with("shin") \
+				or String(bone_name).begins_with("foot")
+		var delta: float = float(buf.bone_rotations[bone_name])
+		bone.rotation = delta if is_leg else float(base.get(id, 0.0)) + delta
 	_rig.position = RIG_ORIGIN + Vector2(0.0, buf.pelvis_position.y - RIG_ORIGIN.y)
 
 

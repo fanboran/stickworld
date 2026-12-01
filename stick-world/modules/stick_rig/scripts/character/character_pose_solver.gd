@@ -91,11 +91,32 @@ func set_ground_sampler(fn: Callable) -> void:
 	_ground_fn = fn
 
 
+## 采样器可返回 float（只有高度）或 {height, normal}（带坡面法线）。
+## HD-2D 主地图的马路牙子采样器返回后者，脚掌据此贴平踏面。
+static func _as_height(v: Variant) -> float:
+	if v is Dictionary:
+		return float((v as Dictionary).get("height", 0.0))
+	return float(v)
+
+
 func _sample_ground(x: float) -> float:
 	if _ground_fn.is_valid():
-		var v: Variant = _ground_fn.call(x)
-		return float(v)
+		return _as_height(_ground_fn.call(x))
 	return _default_ground
+
+
+## 脚掌面应有的全局角：地面法线旋转 90°。2D y 向下，水平地面法线 (0,-1)
+## → 0 rad，即脚掌严格水平贴在地面线上；坡面/台阶则跟着踏面倾斜。
+func _sample_ground_angle(x: float) -> float:
+	if not _ground_fn.is_valid():
+		return 0.0
+	var v: Variant = _ground_fn.call(x)
+	if not v is Dictionary:
+		return 0.0
+	var n: Vector2 = (v as Dictionary).get("normal", Vector2.UP)
+	if n.length() < 0.001:
+		return 0.0
+	return wrapf(n.angle() + PI * 0.5, -PI, PI)
 
 
 func reset(world_x: float, ground_y: float) -> void:
@@ -251,7 +272,11 @@ func step(dt: float, world_x: float, ground_y: float, locomotion: bool,
 				0.0, 0.0, target_min_distance, target_max_distance)
 		var rot1 := wrapf(float(ik["rot1"]), -PI, PI)
 		var rot2 := wrapf(float(ik["rot2"]), -PI, PI)
-		var rot3 := wrapf(-(rot1 + rot2), -PI, PI)
+		# 足底运动学约束：支撑期脚掌面严格贴平地面（平地 = 水平），
+		# 摆动期略背屈避免脚尖拖地。这是显式约束，不再靠 -(rot1+rot2) 反推。
+		var foot_face: float = _sample_ground_angle(ankle.x) if planted \
+				else _sample_ground_angle(float(foot["swing_to"].x)) * 0.5 + 0.06
+		var rot3 := wrapf(foot_face - (rot1 + rot2), -PI, PI)
 		buf.bone_rotations[foot["thigh"]] = rot1 - _landing * 0.05
 		buf.bone_rotations[foot["shin"]] = rot2 + _landing * 0.09
 		buf.bone_rotations[foot["foot"]] = rot3

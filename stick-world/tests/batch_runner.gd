@@ -39,6 +39,7 @@ const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_stickman_anims.gd",
 	"res://tests/unit/test_character_render_boundary.gd",
 	"res://tests/unit/test_character_pose_kernel.gd",
+	"res://tests/unit/test_hd2d_kerb_ground.gd",
 	"res://tests/unit/test_joint_atlas_mip.gd",
 	"res://tests/unit/test_row_bucket_slots.gd",
 	"res://tests/unit/test_squad_dest.gd",

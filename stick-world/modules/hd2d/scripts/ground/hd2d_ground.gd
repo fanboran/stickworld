@@ -16,6 +16,9 @@ var w: Node3D = null   # 门面回引（_ready 注入；禁循环 preload 故不
 
 ## 倒角长条石截面顶缘削角（格）：棱线吃光用
 const KERB_CHAMFER := 0.08
+## 路缘踏面过渡带（格）：石坎顶面不是数学阶跃。角色一只脚掌约 0.3 格宽，
+## 跨缘时脚底标高在这段内平滑抬升，避免 z<front 一瞬间整个人跳 PLAT_H。
+const KERB_BLEND := 0.34
 
 ## 地面条带账本（小地图地表色数据源）：_add_ground_plane_at 每次铺地追加
 ## [cx 格, width 格, 纹理名, 染色]。按铺设顺序记录 = 叠色顺序（后铺者压前），
@@ -23,13 +26,39 @@ const KERB_CHAMFER := 0.08
 var _ground_strips: Array = []
 
 
-## 地面世界抬升（格）：台面/台后城内地面比街面高 PLAT_H——角色走到 z<路肩
-## 前缘（BAND_SIDEWALK.y）且在墙线以内时脚底抬到台面标高（创始人 2026-09-15：
-## 玩家移动到台面时该抬升）。战场/资源图无台面语义恒 0；墙外野地维持 y=0。
+## 地面采样（角色 / 2D 画布 / 程序化姿态求值器共用的唯一口径）。
+##
+## 旧实现是 `z < front ? PLAT_H : 0` 的阶跃：角色跨路缘的那一帧整个人瞬移
+## 0.65 格（≈17px），既穿石坎又会造成可见跳变。现在在路缘前后 KERB_BLEND
+## 内用 smoothstep 连续抬升，并给出踏面法线供脚掌贴平。
+##
+## 返回 {height: float(格), normal: Vector2, kerb: bool, t: float}；
+## 2D 约定 y 向下，水平地面法线 = (0,-1)。
+func get_ground_sample(x: float, z: float) -> Dictionary:
+	var flat := {"height": 0.0, "normal": Vector2(0.0, -1.0), "kerb": false, "t": 0.0}
+	if w == null or w.battlefield or w.resource_field:
+		return flat
+	var front: float = w.BAND_SIDEWALK.y
+	if absf(x) > w._wall_x():
+		return flat
+	var t := clampf((front + KERB_BLEND * 0.5 - z) / KERB_BLEND, 0.0, 1.0)
+	var eased := t * t * (3.0 - 2.0 * t)
+	var slope := 0.0
+	if t > 0.0 and t < 1.0:
+		slope = w.PLAT_H * 6.0 * t * (1.0 - t) / KERB_BLEND
+	var n := Vector2(-slope, -1.0).normalized() if slope > 0.0 else Vector2(0.0, -1.0)
+	return {
+		"height": w.PLAT_H * eased,
+		"normal": n,
+		"kerb": t > 0.0 and t < 1.0,
+		"t": t,
+	}
+
+
+## 地面世界抬升（格）：台面/台后城内地面比街面高 PLAT_H。保留旧签名，
+## 实现改为消费 get_ground_sample，避免两处口径再次分叉。
 func get_ground_lift_world(x: float, z: float) -> float:
-	if w.battlefield or w.resource_field:
-		return 0.0
-	return w.PLAT_H if (z < w.BAND_SIDEWALK.y and absf(x) <= w._wall_x()) else 0.0
+	return float(get_ground_sample(x, z)["height"])
 
 
 ## 2D 画布域抬升（px，zoom=1 基准）：世界抬升 × 24 × cosθ——与角色 billboard

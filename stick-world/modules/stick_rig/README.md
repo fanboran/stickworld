@@ -99,6 +99,8 @@ bash tools/dev/shot.sh res://tests/dev/char_procedural_review.tscn -- \
 ## 相关文档
 
 - 角色动作架构：`docs/技术/架构/场景与战斗/角色动作架构.md`
+- 重做立项（千单位性能预算、旧链退役）：`docs/技术/架构/场景与战斗/角色系统重做立项.md`
+- K 帧母姿势：`tools/animation/key_pose_specs.json` → `generate_key_poses.gd` → `key_pose_table.json`
 - 分层与依赖：`docs/技术/架构/数据与契约/模块依赖关系.md`
 - 模块 API 契约：`docs/技术/架构/数据与契约/模块API契约.md`
 - HD-2D 观感：`docs/技术/架构/场景与战斗/HD2D角色渲染与抗锯齿.md`

@@ -28,15 +28,15 @@ const GROUND_DEFS := ["barn", "cottage"]
 ## 旗帜=行政楼前（贴楼）、长椅=井旁对置（village 起）、喷泉=镇起广场位、
 ## 路标/里程碑=街口、灯=沿街照明、杂物堆=仓储/生产带楼脚件。
 ## 落位制：**先占地块插槽、再 AABB 兜底**（插槽与类别表见 city_gen_slots /
-## city_gen_props）——道具挂在门口两侧 / 墙钩 / 楼脚 / 院角 / 路缘 / 市集面等
-## 槽上；槽被占或放不下就跳过，不强行摆满（灯柱尤其）。
+## city_gen_props）——道具挂在门口两侧 / 墙钩 / 楼脚 / 楼前路缘 / 市集面等
+## 槽上；槽被占或放不下就跳过，不强行摆满（灯柱尤其）。不往楼间填空。
 const FURNITURE_LAMP_EVERY := StreetProps.FURNITURE_LAMP_EVERY
 const FURNITURE_LAMPS := StreetProps.FURNITURE_LAMPS
 ## 街具纵深（格）：台面带功能件 1.55 贴楼脚；路面带两档（远缘 / 近缘）
 const FURNITURE_Z_PLAT := StreetSlots.Z_PLAT
 const FURNITURE_Z_ROAD_FAR := StreetSlots.Z_ROAD_FAR
 const FURNITURE_Z_ROAD_NEAR := StreetSlots.Z_ROAD_NEAR
-## 楼脚杂物（仓储 / 生产两带每栋楼脚一件）：名单与档位街「杂物占格」段同源
+## 楼脚杂物（仓储 / 生产两带每栋楼脚一件）：名单与 props 域同源
 const PLAT_CLUTTER := StreetProps.PLAT_CLUTTER
 ## 落地面卡（GROUND_DEFS：谷仓 / 村舍）的楼位 z：它们摆在 z=2.4 路面带（比台面带更靠前）；
 ## 台面楼的最终 z 在 _apply_plots 里按地块退线重写（本常量只作路面/台面分带判据）。
@@ -54,34 +54,24 @@ static func building_z(card: String, x: float) -> float:
 
 ## 步骤 6：街具/道具落位（props 数组，layout_data 契约的 props 字段）。
 ## 落位算法在 city_gen_props：先占插槽（city_gen_slots 按地块给出），再 AABB 兜底。
+## **不用道具填空档**：前排楼首尾相接；道具只服务门脸 / 市集 / 街具的功能位。
 ## clutter_at：楼脚杂物清单（元素 {x, w, zone, iid, z, ground}），由主街清单生成整理
-## （city_gen_live._step_props）；档位街不传（它的杂物走「杂物占格」段）。
+## （city_gen_live._step_props）；档位街不传（楼脚杂物也只走插槽，不再有序列占格件）。
 static func _step_street_props(tier: String, pools: Dictionary, prop_fp: Dictionary,
 		prop_set: Dictionary, placements: Array, _zone_anchor: Dictionary,
 		_width_cells: int, rng: RandomNumberGenerator, clutter_at: Array = []) -> Array:
 	var buildings := _front_buildings(placements)
-	# 序列杂物占格段先入账（台面带；z 与第 7 步出卡公式同源）：插槽件 AABB 避让它们
-	var obstacles: Array = []
-	for p: Dictionary in placements:
-		if not bool(p.get("clutter", false)):
-			continue
-		var fp0: Array = prop_fp.get(str(p["def"]), [2.0, 1.5])
-		var cz0: float = clampf(0.42 + float(fp0[1]) * 0.45, 0.42, 1.75)
-		obstacles.append({"aabb": StreetSlots.aabb(float(p["x"]), cz0,
-			Vector2(float(p["w"]) * 0.5, maxf(float(fp0[1]), 1.5) * 0.5))})
 	return StreetProps.place(tier, pools, prop_fp, prop_set, buildings, rng, clutter_at,
-		obstacles, {"clutter": PLAT_CLUTTER, "lamps": FURNITURE_LAMPS,
+		{"clutter": PLAT_CLUTTER, "lamps": FURNITURE_LAMPS,
 			"lamp_every": FURNITURE_LAMP_EVERY})
 
 
-## 排布条目 → 归一化楼条目（插槽域入口）：跳过杂物 / 空档槽；地块参数按
-## StreetPlot 与排布同一把钥匙（卡名 + 座号 + 街侧）取，与 _apply_plots 写回一致。
+## 排布条目 → 归一化楼条目（插槽域入口）。地块参数按 StreetPlot 与排布同一把钥匙
+## （卡名 + 座号 + 街侧）取，与 _apply_plots 写回一致。
 ## gate 只贡献门格走廊与街口槽；ground（barn/cottage）留路面带、不设路缘开口。
 static func _front_buildings(placements: Array) -> Array:
 	var out: Array = []
 	for p: Dictionary in placements:
-		if bool(p.get("clutter", false)) or bool(p.get("gap", false)):
-			continue
 		var card := str(p["def"])
 		var base := card.rsplit("_w", true, 1)[0]
 		var rank := int(p.get("plot_rank", -1))
@@ -114,24 +104,14 @@ static func _front_buildings(placements: Array) -> Array:
 
 
 ## 步骤 7：组装（row0=前排，row1/2=背景两层）+ 产物级重叠修复。
-## props 传入即接管：杂物占格件在此并入 props（与建筑同 Z 台面带出卡）。
-static func _step_assemble(tier: String, seed_v: int, prop_fp: Dictionary,
+## props 传入即接管（与排布同批产出的街具直接并入产物）；plaza = 排布域给的中心广场
+## 范围（不参与 x，只写进产物给地面域铺广场、给地块加大 setback）。
+static func _step_assemble(tier: String, seed_v: int, _prop_fp: Dictionary,
 		placements: Array, bg_rows: Dictionary, props: Array,
-		width_cells: int) -> Dictionary:
+		width_cells: int, plaza: Dictionary = {}) -> Dictionary:
 	var buildings: Array = []
 	for p: Dictionary in placements:
 		var d: String = str(p["def"])
-		if bool(p.get("gap", false)):
-			continue   # 一格空位：只占格不出卡
-		# 建筑间杂物：与建筑同 Z 带（台面带内，z 按卡自身 footprint 纵深推导——
-		# 浅卡贴楼脚、深卡略靠前），占格坐标随排布来；occ_cells=占格宽，
-		# 渲染端据此把杂物并进 F3 建筑辅助线（双黄线，与建筑同口径）
-		if bool(p.get("clutter", false)):
-			var fp: Array = prop_fp.get(d, [2.0, 1.5])
-			var cz: float = clampf(0.42 + float(fp[1]) * 0.45, 0.42, 1.75)
-			props.append({"card": d, "x": snappedf(float(p["x"]), 0.1),
-				"z": snappedf(cz, 0.01), "plat": true, "occ_cells": float(p["w"])})
-			continue
 		var base: String = d.rsplit("_w", true, 1)[0]
 		var z: float = building_z(d, float(p["x"]))
 		# 壳体卡的功能由开口决定（door_win→cottage/house、door_forge→smithy1~4、
@@ -139,10 +119,14 @@ static func _step_assemble(tier: String, seed_v: int, prop_fp: Dictionary,
 		# ——同张壳体卡在不同开口下是不同功能，def 不能只去 _wN（那样 door_forge
 		# 与门+窗的同壳卡归成同一 def）。外观仍走 card 字段的完整卡名，不变壳。
 		var def_f: String = Cards.family(d) if d.begins_with("shell_") else base
-		buildings.append({"card": d, "def": def_f, "x": snappedf(float(p["x"]), 0.01),
+		var b0 := {"card": d, "def": def_f, "x": snappedf(float(p["x"]), 0.01),
 			"cells": snappedf(float(p["w"]), 0.01), "row": 0,
 			"door": bool(p.get("door", false)) or base in DOOR_DEFS, "z": snappedf(z, 0.01),
-			"plot_rank": int(p.get("plot_rank", -1)), "plot_side": int(p.get("plot_side", 0))})
+			"plot_rank": int(p.get("plot_rank", -1)), "plot_side": int(p.get("plot_side", 0))}
+		if bool(p.get("plaza", false)):
+			b0["plaza"] = true
+			b0["plaza_setback"] = float(p.get("plaza_setback", 0.0))
+		buildings.append(b0)
 	for row: int in [1, 2]:
 		for b: Dictionary in bg_rows[row]:
 			var d2: String = str(b["def"])
@@ -156,7 +140,7 @@ static func _step_assemble(tier: String, seed_v: int, prop_fp: Dictionary,
 				"cells": snappedf(float(b["w"]), 0.01),
 				"row": row, "door": false})
 	var plan := {"cell_w": 32, "width_cells": width_cells, "tier": tier, "seed": seed_v,
-		"buildings": buildings, "props": props, "trees": []}
+		"buildings": buildings, "props": props, "trees": [], "plaza": plaza}
 	_apply_plots(buildings)
 	_repair_rows(plan)
 	return plan
@@ -199,6 +183,11 @@ static func _apply_plots(buildings: Array) -> void:
 				group += 1
 			plot["plot_group"] = "%d:%d" % [sd, group]
 			plot.erase("join_depth")
+			# 中心广场段：楼再后退一档（setback 加大、z 同步后移），楼前腾出广场铺装
+			var extra := float(b.get("plaza_setback", 0.0))
+			if extra > 0.0 and not GROUND_DEFS.has(card.rsplit("_w", true, 1)[0]):
+				plot["setback"] = float(plot["setback"]) + extra
+				plot["z"] = float(plot["z"]) - extra
 			if GROUND_DEFS.has(card.rsplit("_w", true, 1)[0]):
 				plot["setback"] = 0.0
 				plot["z"] = GROUND_Z

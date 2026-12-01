@@ -3,13 +3,18 @@ extends Node
 ##
 ## 职责：逐档逐 seed 用 CityGen 现场生成 plan（与游戏内宿主 Hd2dStreetMap 同一
 ## 生成链：CityGen.generate(tier, hash, prop_names)），注入独立 hd2d_world 摆街，
-## 沿街多机位截 1920×1080 验收图——八档布局差异/前排门面与后排天际线层次/
+## 沿街多机位截 1920×1080 验收图——档位布局差异/前排门面与后排天际线层次/
 ## 城门与台面衔接/空段死区/浮空穿模，全部落图可判读。
 ##
 ## 固定跑法（产物 = <out>/<tier>_s<seed>_x<机位>.png）::
 ##   godot --path stick-world res://tests/dev/city_tier_shots.tscn -- \
 ##     --out="F:/.../temp/city8tier" [--tiers=all|hamlet,town] \
 ##     [--seeds=11,22,33] [--cams=3] [--zoom=1.0]
+##
+## 合成需求量（验证「建筑数量决定街长」）：--demand=6,30 另出合成街，
+## 需求取该档默认需求居中截取（不足则从头循环补），产物 = <out>/demand<N>_s<seed>_x<机位>.png。
+## 同档缩放拉远（--zoom=0.5）可让「6 栋小村整条街进画、30 栋城市画幅装不下」一眼可比::
+##   ... --demand=6,30 --demand-tiers=townlet,city --zoom=0.5 --camx=0
 ##
 ## 聚焦某张卡（新装配器/立面变体卡入库后的游戏内特写；产物名带卡名）::
 ##   ... --focus=shop_books_w8 --tiers=town,burgh,city --cams=2
@@ -50,6 +55,12 @@ var _focus := ""
 var _maps: Array = []
 ## 固定机位 x（格，--camx=0,120）：设了就不按街宽等分取机位
 var _camx: Array = []
+## 合成需求量（--demand=6,30）：按需求张数出的街，验证「建筑数量决定街长」
+var _demand_counts: Array = []
+## 合成需求的档（--demand-tiers=townlet,city，与 _demand_counts 逐位配对，缺省循环）
+var _demand_tiers: Array = ["townlet", "city"]
+## 只跑合成需求街（--tiers=none）：不按档位出常规图
+var _skip_tiers := false
 
 
 func _ready() -> void:
@@ -60,7 +71,7 @@ func _ready() -> void:
 	_out_dir = _out_dir.replace("\\", "/")
 	DirAccess.make_dir_recursive_absolute(_out_dir)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	if _tiers.is_empty():
+	if _tiers.is_empty() and not _skip_tiers:
 		_tiers = SeqPlan.TIERS.keys()   # 八档链全集
 	if _seeds.is_empty():
 		_seeds = [11, 22, 33]
@@ -74,6 +85,12 @@ func _ready() -> void:
 		for tier: String in _tiers:
 			for seed_v: int in _seeds:
 				jobs.append({"tier": tier, "seed": seed_v, "stem": "%s_s%d" % [tier, seed_v]})
+		# 合成需求街：每档取默认需求居中截取 / 循环补齐到指定张数
+		for di in _demand_counts.size():
+			var dt: String = str(_demand_tiers[di % _demand_tiers.size()])
+			for seed_v: int in _seeds:
+				jobs.append({"tier": dt, "seed": seed_v, "demand": int(_demand_counts[di]),
+					"stem": "demand%d_s%d" % [int(_demand_counts[di]), seed_v]})
 	else:
 		for mid: String in _maps:
 			var tier_m := "townlet"   # 壳场景默认值（主街/村B 同口径）
@@ -82,7 +99,7 @@ func _ready() -> void:
 			jobs.append({"tier": tier_m, "seed": hash("city:" + mid), "stem": mid})
 	for job: Dictionary in jobs:
 		n_shots += await _shoot_config(str(job["tier"]), int(job["seed"]), prop_set,
-				str(job["stem"]))
+				str(job["stem"]), int(job.get("demand", 0)))
 	print("[city8] 完成 %d 张 / %d 配置，用时 %.1fs -> %s" % [
 		n_shots, jobs.size(),
 		float(Time.get_ticks_usec() - t0) / 1000000.0, _out_dir])
@@ -95,7 +112,11 @@ func _parse_args() -> void:
 			_out_dir = a.get_slice("=", 1)
 		elif a.begins_with("--tiers="):
 			var v: String = a.get_slice("=", 1)
-			_tiers = SeqPlan.TIERS.keys() if v == "all" else v.split(",")
+			if v == "none":
+				_skip_tiers = true
+				_tiers = []
+			else:
+				_tiers = SeqPlan.TIERS.keys() if v == "all" else v.split(",")
 		elif a.begins_with("--seeds="):
 			for s: String in a.get_slice("=", 1).split(","):
 				_seeds.append(int(s))
@@ -111,6 +132,11 @@ func _parse_args() -> void:
 		elif a.begins_with("--camx="):
 			for cx: String in a.get_slice("=", 1).split(","):
 				_camx.append(float(cx))
+		elif a.begins_with("--demand="):
+			for n: String in a.get_slice("=", 1).split(","):
+				_demand_counts.append(int(n))
+		elif a.begins_with("--demand-tiers="):
+			_demand_tiers = a.get_slice("=", 1).split(",")
 
 
 ## 游戏内全部街的 map_id（主街/村B + 八个 L1 聚落）
@@ -123,12 +149,15 @@ func _ingame_map_ids() -> Array:
 	return ids
 
 ## 单配置出图：生成 plan → 独立世界摆街 → 沿街机位截图 → 释放。
-## stem = 产物名前缀（档_s种子 或 map_id）。返回本配置出图张数。
-func _shoot_config(tier: String, seed_v: int, prop_set: Dictionary, stem: String = "") -> int:
+## stem = 产物名前缀（档_s种子 或 map_id）。demand > 0 = 合成需求街（取默认需求
+## 居中截取 / 循环补齐到该张数，验证街长随建筑数走）。返回本配置出图张数。
+func _shoot_config(tier: String, seed_v: int, prop_set: Dictionary, stem: String = "",
+		demand: int = 0) -> int:
 	if stem.is_empty():
 		stem = "%s_s%d" % [tier, seed_v]
 	# 与游戏宿主同一生成链（Hd2dStreetMap._apply_hd_layout 同款调用式）
-	var plan: Dictionary = CityGen.generate(tier, seed_v, prop_set)
+	var req: Array = _synthetic_demand(tier, seed_v, demand) if demand > 0 else []
+	var plan: Dictionary = CityGen.generate(tier, seed_v, prop_set, req)
 	var front := 0
 	var bg := 0
 	for b: Variant in plan["buildings"]:
@@ -192,6 +221,27 @@ func _shoot_config(tier: String, seed_v: int, prop_set: Dictionary, stem: String
 	remove_child(w)
 	w.free()
 	return n
+
+
+## 合成需求（--demand=N）：取该档默认需求（功能建筑，含行政厅 / 浮动地标）居中截取
+## N 张；N 超过默认需求时从头循环补（不新增空档 / 道具占位）。只用于验收出图，
+## 游戏内需求来自经济 / 人口清单。
+func _synthetic_demand(tier: String, seed_v: int, n: int) -> Array:
+	var base: Array = CityGen.demand_for_tier(tier, seed_v)
+	var out: Array = []
+	if base.is_empty():
+		return out
+	if n <= base.size():
+		var start := (base.size() - n) / 2
+		for i in n:
+			out.append(str(base[start + i]))
+		return out
+	out = base.duplicate()
+	var k := 0
+	while out.size() < n:
+		out.append(str(base[k % base.size()]))
+		k += 1
+	return out
 
 
 func _settle(sec: float) -> void:

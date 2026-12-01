@@ -189,3 +189,9 @@ func _ground() -> void:
 		w.ground._add_ground_plane_at("band_road_stone_128.png", 0.0, wx * 2.0,
 			w.BAND_ROAD.x, w.BAND_ROAD.y, 0.02, 10.0, Color(0.86, 0.89, 0.96))
 		w.ground._add_street_wear(wx * 2.0, far_z, far_y)   # 脏旧叠加层（同材质内的大尺度明暗）
+		# 中心广场铺装（plan.plaza：连续楼排前方的大块铺装；不是楼间空档）
+		var plaza: Variant = w._layout.get("plaza", {})
+		if plaza is Dictionary and not (plaza as Dictionary).is_empty():
+			var pz: Dictionary = plaza
+			w.ground._add_plaza(float(pz.get("x0", 0.0)), float(pz.get("x1", 0.0)),
+				float(pz.get("front_z", 0.0)))

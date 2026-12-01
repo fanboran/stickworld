@@ -103,16 +103,9 @@ func _front_row():
 
 func _place_rows() -> void:
 	_front_row().place()  # 前排摆位子域（意图表/布局 row0 → 落卡 + 占用账）
-	# ── 三层背景（创始人 2026-09-14 定案，2026-09-17 恢复——此前被改成两层
-	# 扫铺、地面跟着第二层基线收，第三层整层消失+地面悬空 3.5 格＝「后景缩水/
-	# 没到最后一排根部」）：
-	#   · bg1 = 布局后排第一排（plan.row==1）；手摆主街=主题段自由铺（西段教堂
-	#     天际线/中段市集街屋/东段田园作坊，缝 1.2~2.6 格）；
-	#   · bg2 = 布局后排第二排（plan.row==2 纵深错层到此层基线）+ 吸前层缝补件；
-	#     手摆=吸缝补洞。row1/row2 曾同压 bg1 一层——同 z 的两排卡平面互相
-	#     穿插（屋面切屋面），错层后读作纵深天际线第二层，遮挡关系归深度测试；
-	#   · bg3 吸附前层缝补洞，末层楼根 = 地平线基线，地面远端 far_z 与它同一
-	#     常量（同源对齐）。
+	# ── 三层背景（创始人 2026-09-14 定案，2026-09-17 恢复）：bg1=plan row1 整排；
+	# bg2=plan row2（纵深错层）+ 吸前层缝补件；bg3 吸缝补洞、末层楼根=地平线。
+	# row1/row2 曾同压一层——同 z 两排平面互相穿插，错层后读作纵深天际线第二层。
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20260914
 	# 主题组合段（创始人 2026-09-14：背景种类要多、要有好看的组合，不要高重复轮转）：
@@ -145,7 +138,9 @@ func _place_rows() -> void:
 	w._bg_span_x = 0.0
 	var row2_src: Array = []   # 布局后排第二排（纵深错层到 bg2）
 	if not w._layout.is_empty():
-		# 布局驱动：背景跨度 = plan 后排实际跨度（主题段外边界随之伸展）
+		# 背景跨度 = plan 后排实际跨度（街短背景也短；无后排退墙宽，空街 0）
+		bg_lo = INF
+		bg_hi = -INF
 		for b: Variant in w._layout.get("buildings", []):
 			if int(b.get("row", 0)) == 2:
 				row2_src.append(b)
@@ -153,6 +148,10 @@ func _place_rows() -> void:
 			if int(b.get("row", 0)) >= 1:
 				bg_lo = minf(bg_lo, float(b["x"]) - float(b.get("cells", 8.0)) * 0.5)
 				bg_hi = maxf(bg_hi, float(b["x"]) + float(b.get("cells", 8.0)) * 0.5)
+		if bg_lo == INF:
+			var half_w := float(w._layout.get("width_cells", 0)) * 0.5
+			bg_lo = -half_w
+			bg_hi = half_w
 		bands[0]["x0"] = bg_lo
 		bands[2]["x1"] = bg_hi
 	# 后层补件（bg2/bg3 共用）：先按**累计墙体露空**逐条插楼（规划口径见

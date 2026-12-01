@@ -1,15 +1,16 @@
 # -*- coding: utf-8 -*-
-"""城市生成·主街序列规划的**属主数据表**（纯数据 + 一条取数口径）。
+"""城市生成·主街规划的**属主数据表**（纯数据 + 一条取数口径）。
 
 从 `city_gen_seq.gd` 拆出的子域（行数棘轮）：八档链 `TIERS`、分区选池 `ZONE_POOLS`、浮动建筑
-`FLOAT_DEFS`、刻意留白桩 `GAP_*`、前排 2 层街屋 `TALL2_*` 与判定 `is_tall2`。表在那边改，编排与
-步骤仍在 `city_gen_seq.gd`——它把这里的常量原样转出，调用方名字不变。
+`FLOAT_DEFS`、游戏内需求上限 `INGAME_FRONT_CAP`、2 层街屋判定 `TALL2_*`。表在那边改，需求
+构造仍在 `city_gen_seq.gd`——它把这里的常量原样转出，调用方名字不变。
 """
 
 const Cards := preload("res://modules/world/scripts/map/city_gen_cards.gd")
 
 
-## 八档链（§一）。zones 的分区栋数是该档的**上限**（同名卡去重后只会更少）。
+## 八档链（§一）。zones 的分区栋数是该档默认**需求**（同名卡去重后只会更少；不是街长目标）。
+## 需求 → 前排卡名序列见 city_gen_seq.demand_for_tier；街长 = 需求楼排完的跨度 + 墙留边。
 ## 游戏内按档位表铺的是村B 与 L1 聚落：村B = townlet，l1_settlement_00/06 = town，
 ## 其余 L1 聚落 = city（hd2d_street_map.gd 的 SETTLEMENT_TIERS 是唯一入口）；玩家主街
 ## 不按档位铺——街上的楼是聚落经济清单的投影（city_gen_live.gd），只取 townlet 档的
@@ -19,21 +20,21 @@ const Cards := preload("res://modules/world/scripts/map/city_gen_cards.gd")
 ## capital 总督府 → metropolis 帝国宫殿）；furniture: 街具数（街具组已删、
 ## 字段暂留不用）。
 const TIERS := {
-	"hamlet": {"cells": 80, "n": 10, "admin": ["council_hall_w8"],
+	"hamlet": {"admin": ["council_hall_w8"],
 		"furniture": 4, "zones": {"market": 1, "craft": 1, "living": 3, "production": 1, "storage": 1}},
-	"village": {"cells": 96, "n": 14, "admin": ["council_hall_w8"],
+	"village": {"admin": ["council_hall_w8"],
 		"furniture": 7, "zones": {"market": 2, "craft": 2, "living": 4, "production": 2, "storage": 1}},
-	"townlet": {"cells": 112, "n": 16, "admin": ["council_hall_w8"],
+	"townlet": {"admin": ["council_hall_w8"],
 		"furniture": 8, "zones": {"market": 2, "craft": 3, "living": 5, "production": 2, "storage": 1}},
-	"town": {"cells": 128, "n": 18, "admin": ["town_hall_w12"],
+	"town": {"admin": ["town_hall_w12"],
 		"furniture": 10, "zones": {"market": 3, "craft": 3, "living": 5, "production": 3, "storage": 1}},
-	"burgh": {"cells": 160, "n": 22, "admin": ["town_hall_w16", "town_hall_w12"],
+	"burgh": {"admin": ["town_hall_w16", "town_hall_w12"],
 		"furniture": 12, "zones": {"market": 4, "craft": 4, "living": 6, "production": 3, "storage": 2}},
-	"city": {"cells": 192, "n": 26, "admin": ["town_hall_w16", "guildhall_w16"],
+	"city": {"admin": ["town_hall_w16", "guildhall_w16"],
 		"furniture": 13, "zones": {"market": 5, "craft": 4, "living": 8, "production": 4, "storage": 2}},
-	"capital": {"cells": 256, "n": 40, "admin": ["governor_palace_w16", "town_hall_w16"],
+	"capital": {"admin": ["governor_palace_w16", "town_hall_w16"],
 		"furniture": 18, "zones": {"market": 9, "craft": 8, "living": 14, "production": 6, "storage": 3}},
-	"metropolis": {"cells": 384, "n": 60, "admin": ["imperial_palace_w16", "governor_palace_w16"],
+	"metropolis": {"admin": ["imperial_palace_w16", "governor_palace_w16"],
 		"furniture": 24, "zones": {"market": 13, "craft": 13, "living": 20, "production": 8, "storage": 6}},
 }
 
@@ -219,25 +220,23 @@ const FLOAT_DEFS := {
 		"academy_w12", "academy_w16", "mint_w12", "mint_w16", "belfry_w6", "observatory_w8"],
 }
 
-## 一格/两格空位：小概率塞入建筑序列的占格空档（不出任何卡）——街景偶尔
-## 出现刻意的整格留白（创始人：较小概率随机出现，偶尔两格宽）。
-## 识别端在排布域（city_gen_layout 第 4 段按同名字面量比对）：留白落在哪两栋楼
-## 之间，那对楼的目标间距就以此为下限——街面的开合由成街规则的间距分布给，
-## 留白只兜底不让那对楼贴死。
-const GAP_SLOT := "_gap"
-const GAP_SLOT_WIDE := "_gap2"
-const GAP_SLOT_CHANCE := 0.09
-const GAP_SLOT_WIDE_CHANCE := 0.03
+## 游戏内可达档的前排**需求上限**（不是长度目标）：需求多于上限时从两翼外侧丢楼，
+## 街长仍由剩下的楼排完的跨度决定。三档与 hd2d_street_map.SETTLEMENT_TIERS 的档值
+## 对应；其余五档只有出图工位可达，不设上限（工位要能看全档）。
+const INGAME_FRONT_CAP := {"townlet": 18, "town": 21, "city": 28}
 
-## 前排 2 层卡白名单（已烘、立面节奏用；档位可得性由各区池守级别窗口——
-## 只对池内已出现的 def 复制补位，不越级引进新 def）。千篇一律一层楼的
-## 解法：按档配额保前排 2 层占比（townlet 2 / town 5 / burgh 8 / city 9 /
-## capital 14 / metropolis 18，hamlet/village 村貌不上配额）。
-## 配额是上限不是指标：补位的卡同受「全排同卡 ≤ 2 张」约束，额度用尽即止。
+## 一格/两格空位已是历史：前排不允许静默产生空白（创始人：有空缺就很难理解）。
+## 沿用下来的只有「显式通道」的预留字面量——它必须由需求侧显式给出并自带地面 /
+## 路缘 / 读法，默认需求永不产生。识别端在排布域；没有显式通道时这里只作占位语义。
+const PASSAGE_SLOT := "_passage"
+
+## 前排 2 层卡判定白名单（已烘、立面节奏用；档位可得性由各区池守级别窗口——
+## 区队列的同卡额度按它放宽到 2 张）。千篇一律一层楼的解法是选池里放 2~3 层卡，
+## 不再按档配额复制补位（补位是凑街，楼数由需求决定）。
 const TALL2_DEFS := ["tavern", "townhouse", "rowhouse", "inn_post",
 	"coach_house", "academy", "mint", "barracks", "library", "guildhall"]
 
-## 「2 层街屋」口径（前排 2 层配额与连排复制额度共用）：旧功能卡按 `TALL2_DEFS` 的 def；
+## 「2 层街屋」口径（区队列的连排复制额度）：旧功能卡按 `TALL2_DEFS` 的 def；
 ## 组合卡与壳体卡按卡库层数（`Cards.attrs` 的 floors ≥ 2）——乱石民居 / 商业的组合卡就是城镇的
 ## 2~3 层街屋，「前排别千篇一律一层楼」这条不能只认旧卡。没给 meta（纯函数测试）时只认白名单。
 static func is_tall2(card: String, meta: Dictionary = {}) -> bool:
@@ -246,7 +245,5 @@ static func is_tall2(card: String, meta: Dictionary = {}) -> bool:
 	if meta.is_empty():
 		return false
 	return int(Cards.attrs(card, meta.get(card, {}))["floors"]) >= 2
-const TALL2_QUOTA := {"townlet": 2, "town": 5, "burgh": 8, "city": 9,
-	"capital": 14, "metropolis": 18}
 
 

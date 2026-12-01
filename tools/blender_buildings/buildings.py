@@ -142,15 +142,17 @@ WINDOW_SPEC = {
     "town_cross": dict(sill=69.0, h=108.0, frac=0.36, min_w=78.0, cap=84.0,
                        muntins=0, grid=(2, 3), muntin_w=3.0, arch="flat",
                        lintel="timber", trim=2.0, trim_mat="wood_light"),
-    # 石砌圆拱：矩形段 77 + 半圆拱头 39 = 116（1.52 米），窗台降到 62 让拱顶离开腰线
+    # 石砌圆拱：矩形段 77 + 半圆拱头 39 = 116（1.52 米），窗台降到 62 让拱顶离开腰线。
+    # 券石用白石细料（与窗框 / 窗台同料）——米黄石砖墙上的同料券石读不出拱圈
     "stone_arch": dict(sill=62.0, h=77.0, w=78.0, muntins=0, grid=(2, 3),
-                       muntin_w=3.0, arch="round", lintel="stone", trim=3.0,
+                       muntin_w=3.0, arch="round", lintel="white_stone", trim=3.0,
                        trim_mat="white_stone", sill_mat="white_stone"),
-    # 砖砌弧拱：矩形段 98 + 浅弧拱头 ≈16 = 114（1.49 米），窗台 66 让拱顶离开腰线
+    # 砖砌弧拱：矩形段 98 + 浅弧拱头 ≈16 = 114（1.49 米），窗台 66 让拱顶离开腰线。
+    # 券石 / 窗台 / 压边 / 窗框一律白石（红砖墙上的同料砖券读不出拱圈，见 shell_materials 砖行）
     "brick_arch": dict(sill=66.0, h=98.0, frac=0.36, min_w=76.0, cap=84.0,
                        muntins=0, grid=(2, 3), muntin_w=3.0, transom=0.20,
-                       arch="segmental", lintel="brick", trim=2.0,
-                       trim_mat="white_stone", sill_mat="stone"),
+                       arch="segmental", lintel="white_stone", trim=2.0,
+                       trim_mat="white_stone", sill_mat="white_stone"),
     "french": dict(sill=12.0, h=160.0, frac=0.52, min_w=68.0, cap=84.0,
                    muntins=0, grid=(3, 5), arch="flat", lintel="timber",
                    trim=2.0, trim_mat="wood_light"),
@@ -160,7 +162,8 @@ WINDOW_SPEC = {
     "greenhouse": dict(sill=30.0, h=150.0, frac=0.62, min_w=94.0, cap=150.0,
                        muntins=0, grid=(4, 5), transom=0.24, arch="flat",
                        lintel="iron", trim=2.5, trim_mat="iron", sill_mat="iron",
-                       mat="glass_lead", frame=7.0, muntin_w=2.6, muntin_mat="iron"),
+                       lip_mat="iron", mat="glass_lead", frame=7.0, muntin_w=2.6,
+                       muntin_mat="iron"),
     "shop_display": dict(sill=44.0, h=130.0, frac=0.70, min_w=110.0, cap=160.0,
                          muntins=0, grid=(4, 2), transom=0.20, arch="flat",
                          lintel="timber", trim=2.0, trim_mat="wood_light"),
@@ -213,6 +216,10 @@ def win_rect(kind, bay_w=None, floor_z=0.0, w_scale=1.0, h_scale=1.0, **over):
            "trim": s.get("trim", 0.0), "trim_mat": s.get("trim_mat", "white_stone"),
            "sill_mat": s.get("sill_mat", "stone"),
            "frame": s.get("frame", 6.0), "muntin_w": s.get("muntin_w", 2.0)}
+    if "lip_mat" in s:
+        # 窗台薄唇 / 端面的料（可选窗型键）：缺省不写——既有窗的实做事实与加这个键
+        # 之前逐字段相同；玻璃花房的窗台通体铁件，不走缺省白石唇
+        out["lip_mat"] = s["lip_mat"]
     if "muntin_mat" in s:
         # 窗棂料（可选窗型键）：缺省不写——既有窗的实做事实与加这个键之前逐字段相同；
         # 玻璃花房写 iron（铅条玻璃的横竖铁棂）

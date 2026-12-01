@@ -94,6 +94,47 @@ from recipes import ROOF_NAMES
 
 CELL = B.CELL
 
+#: 石砌贴图按块宽分档（米；与 materials.MASONRY_WIDTH_CLASSES / hand_stone.py 同表）。
+#: 块端用最近档的贴图，UV 正好铺满块宽——两端都是石缝，块内没有周期性的通高竖缝。
+_MASONRY_WIDTH_CLASSES = (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 21)
+#: 参与换档的材质槽名（含别名；块只看得到槽名，不看 alias 后的 key）
+_MASONRY_UV_SLOTS = ("limestone", "bluestone", "limestone_trim")
+
+
+def _fit_masonry(b, W):
+    """石砌材质按块宽换档 + UV 铺满块宽（创始人 2026-12-01：截断落在石缝上）。
+
+    ① 槽名换成 `limestone_w<档>` / `bluestone_w<档>`（档 = 距块宽最近的 WIDTH_CLASSES，块宽 2.5~21 m
+    都有一档）——每档贴图由 `hand_stone.py` 按该宽度排石，左右边界就是石缝；
+    ② 前/后墙 U 重写成 0→1（盒式投影下法线朝 Y 的面 U = 世界 X），一张贴图正好铺满块宽。
+    V 不动——层高方向仍是世界坐标，腰线/墙面层线跨块连续。侧墙（法线朝 X）不重写：端墙在街景里
+    被邻块/边缘遮住，先不动。
+    """
+    if W <= 0.0 or not b.mat_names:
+        return
+    w_m = W / float(CELL) * 0.42
+    cls = min(_MASONRY_WIDTH_CLASSES, key=lambda c: abs(c - w_m))
+    ren = {}
+    for i, name in enumerate(b.mat_names):
+        base = "limestone" if name in ("limestone", "limestone_trim") else (
+            "bluestone" if name == "bluestone" else None)
+        if base:
+            b.mat_names[i] = "%s_w%d" % (base, cls)
+            ren[i] = True
+    if not ren:
+        return
+    k = cls / 0.42                      # UV 单位/块宽（1 UV = 0.42 m）
+    b.bm.normal_update()
+    for f in b.bm.faces:
+        if f.material_index not in ren:
+            continue
+        nrm = f.normal
+        if max(range(3), key=lambda i: abs(nrm[i])) != 1:
+            continue
+        for lp in f.loops:
+            u_old = lp[b.uv].uv
+            lp[b.uv].uv = (((lp.vert.co.x / W) + 0.5) * k, u_old.y)
+
 #: 上层布窗方式
 UPPER_MODES = ("per_bay", "alternate")
 
@@ -419,4 +460,5 @@ def build_block(spec, m, t, chimney=True):
         block_spec["plaster"] = plaster
     if peeled:
         block_spec["peeled"] = True
+    _fit_masonry(b, W)
     return b.to_object(), block_spec

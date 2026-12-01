@@ -203,6 +203,9 @@ def build_composition(comp, recipe=None, variant=0):
                 # 屋顶料覆盖（配方的可选字段）原样传给块生成器；不写＝走材质行的现行屋顶。
                 # 轮转里 None 的变体在实例化时就不带这个键（`compose.instantiate`）。
                 spec["roof_mat"] = blk["roof_mat"]
+            if blk.get("roof_shape"):
+                # 屋顶形制（round = 圆润厚重茅草，PB-12g）：原样传给块生成器；不写＝现行截面
+                spec["roof_shape"] = blk["roof_shape"]
             if blk.get("plaster"):
                 # 灰泥色原样传给块生成器（上层 / 山墙那面灰泥墙换色，几何不动；见 plaster_colors）
                 spec["plaster"] = blk["plaster"]

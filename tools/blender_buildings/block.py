@@ -48,9 +48,12 @@
                              （单块壳体卡全是这种，几何走 `buildings.roof_gable`）；
                        gable 山墙朝街——屋脊垂直于街，临街看到山墙三角 + 阁楼小窗；
                        shed  单坡——高压边贴主导块一侧、低侧朝外（附属块用；只支持单层、非敞口）
-    roof_mat     str   **可选**：屋面料的覆盖（材质 key，如 `patina` 铜绿）。只换屋面材质，
-                       起坡 / 厚度 / 压顶 / 封檐板仍取顶层材质行（`layer_materials.roof_row`）；
+    roof_mat     str   **可选**：屋面料的覆盖（材质 key，如 `patina` 铜绿 / `slate_scale` 鱼鳞瓦）。
+                       只换屋面材质，起坡 / 厚度 / 压顶 / 封檐板仍取顶层材质行（`layer_materials.roof_row`）；
                        不写＝现状（材质行的 `roof`），材质槽与面序逐一不变
+    roof_shape   str   **可选**：屋顶形制。`round` = 圆润厚重茅草（胖拱截面 + 垂坠草须，
+                       `block_roofs.round_eave`，PB-12g）——只许用在檐口朝街的茅草顶；
+                       不写＝现行三角截面，既有卡逐像素不变
     role         str   main / wing / annex / porch / tower…；role 只进组合器的合法性校验，
                        不影响单块几何，这里原样接受
 
@@ -90,7 +93,7 @@ import block_trim as T
 import layer_materials as LM
 from block_openings import (check_ground, ground_layout, ground_post, ground_pre,
                             stall_runs, window_row)
-from recipes import ROOF_NAMES
+from recipes import ROOF_NAMES, ROOF_SHAPES
 
 CELL = B.CELL
 
@@ -137,6 +140,9 @@ def _check(spec, m, bays, ground, bay_px, layers=None):
     check_ground(ground, bays, bay_px)
     if spec.get("roof", "eave") not in ROOF_NAMES:
         raise ValueError("未知屋顶 %r（词表：%s）" % (spec.get("roof"), " / ".join(ROOF_NAMES)))
+    if spec.get("roof_shape") is not None and spec.get("roof_shape") not in ROOF_SHAPES:
+        raise ValueError("未知屋顶形制 %r（词表：%s）"
+                         % (spec.get("roof_shape"), " / ".join(ROOF_SHAPES)))
     for side in spec.get("closed", ()):
         if side not in SIDES:
             raise ValueError("块的贴建侧只认 'left' / 'right'，收到 %r" % (side,))
@@ -307,6 +313,11 @@ def build_block(spec, m, t, chimney=True):
     roof_row = (layers["roof_row"] if layers is not None
                 else LM.roof_row(m, spec.get("roof_mat")))
     roof_row = PC.upper_row(roof_row, plaster, peeled)   # 山墙三角的灰泥与顶层同色（gable_mat 取 walls_upper）
+    # 圆润厚重茅草（PB-12g）：只接檐口朝街的茅草顶——胖拱截面的坡度 / 草束是按草顶取的
+    roof_shape = spec.get("roof_shape")
+    if roof_shape == "round" and (roof != "eave" or roof_row["roof"] != "thatch"):
+        raise ValueError("roof_shape='round' 只支持檐口朝街的茅草顶（收到 roof=%r、屋面料 %r）"
+                         % (roof, roof_row["roof"]))
     top_i = floors - 1
     roof_depth = depth[top_i]
     yc = y_center[top_i]
@@ -318,44 +329,54 @@ def build_block(spec, m, t, chimney=True):
     if roof in ("eave", "gable"):
         T.cornice(b, roof_row, W, roof_depth, eave, yc, over if roof == "eave" else None, closed)
     if roof == "eave":
-        if closed:
+        if roof_shape == "round":
+            # 圆润厚重茅草（PB-12g）：整片胖拱截面一体出，端面是厚草体量——不画山墙三角
+            # 与阁楼小窗（那两件是三角截面草顶的读法，与胖拱不是同一种形制）
+            R.round_eave(b, roof_row, W, roof_depth, over, eave, yc, closed,
+                         ao_faces=(yf_top, D / 2.0),
+                         ao=(not g["stall"] or floors > 1))
+        elif closed:
             R.eave_joined(b, roof_row, W, roof_depth, over, eave, yc, (yf_top, D / 2.0),
                           not g["stall"] or floors > 1, closed)
         else:
             B.roof_gable(b, W, roof_depth, roof_row["rise"], over, roof_row["roof"], z=eave,
-                         thickness=roof_row["roof_thickness"], mat_under="wood_dark",
-                         cap_size=roof_row["roof_cap"], board_h=roof_row["roof_board"],
+                         thickness=roof_row["roof_thickness"],
+                         mat_under=roof_row.get("roof_under") or "wood_dark",
+                         cap_size=roof_row["roof_cap"],
+                         cap_mat=roof_row.get("roof_cap_mat"),
+                         board_h=roof_row["roof_board"],
                          eave_ao=(not g["stall"] or floors > 1),
                          ao_faces=(yf_top, D / 2.0), y=yc)
-        gable_w = B.win_rect(B.WIN_GABLE, bay_w=roof_depth * 0.5, floor_z=eave)
-        gable_w["u"] = -roof_depth * 0.14
-        hole = (gable_w["u"], gable_w["ow"], gable_w["z0"], gable_w["z1"])
-        if closed:
-            # 贴建侧的山墙：有墙、不开阁楼窗洞、不加山墙木骨（缘由见 block_roofs.eave 头注）
-            for sx in (-1.0, 1.0):
-                shut = (sx < 0.0 and "left" in closed) or (sx > 0.0 and "right" in closed)
-                R.gable_end(b, sx, W, roof_depth, roof_row["rise"], eave, yc, gable_mat,
-                            None if shut else hole)
-                if shut:
-                    continue
-                if roof_row["frame"]:
-                    B.gable_timber(b, roof_depth, roof_row["rise"], roof_row["frame"],
-                                   (sx * (W / 2.0), yc), eave, axis="Y", face_dir=sx,
-                                   thick=11.0)
-                B.put_window(b, gable_w, gable_w["u"], sx * (W / 2.0), axis="Y",
-                             face_dir=sx, frame_mat=roof_row["win_frame"])
-        else:
-            # 山墙与顶层同一面墙（木族的山墙是抹灰木骨，不是底层的木板）
-            B.gable_infill(b, W, roof_depth, roof_row["rise"], gable_mat, z=eave,
-                           thickness=14.0, y=yc, hole=hole)
-            if roof_row["frame"]:
+        if roof_shape != "round":
+            gable_w = B.win_rect(B.WIN_GABLE, bay_w=roof_depth * 0.5, floor_z=eave)
+            gable_w["u"] = -roof_depth * 0.14
+            hole = (gable_w["u"], gable_w["ow"], gable_w["z0"], gable_w["z1"])
+            if closed:
+                # 贴建侧的山墙：有墙、不开阁楼窗洞、不加山墙木骨（缘由见 block_roofs.eave 头注）
                 for sx in (-1.0, 1.0):
-                    B.gable_timber(b, roof_depth, roof_row["rise"], roof_row["frame"],
-                                   (sx * (W / 2.0), yc), eave, axis="Y", face_dir=sx,
-                                   thick=11.0)
-            for sx in (-1.0, 1.0):
-                B.put_window(b, gable_w, gable_w["u"], sx * (W / 2.0), axis="Y",
-                             face_dir=sx, frame_mat=roof_row["win_frame"])
+                    shut = (sx < 0.0 and "left" in closed) or (sx > 0.0 and "right" in closed)
+                    R.gable_end(b, sx, W, roof_depth, roof_row["rise"], eave, yc,
+                                gable_mat, None if shut else hole)
+                    if shut:
+                        continue
+                    if roof_row["frame"]:
+                        B.gable_timber(b, roof_depth, roof_row["rise"], roof_row["frame"],
+                                       (sx * (W / 2.0), yc), eave, axis="Y", face_dir=sx,
+                                       thick=11.0)
+                    B.put_window(b, gable_w, gable_w["u"], sx * (W / 2.0), axis="Y",
+                                 face_dir=sx, frame_mat=roof_row["win_frame"])
+            else:
+                # 山墙与顶层同一面墙（木族的山墙是抹灰木骨，不是底层的木板）
+                B.gable_infill(b, W, roof_depth, roof_row["rise"], gable_mat, z=eave,
+                               thickness=14.0, y=yc, hole=hole)
+                if roof_row["frame"]:
+                    for sx in (-1.0, 1.0):
+                        B.gable_timber(b, roof_depth, roof_row["rise"], roof_row["frame"],
+                                       (sx * (W / 2.0), yc), eave, axis="Y", face_dir=sx,
+                                       thick=11.0)
+                for sx in (-1.0, 1.0):
+                    B.put_window(b, gable_w, gable_w["u"], sx * (W / 2.0), axis="Y",
+                                 face_dir=sx, frame_mat=roof_row["win_frame"])
     elif roof == "gable":
         R.gable_front(b, roof_row, W, roof_depth, eave, yc, yf_top, D / 2.0,
                       roof_row["win_frame"], closed)
@@ -419,4 +440,6 @@ def build_block(spec, m, t, chimney=True):
         block_spec["plaster"] = plaster
     if peeled:
         block_spec["peeled"] = True
+    if roof_shape:
+        block_spec["roof_shape"] = roof_shape
     return b.to_object(), block_spec

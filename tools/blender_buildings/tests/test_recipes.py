@@ -51,6 +51,8 @@ EXPECTED_TABLE = {
     "rubble_tavern": (9, 31, 47),
     "rubble_bakery": (10, 31, 47),
     "rubble_inn": (18, 32, 52),
+    # 玻璃花房（PB-12f）：五开间 × 7/8 格、单层或两层，S3；全 20 个变体合法
+    "greenhouse": (20, 35, 40),
 }
 
 #: 面宽换算：每格折算的米数（格 × 0.42）

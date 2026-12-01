@@ -154,6 +154,13 @@ WINDOW_SPEC = {
     "french": dict(sill=12.0, h=160.0, frac=0.52, min_w=68.0, cap=84.0,
                    muntins=0, grid=(3, 5), arch="flat", lintel="timber",
                    trim=2.0, trim_mat="wood_light"),
+    # 玻璃花房（PB-12f）：整开间的大铅条玻璃窗——低窗台、铁窗框与铁窗台，
+    # 分格密（4×5 菱形铅条玻璃），与民居小窗拉开；墙本身也是铅条玻璃，窗只是
+    # 铁框围出的一扇"更亮的大格"（玻璃顶 / 铁骨架见温室材质族）
+    "greenhouse": dict(sill=30.0, h=150.0, frac=0.62, min_w=94.0, cap=150.0,
+                       muntins=0, grid=(4, 5), transom=0.24, arch="flat",
+                       lintel="iron", trim=2.5, trim_mat="iron", sill_mat="iron",
+                       mat="glass_lead", frame=7.0, muntin_w=2.6, muntin_mat="iron"),
     "shop_display": dict(sill=44.0, h=130.0, frac=0.70, min_w=110.0, cap=160.0,
                          muntins=0, grid=(4, 2), transom=0.20, arch="flat",
                          lintel="timber", trim=2.0, trim_mat="wood_light"),
@@ -193,19 +200,24 @@ def win_rect(kind, bay_w=None, floor_z=0.0, w_scale=1.0, h_scale=1.0, **over):
         ow = max(s["min_w"], min(s["cap"], ow)) * w_scale
     oh = s["h"] * h_scale
     z0 = floor_z + s["sill"]
-    return {"kind": kind, "ow": round(ow, 1), "oh": round(oh, 1), "z0": z0,
-            "z1": z0 + oh,
-            "muntins": s.get("muntins", 1),
-            "shutters": bool(s.get("shutters")), "bars": bool(s.get("bars")),
-            "trim_sill": bool(s.get("trim_sill", True)),
-            # 拱头矢高：规格里显式给了 head 就用它，否则按窗型解（圆拱半跨 / 弧拱 21% 跨）
-            "mat": s.get("mat", "glass"),
-            "head": round(s["head"] if s.get("head") else arch_head(s.get("arch"), ow), 1),
-            "grid": s.get("grid"), "transom": s.get("transom", 0.0),
-            "arch": s.get("arch"), "lintel": s.get("lintel"),
-            "trim": s.get("trim", 0.0), "trim_mat": s.get("trim_mat", "white_stone"),
-            "sill_mat": s.get("sill_mat", "stone"),
-            "frame": s.get("frame", 6.0), "muntin_w": s.get("muntin_w", 2.0)}
+    out = {"kind": kind, "ow": round(ow, 1), "oh": round(oh, 1), "z0": z0,
+           "z1": z0 + oh,
+           "muntins": s.get("muntins", 1),
+           "shutters": bool(s.get("shutters")), "bars": bool(s.get("bars")),
+           "trim_sill": bool(s.get("trim_sill", True)),
+           # 拱头矢高：规格里显式给了 head 就用它，否则按窗型解（圆拱半跨 / 弧拱 21% 跨）
+           "mat": s.get("mat", "glass"),
+           "head": round(s["head"] if s.get("head") else arch_head(s.get("arch"), ow), 1),
+           "grid": s.get("grid"), "transom": s.get("transom", 0.0),
+           "arch": s.get("arch"), "lintel": s.get("lintel"),
+           "trim": s.get("trim", 0.0), "trim_mat": s.get("trim_mat", "white_stone"),
+           "sill_mat": s.get("sill_mat", "stone"),
+           "frame": s.get("frame", 6.0), "muntin_w": s.get("muntin_w", 2.0)}
+    if "muntin_mat" in s:
+        # 窗棂料（可选窗型键）：缺省不写——既有窗的实做事实与加这个键之前逐字段相同；
+        # 玻璃花房写 iron（铅条玻璃的横竖铁棂）
+        out["muntin_mat"] = s["muntin_mat"]
+    return out
 
 
 
@@ -247,6 +259,7 @@ def put_window(b, w, u, face, axis="X", face_dir=-1.0, frame_mat="timber"):
               trim_mat=w.get("trim_mat", "white_stone"),
               sill_mat=w.get("sill_mat", "stone"),
               frame=w.get("frame", 6.0), muntin_w=w.get("muntin_w", 2.0),
+              muntin_mat=w.get("muntin_mat", "wood_light"),
               head=w.get("head", 0.0))
     if w.get("shutters"):
         kw.update(shutters=True, shutter_mat="wood_light")
@@ -947,8 +960,12 @@ def _roof_family(mat):
     """屋面材质 → 结构族：檐口断面/草束做法的分档依据（材质名不变，只换几何手法）。"""
     if mat in ("thatch", "thatch_old", "reed", "straw"):
         return "thatch"
-    if mat in ("tile", "slate", "shingle"):
+    if mat in ("tile", "slate", "shingle", "slate_scale"):
         return "tile"
+    if mat in ("glass_lead", "glass_clear", "glass_roof"):
+        # 玻璃顶（PB-12f 温室）：檐口不做瓦当、压顶/封檐走铁件（block.py 经材质行的
+        # roof_cap_mat / roof_under 传进来）
+        return "glass"
     return "wood"
 
 
@@ -1003,6 +1020,7 @@ def roof_gable(b, w, span, rise, overhang, mat, x=0.0, y=0.0, z=0.0,
     slope = math.hypot(half, rise)
     ang = math.atan2(rise, half)                    # 坡面倾角
     ca, sa = math.cos(ang), math.sin(ang)
+    fam = _roof_family(mat)
     for sign in (-1.0, 1.0):                        # -1 = 前坡（朝 -Y）
         if sign < 0:
             cy = y - half / 2.0
@@ -1035,14 +1053,27 @@ def roof_gable(b, w, span, rise, overhang, mat, x=0.0, y=0.0, z=0.0,
             c2 = Vector((x, cy, cz)) - nrm * (thickness / 2.0 + 1.0)
             b.box_oriented(c2, axes, (ridge_len / 2.0 - 2.0, slope / 2.0, 1.0),
                            mat_under, uv_axes=uvx)
-    fam = _roof_family(mat)
+        if fam == "glass":
+            # 玻璃顶的铁分格（PB-12f）：沿坡的铁竖棂（每 ~68 px 一根）+ 三道横向铁檩条，
+            # 压在玻璃面上 2.5 px。没有这层分格，整片玻璃顶在 26° 俯角下读成一张平板。
+            n_rib = max(4, min(36, int(round(ridge_len / 68.0))))
+            for i in range(n_rib + 1):
+                u = -ridge_len / 2.0 + ridge_len * i / n_rib
+                c_rib = Vector((x + u, cy, cz)) + nrm * (thickness / 2.0 + 1.5)
+                b.box_oriented(c_rib, axes, (2.2, slope / 2.0 - 2.0, 2.4), "iron")
+            for k in range(1, 4):
+                f = k / 4.0
+                c_pur = (Vector((x, cy, cz)) + axes[1] * ((f - 0.5) * slope)
+                         + nrm * (thickness / 2.0 + 1.5))
+                b.box_oriented(c_pur, axes, (ridge_len / 2.0 - 2.0, 2.2, 2.4), "iron")
     fmat = board_mat or mat_under or "wood_dark"
     roll_r = min(9.0, max(6.0, thickness * 0.35))    # 草檐卷半径（板厚的圆角唇，不喧宾夺主）
     cap_h = (cap_size[1] if cap_size and cap_size[1] else max(8.0, thickness * 0.55))
     if ridge_cap:
         cw = (cap_size[0] if cap_size and cap_size[0] else 26.0)
         # 正脊压顶条：默认取深色（瓦/石顶用石脊、草/木顶用木脊）→ 正脊可读，不抬剪影
-        cm = cap_mat or ("stone_dark" if fam == "tile" else "wood_dark")
+        cm = cap_mat or ("stone_dark" if fam == "tile" else
+                         "iron" if fam == "glass" else "wood_dark")
         cem = end_grain_mat(cm)
         b.box_bottom((ridge_len + 2.0, cw, cap_h), (x, y), z + rise - cap_h * 0.35,
                      cm, bevel=BEV_BIG, ends=((1, 0, 0), cem) if cem else None)
@@ -3637,6 +3668,42 @@ def awning_rail(b, w, y_wall, z, x=0.0, mat="iron", hooks=5, drop=9.0):
         b.cylinder((px, y_wall - 6.0, z - drop - 5.0), 5.0, 3.0, mat, segments=8,
                    axis="Y")
     return {"z": z}
+
+
+def canvas_awning(b, x, y_wall, z, w=150.0, depth=60.0, drop=26.0,
+                  cloth="canvas_stripe", valance=3, arms=True):
+    """条纹布棚（**建筑自带**的遮阳棚，PB-12d）：铁墙钩 + 斜布面 + 前缘垂幔。
+
+    与道具层 `props.awning` 的分工：那个是市场摊位的独立道具（布幔同色、按道具尺寸）；
+    这个挂在**店面 / 酒馆立面**上（`attach.py` 的 `awning_canvas` 挂点），布面用条纹麻布
+    材质（`canvas_stripe` / `canvas_stripe_blue`），靠墙侧高、外缘低，前缘垂三幅不等长
+    布幔。`z` = 靠墙侧上沿高；布面向 -Y 伸出 `depth`、外缘低 `drop`。
+    """
+    y1 = y_wall - depth
+    ln = math.hypot(depth, drop)
+    ang = math.atan2(drop, depth)
+    # 靠墙铁横杆 + 两端斜撑（遮阳棚挂在墙上，不是柱棚）
+    b.box((w + 10.0, 7.0, 8.0), (x, y_wall - 3.0, z + 2.0), "iron")
+    for sx in (-1.0, 1.0):
+        b.box_bottom((9.0, 7.0, 12.0), (x + sx * (w / 2.0 - 5.0), y_wall - 3.0),
+                     z - 6.0, "iron")
+        if arms:
+            strut(b, (x + sx * (w / 2.0 - 8.0), y_wall - 3.0, z + 1.0),
+                  (x + sx * (w / 2.0 - 8.0), y1 + 6.0, z - drop + 3.0),
+                  5.0, "iron")
+    # 斜布面（薄板；条纹在世界 U 上连续，与前缘垂幔对得上）
+    b.box((w, ln, 3.0), (x, (y_wall + y1) / 2.0, z - drop / 2.0), cloth,
+          rot=(ang, 0.0, 0.0))
+    # 前缘压条 + 垂幔（布幔长度交替、之间留 2px 缝，读作垂布不是方盒）
+    b.box((w + 8.0, 5.0, 4.5), (x, y1, z - drop - 2.0), "wood_dark")
+    n = max(2, int(valance))
+    fw = (w + 4.0) / n - 2.5
+    for i in range(n):
+        fxp = x - (w + 4.0) / 2.0 + (i + 0.5) * ((w + 4.0) / n)
+        fh = 13.0 + (8.0 if i % 2 == 0 else 0.0)
+        b.box((fw, 3.0, fh), (fxp, y1 + 1.5, z - drop - fh / 2.0 - 1.0), cloth)
+        b.box((fw + 1.5, 4.0, 3.5), (fxp, y1 + 2.5, z - drop - 3.0), "wood_dark")
+    return {"front_y": y1, "z_front": z - drop}
 
 
 def shop_window(b, x, w, y_wall, z_sill, h, pier=11.0, lights=3,

@@ -472,6 +472,8 @@ AGE = {
                         rain=0.058, sun=0.10, sun_gray=(0.628, 0.570, 0.462), h=0.40),
     'shingle':     dict(rain=0.050, sun=0.16, sun_gray=(0.600, 0.552, 0.470)),
     'slate_roof':  dict(rain=0.040, sun=0.10, sun_gray=(0.500, 0.520, 0.545)),
+    # 鱼鳞石板瓦（PB-12e）：深蓝底、日照发灰、雨渍同大石板
+    'slate_scale': dict(rain=0.045, sun=0.10, sun_gray=(0.400, 0.450, 0.540)),
     'thatch':      dict(sun=0.14, sun_gray=(0.720, 0.620, 0.400)),
     'thatch_old':  dict(sun=0.09, sun_gray=(0.560, 0.520, 0.400)),
     'straw':       dict(sun=0.12, sun_gray=(0.700, 0.600, 0.380)),
@@ -503,6 +505,8 @@ OBJ_VAR = {
     'straw':       (0.034, 0.070),
     'tile_roof':   (0.060, 0.050),      # 陶瓦：色相 ±6%
     'slate_roof':  (0.034, 0.060),
+    # 鱼鳞石板瓦（PB-12e）：同石板瓦的逐体幅度
+    'slate_scale': (0.034, 0.060),
     # 三轮追加：只给**建筑结构**系（铜构件/铜绿屋面）。玻璃/水晶/符文/地面系一律不做——
     # 玻璃窗格若逐 Object 偏色会让同一面墙的窗子不同色；地砖逐块偏色会在接缝处露硬色阶。
     'bronze':      (0.032, 0.055),
@@ -980,6 +984,73 @@ def _b_slate_roof(b, gi, bsdf):
     return dict(color=col,
                 rough=b.add(b.lin(r1, 0.0, 1.0, 0.56, 0.76), b.mul(grn, 0.04)),
                 normal=b.bump(h, 0.70, uv_cm(2.2)), spec=0.44)
+
+
+def _b_slate_scale(b, gi, bsdf):
+    """深蓝鱼鳞石板瓦（PB-12e）：比石板瓦更小更圆的鳞片，下缘是**圆弧**、逐排半片错缝，
+    逐鳞一片青色深浅。读法：圆鳞下缘的亮唇 + 弧上的接触暗影 + 整排上缘的投影——鳞片
+    之间只有细竖缝，不能画成方块砌墙（这是石板瓦与鱼鳞瓦唯一该分开的地方）。
+    """
+    wear = gi.outputs['Wear']
+    u, v = _uv(b, gi)
+    cw, ch = uv_cm(19.0), uv_cm(11.0)       # 鳞宽 19cm、每排露 11cm（圆鳞比大石板小）
+    c = _cells(b, u, v, cw, ch, stagger=0.5, seed=43.0, jitter=0.04)
+    fu, fv, r1, r2, r3 = c['fu'], c['fv'], c['rand'], c['rand2'], c['rand3']
+    row = c['row']
+    col_i = c['col']
+    # 上一排的鳞（半片错缝）：鱼鳞的圆边从上一排鳞片后面露出来
+    fu2 = b.frc(b.add(fu, 0.5))
+    r1u = b.h2(b.sub(col_i, 0.5), b.sub(row, 1.0), 2.0 + 43.0)
+    r3u = b.h2(b.sub(col_i, 0.5), b.sub(row, 1.0), 4.0 + 43.0)
+
+    # 圆鳞下缘：鳞心最低（弧底压到本排 0.20），两侧抬到 0.60；弧线上方是本排鳞面
+    x2 = b.sub(b.mul(fu2, 2.0), 1.0)
+    edge = b.add(0.20, b.mul(b.mul(x2, x2), 0.40))
+    arc = b.ss(fv, b.sub(edge, 0.045), b.add(edge, 0.025))     # 0 = 下排鳞的露唇，1 = 本排鳞
+    lip = b.mul(b.sub(1.0, b.ss(fv, b.sub(edge, 0.11), edge)),
+                b.ss(fv, b.sub(edge, 0.02), b.add(edge, 0.05)))  # 弧缘亮唇
+    # 排顶投影（上一排压在本排上缘）+ 弧上接触影
+    top_sh = b.ss(fv, 0.84, 1.0)
+    contact = b.mul(b.ss(fv, b.sub(edge, 0.01), b.add(edge, 0.10)), 0.55)
+
+    # 深蓝石板基色：两块青灰蓝之间抖，第二维随机把一部分鳞片推向冷绿 / 暖褐
+    base = b.mixc(r1, (0.030, 0.050, 0.092), (0.088, 0.128, 0.205))
+    base = b.mixc(b.lin(r3, 0.0, 1.0, 0.0, 0.46), base,
+                  b.mixc(r1, (0.052, 0.108, 0.135), (0.115, 0.105, 0.135)))
+    # 下排鳞的露唇用上一排的随机色（错缝的鳞片不该同色）
+    base2 = b.mixc(r1u, (0.030, 0.050, 0.092), (0.088, 0.128, 0.205))
+    base2 = b.mixc(b.lin(r3u, 0.0, 1.0, 0.0, 0.46), base2,
+                   b.mixc(r1u, (0.052, 0.108, 0.135), (0.115, 0.105, 0.135)))
+    base = b.mixc(arc, base2, base)
+    base = b.mixc(b.mul(lip, 0.72), base, (0.200, 0.270, 0.365))     # 鳞缘亮唇
+    base = b.mixc(b.mul(contact, 0.85), base, b.mul_c(base, 0.42))    # 弧上接触暗影
+    base = b.mixc(b.mul(top_sh, 0.90), base, b.mul_c(base, 0.30))     # 整排上缘投影
+    # 细竖缝：只在鳞片两侧、时有时无
+    du = b.mul(b.mn(fu, b.sub(1.0, fu)), cw)
+    seam_col = b.mul(b.sub(1.0, b.ss(du, uv_cm(0.3), uv_cm(1.5))),
+                     b.lin(r2, 0.40, 0.75, 0.0, 1.0))
+    base = b.mixc(b.mul(seam_col, 0.55), base, b.mul_c(base, 0.36))
+    # 崩边 / 替换鳞
+    chip = b.mul(b.mr(r2, 0.88, 0.985, 0.0, 1.0),
+                 b.mul(b.ss(fv, 0.02, 0.20), b.mul(arc, 0.8)))
+    base = b.mixc(chip, base, (0.145, 0.170, 0.205))
+    # 苔痕 / 水渍 / 2px 石粒
+    moss = b.noise(b.vec(b.mul(u, 3.6), b.mul(v, 3.6), 61.0), 1.0, 5.0, 0.6)
+    moss_m = b.mul(b.mul(b.ss(moss, 0.58, 0.78), b.mul(wear, 0.45)),
+                   b.mul(b.mx(top_sh, b.mul(lip, 0.8)), 0.9))
+    base = b.mixc(moss_m, base, (0.150, 0.185, 0.095))
+    grn = b.noise(b.vec(b.mul(u, 16.0), b.mul(v, 16.0), 9.0), 1.0, 4.0)
+    base = b.mul_c(base, b.lin(grn, 0.25, 0.75, 0.92, 1.07))
+
+    h = b.add(b.mul(lip, 0.95), b.mul(arc, 0.55))
+    h = b.sub(h, b.mul(contact, 1.05))
+    h = b.sub(h, b.mul(top_sh, 1.15))
+    h = b.sub(h, b.mul(seam_col, 0.25))
+    h = b.add(h, b.mul(b.sub(grn, 0.5), 0.08))
+    col = _aged(b, u, v, base, 'slate_roof')
+    return dict(color=col,
+                rough=b.add(b.lin(r1, 0.0, 1.0, 0.54, 0.74), b.mul(grn, 0.04)),
+                normal=b.bump(h, 0.72, uv_cm(2.0)), spec=0.46)
 
 
 # ============================================================ 木瓦
@@ -1547,6 +1618,57 @@ def _b_canvas(b, gi, bsdf):
                 spec=0.12, sheen=0.22, sheen_rough=0.55)
 
 
+def _b_canvas_stripe(b, gi, bsdf, accent):
+    """条纹遮阳布（PB-12d）：麻布织纹 + 沿 U 的宽条纹（22 cm 周期、深色条占六成）。
+
+    `accent` = 深色条的 (dark, mid, hi) 织布调色板；浅色条沿用 `canvas` 的本色麻布调色板——
+    条纹是**染进布里的**，两侧织纹 / 粗节 / 污渍共用同一套，不做两块色纸拼贴。条纹边缘
+    1.5 cm 的柔和过渡（染布边渗色），再压一道 0.9 m 的布幅接缝：遮阳棚是几幅布缝起来的。
+    """
+    wear = gi.outputs['Wear']
+    u, v = _uv(b, gi)
+    a_dark, a_mid, a_hi = accent
+    cream = dict(dark=(0.255, 0.212, 0.140), mid=(0.545, 0.482, 0.352),
+                 hi=(0.760, 0.700, 0.545))
+    deep = dict(dark=a_dark, mid=a_mid, hi=a_hi)
+    col_c, h_c, _slub, _tr = _weave(b, u, v, uv_cm(2.4), cream)
+    col_a, h_a, _slub2, _tr2 = _weave(b, u, v, uv_cm(2.4), deep)
+    period = uv_cm(22.0)
+    band = b.frc(b.div(u, period))
+    st = b.ss(band, 0.42, 0.46)                 # 61% 宽浅色条 / 39% 深色条
+    col = b.mixc(st, col_c, col_a)
+    h = b.mixf(st, h_c, h_a)
+    # 布幅接缝（每 0.9 m 一道细暗缝，缝线落在两条条纹的同一相对位置上）
+    seam_u = b.frc(b.div(u, uv_m(0.9)))
+    seam = b.mul(b.sub(1.0, b.ss(seam_u, 0.0, 0.012)),
+                 b.lin(b.h1(b.flr(b.div(u, uv_m(0.9))), 71.0), 0.0, 1.0, 0.35, 1.0))
+    col = b.mixc(b.mul(seam, 0.55), col, b.mul_c(col, 0.55))
+    # 悬垂折痕（沿 V 低频，布面在两根斜撑之间鼓垂）
+    fold = b.noise(b.vec(b.mul(u, 4.5), b.mul(v, 1.8), 37.0), 1.0, 4.0, 0.4)
+    col = b.mul_c(col, b.lin(fold, 0.25, 0.80, 0.86, 1.10))
+    # 日晒褪色 + 雨水污渍（只压浅色条：深色条吸色稳）
+    dirt = b.noise(b.vec(b.mul(u, 2.6), b.mul(v, 3.2), 31.0), 1.0, 5.0, 0.5)
+    col = b.mixc(b.mul(b.ss(dirt, 0.55, 0.84), b.mul(wear, 0.42)), col,
+                 (0.330, 0.278, 0.190))
+    col = b.mul_c(col, b.lin(b.pisin(b.frc(b.mul(v, 0.5))), 0.0, 1.0, 0.92, 1.04))
+    return dict(color=col, rough=0.94, normal=b.bump(h, 0.95, uv_cm(1.2)),
+                spec=0.12, sheen=0.22, sheen_rough=0.55)
+
+
+def _b_canvas_stripe_red(b, gi, bsdf):
+    """条纹遮阳布·茜红条：暖红与本色麻白的宽条（店面摊棚的主款）。"""
+    return _b_canvas_stripe(b, gi, bsdf, ((0.300, 0.048, 0.035),
+                                          (0.600, 0.115, 0.080),
+                                          (0.790, 0.245, 0.170)))
+
+
+def _b_canvas_stripe_blue(b, gi, bsdf):
+    """条纹遮阳布·靛蓝条：深靛与本色麻白的宽条（酒馆/客栈款，与茜红款拉开色相）。"""
+    return _b_canvas_stripe(b, gi, bsdf, ((0.038, 0.058, 0.115),
+                                          (0.085, 0.125, 0.235),
+                                          (0.175, 0.245, 0.395)))
+
+
 def _b_sack(b, gi, bsdf):
     """粗麻布（麻袋）：织格 3.4 cm 的粗黄麻，比 canvas 更粗更黄、脱线起毛。"""
     wear = gi.outputs['Wear']
@@ -2022,7 +2144,7 @@ def _b_dye_bath(b, gi, bsdf):
 
 #: 需要"瑞利折射 + 透射阴影"设置的 key（`_instance` 里调用 `_set_glass`）
 GLASS_KEYS = {'stained_glass', 'glass_lead', 'glass_clear', 'glass_bottle', 'crystal',
-              'glazing_win'}
+              'glazing_win', 'glass_roof'}
 
 
 def _lead_grid(b, fu, fv, cw, ch, w_uv, soft=1.35):
@@ -2159,6 +2281,21 @@ def _b_glass_lead(b, gi, bsdf):
     return dict(color=col, rough=rough, metal=b.mul(came, 0.40),
                 trans=trans, emit=emit, emit_str=0.30, ior=1.52, spec=0.60,
                 normal=b.bump(h, 0.50, uv_cm(1.2)))
+
+
+def _b_glass_roof(b, gi, bsdf):
+    """玻璃顶（PB-12f 温室）：与 `glass_lead` 同一套菱形铅条玻璃，但**压暗一档、偏冷**。
+
+    为什么另立 key：玻璃顶正对天光，用窗玻璃的亮青绿会把整片屋面读成第三层墙；压暗之后
+    屋面与立面的玻璃分开，铁分格（`buildings.roof_gable` 的 glass 族）才立得住。
+    """
+    res = _b_glass_lead(b, gi, bsdf)
+    res = dict(res)
+    # 颜色乘一个冷灰系数（0.60~0.68），透射略收（顶面背后就是天空，不必透得太透）
+    res["color"] = b.mixc(1.0, res["color"], (0.56, 0.62, 0.68), blend='MULTIPLY')
+    res["trans"] = b.mul(res["trans"], 0.72)
+    res["emit_str"] = 0.16
+    return res
 
 
 def _b_glass_clear(b, gi, bsdf):
@@ -3485,6 +3622,12 @@ _BUILDERS = {
     'brick':        (_b_brick, '暖橙红砖'),
     'iron':         (_b_iron, '深色锻铁'),
     'canvas':       (_b_canvas, '麻布'),
+    # ---- PB-12d/e 类型扩充（追加在既有 key 之后；既有 key 的相对顺序不变）----
+    'canvas_stripe':      (_b_canvas_stripe_red, '条纹遮阳布（麻白/茜红条）'),
+    'canvas_stripe_blue': (_b_canvas_stripe_blue, '条纹遮阳布（麻白/靛蓝条）'),
+    'slate_scale':        (_b_slate_scale, '鱼鳞石板瓦（深蓝圆鳞）'),
+    # PB-12f 玻璃顶（温室专用：铅条玻璃压暗一档）
+    'glass_roof':         (_b_glass_roof, '玻璃顶（铅条分格，压暗偏冷）'),
     # ---- 本轮新增（补齐缺口）----
     'cavity':       (_b_cavity, '室内暗腔'),
     'water':        (_b_water, '深色水面'),
@@ -3570,7 +3713,9 @@ ORDER = ['thatch', 'thatch_old', 'tile_roof', 'slate_roof',
          # 五轮追加（端头封端；同样追加在末尾）
          'wood_end',
          # 贴图材质（乱石琢石族；同样追加在末尾）
-         'limestone', 'bluestone']
+         'limestone', 'bluestone',
+         # PB-12d/e 类型扩充（同样追加在末尾 → 既有样片排布不动）
+         'canvas_stripe', 'canvas_stripe_blue', 'slate_scale', 'glass_roof']
 
 #: 需要 alpha 混合的 key（裁切用贴片）
 ALPHA_KEYS = {'grass_tuft', 'leaf_card', 'glazing_win'}
@@ -3683,6 +3828,15 @@ FEATURES = {
                      ("一张贴图", 245.0)],
     'bluestone':    [("层高", 27.0), ("块长 34~83（取中）", 58.0), ("石缝", 1.4),
                      ("一张贴图", 245.0)],
+    # ---- PB-12d/e 类型扩充 ----
+    'canvas_stripe':      [("条纹周期", 22.0), ("深浅条宽比", 0.0), ("布幅接缝", 90.0),
+                           ("织格", 2.4), ("污渍", 40.0)],
+    'canvas_stripe_blue': [("条纹周期", 22.0), ("深浅条宽比", 0.0), ("布幅接缝", 90.0),
+                           ("织格", 2.4), ("污渍", 40.0)],
+    'slate_scale':  [("鳞片宽", 19.0), ("每排露高", 11.0), ("鳞缘亮唇", 3.0), ("竖缝", 1.2),
+                     ("逐鳞色调", 19.0), ("苔痕（粗读层）", 45.0)],
+    'glass_roof':   [("菱形玻璃块", 9.0), ("铅条宽", 1.9), ("波筋", 6.0),
+                     ("（透射 0.52 / 自发光托底 0.16）", 0.0)],
 }
 
 _GROUP_CACHE = {}
@@ -3940,6 +4094,11 @@ del _k
 
 mat_limestone = _mk('limestone')
 mat_bluestone = _mk('bluestone')
+# PB-12d/e 类型扩充的便捷入口
+mat_canvas_stripe = _mk('canvas_stripe')
+mat_canvas_stripe_blue = _mk('canvas_stripe_blue')
+mat_slate_scale = _mk('slate_scale')
+mat_glass_roof = _mk('glass_roof')
 
 
 def make(key, **kw):

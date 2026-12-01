@@ -52,9 +52,11 @@ def gable_front(b, m, W, roof_depth, eave, yc, yf, yb, win_frame, closed=()):
     rake_mat = m.get("rake") or m["quoins"]       # 山墙压顶料：两腰都没有就不画
     ridge = eave + rise
     span_y = roof_depth + 2.0 * VERGE
-    kw = dict(thickness=t, over_y=VERGE, mat_under="wood_dark", cap_size=m["roof_cap"],
-              cap_mat="stone_dark" if fam == "tile" else "wood_dark",
-              board_mat="wood_dark", board_h=m["roof_board"])
+    kw = dict(thickness=t, over_y=VERGE,
+              mat_under=m.get("roof_under") or "wood_dark", cap_size=m["roof_cap"],
+              cap_mat=m.get("roof_cap_mat") or ("stone_dark" if fam == "tile" else
+                                                 "iron" if fam == "glass" else "wood_dark"),
+              board_mat=m.get("roof_under") or "wood_dark", board_h=m["roof_board"])
     if fam == "thatch":
         kw["eave_board"] = False                # 草顶的檐口是草檐卷，不是封檐板
     B.roof_gable_y(b, W, roof_depth, rise, over, mat, x=0.0, y=yc, z=eave,

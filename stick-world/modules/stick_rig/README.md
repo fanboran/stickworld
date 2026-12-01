@@ -66,6 +66,30 @@ bash tools/dev/shot.sh res://tests/dev/char_anim_review.tscn -- \
 
 帧条顶部色条标出 Hit / Sound / Mine 事件。审查台只审「剪辑 → 骨架 → 当前渲染器」；行为过渡、LOD 与 HD-2D 缩放另用 `tests/dev/char_outline_zoom_shot.tscn` 等实机场景验收。改动作前后以相同参数输出两个目录做 before/after 对照。
 
+## 程序化动作内核
+
+`scripts/character/` 是与旧 rig 并行的纯数值内核，不依赖场景树，可在固定步逻辑里单测、按 LOD 降频、写进 `PoseBuffer` 供合批消费：
+
+| 文件 | 职责 |
+|---|---|
+| `character_action_spec.gd` | 从 `Animation` 资源只读投影出时长、循环、事件绝对时刻；命中帧保持原值 |
+| `character_action_clock.gd` | 一个角色一个固定步时钟；事件按全局绝对时刻越过发出，循环回绕不漏、打断不补发 |
+| `character_two_bone_ik.gd` | 两骨 IK，移植自 SoupIK（MIT）与 Godot `SkeletonModification2DTwoBoneIK` 口径 |
+| `character_inertialization.gd` | GDC 2018 惯性化过渡，五次多项式衰减取代双动画 crossfade |
+| `character_pose_solver.gd` | 由累计位移积分步态相位、支撑期锁定足底、解析 IK、台阶骨盆限速、加性层 |
+| `character_pose_buffer.gd` | 唯一姿态快照（骨骼角、足底接触点、骨盆、相位、事件） |
+
+审查台 `tests/dev/char_procedural_review.tscn` 把求解器输出写到**真实骨架**，固定机位出平地走、跑、跨台阶、急停四组 contact sheet，并在 manifest 里分开记录「支撑期相对地面滑移」与「收步位移」：
+
+```bash
+bash tools/dev/shot.sh res://tests/dev/char_procedural_review.tscn -- \
+  --out=F:/VSCode/stickworld/.temp/char-anim/stick-world/temp/anim_review/procedural
+```
+
+单测 `tests/dev/run_pose_kernel.tscn` 锁死命中时刻、事件不重不漏、渲染降频不变、IK 经正运动学闭合、镜像缩放/软度/强度/距离钳制、惯性化端点与无 overshoot、足底零滑移、台阶落点、确定性。
+
+**接入边界**：内核目前只在审查台与单测里消费。`stickman_rig.gd`、`visual_controller.gd`、HD-2D 与 crowd 仍走旧链路，游戏运行时尚未切换；不得把审查台帧条当作游戏内已生效。第三方来源、许可证与「哪些能力已接入」见角色动作架构文档第十、十一节。
+
 ## 装配与消费
 
 - 跨模块取脚本/场景一律走 `api.gd` 常量。

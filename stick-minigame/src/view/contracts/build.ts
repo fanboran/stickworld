@@ -18,6 +18,11 @@ export interface InteriorRow {
   id: string;
   name: string;
   installed: boolean;
+  /** 占室内格宽 */
+  w: number;
+  /** 已装设备的落位：第几层、左缘第几格（未装为 undefined） */
+  f?: number;
+  c?: number;
   cost: { id: ItemId; name: string; need: number; have: number }[];
   canInstall: boolean;
   why: string;
@@ -26,6 +31,14 @@ export interface InteriorRow {
   unlock?: string;
   /** 驻在这座建筑里的组织正缺这件设备：行标红、写"缺" */
   needFix: boolean;
+}
+
+/** 室内动线：当前折算系数、平均路程、默认布局的路程、改布局后的返工剩余 */
+export interface TravelView {
+  factor: number;
+  avg: number;
+  base: number;
+  rework: number;
 }
 
 export interface BuildingSheet {
@@ -46,6 +59,8 @@ export interface BuildingSheet {
   /** 建筑空着时可以在这里成立的组织 */
   foundable: FoundOption[];
   interior: InteriorRow[];
+  /** 室内动线：设备离门口越近，产出折算越高 */
+  travel: TravelView;
   /** 加层：现在能不能下单、不能的原因 */
   floor: { can: boolean; why: string };
 }

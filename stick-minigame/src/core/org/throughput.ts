@@ -16,6 +16,7 @@ import {
   ALL_PILES, RULE_STOP, WIP_CAP, catRoom, freeOf, hasInputs, heldForConstruction, itemCat, stepAtTarget, stepSlotId, wipOf,
 } from './queries';
 import { RULE_BOOST, ruleFx, ruleQuota, ruleStopped } from './rules';
+import { orgInteriorFactor } from '../interior/layout';
 
 /** 卡点分类：缺人／缺设备／缺料／库存目标／库容／规则停线；none＝在转 */
 export type BindKind = 'staff' | 'equip' | 'input' | 'target' | 'store' | 'rule' | 'none';
@@ -180,7 +181,7 @@ function craftRows(s: GameState, org: Org): StepFlow[] {
     cells[i].boost *= HELPER_BOOST;
   }
   const everyone: Person[] = cells.flatMap(c => c.workers);
-  const pool = s.knobs.craft * attrMult(everyone, 'cft') * everyone.length * paceMult(s);
+  const pool = s.knobs.craft * attrMult(everyone, 'cft') * everyone.length * paceMult(s) * orgInteriorFactor(s, org);
   const fx = ruleFx(s, org);
   for (const c of cells) {
     const { st } = c;

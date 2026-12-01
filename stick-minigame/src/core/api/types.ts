@@ -29,6 +29,8 @@ export type Command =
   | { type: 'build.queue'; kind: OrderKind; b: BuildingId; item?: string; idx?: number; side?: Side }
   | { type: 'build.cancel'; index: number }
   | { type: 'build.dismantle'; b: BuildingId; idx: number }
+  /** 室内改布局：把一件已装设备挪到第 f 层第 c 格（左缘）；改一次记两个时的返工 */
+  | { type: 'building.layout'; b: BuildingId; idx: number; item: string; f: number; c: number }
   /** 拓街：花料把一翼的街面加宽；不占施工队，料到即办 */
   | { type: 'street.extend'; side: 'left' | 'right' }
   | { type: 'policy.intake'; item: ItemId; on: boolean }

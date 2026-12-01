@@ -255,7 +255,7 @@ export interface OrgCard {
 }
 
 // 建造与建筑面板的契约已分到 ./contracts/build.ts，从本文件统一再导出，调用方不用改导入。
-export type { FoundOption, InteriorRow, BuildingSheet, BuildSideInfo, BuildCard, BuildCrew } from './contracts/build';
+export type { FoundOption, InteriorRow, TravelView, BuildingSheet, BuildSideInfo, BuildCard, BuildCrew } from './contracts/build';
 // 规则编辑器契约同样分文件，统一从这里导出。
 export type { RuleSheet, RuleKind } from './contracts/rules';
 

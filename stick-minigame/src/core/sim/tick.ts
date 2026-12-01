@@ -25,6 +25,10 @@ export const TICK_H = 0.1;
 /** 跑一拍。返回本拍上下文（表现层取流速与借调画动效） */
 export function tick(s: GameState, dt: number): TickCtx {
   s.hours += dt;
+  // 改过室内布局的坊要乱一阵：返工按时扣，空建筑也照扣（组织不在时也不会永远挂着）
+  for (const list of Object.values(s.buildings)) {
+    for (const inst of list) if (inst.rework) inst.rework = Math.max(0, inst.rework - dt);
+  }
   // 动员兵役下，动员期间全城产率减半；常备兵役不动产率。
   // 议事厅的工班章程再乘一道：长班多出活、短班少出活（伤好得快，见 hr.recover）
   const standing = orgsOfTpl(s, 'army').some(a => a.settings.conscription === '常备兵役');

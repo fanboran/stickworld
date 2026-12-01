@@ -12,6 +12,7 @@ import { advise, tips, orgLink, pickSide, advisorSpare } from '../core/guide/adv
 import { catRoom, housingCap, leadSlotId, liveOrgs, orgsOfTpl, resOf, slotHolder } from '../core/org/base';
 import { idlePeople, personById } from '../core/org/people';
 import { orgSlotDef, slotOrder } from '../core/org/base';
+import { interiorRows, travelView } from './interior';
 import { milestoneList } from '../core/guide/milestones';
 import { RECOMMENDED_JOBS } from '../core/guide/jobs';
 import { Staffer } from '../core/guide/staffing';
@@ -161,6 +162,7 @@ export function buildingSheet(s: GameState, key: string): BuildingSheet | null {
       build: order ? { progress: orderProgress(order), phase: orderPhase(order), waiting: orderWaiting(order) } : null,
       haul: { out: 0, cap: OUT_CAP, distance: 0, factor: 1, items: [] },
       org: null, steward: null, foundable: [], interior: [],
+      travel: { factor: 1, avg: 0, base: 0, rework: 0 },
       floor: { can: false, why: '扩建位上加不了层' },
     };
   }
@@ -223,10 +225,8 @@ export function buildingSheet(s: GameState, key: string): BuildingSheet | null {
     org: org ? orgCard(s, org) : null,
     steward,
     foundable,
-    interior: def.interior.map(d => {
-      const why = buildBlocked(s, 'interior', b, d.id, idx);
-      return { id: d.id, name: d.name, installed: !!inst.interior[d.id], cost: bill(s, d.cost), canInstall: !why, why: why ?? '', effect: d.effect, unlock: d.unlock, needFix: missing.has(d.id) };
-    }),
+    interior: interiorRows(s, b, idx, missing),
+    travel: travelView(s, b, idx),
     floor: (() => {
       const why = buildBlocked(s, 'floor', b, '', idx);
       return { can: !why, why: why ?? '' };

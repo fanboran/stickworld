@@ -11,8 +11,9 @@ import type { Command } from './types';
 import { makeOrder, planTotal } from '../sim/plan';
 import { buildBlocked } from '../sim/plan';
 import { extendBlocked, pickBuildSide, STREET_EXTEND } from '../street';
+import { moveBlocked, moveDevice } from '../interior/layout';
 
-export type BuildCmd = Extract<Command, { type: 'build.queue' | 'build.cancel' | 'build.dismantle' | 'street.extend' }>;
+export type BuildCmd = Extract<Command, { type: 'build.queue' | 'build.cancel' | 'build.dismantle' | 'street.extend' | 'building.layout' }>;
 
 /** 拆除回收：按新建料单的四分之一退料 */
 const SALVAGE = 0.25;
@@ -50,6 +51,14 @@ export function buildCmd(s: GameState, c: BuildCmd): Result {
         if (p.paid) gain(s, p.cost);
       }
       feed(s, `${BUILDINGS[ord.b].name}·撤单`);
+      return ok;
+    }
+    case 'building.layout': {
+      const why = moveBlocked(s, c.b, c.idx, c.item, c.f, c.c);
+      if (why) return fail(why);
+      const inst = s.buildings[c.b][c.idx];
+      moveDevice(c.b, inst, c.item, c.f, c.c);
+      feed(s, `${BUILDINGS[c.b].name}·动线调整`, 'good');
       return ok;
     }
     case 'build.dismantle': {

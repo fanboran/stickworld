@@ -30,6 +30,11 @@ export {
   condOptions, ruleSteps, ruleValid, stepDefOf,
 } from './org/rules';
 export type { RuleFx } from './org/rules';
+export {
+  interiorCols, FLOOR_TRAVEL, TRAVEL_MAX, TRAVEL_MIN, LAYOUT_REWORK_H, LAYOUT_REWORK_MULT,
+  layoutOf, defaultLayoutOf, travelOf, layoutFactor, orgInteriorFactor, moveBlocked, moveDevice,
+} from './interior/layout';
+export type { Layout, Slot as InteriorSlot } from './interior/layout';
 export { OUT_CAP, outTotal, outItem, outRoom, outTake, outOfOrg, outTotalOfOrg, outFullOfOrg } from './org/outbox';
 export {
   streetOf, streetUsed, streetReserved, streetCap, streetRoom, pickBuildSide,

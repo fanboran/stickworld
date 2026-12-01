@@ -43,8 +43,7 @@ export interface Slot {
   persons: number[];
   inst: number;
 }
-/* 生产规则：条件→动作（见 core/org/rules.ts）。when=null／act=null 是还没搭完的半截规则；'always'＝无条件。
-   配额动作按工序覆盖组织库存目标——一株多产物分别设线的入口。 */
+/* 生产规则：条件→动作（见 core/org/rules.ts）。when=null／act=null 是还没搭完的半截规则；'always'＝无条件。 */
 export interface RuleCond { item: ItemId; below: number }
 export type RuleWhen = RuleCond | 'always';
 export type RuleAct = { kind: 'stop'; step: string } | { kind: 'boost'; step: string } | { kind: 'quota'; step: string; n: number };
@@ -85,6 +84,7 @@ export interface BuildingInst {
   out?: Partial<Record<ItemId, number>>;
   /** 专收某类货（预留） */
   accepts?: string;
+  layout?: Record<string, [number, number]>; rework?: number; // 室内落位 [层,左格]；rework＝重排剩余时
 }
 
 export interface CityCell {

@@ -21,8 +21,8 @@ export * from './base';
 export const cityCells = (s: GameState, side: 'left' | 'right' | 'sat'): CityCell[] =>
   side === 'left' ? s.cityLeft : side === 'right' ? s.cityRight : s.citySat;
 
-/** 室内格宽：每层按占格宽的两倍算（半格放得下一件小家具） */
-export const interiorCap = (b: BuildingId, storeys: number): number => CITY_W[b] * 2 * storeys;
+/** 室内格宽：每层按占格宽的两倍算（半格放得下一件小家具），中间两格留门/楼梯 */
+export const interiorCap = (b: BuildingId, storeys: number): number => Math.max(0, CITY_W[b] * 2 - 2) * storeys;
 
 export function interiorUsed(b: BuildingId, inst: BuildingInst): number {
   let n = 0;

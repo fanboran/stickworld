@@ -10,6 +10,7 @@ import { attrMult, liveOrgs, onDuty } from '../org/base';
 import { WIP_CAP, catRoom, freeOf, heldForConstruction, itemCat, stepCanRun, stepSlotId, wipOf } from '../org/queries';
 import { outAdd, outRoom } from '../org/outbox';
 import { RULE_BOOST, ruleFx } from '../org/rules';
+import { orgInteriorFactor } from '../interior/layout';
 import { EPS } from '../util/math';
 import { TickCtx, addRes, addWip, borrow, present } from './ctx';
 
@@ -107,7 +108,7 @@ export function runCraft(ctx: TickCtx): void {
     }
     const everyone = workers.flat();
     if (!everyone.length) continue;
-    const pool = s.knobs.craft * attrMult(everyone, 'cft') * everyone.length * mult * dt;
+    const pool = s.knobs.craft * attrMult(everyone, 'cft') * everyone.length * mult * orgInteriorFactor(s, org) * dt;
     // 规则求值一次管这一拍全部工序：停产在 stepCanRun 里已经挡掉，增产在这里加权
     const fx = ruleFx(s, org);
     const weights: number[] = [];

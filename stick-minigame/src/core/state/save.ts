@@ -82,6 +82,16 @@ export function alignToCatalog(s: GameState): void {
       if (!isObj(inst.interior)) inst.interior = {};
       if (typeof inst.org !== 'number') inst.org = 0;
       if (!(inst.storeys >= 1)) inst.storeys = 1;
+      // 室内落位：只留 [层, 左格] 两个有限数；越界/重叠由 layoutOf 读时退回默认
+      if (inst.layout !== undefined) {
+        if (!isObj(inst.layout)) delete inst.layout;
+        else {
+          for (const [item, p] of Object.entries(inst.layout)) {
+            if (!Array.isArray(p) || p.length !== 2 || !Number.isFinite(p[0]) || !Number.isFinite(p[1])) delete inst.layout[item];
+          }
+        }
+      }
+      if (typeof inst.rework !== 'number' || !Number.isFinite(inst.rework) || inst.rework < 0) delete inst.rework;
       // 门口货堆：只留目录里还有的、非负的数量；旧档没有就是空
       if (inst.out !== undefined) {
         if (!isObj(inst.out)) inst.out = {};

@@ -12,7 +12,7 @@ signal test_done(code: int)
 ##      总督府/帝国宫殿都生成不出来）
 ##   3. 产物几何（8 档 × 3 seed）：前排整格/零重叠/街宽内；背景两排零重叠/不越
 ##      街宽；街道两端是城门；行政槽在产物中
-##   4. 街具零穿模 + 契约键（plan 结构）
+##   4. 街具插槽容量 / AABB 零穿模 / 门廊走廊为空 + 契约键（plan 结构）
 ##   5. 物化链：各档行政卡可物化为行政厅实体；池内映射表外的 def 均已显式登记
 ##      为纯视觉（选池换卡若换到映射表外，行政厅/工位宿主会被静默跳过）
 ##   6. 游戏内链路：进图实际生成的街只用三档、浮动名单不扩、前排栋数不超上限
@@ -26,6 +26,8 @@ const TestRunner := preload("res://tests/core/test_runner.gd")
 const CityGen := preload("res://modules/world/scripts/map/city_gen.gd")
 const SeqPlan := preload("res://modules/world/scripts/map/city_gen_seq.gd")
 const StreetLayout := preload("res://modules/world/scripts/map/city_gen_layout.gd")
+const StreetSlots := preload("res://modules/world/scripts/map/city_gen_slots.gd")
+const StreetProps := preload("res://modules/world/scripts/map/city_gen_props.gd")
 ## 卡属性查询层：壳体卡的 def 推导与 dress 组装同一套算法（family(完整卡名)）
 const Cards := preload("res://modules/world/scripts/map/city_gen_cards.gd")
 ## plan 物化的管线 def → 运行时 def 反查（物化层与它同口；未收录 = 纯视觉卡）
@@ -75,7 +77,7 @@ func _ready() -> void:
 			_test_materializable)
 	_runner.add_test("游戏内: 可达档 ⊆ 三档 + 浮动名单不扩 + 前排栋数不超上限",
 			_test_ingame_chain)
-	_runner.add_test("产物: 8 档 × 3 seed 街具同带互斥 + 契约键", _test_props_and_contract)
+	_runner.add_test("产物: 8 档 × 3 seed 街具插槽/AABB/走廊 + 契约键", _test_props_and_contract)
 	_runner.run()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
@@ -274,6 +276,7 @@ func _test_ingame_chain() -> void:
 
 func _test_props_and_contract() -> void:
 	var props_set: Dictionary = CityGen.prop_names()
+	var prop_fp: Dictionary = CityGen.prop_footprints()
 	for t: String in TIERS:
 		for seed_v: int in SEEDS:
 			var plan: Dictionary = CityGen.generate(t, seed_v, props_set)
@@ -284,28 +287,46 @@ func _test_props_and_contract() -> void:
 			_runner.assert_gt(int(plan["width_cells"]), 40, "width_cells 正常")
 			var props: Array = plan["props"]
 			_runner.assert_gt(props.size(), 3, "%s/%d 街具有产出" % [t, seed_v])
-			# 同带互斥零穿模（z 差 <1.5 的道具占格不相交；z 差≥1.5 前后遮挡合法）
+			var blds := StreetSlots.from_plan(plan)
+			var cors := StreetSlots.corridors(blds)
+			_runner.assert_gt(cors.size(), 3, "%s/%d 门格走廊存在" % [t, seed_v])
+			var slot_count: Dictionary = {}
+			var aabbs: Array = []
 			for i: int in props.size():
 				var a: Dictionary = props[i]
+				var card := str(a["card"])
 				_runner.assert_true(is_equal_approx(float(a["x"]), snappedf(float(a["x"]), 0.1)),
-						"道具 %s x 吸附 0.1" % a["card"])
-				for j: int in range(i + 1, props.size()):
-					var b: Dictionary = props[j]
-					if absf(float(a["z"]) - float(b["z"])) >= 1.5:
-						continue
-					var ha: float = _prop_half(a, props_set)
-					var hb: float = _prop_half(b, props_set)
-					_runner.assert_true(float(a["x"]) + ha <= float(b["x"]) - hb + 0.001 \
-							or float(b["x"]) + hb <= float(a["x"]) - ha + 0.001,
-							"%s/%d 同带道具不穿模: %s / %s" % [
-								t, seed_v, a["card"], b["card"]])
+						"道具 %s x 吸附 0.1" % card)
+				var aa := _prop_aabb(a, prop_fp, props_set)
+				for c_v: Variant in cors:
+					_runner.assert_false(StreetSlots.overlap(aa,
+						StreetSlots.corridor_aabb(c_v), 0.0),
+						"%s/%d 走廊为空: %s" % [t, seed_v, card])
+				for b_v: Variant in blds:
+					var b: Dictionary = b_v
+					_runner.assert_false(StreetSlots.facade_hit(float(a["x"]),
+						float(a["z"]), (float(aa[1]) - float(aa[0])) * 0.5, b),
+						"%s/%d 不穿楼: %s" % [t, seed_v, card])
+				if a.has("slot"):
+					var sid := str(a["slot"])
+					slot_count[sid] = int(slot_count.get(sid, 0)) + 1
+					_runner.assert_true(int(slot_count[sid]) <= StreetSlots.slot_cap(
+						StreetSlots.slot_type(sid)),
+						"%s/%d 插槽不超容量: %s" % [t, seed_v, sid])
+				for other: Variant in aabbs:
+					_runner.assert_false(StreetSlots.overlap(aa, other, 0.0),
+						"%s/%d 道具 AABB 零重叠: %s" % [t, seed_v, card])
+				aabbs.append(aa)
 
 
-## 道具占格半宽（与 _step_street_props 登记表同口径）：杂物=occ_cells/2；
-## 灯柱=1.0（登记 ±1）；其余功能件=画面宽/2+0.1，缺卡兜底 1.5
-func _prop_half(pr: Dictionary, prop_set: Dictionary) -> float:
+## 道具 AABB（测试口径）：占格杂物 = occ_cells 宽 × footprint 纵深；插槽件 =
+## StreetProps.prop_half（与落位端同函数、同 prop_set）。
+func _prop_aabb(pr: Dictionary, prop_fp: Dictionary, prop_set: Dictionary) -> Array:
+	var x := float(pr["x"])
+	var z := float(pr["z"])
+	var fp: Array = prop_fp.get(str(pr["card"]), [1.5, 1.5])
+	var half_z := maxf(float(fp[1]), 0.6) * 0.5
 	if pr.has("occ_cells"):
-		return float(pr["occ_cells"]) * 0.5
-	if str(pr["card"]).begins_with("lamp_post") or str(pr["card"]) == "lantern":
-		return 1.0
-	return float(prop_set.get(str(pr["card"]), 1.5)) * 0.5 + 0.1
+		return [x - float(pr["occ_cells"]) * 0.5, x + float(pr["occ_cells"]) * 0.5,
+			z - half_z, z + half_z]
+	return StreetSlots.aabb(x, z, StreetProps.prop_half(str(pr["card"]), prop_fp, prop_set))

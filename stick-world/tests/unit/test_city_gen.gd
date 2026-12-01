@@ -8,8 +8,8 @@ signal test_done(code: int)
 ## 2. 各 _step 域关键不变量（直调纯函数，AAA）：
 ##    序列规划（侧位合法/队列已烘/拼接不丢/杂物限额/2 层配额）、
 ##    街道排布（整格吸附/零重叠保距/行政居中唯一/城门居端/宽度口径）、
-##    背景两层（数量守恒/跨度契约/已烘卡）、街具组装（吸附/同带互斥零穿模/
-##    门脸避让/契约键/各行零重叠/建筑已烘）、地块（进深档/退线 z/侧院/路缘开口）
+##    背景两层（数量守恒/跨度契约/已烘卡）、街具组装（吸附/插槽容量/AABB 零穿模/
+##    门廊走廊为空/契约键/各行零重叠/建筑已烘）、地块（进深档/退线 z/侧院/路缘开口）
 
 @warning_ignore("shadowed_global_identifier")
 const TestRunner := preload("res://tests/core/test_runner.gd")
@@ -19,6 +19,8 @@ const SeqPlan := preload("res://modules/world/scripts/map/city_gen_seq.gd")
 const StreetLayout := preload("res://modules/world/scripts/map/city_gen_layout.gd")
 const StreetDress := preload("res://modules/world/scripts/map/city_gen_dress.gd")
 const StreetPlot := preload("res://modules/world/scripts/map/city_gen_plot.gd")
+const StreetSlots := preload("res://modules/world/scripts/map/city_gen_slots.gd")
+const StreetProps := preload("res://modules/world/scripts/map/city_gen_props.gd")
 
 var _runner: TestRunner
 
@@ -33,7 +35,7 @@ func _ready() -> void:
 	_runner.add_test("街道排布: 背景两层数量守恒与跨度契约", _test_step_background_rows)
 	_runner.add_test("档位解析: 未知档回退 townlet", _test_resolve_profile_fallback)
 	_runner.add_test("街具组装: 契约键 + 各行零重叠 + 建筑已烘", _test_step_assemble)
-	_runner.add_test("街具组装: 道具 0.1 吸附 + 同带互斥零穿模", _test_props_exclusion)
+	_runner.add_test("街具组装: 插槽容量 + AABB 零穿模 + 门廊走廊为空", _test_props_exclusion)
 	_runner.add_test("地块: 前排进深/退线/侧院/路缘开口", _test_front_plots)
 	_runner.run()
 	print(_runner.summary())
@@ -299,44 +301,62 @@ func _test_step_assemble() -> void:
 
 
 func _test_props_exclusion() -> void:
-	var plan: Dictionary = CityGen.generate("city", 555, {})   # prop_set 空 → 避让半宽走默认 1.5
+	var plan: Dictionary = CityGen.generate("city", 555, {})   # prop_set 空 → AABB 半宽走 footprint
 	var props: Array = plan["props"]
 	_runner.assert_true(props.size() > 0, "city 档有街具产出")
-	# 落位吸附：x 全部有限且对齐 0.1 格（"测的值=最终值"口径）
-	for pr: Dictionary in props:
-		var x: float = float(pr["x"])
-		_runner.assert_true(is_finite(x), "道具 %s x 有限" % pr["card"])
-		_runner.assert_true(is_equal_approx(x, snappedf(x, 0.1)),
-				"道具 %s x 吸附 0.1 格" % pr["card"])
-	# 同带互斥零穿模：|Δz|<1.5 的道具对，占格区间不相交（≥1.5 前后遮挡合法）
-	for i: int in props.size():
-		for j: int in range(i + 1, props.size()):
-			var a: Dictionary = props[i]
-			var b: Dictionary = props[j]
-			if absf(float(a["z"]) - float(b["z"])) >= StreetDress.PROP_EXCL_BAND:
-				continue
-			var ha := _prop_half(a)
-			var hb := _prop_half(b)
-			var clear: bool = float(a["x"]) + ha <= float(b["x"]) - hb + 0.0001 \
-					or float(b["x"]) + hb <= float(a["x"]) - ha + 0.0001
-			_runner.assert_true(clear, "同带道具不穿模: %s@%s / %s@%s" % [a["card"], a["x"], b["card"], b["x"]])
-	# 门脸避让仍成立：带门脸避让的件（灯 / 喷泉 / 街口件）不压任何门脸楼的面宽段
-	# （_step_street_props 的 door_spans 口径：door 楼 + DOOR_DEFS 族）
-	var door_spans: Array = []
-	for b: Variant in plan["buildings"]:
-		if int(b["row"]) == 0 and bool(b.get("door", false)):
-			door_spans.append([float(b["x"]) - float(b["cells"]) * 0.5,
-					float(b["x"]) + float(b["cells"]) * 0.5])
-	var guarded := ["fountain_small", "signpost", "milestone"]
-	for pr: Dictionary in props:
+	var blds := StreetSlots.from_plan(plan)
+	var cors := StreetSlots.corridors(blds)
+	_runner.assert_gt(blds.size(), 3, "前排楼非退化")
+	_runner.assert_gt(cors.size(), 3, "门格 → 路缘走廊存在")
+	var prop_fp: Dictionary = CityGen.prop_footprints()
+	var slot_count: Dictionary = {}
+	var aabbs: Array = []
+	for pr_v: Variant in props:
+		var pr: Dictionary = pr_v
 		var card := str(pr["card"])
-		if not (guarded.has(card) or StreetDress.FURNITURE_LAMPS.has(card)):
-			continue
-		var half := _prop_half(pr)
-		var px := float(pr["x"])
-		for sp: Array in door_spans:
-			_runner.assert_false(px + half > float(sp[0]) and px - half < float(sp[1]),
-					"门脸避让: %s@%.1f 不压门脸段 [%.1f,%.1f]" % [card, px, sp[0], sp[1]])
+		var x := float(pr["x"])
+		_runner.assert_true(is_finite(x), "道具 %s x 有限" % card)
+		_runner.assert_true(is_equal_approx(x, snappedf(x, 0.1)),
+				"道具 %s x 吸附 0.1 格" % card)
+		var a := _prop_aabb(pr, prop_fp)
+		# ① 门格 → 路缘走廊内的任何道具都算堵门（含 0.3 米浅支路）
+		for c_v: Variant in cors:
+			_runner.assert_false(StreetSlots.overlap(a, StreetSlots.corridor_aabb(c_v), 0.0),
+				"走廊为空: %s@%.1f" % [card, x])
+		# ② 道具不落进建筑体（x 与楼宽相交且基线在楼脚之后）
+		for b_v: Variant in blds:
+			var b: Dictionary = b_v
+			_runner.assert_false(StreetSlots.facade_hit(x, float(pr["z"]),
+				(float(a[1]) - float(a[0])) * 0.5, b),
+				"不穿楼: %s@%.1f / %s@%.1f" % [card, x, str(b["card"]), float(b["x"])])
+		# ③ 插槽容量：每槽 ≤ 容量（本版 1）；落槽件都带 slot id（插槽制，无全局扫描件）
+		if pr.has("slot"):
+			var sid := str(pr["slot"])
+			_runner.assert_not_equal(sid, "", "道具 %s 插槽 id 非空" % card)
+			_runner.assert_not_equal(StreetSlots.slot_type(sid), "",
+				"道具 %s 插槽类型可读" % card)
+			slot_count[sid] = int(slot_count.get(sid, 0)) + 1
+			_runner.assert_true(int(slot_count[sid]) <= StreetSlots.slot_cap(
+				StreetSlots.slot_type(sid)),
+				"插槽不超容量: %s ×%d" % [sid, int(slot_count[sid])])
+		# ④ 道具↔道具实际 AABB 零重叠（含序列杂物占格件）
+		for other: Variant in aabbs:
+			_runner.assert_false(StreetSlots.overlap(a, other, 0.0),
+				"道具 AABB 零重叠: %s@%.1f" % [card, x])
+		aabbs.append(a)
+
+
+## 道具 AABB（测试口径）：占格杂物 = occ_cells 宽 × footprint 纵深；插槽件 =
+## StreetProps.prop_half（与落位端同函数；prop_set 空 = 本用例的生成参数）。
+func _prop_aabb(pr: Dictionary, prop_fp: Dictionary) -> Array:
+	var x := float(pr["x"])
+	var z := float(pr["z"])
+	var fp: Array = prop_fp.get(str(pr["card"]), [1.5, 1.5])
+	var half_z := maxf(float(fp[1]), 0.6) * 0.5
+	if pr.has("occ_cells"):
+		return [x - float(pr["occ_cells"]) * 0.5, x + float(pr["occ_cells"]) * 0.5,
+			z - half_z, z + half_z]
+	return StreetSlots.aabb(x, z, StreetProps.prop_half(str(pr["card"]), prop_fp, {}))
 
 
 ## 地块参数（plot）：每栋前排楼有进深 / 退线 z / 侧院 / 门口路缘开口四件。
@@ -420,13 +440,3 @@ func _test_front_plots() -> void:
 					_runner.assert_approx(float(ds[k]), float(ds[0]), 0.001,
 							"%s/%d plot 组 %s 共享进深（%.2f / %.2f）" % [tier, seed_v, g,
 								float(ds[k]), float(ds[0])])
-
-
-## 道具占格半宽（与 _step_street_props 登记表同口径）：
-## 杂物=occ_cells/2；灯柱=1.0（登记 [lx±1]）；空 prop_set 下功能件默认半宽 1.5/2+0.1
-func _prop_half(pr: Dictionary) -> float:
-	if pr.has("occ_cells"):
-		return float(pr["occ_cells"]) * 0.5
-	if StreetDress.FURNITURE_LAMPS.has(str(pr["card"])):
-		return 1.0
-	return 0.85

@@ -2,9 +2,10 @@ extends RefCounted
 ## hd2d_ground.gd —— HD-2D 地面域组件（hd2d_world 职责拆分）。
 ##
 ## 职责：一切贴地几何与地面语义——分带地皮铺设（世界锚定三平面 UV 单一出口
-## _add_ground_plane_at）、台面前缘镶边（_add_platform/_kerb_run 倒角长条石）、
-## 门前短径、decal、台面/台后地面抬升语义（get_ground_lift_world/px，角色与
-## 2D 画布共用的同一口径）、小地图地表色账本（_ground_strips，按铺设顺序记账）。
+## _add_ground_plane_at）、台面前缘镶边（_add_platform/_kerb_run 倒角长条石，
+## 门口路缘开口处断开换落坡石 _kerb_ramp）、门前短径、台面/台后地面抬升语义
+## （get_ground_lift_world/px，角色与 2D 画布共用的同一口径）、小地图地表色账本
+## （_ground_strips，按铺设顺序记账）。
 ## 地面分段铺什么铺哪（建世界 / 运行期重建的地面编排段）归布局场景域
 ## （placer/hd2d_layout_scene.gd）；单块地皮的材质与 UV 归本组件。
 ##
@@ -138,55 +139,25 @@ func _wear_plane(mask: Texture2D, width: float, z0: float, z1: float, y: float) 
 	w._ground_root.add_child(mi)
 
 
-func _add_ground_plane(tex_name: String, z0: float, z1: float, y: float,
-		tile: float, tint: Color) -> void:
-	var depth := z1 - z0
-	if depth <= 0.0:
-		return
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(600.0, depth)
-	var mi := MeshInstance3D.new()
-	mi.mesh = pm
-	mi.position = Vector3(0, y, (z0 + z1) * 0.5)
-	var gm := StandardMaterial3D.new()
-	# 优先高清 albedo（src/<key>_alb.png = 512），否则退回游戏档 <key>
-	var base := tex_name.get_basename().replace("_128", "")   # 高清图不带 _128 后缀
-	var t: Texture2D = w._tex_abs_soft(w._temp + w.GROUND_DIR + "src/" + base + "_alb.png")
-	if t == null:
-		t = w._tex_abs(w._temp + w.GROUND_DIR + tex_name)
-	if t != null:
-		gm.albedo_texture = t
-	# 法线（深度）：src/<key>_nrm.png
-	var nt: Texture2D = w._tex_abs_soft(w._temp + w.GROUND_DIR + "src/" + base + "_nrm.png")
-	if nt == null:
-		nt = w._tex_abs_soft(w._temp + w.GROUND_DIR + "src/" + base + "_nrm_512.png")
-	if nt != null:
-		gm.normal_enabled = true
-		gm.normal_texture = nt
-		gm.normal_scale = 1.0
-	gm.albedo_color = tint
-	gm.roughness = 0.95
-	gm.uv1_scale = Vector3(600.0 / tile, depth / tile, 1.0)
-	gm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	mi.material_override = gm
-	mi.name = "Band_" + tex_name.get_basename()
-	w._ground_root.add_child(mi)
-
-
 ## 门前径（创始人 2026-09-14：宏伟建筑门前有特别短的小路接进街道）。
 ## dc_door_path decal 贴图尚未烘，先用低对比夯土贴条代替（楼脚 → 台肩 → 路面两段）。
-func _add_door_path(x: float, _front_z: float = 3.4) -> void:
-	# 两段：台面段（楼脚→台肩）+ 路面段（台肩→街面），在路肩石处断开避免穿插
+## width = 路宽（格，地块 curb_w 或门脸默认 1.6）；road_to = 路面段外端 z；
+## front_z = 楼脚基线 z——台面段从楼脚起始（退线深的楼不悬在台面半途）。
+## 门口路缘开口的浅支路（最浅 0.3 米级）与完整门前径共用本函数。
+func _add_door_path(x: float, width: float = 1.6, road_to: float = 3.4,
+		front_z: float = 1.0) -> void:
+	# 两段：台面段（楼脚→台肩）+ 路面段（台肩→街面），在路肩石处断开避免穿插。
+	# 台面段 y 比接地影（PLAT_H+0.012）高一丝，避免共面 z-fighting。
 	var segs := [
-		{"z0": 1.0, "z1": 1.94, "y": w.PLAT_H + 0.012},
-		{"z0": 1.96, "z1": 3.4, "y": 0.03},
+		{"z0": front_z + 0.12, "z1": 1.94, "y": w.PLAT_H + 0.022},
+		{"z0": 1.96, "z1": road_to, "y": 0.03},
 	]
 	for s in segs:
 		var seg_depth: float = float(s["z1"]) - float(s["z0"])
 		if seg_depth <= 0.05:
 			continue
 		var pm := PlaneMesh.new()
-		pm.size = Vector2(1.6, seg_depth)
+		pm.size = Vector2(width, seg_depth)
 		var mi := MeshInstance3D.new()
 		mi.mesh = pm
 		var gm := StandardMaterial3D.new()
@@ -207,31 +178,21 @@ func _add_door_path(x: float, _front_z: float = 3.4) -> void:
 		w._ground_root.add_child(mi)
 
 
-func _add_decal(png_rel: String, x: float, y: float, decal_size: Vector2) -> void:
-	var t: Texture2D = w._tex_abs(w._temp + w.GROUND_DIR + png_rel)
-	if t == null:
-		return
-	var pm := PlaneMesh.new()
-	pm.size = decal_size
-	var mi := MeshInstance3D.new()
-	mi.mesh = pm
-	var gm := StandardMaterial3D.new()
-	gm.albedo_texture = t
-	gm.roughness = 0.95
-	gm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	mi.material_override = gm
-	mi.position = Vector3(x, y, (w.BAND_SIDEWALK.x + w.BAND_SIDEWALK.y) * 0.5)
-	mi.name = "Decal_" + png_rel.get_file().get_basename()
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	w._ground_root.add_child(mi)
-
-
 func _add_platform() -> void:
 	# 台肩石坎镶边（台面本体已并入远景地皮同一块面——远景段 flagstone 从
 	# 地平线直铺到台面外缘 z=1.95，见门面 _build_world；创始人 2026-09-17：
-	# 后景地面与建筑段是一块，代码里同一段面）。此处只负责台面前缘镶边。
+	# 后景地面与建筑段是一块，代码里同一段面）。此处只负责台面前缘镶边；
+	# 门口路缘开口（地块参数 curb_cut）处石坎断开、换落坡石（_kerb_ramp）。
 	var wx: float = w._wall_x()
-	_kerb_run(-wx, wx, "band_kerb_stone")   # 台肩石坎拉通全宽
+	var cuts: Array = []
+	for e_v: Variant in w._door_path_xs:
+		if e_v is Dictionary and bool((e_v as Dictionary).get("curb", false)):
+			var e: Dictionary = e_v
+			cuts.append([float(e["x"]) - float(e["w"]) * 0.5,
+					float(e["x"]) + float(e["w"]) * 0.5])
+	_kerb_run(-wx, wx, "band_kerb_stone", cuts)
+	for c: Array in cuts:
+		_kerb_ramp((float(c[0]) + float(c[1])) * 0.5, float(c[1]) - float(c[0]))
 
 
 ## 原天空贴图剪影板：复用 2D 游戏的 assets/sky/*（SkyDecor 同源），两张不透明
@@ -245,10 +206,23 @@ func _add_sky_backdrop() -> void:
 ## 台肩镶边：沿 [x0,x1) 一排倒角截面长条石（高=深=台面高），逐块长度抖动。
 ## 无缝+倒角（创始人 2026-09-16）：块间齐缝拼排（留缝会露底）；UV 以世界 x 锚定
 ## 连续取样，跨块纹样不断开；截面顶面前后缘各削 KERB_CHAMFER 一刀，棱线吃光。
+## cuts = 门口路缘开口的 [x0,x1] 列表：这些区间不铺石坎（由 _kerb_ramp 落坡）。
 ## UV 不能换世界三平面投射：kerb 贴图是条带图（下部石块带/上部夯土带），顶面走
 ## z 投射会在条带分界处 wrap 穿帮——前/背面 v=世界 y（正落石块带），顶/端面 v
 ## 走条带窗口（局部 z + 半深，恒在石块带内）。
-func _kerb_run(x0: float, x1: float, tex_base: String) -> void:
+func _kerb_run(x0: float, x1: float, tex_base: String, cuts: Array = []) -> void:
+	var spans: Array = [[x0, x1]]
+	for c: Array in cuts:
+		var rest: Array = []
+		for sp: Array in spans:
+			if float(c[1]) <= float(sp[0]) or float(c[0]) >= float(sp[1]):
+				rest.append(sp)
+				continue
+			if float(c[0]) > float(sp[0]):
+				rest.append([sp[0], c[0]])
+			if float(c[1]) < float(sp[1]):
+				rest.append([c[1], sp[1]])
+		spans = rest
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20260917 + int(x0)
 	var t: Texture2D = w._tex_abs_soft(w._temp + w.GROUND_DIR + "src/" + tex_base + "_alb.png")
@@ -266,19 +240,47 @@ func _kerb_run(x0: float, x1: float, tex_base: String) -> void:
 	if tex_base != "band_kerb_stone":
 		gm.albedo_color = Color(0.82, 0.76, 0.66)        # 土坎：偏夯土色
 	gm.roughness = 0.90
-	var x := x0
-	while x < x1:
-		var bw: float = minf(rng.randf_range(1.7, 2.6), x1 - x)
-		var mi := MeshInstance3D.new()
-		mi.mesh = _kerb_block_mesh(bw, x + bw * 0.5)
-		# 顶面压低一丝（-0.01）避免与台面共面 z-fighting；沿台面前沿镶边
-		mi.position = Vector3(x + bw * 0.5, w.PLAT_H * 0.5 - 0.01,
-			w.BAND_SIDEWALK.y + w.PLAT_H * 0.35)
-		mi.material_override = gm
-		mi.name = "PlatRim"
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		w._ground_root.add_child(mi)
-		x += bw
+	for sp: Array in spans:
+		var x := float(sp[0])
+		while x < float(sp[1]) - 0.01:
+			var bw: float = minf(rng.randf_range(1.7, 2.6), float(sp[1]) - x)
+			var mi := MeshInstance3D.new()
+			mi.mesh = _kerb_block_mesh(bw, x + bw * 0.5)
+			# 顶面压低一丝（-0.01）避免与台面共面 z-fighting；沿台面前沿镶边
+			mi.position = Vector3(x + bw * 0.5, w.PLAT_H * 0.5 - 0.01,
+				w.BAND_SIDEWALK.y + w.PLAT_H * 0.35)
+			mi.material_override = gm
+			mi.name = "PlatRim"
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			w._ground_root.add_child(mi)
+			x += bw
+
+
+## 门口路缘开口的落坡石：比整条石坎矮一截、偏夯土色，铺在缺口里——门口一段不铺满
+## 路肩，读作「下坡进院 / 车马道口」，配合门前的浅支路（_add_door_path）。
+func _kerb_ramp(cx: float, width: float) -> void:
+	if width <= 0.05:
+		return
+	var box := BoxMesh.new()
+	box.size = Vector3(width, w.PLAT_H * 0.8, 1.15)
+	var mi := MeshInstance3D.new()
+	mi.mesh = box
+	var gm := StandardMaterial3D.new()
+	var t: Texture2D = w._tex_abs_soft(w._temp + w.GROUND_DIR + "src/band_kerb_stone_alb.png")
+	if t == null:
+		t = w._tex_abs_soft(w._temp + w.GROUND_DIR + "band_kerb_stone_128.png")
+	if t != null:
+		gm.albedo_texture = t
+	gm.albedo_color = Color(0.86, 0.80, 0.68)
+	gm.roughness = 0.92
+	gm.uv1_triplanar = true
+	gm.uv1_world_triplanar = true
+	gm.uv1_scale = Vector3.ONE / 1.2
+	mi.material_override = gm
+	mi.position = Vector3(cx, w.PLAT_H * 0.4 - 0.01, w.BAND_SIDEWALK.y + 0.12)
+	mi.name = "CurbRamp"
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	w._ground_root.add_child(mi)
 
 
 ## 倒角长条石网格：截面六边形（前/背/底全尺寸，顶面前后缘各削 KERB_CHAMFER），
@@ -346,24 +348,3 @@ func _kerb_block_mesh(bw: float, cx_world: float) -> ArrayMesh:
 		uvc.call(hex[5].z, hex[5].y), uvc.call(hex[0].z, hex[0].y))
 	st.generate_tangents()
 	return st.commit()
-
-
-## 路肩（占位自救版；分段素材到位后整段替换）：
-##   · 高度压到 ~1.5 格（屏上 ≈13px，远低于"半砖"观感阈值）；
-##   · 沿 x 切成 30 段，每段前后边缘各抖 ±0.2 格 → 打断直线边，读作被啃噬的碎块；
-##   · tint 0.78（贴图均值 0.588 → 有效 ≈0.46）与道路（0.455）同档，不再比路面浅一档。
-## 固定的"路缘"整条已被去掉 —— 干净的直线边正是创始人说的"生硬"来源。
-func _add_sidewalk() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 20260913
-	var seg := 262.0 / 30.0
-	for i in 30:
-		var cx := -131.0 + (float(i) + 0.5) * seg
-		var sz0 := rng.randf_range(0.42, 0.56)
-		# 外缘在 1.55~1.95 之间抖（上界 <2.0，保证不侵入接地影的 z 区间）
-		var sz1 := rng.randf_range(1.55, 1.95)
-		_add_ground_plane_at("band_shoulder_stone_128.png", cx, seg * 0.985,
-			sz0, sz1, 0.02 + rng.randf_range(0.0, 0.012), 3.6,
-			Color(0.70 + rng.randf_range(-0.06, 0.06),
-				0.69 + rng.randf_range(-0.06, 0.06),
-				0.66 + rng.randf_range(-0.06, 0.06)))

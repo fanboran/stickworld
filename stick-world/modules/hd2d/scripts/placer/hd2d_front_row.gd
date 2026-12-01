@@ -29,8 +29,12 @@ func place() -> void:
 		for b: Variant in w._layout.get("buildings", []):
 			if int(b["row"]) != 0:
 				continue
+			# 地块参数（city_gen 前排条目）：退线 z / 进深 / 门口路缘开口随卡带走
 			front_list.append({"card": str(b["card"]), "x": float(b["x"]),
-				"z": float(b.get("z", 0.6)), "door": bool(b.get("door", false))})
+				"z": float(b.get("z", 0.6)), "door": bool(b.get("door", false)),
+				"depth": float(b.get("depth", 0.0)),
+				"curb_cut": bool(b.get("curb_cut", false)),
+				"curb_w": float(b.get("curb_w", 0.0)), "spur": float(b.get("spur", 0.0))})
 	else:
 		# 手摆主街：意图表过摆位求解器（画面宽推挤 + 微抖动）
 		front_list = p._resolve_front_row(front_list)
@@ -41,9 +45,15 @@ func place() -> void:
 		# 台面站位：卡底落在台面标高；谷仓 z>2 = 落地面（不上台面，路面标高）
 		var on_plat: bool = z_off < 2.0
 		var mi: MeshInstance3D = w.cards._spawn_card(card, cx, z_off, false, w.PLAT_H if on_plat else 0.0)
-		w.cards._spawn_building_shadow(card, cx, mi)
-		if bool(e.get("door", false)) or not on_plat:
-			w._door_path_xs.append(cx)   # 宏伟建筑/落地建筑：门前短径
+		w.cards._spawn_building_shadow(card, cx, mi, z_off, float(e.get("depth", 0.0)))
+		if bool(e.get("curb_cut", false)):
+			# 门口路缘开口：台肩石坎在此断开 + 路面浅支路（最浅 0.3 米级）
+			w._door_path_xs.append({"x": cx, "w": float(e["curb_w"]),
+				"road_to": 1.96 + float(e["spur"]), "curb": true, "z": z_off})
+		elif bool(e.get("door", false)) or not on_plat:
+			# 宏伟建筑/落地建筑：门前短径（台面段从楼脚起始，退线楼不悬在半台面）
+			w._door_path_xs.append({"x": cx, "w": 1.6, "road_to": 3.4,
+				"curb": false, "z": z_off})
 		var cw: float = w.cards._cw(card)
 		occ_front.append([cx - cw * 0.5, cx + cw * 0.5, card, z_off])
 	w._prop_slots = []

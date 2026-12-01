@@ -227,7 +227,7 @@ var _ground_root: Node3D
 var _card_root: Node3D
 var _prop_root: Node3D
 var _front_occ: Array = []
-var _door_path_xs: Array = []   # 需要门前短径的建筑 x（guildhall / 落地面建筑）
+var _door_path_xs: Array = []   # 门前短径条目 {x, w, road_to, curb}（门脸楼 / 落地面楼 / 路缘开口）
 var _prop_slots: Array = []     # 前排楼间空当 [x0,x1]（道具槽位）
 var _prop_solids: Array = []    # 道具实心区间 [x0,x1]（碰撞用）
 var _clutter_occ: Array = []    # 建筑间杂物占格带（F3 建筑辅助线用，同建筑 rect 口径）

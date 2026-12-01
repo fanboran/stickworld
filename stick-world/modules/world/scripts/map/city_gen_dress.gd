@@ -9,6 +9,8 @@ extends RefCounted
 const StreetLayout := preload("res://modules/world/scripts/map/city_gen_layout.gd")
 ## 卡属性查询层（壳体卡的 def 归族走 family，见 _step_assemble）
 const Cards := preload("res://modules/world/scripts/map/city_gen_cards.gd")
+## 地块参数域（进深/退线/侧院/路缘开口；组装段按座号解析并写回条目）
+const StreetPlot := preload("res://modules/world/scripts/map/city_gen_plot.gd")
 
 ## 有门脸的建筑（门前短径 + 高件避让门脸）：店面/工坊/行政阶梯/驿站族
 const DOOR_DEFS := ["guildhall", "gatehouse", "shop", "tavern", "smithy1", "council_hall",
@@ -51,7 +53,9 @@ const GROUND_Z := 2.4
 
 
 ## 前排楼的落位 z（第 7 步出卡与主街楼脚杂物共用同一公式/常量——楼脚件按楼的真实落位
-## z 决定自己摆在哪一带：路面楼要落到楼卡之前，见 _step_street_props 的杂物段）
+## z 决定自己摆在哪一带：路面楼要落到楼卡之前，见 _step_street_props 的杂物段）。
+## 台面楼的 z 在 _apply_plots 里按地块退线重写（本函数给的是**分带判据**：路面楼取
+## GROUND_Z；台面楼取旧式抖动值，只用于「台面/路面」两级分带，不作最终落位）。
 static func building_z(card: String, x: float) -> float:
 	var base: String = card.rsplit("_w", true, 1)[0]
 	return GROUND_Z if base in GROUND_DEFS else 0.45 + fposmod(absf(x) * 0.618, 0.85)
@@ -226,7 +230,8 @@ static func _step_assemble(tier: String, seed_v: int, prop_fp: Dictionary,
 		var def_f: String = Cards.family(d) if d.begins_with("shell_") else base
 		buildings.append({"card": d, "def": def_f, "x": snappedf(float(p["x"]), 0.01),
 			"cells": snappedf(float(p["w"]), 0.01), "row": 0,
-			"door": bool(p.get("door", false)) or base in DOOR_DEFS, "z": snappedf(z, 0.01)})
+			"door": bool(p.get("door", false)) or base in DOOR_DEFS, "z": snappedf(z, 0.01),
+			"plot_rank": int(p.get("plot_rank", -1)), "plot_side": int(p.get("plot_side", 0))})
 	for row: int in [1, 2]:
 		for b: Dictionary in bg_rows[row]:
 			var d2: String = str(b["def"])
@@ -241,8 +246,58 @@ static func _step_assemble(tier: String, seed_v: int, prop_fp: Dictionary,
 				"row": row, "door": false})
 	var plan := {"cell_w": 32, "width_cells": width_cells, "tier": tier, "seed": seed_v,
 		"buildings": buildings, "props": props, "trees": []}
+	_apply_plots(buildings)
 	_repair_rows(plan)
 	return plan
+
+
+## 前排地块参数（进深/退线/侧院/路缘开口）：按排布域给的 plot_rank（本侧由内向外
+## 的座号）取 StreetPlot.plot_for——与排布/清单两处算 x 时同一把钥匙，记录值与实际
+## 间隙/退线不会错位；街心厅（plot_rank=-1）按 side 0 的 0 号座取，不占左右侧座号。
+## 进深共享组：与内侧邻楼族区间相交且哈希命中时继承其进深（同 plot 组）；随后按退线
+## 重写台面楼 z。路面楼（GROUND_DEFS：barn/cottage）不参与退线，留在路面带 GROUND_Z，
+## 也不设路缘开口（楼本身已在路面带上）。城门是城防锚点，跳过不参与。
+static func _apply_plots(buildings: Array) -> void:
+	var sides := {-1: [], 1: [], 0: []}
+	for b_v: Variant in buildings:
+		var b: Dictionary = b_v
+		if int(b.get("row", 0)) != 0 or Cards.family(str(b["card"])) == "gatehouse":
+			continue
+		var rank := int(b.get("plot_rank", -1))
+		var sd: int = 0 if rank < 0 else (1 if int(b.get("plot_side", 1)) > 0 else -1)
+		(sides[sd] as Array).append(b)
+	for sd: int in [-1, 1, 0]:
+		var bs: Array = sides[sd]
+		bs.sort_custom(func(a: Dictionary, c: Dictionary) -> bool:
+			return int(a.get("plot_rank", 0)) < int(c.get("plot_rank", 0)))
+		var prev_depth := 0.0
+		var prev_range := Vector2.ZERO
+		var group := -1
+		for rank in bs.size():
+			var b: Dictionary = bs[rank]
+			var card := str(b["card"])
+			var fam := Cards.family(card)
+			var plot := StreetPlot.plot_for(card, maxi(int(b.get("plot_rank", rank)), 0), sd)
+			var dr := StreetPlot.depth_range(fam)
+			var join: bool = rank > 0 and group >= 0 and bool(plot["join_depth"]) \
+					and StreetPlot.ranges_overlap(dr, prev_range)
+			if join:
+				plot["depth_m"] = prev_depth
+				plot["depth"] = snappedf(prev_depth / StreetPlot.M_PER_CELL, 0.01)
+			else:
+				group += 1
+			plot["plot_group"] = "%d:%d" % [sd, group]
+			plot.erase("join_depth")
+			if GROUND_DEFS.has(card.rsplit("_w", true, 1)[0]):
+				plot["setback"] = 0.0
+				plot["z"] = GROUND_Z
+				plot["curb_cut"] = false
+				plot["curb_w"] = 0.0
+				plot["spur"] = 0.0
+			for k: String in plot:
+				b[k] = plot[k]
+			prev_depth = float(plot["depth_m"])
+			prev_range = dr
 
 
 ## 高件避让：把目标 x 平移到 [x-half, x+half] 不与任何占格段相交的最近位置

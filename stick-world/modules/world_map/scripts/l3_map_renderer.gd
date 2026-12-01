@@ -22,9 +22,13 @@ enum DisplayMode { MODE_L1, MODE_CITY }
 ## 底面层绘制件：风格化底图 → [政治层] 政权 fill → 浮雕叠层的次序编排，
 ## 以及资源缺失时各视图原有的底面链（map_style_base.gd）
 const _StyleBase := preload("res://modules/world_map/scripts/style/map_style_base.gd")
+## Web 作品集切片：可下钻地区的琥珀描边（不改变生产 L3 的默认绘制）
+const _SliceOverlay := preload("res://modules/world_map/scripts/l3_slice_overlay.gd")
 
 var _data: L3WorldData = null
 var _camera: MapCamera = null
+## 可下钻 L2 地区 id（region_XXX）；空 = 不限制/不描边
+var supported_regions: PackedStringArray = []
 
 ## 政治层开关（读 MapModeManager 静态表；控制器在 layer_toggled 时调 set_layer_on 刷新）
 func _political_on() -> bool:
@@ -254,6 +258,12 @@ func refresh() -> void:
 	queue_redraw()
 
 
+## Web 切片：设置可下钻地区（空 = 全部可下钻，生产行为不变）
+func set_supported_regions(ids: PackedStringArray) -> void:
+	supported_regions = ids
+	queue_redraw()
+
+
 ## 切换显示模式（L1 <-> 城市），返回新模式
 func toggle_display_mode() -> int:
 	display_mode = DisplayMode.MODE_CITY if display_mode == DisplayMode.MODE_L1 else DisplayMode.MODE_L1
@@ -386,6 +396,10 @@ func _process(delta: float) -> void:
 func _ensure_l1_index() -> void:
 	if _data == null or _data.l1_index_image != null or _l1_index_thread != null:
 		return
+	# Web 单线程构建：Thread 不可用，且导出包只有 .ctex、FileAccess 读不到源 PNG。
+	# 切片入口不预载索引图时 hover 静默降级（查询返回空），这里不起线程。
+	if OS.has_feature("web"):
+		return
 	_l1_index_thread = Thread.new()
 	_l1_index_thread.start(_load_l1_index_async)
 
@@ -404,6 +418,10 @@ func _load_l1_index_async() -> void:
 func _ensure_city_preview() -> void:
 	if _data == null or _data.city_preview_texture != null or _city_preview_thread != null:
 		return
+	# Web 单线程构建：Thread 不可用且源 PNG 不在包里；切片入口不预载城市栅格时
+	# 城市模式保持无底图（政治/地形模式不受影响），这里不起线程。
+	if OS.has_feature("web"):
+		return
 	_city_preview_thread = Thread.new()
 	_city_preview_thread.start(_load_city_preview_async)
 
@@ -420,7 +438,12 @@ func _load_city_preview_async() -> void:
 ## 异步加载：政治模式政权 ID mask（R7/R9：l3_political_id_8192.png，像素值 =
 ## 政权 lut_index；切到 POLITICAL 时按需触发， PoliticalLut 查表上色不烘焙）
 func _ensure_political() -> void:
-	if _data == null or _political_layer != null or _political_thread != null:
+	# 政治层优先用矢量 mesh（切片入口随包导出）；Web 单线程构建不能起线程，
+	# mesh 缺失时宁可无着色层也不解码 8192² 大图。
+	if _data == null or _political_layer != null or _political_thread != null \
+			or _data.political_id_image != null:
+		return
+	if OS.has_feature("web"):
 		return
 	_political_thread = Thread.new()
 	_political_thread.start(_load_political_async)
@@ -588,6 +611,12 @@ func _draw() -> void:
 		_draw_political_borders()
 	else:
 		_draw_l2_borders()
+	# 3.25 Web 切片：可下钻地区琥珀描边（视觉说明哪些地区能点，不靠文字）
+	if not supported_regions.is_empty():
+		var szz := 1.0
+		if _camera != null and _camera.has_method("get_zoom"):
+			szz = _camera.get_zoom()
+		_SliceOverlay.draw_supported(self, _data, supported_regions, szz)
 	# 3.5 玩家当前所在 L2 地区：整区蓝光流动描边（"你在这里"）。
 	#     FlowOutline 流动语义保留（feedback1 去抖动：平滑轮廓直绘）
 	if not _glow_outlines.is_empty():

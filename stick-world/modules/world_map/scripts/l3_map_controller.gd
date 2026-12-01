@@ -43,6 +43,9 @@ const OCEAN_MARGIN := 64.0
 ## 首次打开时设置初始视角（之后保留用户位置/缩放状态）
 var _view_initialized: bool = false
 
+## Web 作品集切片：可下钻 L2 地区 id（空 = 全部可下钻，生产行为不变）
+var supported_regions: PackedStringArray = []
+
 ## 当前是否在 L2 视图内（M 关闭/重开时保留）
 var _l2_active: bool = false
 
@@ -94,6 +97,13 @@ func set_l2_view(view: L2MapController) -> void:
 	l2_view = view
 	if l2_view != null and not l2_view.back_requested.is_connected(_on_l2_back):
 		l2_view.back_requested.connect(_on_l2_back)
+
+
+## Web 切片：设置可下钻地区（空 = 全部可下钻，生产行为不变）
+func set_supported_regions(ids: PackedStringArray) -> void:
+	supported_regions = ids
+	if map_renderer != null and map_renderer.has_method("set_supported_regions"):
+		map_renderer.set_supported_regions(ids)
 
 
 func _auto_find_components() -> void:
@@ -194,14 +204,17 @@ func _try_open_l2_at_screen(screen_pos: Vector2) -> bool:
 	var label: int = int(region.get("label", 0))
 	if label <= 0:
 		return false
-	_open_l2(label)
-	return true
+	return _open_l2(label)
 
 
-## 下钻 L2：隐藏自身（状态保留）与 L3 HUD，打开 L2 视图
-func _open_l2(label: int) -> void:
+## 下钻 L2：隐藏自身（状态保留）与 L3 HUD，打开 L2 视图。
+## 返回是否真正进入（Web 切片未打包的地区会拒绝，L3 保持可见）。
+func _open_l2(label: int) -> bool:
 	if l2_view == null:
-		return
+		return false
+	var rid := "region_%03d" % label
+	if not supported_regions.is_empty() and not supported_regions.has(rid):
+		return false
 	_l2_active = true
 	visible = false
 	if _zoom_indicator != null:
@@ -210,7 +223,8 @@ func _open_l2(label: int) -> void:
 		_indicator.visible = false  # L2 有自己的指示器
 	if _title_bar != null:
 		_title_bar.visible = false  # L2 有自己的名牌
-	l2_view.open("region_%03d" % label)
+	l2_view.open(rid)
+	return true
 
 
 ## 按地区 id 直接下钻（region_%03d；HUD「地区 L2」层级按钮经装配方调用）。
@@ -224,13 +238,15 @@ func open_region(region_id: String) -> bool:
 	var label := num.to_int()
 	if label <= 0:
 		return false
-	_open_l2(label)
-	return true
+	return _open_l2(label)
 
 
 ## 确保本视图（L3）自身在前台：若正下钻 L2 则先退掉 L2（等价 L2 的 ESC 返回）。
 ## 供装配方处理 HUD「世界 L3」按钮——从 L2 点它 = 上跳一层，而不是恢复下钻态。
 func show_l3() -> void:
+	# 从 L2/L1 返回时 close() 可能已收起海洋底（L1 open 发 strategic_map_opened
+	# 会触发 L3 close）；回到 L3 必须把全屏海洋底补回来，否则露出引擎灰底。
+	_set_ocean_background_visible(true)
 	if l2_view != null and l2_view.visible:
 		if l2_view.has_method("set_view_visible"):
 			l2_view.call("set_view_visible", false)
@@ -267,6 +283,8 @@ func _sync_hud_levels() -> void:
 ## L2 返回（ESC）：恢复 L3 显示
 func _on_l2_back() -> void:
 	_l2_active = false
+	# 同 show_l3：下钻链返回时 close() 可能已收起海洋底，这里补回全屏海洋
+	_set_ocean_background_visible(true)
 	visible = true
 	if _zoom_indicator != null:
 		_zoom_indicator.visible = true

@@ -1,0 +1,56 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://modules/world_map/scripts/map_web_demo.gd" id="1_demo"]
+
+[node name="MapWebDemo" type="Node"]
+script = ExtResource("1_demo")
+
+[node name="Loading" type="CanvasLayer" parent="."]
+layer = 200
+
+[node name="Backdrop" type="ColorRect" parent="Loading"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.043137, 0.054902, 0.070588, 1)
+
+[node name="Center" type="CenterContainer" parent="Loading"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Status" type="Label" parent="Loading/Center"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.93, 0.94, 0.96, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.04, 0.03, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 22
+text = "STICK WORLD
+大陆加载中…"
+horizontal_alignment = 1
+
+[node name="HintLayer" type="CanvasLayer" parent="."]
+layer = 150
+
+[node name="Hint" type="Label" parent="HintLayer"]
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -52.0
+offset_bottom = -22.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.93, 0.94, 0.96, 0.62)
+theme_override_colors/font_outline_color = Color(0.05, 0.04, 0.03, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 13
+text = "拖拽平移 · 滚轮缩放 · 点击地区下钻"
+horizontal_alignment = 1

@@ -32,12 +32,13 @@ lantern / dome / clock / bell）的定位与几何分别在 `portal.py`、`belfr
                  顶到自带横杆下皮（−2），两侧留 32 给前柱与墙垛。**不重复出柜台**——柜台沿用敞口段
                  那一段，本件只做框 / 玻璃 / 分格 / 台面外挑板，上檐封板关掉（檐枋就是顶带）。
     dormer       `roof_dormer` 挂在该开间中心的前坡上，中心在「屋脊 → 檐口」的 0.58 处（前脸略探出墙皮、
-                 埋深 30 保证下缘不悬空）。宿主屋顶是 `gable`（山墙朝街）或 `shed`（单坡）时没有前坡，
-                 不挂并在实做表里记原因。
+                 埋深 30 保证下缘不悬空）。宿主屋顶是 `gable`（山墙朝街）/ `stepped`（阶梯山墙）或
+                 `shed`（单坡）时没有前坡，不挂并在实做表里记原因。
     chimney      炉口（`forge`）开间的落在炉体后肩（`buildings` 的炉口烟囱口径）；其余落在屋面里侧、
                  挂点开间的窗间墙正上方（x 取开间的左界线，夹进墙内不让柱身悬出墙皮），柱顶压到屋脊
-                 之下 4。单坡宿主没有屋脊、高压边又压在邻块墙顶之下，柱顶压到高压边就整根埋掉——改挂
-                 低檐那一端的界线（同样夹进墙内）。材质：茅草宿主 `stone_dark`，其余 `brick`；材质行写了
+                 之下 4（阶梯山墙再抬过 `roof_lift`——砖阶顶高过屋脊，不抬就整根藏在砖阶后）。单坡宿主
+                 没有屋脊、高压边又压在邻块墙顶之下，柱顶压到高压边就整根埋掉——改挂低檐那一端的
+                 界线（同样夹进墙内）。材质：茅草宿主 `stone_dark`，其余 `brick`；材质行写了
                  `chimney_mat` / `chimney_cap` 的族（乱石琢石）柱身 / 压顶按行。
     flag         `flag_pole` 立在屋脊线上、挂点开间中心处（山墙朝街的屋脊沿 Y、在块心）；杆脚埋进屋面 24。
                  单坡宿主没有屋脊（最高一条高压边正贴着邻块），不挂并记原因。宿主塔块上挂着灯亭 /
@@ -105,13 +106,16 @@ def _ridge_y(h):
 
 
 def _roof_z(h, x, y):
-    """双坡顶在 (x, y) 处的屋面高：檐口朝街按 y 取（屋脊沿 X）、山墙朝街按 x 取（屋脊沿 Y）。
+    """双坡顶在 (x, y) 处的屋面高：檐口朝街按 y 取（屋脊沿 X）、山墙朝街 / 阶梯山墙按 x 取
+    （屋脊沿 Y，阶梯只是前山墙的轮廓、屋面仍同 gable）。
 
     与 `buildings.gable_roof_z` / `block_roofs.gable.gable_front` 的屋面线同一式子——这里不 import
     bpy，纯函数版给部件定泛水裙 / 老虎窗的屋面高。"""
     sp = h["spec"]
-    if sp["roof"] == "gable":
-        half = sp["W"] / 2.0 + sp["overhang"]
+    if sp["roof"] in ("gable", "stepped"):
+        # 阶梯山墙的屋面两侧只留小坡缘（block_roofs.stepped.STEP_EDGE = 16；本文件是纯 Python，
+        # 不 import 要 bpy 的 block_roofs，常数在这里照抄一份并在这条注释里对齐出处）
+        half = sp["W"] / 2.0 + (16.0 if sp["roof"] == "stepped" else sp["overhang"])
         t = 1.0 - min(1.0, abs(x - h["dx"]) / max(1e-6, half))
     else:
         half = sp["depth"] / 2.0 + sp["overhang"]
@@ -253,6 +257,8 @@ def _dormer(h, a, px, ctx=None):
     sp = h["spec"]
     if sp["roof"] == "gable":
         return None, "山墙朝街的屋顶没有前坡"
+    if sp["roof"] == "stepped":
+        return None, "阶梯山墙的屋顶没有前坡"
     if sp["roof"] == "shed":
         return None, "单坡屋顶没有前坡"
     half = sp["depth"] / 2.0 + sp["overhang"]
@@ -286,7 +292,8 @@ def _chimney(h, a, px, ctx=None):
         x = -sp["W"] / 2.0 + int(a["bay"]) * h["bay_px"] + h["dx"]  # 开间的左界线 = 窗间墙
         x = max(min(x, sp["W"] / 2.0 + h["dx"] - CHIMNEY_W / 2.0 - 4.0),
                 -sp["W"] / 2.0 + h["dx"] + CHIMNEY_W / 2.0 + 4.0)
-        top = sp["eave_h"] + m["rise"] - 4.0
+        # 阶梯山墙的阶梯顶抬过了屋脊（block spec 的 roof_lift）：柱顶跟着抬，否则整根藏在砖阶后
+        top = sp["eave_h"] + m["rise"] - 4.0 + (sp.get("roof_lift") or 0.0)
         roof = _roof_z(h, x, y)
     if top - roof < 8.0:
         return None, "柱顶压到屋脊 / 高压边后露不出可见段"
@@ -298,7 +305,7 @@ def _flag(h, a, px, ctx=None):
     if sp["roof"] == "shed":
         # 单坡没有屋脊：最高的一条是高压边，而高压边正贴着邻块、柱脚会插进邻块屋面
         return None, "单坡屋顶没有屋脊，立不住旗"
-    x = h["dx"] if sp["roof"] == "gable" else px   # 山墙朝街的屋脊沿 Y、在块心
+    x = h["dx"] if sp["roof"] in ("gable", "stepped") else px   # 山墙朝街 / 阶梯山墙的屋脊沿 Y、在块心
     # 塔顶有灯亭 / 顶帽（`belfry.stack_top`）：旗杆立到顶帽的顶尖上，不和灯亭穿在一起。
     # stack_top 含 dz，而 plan 会给 z 键统一补 dz，这里先减回去。
     top = belfry.stack_top(h, ctx["anchors"]) if ctx else None

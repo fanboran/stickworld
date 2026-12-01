@@ -48,15 +48,16 @@ class RubbleRowTests(unittest.TestCase):
         self.m = shell_materials.SHELL_MATERIALS["rubble"]
 
     def test_textured_wall_and_trim(self):
-        """墙 = 石灰岩贴图、腰线 / 勒脚 / 山墙压顶 / 檐口压条 = 蓝灰扁石贴图；窗框窗拱石同主墙料。"""
+        """墙 = 石灰岩贴图、腰线 / 勒脚 / 山墙压顶 / 檐口压条 = 蓝灰扁石贴图；
+        窗框深木、券石/窗台蓝灰石——同料石框在浅米墙上读不出洞边（同 stone 族白石框的道理）。"""
         self.assertEqual(self.m["walls"], "limestone")
         self.assertEqual(self.m["belt"], "bluestone")
         self.assertEqual(self.m["footing"], "bluestone")
         self.assertEqual(self.m["rake"], "bluestone")
         self.assertEqual(self.m["cornice"], "bluestone")
-        self.assertEqual(self.m["win_frame"], "limestone_trim")
+        self.assertEqual(self.m["win_frame"], "timber")
         for key in ("win_lintel", "win_trim", "win_sill", "win_lip"):
-            self.assertEqual(self.m[key], "limestone_trim", key)
+            self.assertEqual(self.m[key], "bluestone", key)
 
     def test_band_sizes(self):
         """蓝灰腰带 66 px 高（0.86 米）、外扩 17 px（22 厘米）；檐口压条 10 px（0.14 米）；勒脚 9 px（12 厘米）。"""

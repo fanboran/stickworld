@@ -957,10 +957,14 @@ def _jit(i, salt=0):
 
 
 def _roof_family(mat):
-    """屋面材质 → 结构族：檐口断面/草束做法的分档依据（材质名不变，只换几何手法）。"""
+    """屋面材质 → 结构族：檐口断面/草束做法的分档依据（材质名不变，只换几何手法）。
+
+    瓦/石板顶的排布变体（`pantile` 筒瓦 / `stone_slab` 石片顶 / `clay_tile` 平瓦别名）与母料
+    同族：檐口断面、瓦口瓦当、脊压顶石的画法都不变，差别只在贴图排布（见 `materials.py`）。"""
     if mat in ("thatch", "thatch_old", "reed", "straw"):
         return "thatch"
-    if mat in ("tile", "slate", "shingle", "slate_scale"):
+    if mat in ("tile", "clay_tile", "pantile", "pantile_roof",
+               "slate", "stone_slab", "stone_slab_roof", "shingle", "slate_scale"):
         return "tile"
     if mat in ("glass_lead", "glass_clear", "glass_roof"):
         # 玻璃顶（PB-12f 温室）：檐口不做瓦当、压顶/封檐走铁件（block.py 经材质行的

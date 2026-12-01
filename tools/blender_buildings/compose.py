@@ -23,6 +23,11 @@
 上层灰泥剥落：该块的上层 / 山墙灰泥换剥落灰泥材质（色同 `plaster`），写法 `peeled=Rotate(None, True)`（轮到 None 的变体
 不带这个键）；主导块剥落时没自己写的块也剥落。`validate` 查它是布尔（`plaster_colors.peel_violation`）。
 
+入口偏置：块的可选字段 `entrance`（`center / left / right`）。`instantiate` 在这一步把首层
+唯一一处门（door / gate）移到目标开间（与那一间的窗对调，见 `_entrance_shift` / `_entrance_bay`）——
+入口不新增几何字段，块生成器照旧只认 `ground`。写了它的主导块在 `level_rules` 里改判
+「正门恰一处、可偏置」，不再要求正中。
+
 确定性是硬要求：同一配方、同一名字、同一变体号，输出逐字段相同；不同变体号有差异。
 实现方式：每个块、每个字段各用一个独立随机源（种子 = 名字|块序号|字段名|变体号）；部件的
 chance / count 同理，字段名带 part_ 前缀，与块的字段不共用种子。例外是 `recipes.Rotate`
@@ -57,6 +62,44 @@ from shell_materials import MATERIAL_WEIGHT, SHELL_MATERIALS
 
 #: bay_cells 字段缺省时的取值池（19 §三：每开间 6/7/8 格）
 _BAY_CELLS_CHOICES = (6, 7, 8)
+
+#: 入口的偏置取值（块的可选字段 `entrance`）：center 正中 / left 偏左 / right 偏右。
+#: 目标开间由 `_entrance_bay` 按开间数给——偏置不是贴边：3 开间偏到端头、5/7 开间偏到
+#: 邻中开间（bays // 4），立面仍读得出「有正门 + 有侧门」而不是门被挤到墙角。
+ENTRANCE_SPOTS = ("center", "left", "right")
+
+
+def _entrance_bay(target: str, bays: int) -> int:
+    """入口目标开间：center = 正中；left / right = 两侧邻中开间（3 开间时为端头）。"""
+    if target == "left":
+        return bays // 4
+    if target == "right":
+        return bays - 1 - bays // 4
+    return bays // 2
+
+
+def _entrance_shift(ground: list, target: str, block_index: int) -> list:
+    """把首层唯一一处门（door / gate）移到 `target` 开间：与目标开间的开口对调。
+
+    入口位置不是几何字段（块生成器按 `ground` 布洞），所以入口变体在实例化这一步改
+    `ground`；目标开间原本的开口（通常是窗）与门对调，开间数 / 门座数都不变。"""
+    if target not in ENTRANCE_SPOTS:
+        raise CompositionError(
+            "违反规制：块 index=%d 的 entrance=%r 只认 %s"
+            % (block_index, target, " / ".join(ENTRANCE_SPOTS)))
+    entrances = [i for i, opening in enumerate(ground)
+                 if opening in ("door", "gate")]
+    if len(entrances) != 1:
+        raise CompositionError(
+            "违反规制：块 index=%d 写了 entrance=%r，首层须恰有一处门（door/gate），"
+            "实际 %d 处" % (block_index, target, len(entrances)))
+    i0 = entrances[0]
+    tgt = _entrance_bay(target, len(ground))
+    if i0 == tgt:
+        return ground
+    ground = list(ground)
+    ground[i0], ground[tgt] = ground[tgt], ground[i0]
+    return ground
 
 
 def _is_range_int(value) -> bool:
@@ -184,6 +227,11 @@ def instantiate(recipe: dict, variant: int, name: str = "") -> list[dict]:
                 out["materials"] = mats
         if "ground" in spec:
             out["ground"] = _resolve_ground(block_index, spec["ground"], out["bays"], name, variant)
+        # 入口偏置（可选字段 `entrance` = center / left / right）：实例化这一步改 `ground`，
+        # 把首层唯一的门移到目标开间（见 `_entrance_shift`）。块生成器只认 ground，入口因此
+        # 不需要额外的几何字段；`entrance` 留在块 dict 里供卡元数据与单测读。
+        if "entrance" in spec and "ground" in out:
+            out["ground"] = _entrance_shift(out["ground"], out.get("entrance"), block_index)
         if "bay_cells" not in out:
             out["bay_cells"] = _rng(name, block_index, "bay_cells", variant).choice(_BAY_CELLS_CHOICES)
         out["width"] = out["bays"] * out["bay_cells"]

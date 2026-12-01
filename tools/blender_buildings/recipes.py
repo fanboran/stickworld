@@ -3,8 +3,8 @@
 
 设计依据：docs/技术/架构/建筑管线/块组合装配器.md §2.4（配方）、
 docs/设计/系统/19-建筑规制与模块化拼接.md §六（等级规则表）。
-本文件是纯数据，不含逻辑；RECIPES 现填有十个功能配方、五个公建配方、四个乱石琢石配方、
-四个乱石商业配方与一个玻璃花房配方（parts 由 compose.anchor_parts 读成部件挂点表）。
+本文件是纯数据，不含逻辑；RECIPES 按功能配方、公建配方、乱石配方与阶梯山墙配方分段书写
+（parts 由 compose.anchor_parts 读成部件挂点表）。
 
 等级（`level`）与开间数（`bays`、`ground`）
     每个配方点名一个等级 R0~R5，主导块的开间数必须落进 `LEVEL_BAYS[level]`；R2 起主导块
@@ -23,7 +23,9 @@ docs/设计/系统/19-建筑规制与模块化拼接.md §六（等级规则表�
     块 spec 的可选字段 `roof_mat` 覆盖屋面**料**（材质 key，如 `patina` 铜绿），屋面的起坡 /
     厚度 / 压顶 / 封檐板仍取顶层材质行。配方里用 `Rotate(None, "<料名>")` 按变体号轮转：
     None 的变体不写这个字段（走现行屋顶），其余变体换料。公建（R4 / R5 的五个配方）按
-    `PATINA_ROOF` 在现行屋顶与铜绿之间轮转；不写这个字段的配方与块逐字段不变。
+    `PATINA_ROOF` 在现行屋顶与铜绿之间轮转；屋面**排布**变体也走这条路——`pantile` 筒瓦
+    （砖族阶梯配方）与 `stone_slab` 石片顶（乱石民居）与母料同结构族（`buildings._roof_family`），
+    只换贴图排布；不写这个字段的配方与块逐字段不变。
 灰泥色（块的可选字段 `plaster`）
     写法同别的候选字段：`plaster=("butter", "ochre")` 按变体号取定一个色名（七色见
     `plaster_colors.PLASTER_NAMES`）。只对上层是灰泥填充的块有效（wood 与木层的混材）；
@@ -36,6 +38,18 @@ docs/设计/系统/19-建筑规制与模块化拼接.md §六（等级规则表�
     `roof_shape=Rotate(None, "round")` 按变体号轮转：轮到 "round" 的变体把檐口朝街的**茅草**顶
     换成圆润厚重的胖拱截面 + 垂坠草须（PB-12g），轮到 None 的变体不带这个键——同一排茅舍里
     两种草顶夹杂。只接 `roof="eave"` 的茅草顶（见 `block.build_block` 的校验）。
+入口变体（块的可选字段 `entrance`）
+    块条目的可选字段 `entrance=OneOf("center", "left", "right")`：按字段随机源取定入口位置，
+    `compose.instantiate` 在这一步把首层唯一的门移到目标开间（与那一间的窗对调）。写了它的
+    主导块在等级规制里改判「正门恰一处、可偏置」（`level_rules`），不再要求正中。
+阶梯山墙的族内多样性（块的可选字段 `step_count` / `step_top` / `step_lift` / `step_taper` /
+`quoin_rhythm` / `cap_t` 与窗组 `win_group`）
+    只在 `roof="stepped"` 的块上生效（`win_group` 不限屋顶）：阶数、顶阶收分、抬升（瓦带宽度）、
+    阶高渐变、白隅石节奏、压顶厚、一开间并排几窗——同一配方的变体靠这几条轴区分，不靠宽度 /
+    层数。字段口径见 `block.py` 头注与 `block_roofs.stepped`。
+变体号跨度（配方根的可选字段 `variants`）
+    配方允许的变体号总数（缺省 20，即 0~19）。族内轴多的配方扩到 32 / 40，让每配方凑得出
+    12 张以上明显可辨的合法变体；单测按这个跨度跑合法变体统计（`test_recipes._measure`）。
 """
 
 #: 体量级 → 总面宽的格数区间（闭区间）：组合出的建筑总面宽必须落进配方的体量级
@@ -51,8 +65,9 @@ LEVEL_ORDER = ("R0", "R1", "R2", "R3", "R4", "R5")
 LEVEL_ODD_MIN = "R2"
 
 #: 块的屋顶词表（装配器设计 §2.1）。eave＝檐口朝街（屋脊平行于街，单块壳体卡全是这种）；
-#: gable＝山墙朝街（屋脊垂直于街，与 eave 沿街交替）；shed＝单坡（附属块用）
-ROOF_NAMES = ("eave", "gable", "shed")
+#: gable＝山墙朝街（屋脊垂直于街，与 eave 沿街交替）；stepped＝阶梯山墙（同 gable 的屋脊朝向，
+#: 前山墙砌成一列自下而上收窄的砖阶、每级压白石——红砖 + 白隅石的做法）；shed＝单坡（附属块用）
+ROOF_NAMES = ("eave", "gable", "stepped", "shed")
 
 #: 屋顶形制词表（`roof_shape` 块字段）：round = 圆润厚重茅草（胖拱截面 + 垂坠草须，PB-12g）。
 #: 形制是「同一个屋顶词条下的截面变体」——只接檐口朝街的茅草顶（见 `block.build_block`）。
@@ -98,6 +113,10 @@ PATINA_ROOF = Rotate(None, "patina")
 #: 鱼鳞石板瓦轮转（PB-12e）：偶数变体走材质行的现行屋顶（乱石 = 大石板瓦），奇数变体换深蓝
 #: 鱼鳞瓦（`materials.slate_scale`）。写法与铜绿同：None 的变体不写 roof_mat。
 SLATE_SCALE_ROOF = Rotate(None, "slate_scale")
+
+#: 乱石民居屋面轮转（PB-12e + 石片顶）：奇数变体换深蓝鱼鳞瓦；偶数变体在现行石板瓦与
+#: `stone_slab` 石片顶之间轮转（4 相位保住「奇数 = 鱼鳞瓦」的轮转承诺）。
+RUBBLE_ROOF_MAT = Rotate(None, "slate_scale", "stone_slab", "slate_scale")
 
 #: 圆润厚重茅草轮转（PB-12g）：奇数变体把主楼的草顶换成胖拱截面 + 垂坠草须
 #: （块 spec 的 `roof_shape="round"`）；偶数变体不带这个键，走现行三角草顶。
@@ -417,7 +436,8 @@ RECIPES = {
     # （house / smithy / warehouse / town_hall），只把主导块换成 rubble 材质——墙、腰线、窗形、层高全由
     # 材质行给（shell_materials 的 rubble 行：层高 267 / 257，蓝灰腰线 66 高）。附属块仍是木造。
     # 乱石民居（R2·S2）：一到三层、三五开间；一半变体带一间木造单层侧翼（同 house）；
-    # 奇数变体主楼换深蓝鱼鳞石板顶（PB-12e）
+    # 奇数变体主楼换深蓝鱼鳞石板顶（PB-12e），偶数变体在现行石板瓦与石片顶
+    # （`stone_slab_roof`：大块暖灰石片，山地石片顶的构造语言）之间轮转
     "rubble_house": dict(
         name="rubble_house",
         level="R2",
@@ -426,7 +446,7 @@ RECIPES = {
         blocks=[
             dict(material="rubble", bays=OneOf(3, 5), storeys=(1, 3),
                  roof=("eave", "gable"),
-                 roof_mat=SLATE_SCALE_ROOF,
+                 roof_mat=RUBBLE_ROOF_MAT,
                  ground={3: ["win", "door", "win"],
                          5: ["win", "win", "door", "win", "win"]}),
             dict(material="wood", role="wing", rel="abut", side="right", bays=1,
@@ -572,5 +592,62 @@ RECIPES = {
                  ground={5: ["win", "win", "door", "win", "win"]}),
         ],
         parts=[dict(part="sign", on="main", at="door")],
+    ),
+    # ── 阶梯山墙（PB-12b；19 §五「红砖 + 白隅石 + 阶梯山墙」）：主导块 roof="stepped"——前山墙砌成
+    # 一列自下而上收窄的砖阶、每级压白石（材质行 quoins = white_stone），屋面按变体号轮转
+    # 筒瓦 / 陶瓦 / 石板瓦。阶梯山墙是砖族的工艺签名，只给 brick 主导块；附属块仍是木造。
+    # 族内多样性（PB-12g）：阶数 3~6、顶阶收分、抬升（瓦带）、阶高渐变、白隅石节奏、压顶厚、
+    # 窗组 1~3、入口居中 / 偏置——同一配方 40 / 32 个变体号里凑出 12 张以上不靠宽度 / 层数区分。
+    # 阶梯民居（R2·S2）：两三层、三五开间；四成变体带一间木造单层侧翼；四成变体带门廊
+    "brick_house_stepped": dict(
+        name="brick_house_stepped",
+        level="R2",
+        size="S2",
+        opening="door_win",
+        variants=40,
+        blocks=[
+            dict(material="brick", bays=OneOf(3, 5), storeys=(2, 3), roof="stepped",
+                 roof_mat=Rotate("pantile", "clay_tile", "slate"),
+                 win_group=OneOf(1, 2, 3),
+                 entrance=OneOf("center", "left", "right"),
+                 step_count=OneOf(3, 4, 5, 6),
+                 step_top=OneOf(0.24, 0.34, 0.44, 0.52),
+                 step_lift=OneOf(0.40, 0.60, 0.82),
+                 step_taper=OneOf(-0.30, 0.0, 0.45),
+                 quoin_rhythm=OneOf("every", "alternate", "corner"),
+                 cap_t=OneOf(5.0, 8.0, 12.0),
+                 ground={3: ["win", "door", "win"],
+                         5: ["win", "win", "door", "win", "win"]}),
+            dict(material="wood", role="wing", rel="abut", side="right", bays=1,
+                 storeys=1, roof="eave", ground={1: ["win"]}, chance=0.4),
+        ],
+        parts=[dict(part="chimney", on="main"),
+               dict(part="porch", on="main", at="door", chance=0.4)],
+    ),
+    # 阶梯行会堂（R3·S3）：砖造三层、五到七开间，阶梯山墙 + 壁柱 + 屋脊旗；
+    # 族内轴同民居（阶数 / 顶阶 / 抬升 / 阶高 / 隅石节奏 / 压顶厚 / 窗组 / 入口），半变体带门廊
+    "brick_guildhall_stepped": dict(
+        name="brick_guildhall_stepped",
+        level="R3",
+        size="S3",
+        opening="door_win",
+        variants=32,
+        blocks=[
+            dict(material="brick", bays=OneOf(5, 7), storeys=3, roof="stepped",
+                 roof_mat=Rotate("clay_tile", "pantile", "slate"),
+                 win_group=OneOf(1, 2, 3),
+                 entrance=OneOf("center", "left", "right"),
+                 step_count=OneOf(3, 4, 5, 6),
+                 step_top=OneOf(0.24, 0.34, 0.44, 0.52),
+                 step_lift=OneOf(0.40, 0.60, 0.82),
+                 step_taper=OneOf(-0.30, 0.0, 0.45),
+                 quoin_rhythm=OneOf("every", "alternate", "corner"),
+                 cap_t=OneOf(5.0, 8.0, 12.0),
+                 ground={5: ["win", "win", "door", "win", "win"],
+                         7: ["win", "win", "win", "door", "win", "win", "win"]}),
+        ],
+        parts=[dict(part="pilasters", on="main"),
+               dict(part="flag", on="main"),
+               dict(part="porch", on="main", at="door", chance=0.5)],
     ),
 }

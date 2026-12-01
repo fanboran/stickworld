@@ -124,6 +124,8 @@ const RECIPE_FAMILY := {
 	"rubble_town_hall": "town_hall",
 	"rubble_shop": "shop", "rubble_tavern": "tavern", "rubble_bakery": "bakery",
 	"rubble_inn": "inn",
+	# 阶梯山墙（红砖 + 白隅石）：形制变体回各自的功能原型族
+	"brick_house_stepped": "house", "brick_guildhall_stepped": "guildhall",
 }
 
 

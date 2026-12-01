@@ -43,6 +43,7 @@ BAKE_DIR = os.path.join(PIPE, "masonry_bake")
 BAKE_JS = os.path.join(BAKE_DIR, "bake.js")
 EXTRACT_PY = os.path.join(BAKE_DIR, "extract.py")
 STONE_JS = os.path.join(BAKE_DIR, "pbr_stone.js")
+HAND_STONE_PY = os.path.join(BAKE_DIR, "hand_stone.py")
 OUT_DIR = os.path.join(BAKE_DIR, "out")
 MATERIALS_PY = os.path.join(PIPE, "materials.py")
 
@@ -327,16 +328,22 @@ class GeneratorSourceTests(unittest.TestCase):
     """pbr_stone.js 是从样例 HTML 逐字抽出的：不许被手改；materials.py 的贴图前缀与它对得上。"""
 
     def test_prefixes_match_generator(self):
-        """materials.py 的 MASONRY_TEX 前缀 = 生成器 DEFAULT_MATS 的 filePrefix（各写了一遍，必须一致）。"""
-        with open(STONE_JS, "r", encoding="utf-8") as f:
-            js = f.read()
+        """乱石族贴图已换手绘平涂（hand_stone.py）：materials 的块宽档表 = 生成器的 WIDTH_CLASSES。
+        pbr_stone.js 仅作样例留档（逐字核对由 test_verbatim_against_sample_html 守着）。"""
+        with open(HAND_STONE_PY, "r", encoding="utf-8") as f:
+            gen = f.read()
         with open(MATERIALS_PY, "r", encoding="utf-8") as f:
             py = f.read()
-        self.assertIn("const DEFAULT_MATS = {", js)
-        gen = re.findall(r"filePrefix:\s*'([^']+)'", js)
-        use = re.findall(r"prefix='([^']+)'", py)
-        self.assertEqual(sorted(gen), sorted(PREFIXES))
-        self.assertEqual(sorted(use), sorted(gen), "materials.py 的贴图前缀与 pbr_stone.js 的 filePrefix 不一致")
+
+        def classes(text, var):
+            m = re.search(var + r"\s*=\s*\(([^)]*)\)", text)
+            self.assertIsNotNone(m, var)
+            return [int(x) for x in re.findall(r"\d+", m.group(1))]
+
+        self.assertEqual(classes(py, "MASONRY_WIDTH_CLASSES"),
+                         classes(gen, "WIDTH_CLASSES"),
+                         "materials.py 的块宽档表与 hand_stone.py 的 WIDTH_CLASSES 不一致")
+        self.assertIn("for _cls in MASONRY_WIDTH_CLASSES", py)
 
     def test_generator_exports_engine(self):
         with open(STONE_JS, "r", encoding="utf-8") as f:

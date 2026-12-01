@@ -58,7 +58,17 @@ def check_ground(ground, bays, bay_px):
         raise ValueError(why)
 
 
-def window_row(m, W, bays, floor_z, ground=False, skip=(), alternate=False):
+#: 窗组：一开间并排几扇（1 单窗 / 2 双连窗 / 3 三连窗）——组内窗宽缩放与窗缝（px）。
+#: 组内收窗而不是压窗位：一开间的窗组按整组居中，相邻开间的窗位不动
+GROUP_SCALE = {1: 1.0, 2: 0.78, 3: 0.58}
+GROUP_GAP = {1: 0.0, 2: 18.0, 3: 14.0}
+GROUP_MAX = 3
+#: 窗组放不进开间时每次收窗的比例与最多收几次（不静默压成一条缝）
+GROUP_SHRINK = 0.9
+GROUP_TRIES = 4
+
+
+def window_row(m, W, bays, floor_z, ground=False, skip=(), alternate=False, group=1):
     """按材质构造语言布窗（19 §5.4「材质不共享窗位」）。
 
     * thatch：乡舍小方窗（2×2），一开间一扇；
@@ -70,11 +80,16 @@ def window_row(m, W, bays, floor_z, ground=False, skip=(), alternate=False):
     `skip` = 不布窗的开间号（首层里不是 `win` 的开间）；`alternate` = 隔间开窗，
     只在上层传（首层布窗只看 `ground` 列表）。
 
+    `group` = 一开间并排几扇（1~3）：组内每扇按 `GROUP_SCALE` 收窄、按 `GROUP_GAP` 留缝，
+    整组在开间中心排开。放不进开间（n × 窗宽 + 缝 > 开间宽 - 24）就逐次收窗（`GROUP_SHRINK`），
+    最多 `GROUP_TRIES` 次——窗组是立面节奏，不靠溢出去咬邻开间的窗。
+
     窗的石料件（楣石 / 洞外压边 / 窗台 / 窗台薄唇）缺省取窗规格表里的写法；材质行用
     `win_lintel` / `win_trim` / `win_sill` / `win_lip` 改写（`_stone_of`）——乱石琢石族要窗框窗拱石
     与主墙同料：几何不动，只换料。"""
     cs = B.bay_centers(W, bays)
     bw = W / float(bays)
+    n = max(1, min(GROUP_MAX, int(group)))
     wins = []
     for i, cx in enumerate(cs):
         if i in skip:
@@ -82,11 +97,24 @@ def window_row(m, W, bays, floor_z, ground=False, skip=(), alternate=False):
         if alternate and i % 2 == 1:
             continue
         kind = m["win_ground"] if ground else m["win_upper"]
-        scale = m["win_scale"] if ground else m["upper_win_scale"]
+        scale = (m["win_scale"] if ground else m["upper_win_scale"]) * GROUP_SCALE[n]
         w = B.win_rect(kind, bay_w=bw, floor_z=floor_z, w_scale=scale)
-        w["cx"] = cx
+        if n > 1:
+            gap = GROUP_GAP[n]
+            for _ in range(GROUP_TRIES):
+                if n * w["ow"] + (n - 1) * gap <= bw - 24.0:
+                    break
+                scale *= GROUP_SHRINK
+                w = B.win_rect(kind, bay_w=bw, floor_z=floor_z, w_scale=scale)
         _stone_of(w, m)
-        wins.append(w)
+        if n == 1:
+            w["cx"] = cx
+            wins.append(w)
+            continue
+        for j in range(n):
+            wj = dict(w)
+            wj["cx"] = cx + (j - (n - 1) / 2.0) * (w["ow"] + gap)
+            wins.append(wj)
     return wins
 
 
@@ -102,12 +130,12 @@ def _stone_of(w, m):
             w[win_key] = m[row_key]
 
 
-def ground_layout(m, W, bays, plinth_h, door_w, ground, storey_h):
+def ground_layout(m, W, bays, plinth_h, door_w, ground, storey_h, win_group=1):
     """首层逐开间开口排洞（只算位置，不画）。
 
     返回 dict：
       items      非窗开口 `[(kind, x, w, z0, z1)]`，按「门 → 大门 → 炉口」排；
-      wins       首层窗（窗 dict，开间升序；`win` 开间各一扇）；
+      wins       首层窗（窗 dict，开间升序；`win` 开间各一扇，`win_group` > 1 时一开间一组）；
       holes      前墙洞口表 = items 的 `(x, w, z0, z1)` + 敞口开间整开间洞 + 窗洞（`win_holes`）；
       frame      首层木骨的避让洞 `[(x, w)]` = items 的 `(x, w)` + 窗的 `(cx, ow)` + 敞口开间
                  ——全部首层洞的清单；木骨按非敞口段分调用（`wall_segs`），段内取用；
@@ -123,7 +151,8 @@ def ground_layout(m, W, bays, plinth_h, door_w, ground, storey_h):
     cs = B.bay_centers(W, bays)
     bw = W / float(bays)
     wins = window_row(m, W, bays, plinth_h, ground=True,
-                      skip=set(i for i, g in enumerate(ground) if g != "win"))
+                      skip=set(i for i, g in enumerate(ground) if g != "win"),
+                      group=win_group)
     by_kind = dict((k, []) for k in KIND_ORDER)
     gaps = []
     stall_holes = []

@@ -47,6 +47,8 @@
                        eave  檐口朝街——双坡、屋脊沿街，临街看到整面前坡，山墙在两侧
                              （单块壳体卡全是这种，几何走 `buildings.roof_gable`）；
                        gable 山墙朝街——屋脊垂直于街，临街看到山墙三角 + 阁楼小窗；
+                       stepped 阶梯山墙——同 gable 的屋脊朝向，但前山墙砌成一列自下而上收窄的
+                             砖阶、每级压白石（`block_roofs.stepped`；红砖 + 白隅石的做法）；
                        shed  单坡——高压边贴主导块一侧、低侧朝外（附属块用；只支持单层、非敞口）
     roof_mat     str   **可选**：屋面料的覆盖（材质 key，如 `patina` 铜绿 / `slate_scale` 鱼鳞瓦）。
                        只换屋面材质，起坡 / 厚度 / 压顶 / 封檐板仍取顶层材质行（`layer_materials.roof_row`）；
@@ -54,6 +56,16 @@
     roof_shape   str   **可选**：屋顶形制。`round` = 圆润厚重茅草（胖拱截面 + 垂坠草须，
                        `block_roofs.round_eave`，PB-12g）——只许用在檐口朝街的茅草顶；
                        不写＝现行三角截面，既有卡逐像素不变
+    win_group    int   **可选**（1~3）：一开间并排几扇窗（单窗 / 双连窗 / 三连窗）——
+                       首层只在 `win` 开间成组（门 / 大门开间不受影响），上层逐开间成组。
+                       不写＝1（现行逐开间一扇）。见 `block_openings.window_row`
+    step_count   int   **可选**（3~6）：阶梯山墙的阶数（只听 roof="stepped"）
+    step_top     float **可选**（0.20~0.52）：阶梯山墙顶阶半宽 / 整幅半宽
+    step_lift    float **可选**（0.35~0.95）：阶梯顶抬过屋脊的比例（砖阶后的瓦带宽度）
+    step_taper   float **可选**（-0.45~0.65）：阶高渐变（>0 下高上矮、<0 下矮上高、0 均分）
+    quoin_rhythm str   **可选**：阶梯山墙白隅石节奏 `every` 每阶 / `alternate` 隔阶 /
+                       `corner` 只在最下一阶的外角（见 `block_roofs.stepped`）
+    cap_t        float **可选**（4~13）：阶梯山墙压顶白石厚（px）
     role         str   main / wing / annex / porch / tower…；role 只进组合器的合法性校验，
                        不影响单块几何，这里原样接受
 
@@ -96,6 +108,47 @@ from block_openings import (check_ground, ground_layout, ground_post, ground_pre
 from recipes import ROOF_NAMES, ROOF_SHAPES
 
 CELL = B.CELL
+
+#: 石砌贴图按块宽分档（米；与 materials.MASONRY_WIDTH_CLASSES / hand_stone.py 同表）。
+#: 块端用最近档的贴图，UV 正好铺满块宽——两端都是石缝，块内没有周期性的通高竖缝。
+_MASONRY_WIDTH_CLASSES = (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 21)
+#: 参与换档的材质槽名（含别名；块只看得到槽名，不看 alias 后的 key）
+_MASONRY_UV_SLOTS = ("limestone", "bluestone", "limestone_trim")
+
+
+def _fit_masonry(b, W):
+    """石砌材质按块宽换档 + UV 铺满块宽（创始人 2026-12-01：截断落在石缝上）。
+
+    ① 槽名换成 `limestone_w<档>` / `bluestone_w<档>`（档 = 距块宽最近的 WIDTH_CLASSES，块宽 2.5~21 m
+    都有一档）——每档贴图由 `hand_stone.py` 按该宽度排石，左右边界就是石缝；
+    ② 前/后墙 U 重写成 0→1（盒式投影下法线朝 Y 的面 U = 世界 X），一张贴图正好铺满块宽。
+    V 不动——层高方向仍是世界坐标，腰线/墙面层线跨块连续。侧墙（法线朝 X）不重写：端墙在街景里
+    被邻块/边缘遮住，先不动。
+    """
+    if W <= 0.0 or not b.mat_names:
+        return
+    w_m = W / float(CELL) * 0.42
+    cls = min(_MASONRY_WIDTH_CLASSES, key=lambda c: abs(c - w_m))
+    ren = {}
+    for i, name in enumerate(b.mat_names):
+        base = "limestone" if name in ("limestone", "limestone_trim") else (
+            "bluestone" if name == "bluestone" else None)
+        if base:
+            b.mat_names[i] = "%s_w%d" % (base, cls)
+            ren[i] = True
+    if not ren:
+        return
+    k = cls / 0.42                      # UV 单位/块宽（1 UV = 0.42 m）
+    b.bm.normal_update()
+    for f in b.bm.faces:
+        if f.material_index not in ren:
+            continue
+        nrm = f.normal
+        if max(range(3), key=lambda i: abs(nrm[i])) != 1:
+            continue
+        for lp in f.loops:
+            u_old = lp[b.uv].uv
+            lp[b.uv].uv = (((lp.vert.co.x / W) + 0.5) * k, u_old.y)
 
 #: 上层布窗方式
 UPPER_MODES = ("per_bay", "alternate")
@@ -156,6 +209,36 @@ def _check(spec, m, bays, ground, bay_px, layers=None):
                              % (spec.get("shed_side"),))
     if spec.get("upper") not in UPPER_MODES:
         raise ValueError("未知上层布窗方式: %s" % spec.get("upper"))
+    if spec.get("win_group", 1) not in (1, 2, 3):
+        raise ValueError("win_group 只认 1 / 2 / 3（一开间并排几扇窗），收到 %r"
+                         % (spec.get("win_group"),))
+    if spec.get("roof", "eave") == "stepped":
+        # 阶梯山墙的族内多样性轴：取值域与 `block_roofs.stepped` 的夹取口径一致，超出直接报
+        # （配方写错不静默降级成缺省阶梯）
+        if spec.get("step_count") is not None and \
+                not (R.STEPS_MIN <= int(spec["step_count"]) <= R.STEPS_MAX):
+            raise ValueError("step_count 只认 %d~%d，收到 %r"
+                             % (R.STEPS_MIN, R.STEPS_MAX, spec["step_count"]))
+        if spec.get("step_top") is not None and \
+                not (R.TOP_FRAC_MIN <= float(spec["step_top"]) <= R.TOP_FRAC_MAX):
+            raise ValueError("step_top 只认 %.2f~%.2f，收到 %r"
+                             % (R.TOP_FRAC_MIN, R.TOP_FRAC_MAX, spec["step_top"]))
+        if spec.get("step_lift") is not None and \
+                not (R.LIFT_MIN <= float(spec["step_lift"]) <= R.LIFT_MAX):
+            raise ValueError("step_lift 只认 %.2f~%.2f，收到 %r"
+                             % (R.LIFT_MIN, R.LIFT_MAX, spec["step_lift"]))
+        if spec.get("step_taper") is not None and \
+                not (R.TAPER_MIN <= float(spec["step_taper"]) <= R.TAPER_MAX):
+            raise ValueError("step_taper 只认 %.2f~%.2f，收到 %r"
+                             % (R.TAPER_MIN, R.TAPER_MAX, spec["step_taper"]))
+        if spec.get("quoin_rhythm") is not None and \
+                spec["quoin_rhythm"] not in R.QUOIN_RHYTHMS:
+            raise ValueError("quoin_rhythm 只认 %s，收到 %r"
+                             % (" / ".join(R.QUOIN_RHYTHMS), spec["quoin_rhythm"]))
+        if spec.get("cap_t") is not None and \
+                not (R.CAP_H_MIN <= float(spec["cap_t"]) <= R.CAP_H_MAX):
+            raise ValueError("cap_t 只认 %.0f~%.0f，收到 %r"
+                             % (R.CAP_H_MIN, R.CAP_H_MAX, spec["cap_t"]))
     floors = int(spec["storeys"])
     seg = (max(len(row["storeys"]) for row in layers["layer_rows"])
            if layers is not None else len(m["storeys"]))
@@ -178,7 +261,8 @@ def build_block(spec, m, t, chimney=True):
         door_w                          门宽（宽度档给）
         openings / windows              首层非窗开口 `[(kind, x, w, z0, z1)]` / 首层窗 dict
         chimney_x / chimney_y / chimney_w  烟囱位置（无烟囱则 x、y 为 None）
-        roof                            屋顶名（eave / gable / shed）
+        roof                            屋顶名（eave / gable / stepped / shed）
+        roof_lift                       阶梯山墙的阶梯顶抬过屋脊的高度（px；其余屋顶不带这个键）
         shed_line                       单坡块的 (低侧屋面高, 高压边屋面高)（屋面中面，墙皮处）；
                                         其余屋顶为 None
         stall_counter_top               敞口段柜台台面的高（橱窗架在它上面）；无敞口开间为 None
@@ -234,7 +318,8 @@ def build_block(spec, m, t, chimney=True):
     # 投影 = 有外挑时的 D + jt；单层块没有外挑，用 D——与 `buildings` 里同类块的用法同一口径，
     # 单层木楼的指纹不跟着 wood 族的外挑常数走
     B.contact_shadow(b, W, D + (jt if floors > 1 else 0.0), spread=30.0)
-    g = ground_layout(m, W, bays, plinth_h, door_w, ground, storeys[0])
+    g = ground_layout(m, W, bays, plinth_h, door_w, ground, storeys[0],
+                      win_group=spec.get("win_group", 1))
     ground_pre(b, W, plinth_h, door_w, g["items"], yf0)
 
     # ---- 地面层
@@ -295,7 +380,8 @@ def build_block(spec, m, t, chimney=True):
         row_i = layers["layer_rows"][i] if layers is not None else m
         row_i = PC.upper_row(row_i, plaster, peeled)   # 带色 / 剥落灰泥：换灰泥墙的材质名，其余取数不动
         alt_i = row_i["win_layout"] == "stone" if layers is not None else alternate
-        wins = window_row(row_i, W, bays, z, ground=False, alternate=alt_i)
+        wins = window_row(row_i, W, bays, z, ground=False, alternate=alt_i,
+                          group=spec.get("win_group", 1))
         _upper_storey(b, row_i, W, D, z, h, wins, y_face[i], y_center[i],
                       depth[i], bays)
         T.belt(b, layers["belt_row"](i) if layers is not None else m,
@@ -323,10 +409,11 @@ def build_block(spec, m, t, chimney=True):
     yc = y_center[top_i]
     yf_top = y_face[top_i]
     gable_mat = roof_row.get("walls_upper") or roof_row["walls"]
+    roof_extra = {}                            # 屋顶子域回给烟囱等后续件的实做事实（阶梯顶抬高等）
     # ---- 檐口压条（材质行给了 cornice 的族才有）：墙顶与屋顶之间的薄带，出屋顶前落笔。檐口朝街的
-    # 屋顶把出檐给它（压条按出檐遮挡线挂在墙顶之下，否则整条被屋面吃掉）；山墙朝街的屋顶正面没有
-    # 出檐，贴墙顶放；单坡的墙顶顺坡、不出这条压条。混材块取顶层那行（同屋顶四项）。
-    if roof in ("eave", "gable"):
+    # 屋顶把出檐给它（压条按出檐遮挡线挂在墙顶之下，否则整条被屋面吃掉）；山墙朝街 / 阶梯山墙的
+    # 正面没有出檐，贴墙顶放；单坡的墙顶顺坡、不出这条压条。混材块取顶层那行（同屋顶四项）。
+    if roof in ("eave", "gable", "stepped"):
         T.cornice(b, roof_row, W, roof_depth, eave, yc, over if roof == "eave" else None, closed)
     if roof == "eave":
         if roof_shape == "round":
@@ -380,6 +467,13 @@ def build_block(spec, m, t, chimney=True):
     elif roof == "gable":
         R.gable_front(b, roof_row, W, roof_depth, eave, yc, yf_top, D / 2.0,
                       roof_row["win_frame"], closed)
+    elif roof == "stepped":
+        roof_extra = R.stepped_front(
+            b, roof_row, W, roof_depth, eave, yc, yf_top, D / 2.0,
+            roof_row["win_frame"], closed,
+            steps=spec.get("step_count"), top_frac=spec.get("step_top"),
+            lift_frac=spec.get("step_lift"), quoin_rhythm=spec.get("quoin_rhythm"),
+            cap_t=spec.get("cap_t"), step_taper=spec.get("step_taper"))
     else:
         R.shed_roof(b, roof_row, W, roof_depth, s, line, yc, yf_top, D / 2.0,
                     ao=not g["stall"] or floors > 1)
@@ -410,6 +504,13 @@ def build_block(spec, m, t, chimney=True):
             z_o, z_i = line["z_out"], line["z_in"]
             ch_top = z_i - 4.0
             ch_roof = z_o + (z_i - z_o) * (W / 2.0 - s * ch_x) / W
+        elif roof in ("gable", "stepped"):
+            # 山墙朝街 / 阶梯山墙：屋脊沿 Y、在块心，屋面高只随 x（同 attach._roof_z 的式子）。
+            # 阶梯山墙的屋面两侧只留小坡缘（`block_roofs.STEP_EDGE`），不是 `eave_over` 的大出檐；
+            # 柱顶再抬过阶梯顶的抬高量（`roof_extra["lift"]`），不然柱身整根藏在砖阶后面
+            ch_half = W / 2.0 + (R.STEP_EDGE if roof == "stepped" else over)
+            ch_top = eave + roof_row["rise"] - 4.0 + roof_extra.get("lift", 0.0)
+            ch_roof = eave + roof_row["rise"] * max(0.0, 1.0 - abs(ch_x) / ch_half)
         else:
             ch_top = eave + roof_row["rise"] - 4.0
             ch_roof = B.gable_roof_z(eave, roof_row["rise"], roof_depth / 2.0 + over,
@@ -435,6 +536,17 @@ def build_block(spec, m, t, chimney=True):
         # 实做事实带上逐层材质（cards.json 的 blocks 与调试读它）；单料块不加这个键，
         # 卡规格（`shells.shell_spec`）与指纹保持原样。
         block_spec["materials"] = list(layers["materials"])
+    if roof_extra.get("lift"):
+        # 阶梯山墙的阶梯顶抬过屋脊的高度（px）：部件（烟囱）抬过它才露得出来；其余屋顶不加这个键
+        block_spec["roof_lift"] = roof_extra["lift"]
+    if roof == "stepped":
+        # 实做出来的阶梯参数（缺省阶梯也记：调试 / 指纹 / 卡元数据读同一份事实）
+        block_spec["stepped"] = dict(
+            (key, roof_extra[key]) for key in
+            ("steps", "step_top", "step_lift", "step_taper", "quoin_rhythm", "cap_t"))
+    if spec.get("win_group", 1) != 1:
+        # 窗组的实做（缺省单窗不记这个键，既有卡规格逐字段不变）
+        block_spec["win_group"] = int(spec["win_group"])
     if plaster:
         # 同理：写了灰泥色才带这个键（缺省卡的实做事实与加这个字段之前逐一相同）
         block_spec["plaster"] = plaster
@@ -442,4 +554,5 @@ def build_block(spec, m, t, chimney=True):
         block_spec["peeled"] = True
     if roof_shape:
         block_spec["roof_shape"] = roof_shape
+    _fit_masonry(b, W)
     return b.to_object(), block_spec

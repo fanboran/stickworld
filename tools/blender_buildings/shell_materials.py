@@ -11,10 +11,11 @@
 * wood 木板：深色石勒脚 + 底层横向木板；上层抹灰填充的露明木骨、前挑（jetty）、木瓦顶。
 * stone 石砖：厚墙（wt 28）+ 白石隅石/腰线、窄窗、石板顶；层数 2~4。方石料、错缝的**石砖砌体**，
   是与乱石琢石混排的点缀类型。
-* brick 砖：红砖墙 + 白石腰线/隅石、陶瓦顶；层数 2~5。
+* brick 砖：红砖墙 + 白石腰线/隅石、陶瓦顶（配方可按变体换筒瓦 `pantile`）；层数 2~5。
 * rubble 乱石琢石：**城镇主流**（19 §5.7）。米黄近方形大石的主墙 + 蓝灰小石的腰线 / 勒脚 / 檐口压条，
-  石板顶；不出隅石，窗框窗拱石与主墙同料；层数 1~4。墙与腰线是贴图材质（`materials.MASONRY_TEX`，
-  贴图取自创始人给的砖石材质样例）。
+  石板顶（配方可按变体换石片顶 `stone_slab`）；不出隅石；层数 1~4。墙与腰线是贴图材质（`materials.MASONRY_TEX`，
+  贴图取自创始人给的砖石材质样例，手绘平涂风）。窗框用深木框、券石/窗台用蓝灰石（与腰线同料）——同料框在浅米墙上
+  读不出窗洞的边（同 stone 族「白石框」的道理）。
 * greenhouse 玻璃花房：锻铁骨架 + 铅条玻璃（墙与顶都是 leaded 玻璃、骨架全是铁件），
   低窗台铁框大铅条玻璃窗；单层或两层。不是砌体，重量同木（2）——玻璃与铁，比砖石轻。
 
@@ -99,13 +100,13 @@ SHELL_MATERIALS = {
     "rubble": dict(
         max_floors=4, min_floors=1,
         walls="limestone", roof="slate", frame=None,
-        # 窗框窗拱石与主墙同料（样例 trimStoneMat = matA）：装配名 limestone_trim = 同一张石灰岩贴图
-        # 按 2.1 米铺（样例 jamb / 券石的 tileSize）
-        win_frame="limestone_trim", win_layout="stone",
+        # 窗框深木、券石/窗台用蓝灰石（与腰线同料）：同料石框贴在浅米墙上读不出洞边
+        # （stone 族用白石框是同一个道理）；拱形几何不动，只换料
+        win_frame="timber", win_layout="stone",
         win_ground="stone_arch", win_upper="stone_arch",
-        win_lintel="limestone_trim", win_trim="limestone_trim",
-        win_sill="limestone_trim", win_lip="limestone_trim",
-        door_sill="limestone_trim",
+        win_lintel="bluestone", win_trim="bluestone",
+        win_sill="bluestone", win_lip="bluestone",
+        door_sill="bluestone",
         footing="bluestone", footing_h=9.0, footing_side_out=0.0, wt=28.0,
         # 层高 = 楼板到楼板：腰线（66）挂在下一层顶部，其下要装得下整扇拱窗（窗台 62 + 矩形段 77 +
         # 拱头 37 = 176）再留余量 → 66 + 176 + 15 = 257；首层比标准层高 10（同石砖族 215 / 205 的关系）
@@ -113,8 +114,8 @@ SHELL_MATERIALS = {
         win_scale=0.95, upper_win_scale=0.9,
         quoins=None, belt="bluestone", belt_h=66.0, belt_out=17.0, belt_side_out=0.0, jetty=0.0,
         rake="bluestone", cornice="bluestone", cornice_h=10.0,
-        # 烟囱通体主墙同料、蓝灰压顶（样例塔顶烟囱的做法）；壁柱同窗框料
-        chimney_mat="limestone", chimney_cap="bluestone", pilaster="limestone_trim",
+        # 烟囱通体主墙同料、蓝灰压顶（样例塔顶烟囱的做法）；壁柱蓝灰石（与窗台/腰线同料）
+        chimney_mat="limestone", chimney_cap="bluestone", pilaster="bluestone",
         roof_thickness=14.0, roof_cap=(28.0, 12.0), roof_board=8.0,
         build_materials={"stone": 10, "lime": 2},
         desc="乱石琢石+蓝灰腰线 / 石板顶",

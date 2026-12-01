@@ -26,10 +26,11 @@ key 家族（个数以 `_BUILDERS` / `ORDER` 为准；`ORDER` 即注册顺序，
 * **倒角磨白层**（五轮追加，非新 key）：`EDGE_WEAR` 登记的 key 会用 Attribute
   节点读几何属性 `edge`（倒角面 = 1），在倒角带混入磨白/掉漆/抛光金属色 —— EEVEE
   下替代 Cycles `Bevel` 节点。属性缺失时掩码恒 0 → **既有 key 行为逐像素不变**。
-* **贴图材质 2**（乱石琢石族 `rubble`）：`limestone`（暖米白石灰岩 = 主墙 / 窗框窗拱石）/
-  `bluestone`（蓝灰挑檐扁石 = 腰线 / 勒脚 / 檐口压条）——全库仅有的两个**贴图**材质：贴图由
+* **贴图材质 2**（乱石琢石族 `rubble`）：`limestone`（暖米白石灰岩 = 主墙）/
+  `bluestone`（蓝灰挑檐扁石 = 腰线 / 勒脚 / 檐口压条 / 窗台券石）——全库仅有的两个**贴图**材质：贴图由
   `masonry_bake/bake.js` 用创始人给的砖石材质样例的生成器烘出（算法、参数、调色板一字不改，
-  见 `MASONRY_TEX` 一节），这里只取坐标、接通道，不在节点里另造一套石头。
+  见 `MASONRY_TEX` 一节），这里只取坐标、接通道，不在节点里另造一套石头。画风按创始人 2026-12-01
+  的裁决走**平涂手绘**：只接 albedo + 轻 AO，不接法线/粗糙度贴图（`MASONRY_FLAT`）。
 
 尺度契约（本轮重定标，一切 feature 尺寸都必须走这里的换算）
 --------------------------------------------------------
@@ -504,9 +505,11 @@ OBJ_VAR = {
     'thatch_old':  (0.040, 0.080),
     'straw':       (0.034, 0.070),
     'tile_roof':   (0.060, 0.050),      # 陶瓦：色相 ±6%
+    'pantile_roof': (0.050, 0.055),     # 筒瓦：色相 ±5%，比平瓦略收
     'slate_roof':  (0.034, 0.060),
     # 鱼鳞石板瓦（PB-12e）：同石板瓦的逐体幅度
     'slate_scale': (0.034, 0.060),
+    'stone_slab_roof': (0.030, 0.060),  # 石片顶：同石板瓦的幅度（屋面逐栋冷暖不匀）
     # 三轮追加：只给**建筑结构**系（铜构件/铜绿屋面）。玻璃/水晶/符文/地面系一律不做——
     # 玻璃窗格若逐 Object 偏色会让同一面墙的窗子不同色；地砖逐块偏色会在接缝处露硬色阶。
     'bronze':      (0.032, 0.055),
@@ -660,7 +663,9 @@ EDGE_WEAR = {
     'brick':       ((0.620, 0.300, 0.190), 0.42, None),
     # 屋面：瓦口/脊瓦棱磨白
     'tile_roof':   ((0.640, 0.400, 0.290), 0.40, None),
+    'pantile_roof': ((0.520, 0.290, 0.200), 0.38, None),
     'slate_roof':  ((0.580, 0.610, 0.640), 0.38, None),
+    'stone_slab_roof': ((0.660, 0.630, 0.560), 0.36, None),
     # 铁/铜 → 金属亮边（同时把粗糙度压到 0.24/0.30 = 抛光）
     'iron':        ((0.620, 0.630, 0.660), 0.62, 0.24),
     'bronze':      ((0.800, 0.640, 0.380), 0.52, 0.30),
@@ -894,34 +899,67 @@ def _row_light(b, fv, top=0.90, grad_to=0.55, lip=0.06):
     return shade, lip
 
 
-def _b_tile_roof(b, gi, bsdf):
+def _b_tile_roof(b, gi, bsdf, style="clay"):
     """陶瓦（筒板瓦）：**横向垄行是主角**（每排瓦口一道硬阴影 + 上一排的投影 +
     本排瓦口的圆棱），同排瓦片之间只有细缝 + 瓦垄剖面。逐片色差 + 苔痕。
+
+    `style="clay"`（缺省，`tile_roof`）= 橘红平瓦：瓦片 15 cm 宽、每排露 16 cm、片中央起拱。
+    `style="pantile"`（`pantile_roof`）= 深红褐筒瓦：片宽 17 cm、每排露 19 cm，瓦垄截面是
+    **偏一的 S 形**（左低右高，相邻瓦片的高边接下一片的低边连成一道起伏的瓦垄），同排缝
+    更细（筒瓦搭接）、行影更硬；色相压暗压褐，与橘红平瓦并排一眼可辨（PB-12e 的排布变体）。
+    两种共用同一套行受光律与做旧收尾，只换尺寸 / 剖面 / 色板。
     """
     wear = gi.outputs['Wear']
     u, v = _uv(b, gi)
-    cw, ch = uv_cm(15.0), uv_cm(16.0)       # 瓦 15cm 宽、每排露 16cm
-    c = _cells(b, u, v, cw, ch, stagger=0.5, seed=3.0)
+    pantile = style == "pantile"
+    if pantile:
+        cw, ch = uv_cm(17.0), uv_cm(19.0)   # 筒瓦 17cm 宽、每排露 19cm
+        seed = 31.0
+    else:
+        cw, ch = uv_cm(15.0), uv_cm(16.0)   # 瓦 15cm 宽、每排露 16cm
+        seed = 3.0
+    c = _cells(b, u, v, cw, ch, stagger=0.5, seed=seed)
     fu, fv, r1, r2, r3 = c['fu'], c['fv'], c['rand'], c['rand2'], c['rand3']
 
-    crown = b.pisin(fu)                     # 瓦垄剖面（片中央起拱）
-    shade, lip = _row_light(b, fv, top=0.90, grad_to=0.60, lip=0.07)
+    if pantile:
+        # S 形瓦垄：左低右高（相邻瓦片连成连续波浪），再加一点中央鼓起
+        crown = b.add(b.mul(fu, 0.70), b.mul(b.pisin(fu), 0.30))
+        shade, lip = _row_light(b, fv, top=0.88, grad_to=0.55, lip=0.06)
+    else:
+        crown = b.pisin(fu)                 # 瓦垄剖面（片中央起拱）
+        shade, lip = _row_light(b, fv, top=0.90, grad_to=0.60, lip=0.07)
     du = b.mul(b.mn(fu, b.sub(1.0, fu)), cw)
-    seam_col = b.sub(1.0, b.ss(du, uv_cm(0.5), uv_cm(1.7)))     # 同排细缝（弱）
+    if pantile:
+        seam_col = b.sub(1.0, b.ss(du, uv_cm(0.35), uv_cm(1.2)))    # 筒瓦搭接：缝更细
+    else:
+        seam_col = b.sub(1.0, b.ss(du, uv_cm(0.5), uv_cm(1.7)))     # 同排细缝（弱）
 
-    base = b.mixc(r1, (0.180, 0.045, 0.022), (0.540, 0.140, 0.044))
-    # ---- 逐瓦色差**第二维**：同窑批次也有色相摆动（偏黄 / 偏紫灰），r3 单独驱动
-    #      （只用 r1 一个随机 → 全屋面只在"亮红↔暗红"一条线上抖，读作均匀色带）
-    base = b.mixc(b.lin(r3, 0.0, 1.0, 0.0, 0.42), base,
-                  b.mixc(r1, (0.315, 0.088, 0.028), (0.222, 0.148, 0.132)))
-    base = b.mixc(b.lin(r2, 0.82, 0.97, 0.0, 0.72), base, (0.085, 0.030, 0.024))   # 焦瓦
-    base = b.mixc(b.lin(r2, 0.0, 0.10, 0.0, 0.40), base, (0.575, 0.272, 0.100))    # 泛白瓦
+    if pantile:
+        base = b.mixc(r1, (0.105, 0.030, 0.020), (0.330, 0.085, 0.038))
+        base = b.mixc(b.lin(r3, 0.0, 1.0, 0.0, 0.42), base,
+                      b.mixc(r1, (0.225, 0.075, 0.030), (0.165, 0.105, 0.095)))
+        base = b.mixc(b.lin(r2, 0.82, 0.97, 0.0, 0.72), base, (0.046, 0.022, 0.018))   # 焦瓦
+        base = b.mixc(b.lin(r2, 0.0, 0.10, 0.0, 0.40), base, (0.400, 0.170, 0.078))    # 泛白瓦
+    else:
+        base = b.mixc(r1, (0.180, 0.045, 0.022), (0.540, 0.140, 0.044))
+        # ---- 逐瓦色差**第二维**：同窑批次也有色相摆动（偏黄 / 偏紫灰），r3 单独驱动
+        #      （只用 r1 一个随机 → 全屋面只在"亮红↔暗红"一条线上抖，读作均匀色带）
+        base = b.mixc(b.lin(r3, 0.0, 1.0, 0.0, 0.42), base,
+                      b.mixc(r1, (0.315, 0.088, 0.028), (0.222, 0.148, 0.132)))
+        base = b.mixc(b.lin(r2, 0.82, 0.97, 0.0, 0.72), base, (0.085, 0.030, 0.024))   # 焦瓦
+        base = b.mixc(b.lin(r2, 0.0, 0.10, 0.0, 0.40), base, (0.575, 0.272, 0.100))    # 泛白瓦
     # ---- 破损率：极少数瓦片缺角/被替换（暗斑），随 Wear 上升（2~3px@25%，读作颗粒）
     dmg = b.mul(b.ss(r3, 0.90, 0.985), b.lin(wear, 0.0, 1.0, 0.35, 1.0))
     base = b.mixc(dmg, base, (0.128, 0.062, 0.044))
-    base = b.shade(base, crown, 0.72, 1.20)                     # 垄脊受光
+    if pantile:
+        base = b.shade(base, crown, 0.58, 1.24)                 # S 形瓦垄的明暗半边
+    else:
+        base = b.shade(base, crown, 0.72, 1.20)                 # 垄脊受光
     base = b.shade(base, lip, 0.94, 1.18)                       # 瓦口亮棱
-    col = b.mixc(b.mul(shade, 0.9), b.mul_c(base, 0.26), base)  # 行交叠（主角）
+    if pantile:
+        col = b.mixc(b.mul(shade, 0.95), b.mul_c(base, 0.22), base)  # 行交叠更硬
+    else:
+        col = b.mixc(b.mul(shade, 0.9), b.mul_c(base, 0.26), base)   # 行交叠（主角）
     col = b.mixc(b.mul(seam_col, 0.55), col, b.mul_c(base, 0.50))   # 同排缝（弱）
     # 苔痕/水渍（积在瓦口与缝里）
     moss = b.noise(b.vec(b.mul(u, 4.5), b.mul(v, 4.5), 13.0), 1.0, 5.0, 0.6)
@@ -935,41 +973,68 @@ def _b_tile_roof(b, gi, bsdf):
     h = b.add(h, b.mul(shade, 1.05))            # 上一排压在上面 → 行界处一层台阶
     h = b.sub(h, b.mul(seam_col, 0.40))
     h = b.add(h, b.mul(b.sub(grn, 0.5), 0.10))
-    col = _aged(b, u, v, col, 'tile_roof')
+    col = _aged(b, u, v, col, 'pantile_roof' if pantile else 'tile_roof')
     return dict(color=col,
                 rough=b.add(b.lin(r1, 0.0, 1.0, 0.60, 0.80), b.mul(grn, 0.03)),
-                normal=b.bump(h, 0.75, uv_cm(2.4)), spec=0.34)
+                normal=b.bump(h, 0.75, uv_cm(2.4)), spec=0.30 if pantile else 0.34)
 
 
-def _b_slate_roof(b, gi, bsdf):
+def _b_slate_roof(b, gi, bsdf, style="slate"):
     """石板瓦：鱼鳞状交叠 —— 每排**上缘压暗 + 上排投影渐变 + 下缘受光薄棱**，
     同排竖缝细、随机、时有时无（一旦等强就成砌墙）。冷灰偏蓝 + 风化水渍。
+
+    `style="slate"`（缺省，`slate_roof`）= 26 cm 宽的冷灰蓝板岩。
+    `style="slab"`（`stone_slab_roof`）= 大块石片顶：40 cm 宽、每排露 18 cm，缝更宽更稀，
+    色偏暖灰褐（含青灰 / 土黄两路杂色），粗糙度更高——山地石片顶与蓝板岩并排一眼可辨。
     """
     wear = gi.outputs['Wear']
     u, v = _uv(b, gi)
-    cw, ch = uv_cm(26.0), uv_cm(13.0)       # 石板 26cm 宽、每排露 13cm
-    c = _cells(b, u, v, cw, ch, stagger=0.5, seed=17.0, jitter=0.10)
+    slab = style == "slab"
+    if slab:
+        cw, ch = uv_cm(40.0), uv_cm(18.0)   # 石片 40cm 宽、每排露 18cm
+        seed, jitter = 43.0, 0.16
+    else:
+        cw, ch = uv_cm(26.0), uv_cm(13.0)   # 石板 26cm 宽、每排露 13cm
+        seed, jitter = 17.0, 0.10
+    c = _cells(b, u, v, cw, ch, stagger=0.5, seed=seed, jitter=jitter)
     fu, fv, r1, r2, r3 = c['fu'], c['fv'], c['rand'], c['rand2'], c['rand3']
 
-    shade, lip = _row_light(b, fv, top=0.92, grad_to=0.50, lip=0.05)
+    if slab:
+        shade, lip = _row_light(b, fv, top=0.90, grad_to=0.55, lip=0.06)
+    else:
+        shade, lip = _row_light(b, fv, top=0.92, grad_to=0.50, lip=0.05)
     du = b.mul(b.mn(fu, b.sub(1.0, fu)), cw)
-    seam_col = b.sub(1.0, b.ss(du, uv_cm(0.4), uv_cm(2.0)))
+    if slab:
+        seam_col = b.sub(1.0, b.ss(du, uv_cm(0.6), uv_cm(2.6)))    # 石片缝更宽更稀
+    else:
+        seam_col = b.sub(1.0, b.ss(du, uv_cm(0.4), uv_cm(2.0)))
     seam_col = b.mul(seam_col, b.lin(r2, 0.45, 0.72, 0.0, 1.0))    # 竖缝时有时无
     chip = b.mul(b.mr(r2, 0.86, 0.98, 0.0, 1.0),
                  b.mul(b.ss(fv, 0.02, 0.14), b.ss(fu, 0.28, 0.44)))
 
-    base = b.mixc(r1, (0.085, 0.098, 0.120), (0.205, 0.225, 0.258))
-    # 逐片色调摆动（第二维随机：一部分石板偏暖褐、一部分偏冷蓝 → 鱼鳞感更碎）
-    base = b.mixc(b.lin(r3, 0.0, 1.0, 0.0, 0.40), base,
-                  b.mixc(r1, (0.235, 0.222, 0.196), (0.148, 0.170, 0.200)))
-    base = b.mixc(b.lin(r2, 0.82, 0.98, 0.0, 0.5), base, (0.058, 0.066, 0.082))
-    base = b.mixc(b.lin(r2, 0.0, 0.14, 0.0, 0.35), base, (0.190, 0.172, 0.146))
+    if slab:
+        # 暖灰褐石片：土黄 / 青灰两路杂色，比蓝板岩更粗更旧
+        base = b.mixc(r1, (0.120, 0.112, 0.092), (0.300, 0.282, 0.232))
+        base = b.mixc(b.lin(r3, 0.0, 1.0, 0.0, 0.44), base,
+                      b.mixc(r1, (0.255, 0.232, 0.176), (0.160, 0.176, 0.162)))
+        base = b.mixc(b.lin(r2, 0.82, 0.98, 0.0, 0.5), base, (0.074, 0.070, 0.060))
+        base = b.mixc(b.lin(r2, 0.0, 0.14, 0.0, 0.38), base, (0.360, 0.330, 0.262))
+    else:
+        base = b.mixc(r1, (0.085, 0.098, 0.120), (0.205, 0.225, 0.258))
+        # 逐片色调摆动（第二维随机：一部分石板偏暖褐、一部分偏冷蓝 → 鱼鳞感更碎）
+        base = b.mixc(b.lin(r3, 0.0, 1.0, 0.0, 0.40), base,
+                      b.mixc(r1, (0.235, 0.222, 0.196), (0.148, 0.170, 0.200)))
+        base = b.mixc(b.lin(r2, 0.82, 0.98, 0.0, 0.5), base, (0.058, 0.066, 0.082))
+        base = b.mixc(b.lin(r2, 0.0, 0.14, 0.0, 0.35), base, (0.190, 0.172, 0.146))
     base = b.shade(base, lip, 1.0, 1.16)
     col = b.mixc(shade, b.mul_c(base, 0.30), base)
     col = b.mixc(b.mul(seam_col, 0.45), col, b.mul_c(base, 0.34))
     col = b.mixc(chip, col, (0.280, 0.292, 0.310))
     st = b.noise(b.vec(b.mul(u, 4.5), b.mul(v, 1.1), 41.0), 1.0, 5.0, 0.5)
-    col = b.mixc(b.mul(b.ss(st, 0.54, 0.80), b.mul(wear, 0.5)), col, (0.085, 0.095, 0.108))
+    if slab:
+        col = b.mixc(b.mul(b.ss(st, 0.54, 0.80), b.mul(wear, 0.5)), col, (0.096, 0.090, 0.074))
+    else:
+        col = b.mixc(b.mul(b.ss(st, 0.54, 0.80), b.mul(wear, 0.5)), col, (0.085, 0.095, 0.108))
     moss = b.noise(b.vec(b.mul(u, 3.6), b.mul(v, 3.6), 61.0), 1.0, 5.0, 0.6)
     col = b.mixc(b.mul(b.mul(b.ss(moss, 0.54, 0.74), b.mul(shade, 0.8)),
                        b.mul(wear, 0.6)), col, (0.170, 0.195, 0.100))
@@ -980,7 +1045,11 @@ def _b_slate_roof(b, gi, bsdf):
     h = b.sub(h, b.mul(seam_col, 0.30))
     h = b.sub(h, b.mul(chip, 0.6))
     h = b.add(h, b.mul(b.sub(grn, 0.5), 0.08))
-    col = _aged(b, u, v, col, 'slate_roof')
+    col = _aged(b, u, v, col, 'stone_slab_roof' if slab else 'slate_roof')
+    if slab:
+        return dict(color=col,
+                    rough=b.add(b.lin(r1, 0.0, 1.0, 0.62, 0.84), b.mul(grn, 0.04)),
+                    normal=b.bump(h, 0.82, uv_cm(3.0)), spec=0.30)
     return dict(color=col,
                 rough=b.add(b.lin(r1, 0.0, 1.0, 0.56, 0.76), b.mul(grn, 0.04)),
                 normal=b.bump(h, 0.70, uv_cm(2.2)), spec=0.44)
@@ -3510,15 +3579,26 @@ def _b_grass_band(b, gi, bsdf):
 # 取坐标、把贴图接到 Principled 的对应输入、乘 tint、叠一层轻度做旧。
 # 换样子 = 改 HTML 再重抽（`masonry_bake/extract.py`），不是改本节。
 
-#: 贴图登记：key → 文件前缀（= `pbr_stone.js` 里 `DEFAULT_MATS[*].filePrefix`，单测核对两处一致）
-#: 与「一张贴图铺多少米」（样例实景 `createWorldUVBox` 的 tileWorldSize：主墙 / 腰线都是 2.45 米——
-#: 材质 A 五层 → 每层约 49 cm、块宽 34~83 cm 的近方形大石；材质 B 九层 → 每层约 27 cm 的扁石）。
+#: 贴图登记：key → 文件前缀。前缀 `_H` = `masonry_bake/hand_stone.py`（手绘平涂：边界强制石缝、
+#: 平涂 + 描边 + 手绘抖动 + 裂纹）；`_A` / `_B` = `pbr_stone.js` 的写实 PBR 版（留档，不再上街）。
+#: `tile_m`：纵向一张贴图铺多少米（样例 2.45 米——材质 A 五层 → 每层约 49 cm；材质 B 九层 → 每层约 27 cm）。
+#: `tile_m_u`：横向一张贴图铺多少米。取开间宽 7.5 格 × 0.42 = 3.15 米——块/开间两端落在贴图缝上
+#: （`block._align_masonry_uv` 按块宽取整数个周期，手绘贴图的左右边界就是石缝）。
 MASONRY_TEX = {
-    'limestone': dict(prefix='limestone_A', tile_m=2.45),     # 材质 A 暖米白石灰岩：主墙 / 窗框窗拱石
-    'bluestone':  dict(prefix='bluestone_B', tile_m=2.45),    # 材质 B 蓝灰挑檐扁石：腰线 / 勒脚 / 檐口压条
+    'limestone': dict(prefix='limestone_w3', tile_m=2.45, tile_m_u=3),   # 基础 key 走最小档（块内按宽度换 key）
+    'bluestone':  dict(prefix='bluestone_w3', tile_m=2.45, tile_m_u=3),
 }
+#: 块宽档（米，与 `masonry_bake/hand_stone.py::WIDTH_CLASSES` 同表）：每个档一张正好铺满块宽的贴图，
+#: UV 0→1 一张图、两端都是石缝——块里没有周期性的通高竖缝。块按最近档取 key（`block._fit_masonry`）。
+MASONRY_WIDTH_CLASSES = (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 21)
 #: 贴图目录（本文件同级的 masonry_bake/out/）
 MASONRY_TEX_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'masonry_bake', 'out')
+#: 手绘平涂风（创始人 2026-12-01「贴图画风扁平化到和其他建筑一样」）：只留 albedo（自带的深缝
+#: 就是描边）+ 轻 AO，不接法线与粗糙度贴图——写实的凹凸/反射是「出戏」主因；粗糙度取常数、
+#: 高光压低，读成手绘平涂而不是 PBR 石墙。
+MASONRY_FLAT = True
+MASONRY_FLAT_AO_MIX = 0.30
+MASONRY_FLAT_ROUGH = 0.86
 #: AO 乘进 Base Color 的力度（0 = 不乘，1 = 按贴图全压）。样例里 aoMap 只压间接光；乘基色会把
 #: 直射光一起压暗，整墙发灰——取 0.7：缝底与凹石读得出，凸凹靠它分明（卡面没有真置换）。
 MASONRY_AO_MIX = 0.7
@@ -3563,14 +3643,14 @@ def _b_textured_masonry(b, gi, key):
     tint 由 `_get_group` 统一乘（同其它 key），这里不重复乘。"""
     cfg = MASONRY_TEX[key]
     u, v = _uv(b, gi)
-    k = b.div(1.0, uv_m(cfg['tile_m']))
-    vec = b.vec(b.mul(u, k), b.mul(v, k), 0.0)
+    # 横向与纵向可各铺各的：u = 开间宽周期（石缝落在开间/块边界），v = 样例 2.45 m（五层石不乱）
+    ku = b.div(1.0, uv_m(cfg.get('tile_m_u', cfg['tile_m'])))
+    kv = b.div(1.0, uv_m(cfg['tile_m']))
+    vec = b.vec(b.mul(u, ku), b.mul(v, kv), 0.0)
     pre = cfg['prefix'] + '_'
     albedo = _tex_image(b, pre + 'albedo.png', True)
-    rough_n = _tex_image(b, pre + 'roughness.png', False)
     ao_n = _tex_image(b, pre + 'ao.png', False)
-    nor_n = _tex_image(b, pre + 'normal.png', False)
-    for n in (albedo, rough_n, ao_n, nor_n):
+    for n in (albedo, ao_n):
         b._in(n.inputs['Vector'], vec)
 
     # 轻度做旧：沿用 stone 的低频脏斑配方（55 cm 以上的明暗不匀，25% 门禁下仍是「不匀」不是「脏」），
@@ -3581,8 +3661,17 @@ def _b_textured_masonry(b, gi, key):
     col = b.mixc(b.mul(b.ss(wea, 0.50, 0.80), b.lin(wear, 0.0, 1.0, 0.02, 0.09)),
                  col, b.mul_c(col, 0.66))
     # AO 乘进基色：1 − mix × (1 − ao)
-    ao_f = b.add(1.0 - MASONRY_AO_MIX, b.mul(ao_n.outputs['Color'], MASONRY_AO_MIX))
+    ao_mix = MASONRY_FLAT_AO_MIX if MASONRY_FLAT else MASONRY_AO_MIX
+    ao_f = b.add(1.0 - ao_mix, b.mul(ao_n.outputs['Color'], ao_mix))
     col = b.mul_c(col, ao_f)
+    col = _aged(b, u, v, col, key)          # 做旧层（现行下线）+ 逐体色变
+    if MASONRY_FLAT:
+        # 手绘平涂：albedo 自带的深缝就是描边；不接法线/粗糙度贴图，高光压低
+        return dict(color=col, rough=MASONRY_FLAT_ROUGH, spec=0.06)
+    rough_n = _tex_image(b, pre + 'roughness.png', False)
+    nor_n = _tex_image(b, pre + 'normal.png', False)
+    for n in (rough_n, nor_n):
+        b._in(n.inputs['Vector'], vec)
     # 法线：xy 偏离 0.5 的量乘 k，z 不动，再过 Normal Map（切线空间、OpenGL 约定——与贴图一致）
     r, g, bl = b.sep_c(nor_n.outputs['Color'])
     if MASONRY_NORMAL_K != 1.0:
@@ -3591,20 +3680,26 @@ def _b_textured_masonry(b, gi, key):
     nm = b.nd('ShaderNodeNormalMap')
     b._in(nm.inputs['Color'], b.comb(r, g, bl))
     b._in(nm.inputs['Strength'], 1.0)
-    col = _aged(b, u, v, col, key)          # 做旧层（现行下线）+ 逐体色变
     return dict(color=col, rough=rough_n.outputs['Color'], normal=nm.outputs['Normal'], spec=0.24)
 
 
 def _b_limestone(b, gi, bsdf):
     """暖米白石灰岩（样例材质 A）：近方形大石、圆角大、边缘弯带咬缺、窄深干砌缝——乱石琢石族的主墙料。
-    窗框窗拱石是同一张贴图按 2.1 米铺（样例 jamb / 券石的 tileSize）：装配层名 `limestone_trim`
-    （`buildings.MATERIAL_ALIAS` 的 scale 调谐），不另立 key。"""
+    平涂手绘模式（`MASONRY_FLAT`）只取 albedo + 轻 AO；窗框不再用这张贴图（深木框 + 蓝灰券石，
+    见 `shell_materials` 乱石行）。"""
     return _b_textured_masonry(b, gi, 'limestone')
 
 
 def _b_bluestone(b, gi, bsdf):
     """蓝灰挑檐扁石（样例材质 B）：九层扁石、同色深缝——乱石琢石族的腰线 / 勒脚 / 檐口压条 / 山墙压顶料。"""
     return _b_textured_masonry(b, gi, 'bluestone')
+
+
+def _masonry_builder(key):
+    """块宽档贴图的 builder 工厂（key = `limestone_w5` 这类；一个 key 一张图）。"""
+    def f(b, gi, bsdf):
+        return _b_textured_masonry(b, gi, key)
+    return f
 
 
 # ============================================================ 注册表
@@ -3614,6 +3709,11 @@ _BUILDERS = {
     'thatch_old':   (lambda b, gi, bsdf: _b_thatch(b, gi, bsdf, 'old'), '茅草（旧/发霉）'),
     'tile_roof':    (_b_tile_roof, '陶瓦（筒板瓦）'),
     'slate_roof':   (_b_slate_roof, '石板瓦'),
+    # 屋面排布变体（PB-12e 方向；砖族筒瓦 / 乱石族石片顶）：同一套行受光律，换尺寸 / 剖面 / 色板
+    'pantile_roof': (lambda b, gi, bsdf: _b_tile_roof(b, gi, bsdf, 'pantile'),
+                     '筒瓦（S 形瓦垄）'),
+    'stone_slab_roof': (lambda b, gi, bsdf: _b_slate_roof(b, gi, bsdf, 'slab'),
+                        '石片顶（大块粗石片）'),
     'plank_wall':   (_b_plank_wall, '横向木板墙'),
     'timber':       (_b_timber, '深色木骨梁'),
     'plaster':      (_b_plaster, '暖白抹灰'),
@@ -3688,10 +3788,17 @@ _BUILDERS = {
     'glazing_win':  (_b_glazing_win, '真透明窗玻璃（alpha 透视）'),
     # ---- 五轮追加（硬边品控：端头封端；既有 64 key 全部未改动）----
     'wood_end':     (_b_wood_end, '木料端面（年轮+干裂；木梁/板端封端）'),
-    # ---- 贴图材质（乱石琢石族；样例贴图，见「贴图材质」一节；追加在末尾）----
-    'limestone':    (_b_limestone, '暖米白石灰岩（样例贴图 A）'),
-    'bluestone':    (_b_bluestone, '蓝灰挑檐扁石（样例贴图 B）'),
+    # ---- 贴图材质（乱石琢石族；手绘平涂贴图，见「贴图材质」一节；追加在末尾）----
+    'limestone':    (_b_limestone, '暖米白石灰岩（手绘平涂，基础档）'),
+    'bluestone':    (_b_bluestone, '蓝灰挑檐扁石（手绘平涂，基础档）'),
 }
+
+# ---- 乱石族按块宽出贴图档（WIDTH_CLASSES × 两种料）：块宽决定用哪一张，块两端正好是石缝 ----
+for _cls in MASONRY_WIDTH_CLASSES:
+    for _base, _label in (('limestone', '暖米白石灰岩'), ('bluestone', '蓝灰挑檐扁石')):
+        _key = '%s_w%d' % (_base, _cls)
+        MASONRY_TEX[_key] = dict(prefix=_key, tile_m=2.45, tile_m_u=_cls)
+        _BUILDERS[_key] = (_masonry_builder(_key), '%s（块宽 %d 米档，手绘平涂）' % (_label, _cls))
 
 ORDER = ['thatch', 'thatch_old', 'tile_roof', 'slate_roof',
          'plank_wall', 'timber', 'plaster', 'stone',
@@ -3715,7 +3822,9 @@ ORDER = ['thatch', 'thatch_old', 'tile_roof', 'slate_roof',
          # 贴图材质（乱石琢石族；同样追加在末尾）
          'limestone', 'bluestone',
          # PB-12d/e 类型扩充（同样追加在末尾 → 既有样片排布不动）
-         'canvas_stripe', 'canvas_stripe_blue', 'slate_scale', 'glass_roof']
+         'canvas_stripe', 'canvas_stripe_blue', 'slate_scale', 'glass_roof',
+         # 屋面排布变体（同样追加在末尾：既有 key 的相对顺序不变 → 既有样片排布不动）
+         'pantile_roof', 'stone_slab_roof']
 
 #: 需要 alpha 混合的 key（裁切用贴片）
 ALPHA_KEYS = {'grass_tuft', 'leaf_card', 'glazing_win'}
@@ -3730,8 +3839,12 @@ FEATURES = {
                     ("大尺度斑驳", 50.0), ("日照褪色斑", 180.0)],
     'tile_roof':   [("瓦宽", 15.0), ("每排露高", 16.0), ("瓦垄拱高", 2.5), ("同排缝", 1.5),
                     ("逐瓦批次色差", 15.0), ("破损瓦", 15.0)],
+    'pantile_roof': [("瓦宽", 17.0), ("每排露高", 19.0), ("瓦垄起伏", 3.0), ("搭接缝", 1.0),
+                     ("逐瓦批次色差", 17.0), ("破损瓦", 17.0)],
     'slate_roof':  [("石板宽", 26.0), ("每排露高", 13.0), ("上排投影渐变", 6.5), ("竖缝", 1.4),
                     ("逐片色调", 26.0), ("雨渍", 40.0)],
+    'stone_slab_roof': [("石片宽", 40.0), ("每排露高", 18.0), ("石片缝", 2.6), ("逐片色调", 40.0),
+                        ("风化水渍", 45.0)],
     'plank_wall':  [("板高", 20.0), ("板缝", 1.4), ("木节", 6.0), ("木纹周期", 11.0),
                     ("近地溅泥带", 40.0), ("雨渍", 55.0), ("日照褪色斑", 140.0)],
     'timber':      [("斧劈棱面", 11.0), ("干裂", 2.0), ("木纹周期", 26.0),
@@ -4026,6 +4139,8 @@ mat_thatch = _mk('thatch')
 mat_thatch_old = _mk('thatch_old')
 mat_tile_roof = _mk('tile_roof')
 mat_slate_roof = _mk('slate_roof')
+mat_pantile_roof = _mk('pantile_roof')
+mat_stone_slab_roof = _mk('stone_slab_roof')
 mat_plank_wall = _mk('plank_wall')
 mat_timber = _mk('timber')
 mat_plaster = _mk('plaster')
@@ -4113,7 +4228,8 @@ _ALIAS = {
     "plaster_old": "plaster",
     "wood": "plank_wall", "wood_light": "plank_wall", "wood_dark": "timber",
     "wood_door": "plank_wall", "wood_roof": "plank_wall",
-    "tile": "tile_roof", "slate": "slate_roof", "stone_dark": "stone",
+    "tile": "tile_roof", "clay_tile": "tile_roof", "pantile": "pantile_roof",
+    "slate": "slate_roof", "stone_slab": "stone_slab_roof", "stone_dark": "stone",
     "stone_dark": "stone",
     "glass": "glass_win",
     "glass_window": "glass_win",

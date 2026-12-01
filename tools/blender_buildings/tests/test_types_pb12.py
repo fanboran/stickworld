@@ -119,16 +119,24 @@ class SlateScaleTests(unittest.TestCase):
 
     def test_rotation_table(self):
         self.assertEqual(tuple(recipes.SLATE_SCALE_ROOF), (None, "slate_scale"))
+        self.assertEqual(tuple(recipes.RUBBLE_ROOF_MAT),
+                         (None, "slate_scale", "stone_slab", "slate_scale"))
 
     def test_rubble_house_alternates_scale_roof(self):
         recipe = recipes.RECIPES["rubble_house"]
+        surfaces = set()
         for v in range(20):
             blocks = compose.instantiate(recipe, v, "rubble_house")
             main = next(b for b in blocks if b.get("role") == "main")
             if v % 2 == 1:
                 self.assertEqual(main.get("roof_mat"), "slate_scale", v)
             else:
-                self.assertNotIn("roof_mat", main, v)
+                # 偶数变体：现行石板瓦（不写键）与石片顶轮转——两条都要覆盖到
+                self.assertIn(main.get("roof_mat"), (None, "stone_slab"), v)
+            surfaces.add(main.get("roof_mat"))
+        self.assertIn("slate_scale", surfaces)
+        self.assertIn("stone_slab", surfaces)
+        self.assertIn(None, surfaces)
 
 
 class GreenhouseTests(unittest.TestCase):

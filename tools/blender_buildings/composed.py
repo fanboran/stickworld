@@ -155,6 +155,8 @@ def _block_record(row):
         out["plaster"] = blk["plaster"]       # 灰泥色（七色之一）；缺省色的块不出这个键
     if blk.get("peeled"):
         out["peeled"] = True                  # 上层灰泥剥落；不剥落的块不出这个键
+    if blk.get("entrance"):
+        out["entrance"] = blk["entrance"]     # 入口变体（center / left / right）；没写这个字段的块不出这个键
     return out
 
 
@@ -211,6 +213,14 @@ def build_composition(comp, recipe=None, variant=0):
                 spec["plaster"] = blk["plaster"]
             if blk.get("peeled"):
                 spec["peeled"] = True          # 上层灰泥剥落（换剥落灰泥材质，几何不动）
+            if blk.get("win_group"):
+                # 窗组（一开间并排几扇）：块生成器首层只在 win 开间成组、上层逐开间成组
+                spec["win_group"] = int(blk["win_group"])
+            # 阶梯山墙的族内多样性轴（只写在 roof="stepped" 的块上；不写＝模块缺省阶梯）
+            for key in ("step_count", "step_top", "step_lift", "step_taper",
+                        "quoin_rhythm", "cap_t"):
+                if blk.get(key) is not None:
+                    spec[key] = blk[key]
             if fact["shed_side"] is not None:
                 spec["shed_side"] = fact["shed_side"]
                 spec["shed_cap"] = fact["shed_cap"]

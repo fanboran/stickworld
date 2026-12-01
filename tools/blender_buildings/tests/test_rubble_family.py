@@ -146,18 +146,20 @@ class MaterialNameTests(unittest.TestCase):
             self.assertEqual(alias[name], name)
 
     def test_texture_tile_metres_agree(self):
-        """主墙贴图米数（MASONRY_TEX.tile_m）= 窗框窗拱石别名里 scale 的分子（同一张贴图按 2.1 米铺）。"""
+        """纵向一张贴图 2.45 米（主墙 5 层 / 腰线 9 层）；横向按块宽档铺满块宽（tile_m_u = 档宽）。"""
         with open(MATERIALS_PY, "r", encoding="utf-8") as f:
             mat = f.read()
         with open(BUILDINGS_PY, "r", encoding="utf-8") as f:
             bld = f.read()
-        tile = dict((pre, float(m)) for pre, m in
-                    re.findall(r"prefix='([^']+)',\s*tile_m=([0-9.]+)", mat))
-        self.assertEqual(sorted(tile), ["bluestone_B", "limestone_A"])
-        self.assertEqual(len(set(tile.values())), 1, "两张贴图的米数应相同（腰线与主墙同尺度）")
+        base = re.findall(
+            r"'(limestone|bluestone)':\s*dict\(prefix='\1_w3',\s*tile_m=([0-9.]+),\s*tile_m_u=3\)",
+            mat)
+        self.assertEqual(sorted(k for k, _ in base), ["bluestone", "limestone"],
+                         "基础档应指向 _w3 贴图（块内按宽度换 key）")
+        self.assertEqual(len(set(v for _, v in base)), 1, "两张贴图的纵向米数应相同")
         m = re.search(r'"limestone_trim":\s*\("limestone",\s*dict\(scale=([0-9.]+) / ([0-9.]+)\)\)', bld)
-        self.assertIsNotNone(m, "buildings.MATERIAL_ALIAS['limestone_trim'] 的写法变了：应是一张贴图米数 / 目标米数")
-        self.assertAlmostEqual(float(m.group(1)), tile["limestone_A"], places=3)
+        self.assertIsNotNone(m, "buildings.MATERIAL_ALIAS['limestone_trim'] 的写法变了")
+        self.assertAlmostEqual(float(m.group(1)), 2.45, places=3)
         self.assertAlmostEqual(float(m.group(2)), 2.1, places=3, msg="窗框窗拱石的目标铺贴米数")
 
 

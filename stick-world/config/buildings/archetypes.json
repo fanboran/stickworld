@@ -1,0 +1,116 @@
+{
+  "_note": "建筑形制族目录（M0 种子）。功能形制族 × 材质/工艺形制族两层；组合必须有机融合，不是功能模板套材质皮肤。字段是规格不是实现，消费方按 GridSpec 编译。",
+  "_schema": {
+    "function": "功能形制族：决定体量/入口/开间节奏/开口/附属物/内部组织",
+    "craft": "材质/工艺形制族：决定构造语言/开间模数/屋顶坡度/屋面/窗形/檐口/转角/装饰",
+    "fusion": "功能族 × 工艺族的融合改写：屋面、窗形、檐口、附属物做法；不合的组合不生成",
+    "depth_m": "进深范围（可有限解耦，同类可随机；同位置相邻建筑可共享）",
+    "signature": "同城不重样签名 = function + craft + massing + roof + roof_surface + entrance + rhythm"
+  },
+  "functions": {
+    "mill": {
+      "massing": ["narrow_tall_2_3", "tower_3_4"],
+      "entrance": ["offset_side"],
+      "openings": ["small_high", "loading_hatch"],
+      "attachments": ["water_wheel", "wind_sails", "sack_yard"],
+      "depth_m": [4.0, 6.0],
+      "rhythm": ["narrow_bays", "irregular"]
+    },
+    "tavern": {
+      "massing": ["wide_2_3", "corner_2"],
+      "entrance": ["center_recessed", "corner_double"],
+      "openings": ["grouped_windows", "cellar_door", "sign_bracket"],
+      "attachments": ["hanging_sign", "stable_wing", "benches", "barrel_stack"],
+      "depth_m": [8.0, 12.0],
+      "rhythm": ["wide_ground", "grouped"]
+    },
+    "smithy": {
+      "massing": ["low_1_2", "annex_shed"],
+      "entrance": ["wide_forge_front", "yard_gate"],
+      "openings": ["forge_opening", "small_window", "thick_chimney"],
+      "attachments": ["anvil_yard", "coal_shed", "tool_rack"],
+      "depth_m": [6.0, 8.0],
+      "rhythm": ["wide_bays", "open_front"]
+    },
+    "barn": {
+      "massing": ["tall_wide_1_2", "gable_end"],
+      "entrance": ["big_doors", "drive_through"],
+      "openings": ["hayloft_door", "slit_vents"],
+      "attachments": ["hoist_beam", "hay_stack", "cart_shed"],
+      "depth_m": [10.0, 14.0],
+      "rhythm": ["wide_bays", "center_big_door"]
+    },
+    "bakery": {
+      "massing": ["compact_1_2", "oven_wing"],
+      "entrance": ["shopfront", "side_oven_door"],
+      "openings": ["shop_window", "oven_chimney"],
+      "attachments": ["oven_wing", "flour_sacks", "bread_rack"],
+      "depth_m": [7.0, 9.0],
+      "rhythm": ["shop_ground", "narrow_upper"]
+    },
+    "inn": {
+      "massing": ["large_2_3", "wing_wing"],
+      "entrance": ["center_arch", "coach_yard"],
+      "openings": ["grouped_windows", "balcony", "sign_bracket"],
+      "attachments": ["hanging_sign", "stable_wing", "coach_gate", "balcony_rail"],
+      "depth_m": [9.0, 12.0],
+      "rhythm": ["regular_bays", "wide_center"]
+    }
+  },
+  "crafts": {
+    "rubble": {
+      "construction": "ashlar_rubble",
+      "roof_pitch": [35, 45],
+      "roof_surface": ["slate", "stone_slab"],
+      "windows": ["arch", "stone_arch_trim"],
+      "eaves": ["stone_cornice"],
+      "corners": ["no_quoins", "blue_grey_belt"],
+      "fusion": {
+        "mill": {"roof": "steep_gable_slate", "windows": "small_arch"},
+        "tavern": {"roof": "gable_slate", "windows": "arch", "attachments": "stone_base_stable"},
+        "smithy": {"roof": "low_shed_slate", "windows": "forge_arch", "attachments": "stone_chimney"},
+        "barn": {"roof": "gable_slate", "windows": "slit", "attachments": "stone_hoist"},
+        "bakery": {"roof": "gable_slate", "windows": "shop_arch", "attachments": "stone_oven"},
+        "inn": {"roof": "hip_slate", "windows": "arch", "attachments": "stone_coach_arch"}
+      }
+    },
+    "brick": {
+      "construction": "brick_with_white_quoins",
+      "roof_pitch": [40, 55],
+      "roof_surface": ["clay_tile", "pantile"],
+      "windows": ["segment_arch", "white_stone_trim"],
+      "eaves": ["brick_corbel"],
+      "corners": ["white_quoins", "stepped_gable"],
+      "fusion": {
+        "mill": {"roof": "steep_gable_tile", "windows": "small_segment_arch"},
+        "tavern": {"roof": "gable_tile", "windows": "segment_arch", "attachments": "brick_stable"},
+        "smithy": {"roof": "gable_tile_low", "windows": "forge_segment", "attachments": "brick_chimney"},
+        "barn": {"roof": "gable_tile", "windows": "slit", "attachments": "timber_hoist"},
+        "bakery": {"roof": "gable_tile", "windows": "shop_segment", "attachments": "brick_oven"},
+        "inn": {"roof": "stepped_gable_tile", "windows": "segment_arch", "attachments": "brick_coach_gate"}
+      }
+    },
+    "timber": {
+      "construction": "timber_frame_plaster",
+      "roof_pitch": [45, 60],
+      "roof_surface": ["wood_shingle", "thatch"],
+      "windows": ["cross_window", "timber_frame"],
+      "eaves": ["jetty_brackets"],
+      "corners": ["exposed_frame", "jetty"],
+      "fusion": {
+        "mill": {"roof": "steep_gable_shingle", "windows": "small_cross"},
+        "tavern": {"roof": "gable_shingle", "windows": "cross", "attachments": "timber_stable"},
+        "smithy": {"roof": "low_gable_shingle", "windows": "forge_cross", "attachments": "timber_chimney"},
+        "barn": {"roof": "steep_gable_shingle", "windows": "slit", "attachments": "timber_hoist"},
+        "bakery": {"roof": "gable_shingle", "windows": "shop_cross", "attachments": "timber_oven_lean"},
+        "inn": {"roof": "gable_shingle", "windows": "cross", "attachments": "timber_coach_gate"}
+      }
+    }
+  },
+  "_forbidden": [
+    "同一栋楼换一个附属物就换功能族",
+    "功能族与工艺族各自随机组合而不做融合改写",
+    "用年代/贫富/时间层积当多样性轴",
+    "等宽地块、等进深、同 z 排成一条线"
+  ]
+}

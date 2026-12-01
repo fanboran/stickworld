@@ -9,6 +9,8 @@ Blender 之外跑，要能直接单测。规则三条（19 §六 等级表 + 「
     2. `recipes.LEVEL_ODD_MIN`（R2）起主导块面宽必须是奇数开间——双开间只用于附属体与
        R0~R1；
     3. 主导块奇数开间时正门只有一处、落在正中开间 `bays // 2`（入口 = `ENTRANCE_KINDS`）。
+       例外：配方的块写了 `entrance`（入口偏置变体，见 `compose.ENTRANCE_SPOTS`）——正门
+       仍只许一处，但可落在偏置开间；奇偶与开间数两条不变。
 
 为什么只查主导块：等级与面宽是建筑的身份（19 §六「主从」：附属体块低一级、矮 1~2 层），
 附属体块的耳房、车马房可以双开间、门也可以偏——所以奇偶与入口两条不管附属块。
@@ -65,7 +67,18 @@ def violation(placement: list[dict], recipe: dict) -> str:
     if bays % 2 == 1:
         entrances = [i for i, opening in enumerate(main.get("ground", ()))
                      if opening in ENTRANCE_KINDS]
-        if entrances != [bays // 2]:
+        # 入口偏置变体：块的配方条目写了 entrance（`compose.instantiate` 据此移门）——仍须
+        # 恰有一处入口，但允许不在正中。判定读配方的块条目（单一出处），不另立配方级开关。
+        main_spec = next((b for b in recipe.get("blocks", ())
+                          if b.get("role", "main") == "main"), None)
+        varied = bool(main_spec and "entrance" in main_spec)
+        if varied:
+            if len(entrances) != 1:
+                return ("主导块 index=%s 是 %d 开间（奇数）、入口偏置变体，正门须只有一处，"
+                        "实际入口开间 %s（入口 = %s）"
+                        % (main["index"], bays, entrances if entrances else "无",
+                           "/".join(ENTRANCE_KINDS)))
+        elif entrances != [bays // 2]:
             return ("主导块 index=%s 是 %d 开间（奇数），正门须只有一处、落在正中开间 %d，"
                     "实际入口开间 %s（入口 = %s）"
                     % (main["index"], bays, bays // 2,

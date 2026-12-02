@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Side Games · Stick World / Stick Mini-game</title>
+<title>Side Games · Stick World / Stick Mini-game / Transparent Pet / 临界行者</title>
 <style>
   :root {
     --bg: #0c0d10;
@@ -13,6 +13,8 @@
     --muted: #9a958b;
     --stick: #e8641c;
     --mini: #7ec46a;
+    --pet: #6ea8fe;
+    --jam: #d98cff;
   }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
@@ -212,6 +214,8 @@
 
   .game--stick { --accent: var(--stick); }
   .game--mini { --accent: var(--mini); }
+  .game--pet { --accent: var(--pet); }
+  .game--jam { --accent: var(--jam); }
 
   .phones {
     display: flex;
@@ -277,11 +281,13 @@
   }
 
   .game { scroll-margin-top: 84px; }
+  .hero--pet img { aspect-ratio: 4 / 3; }
+  .shot--fit img { object-fit: contain; background: #0b0c0e; }
+  .note a { color: var(--accent); text-decoration: none; }
   .game-switcher {
     position: fixed;
     right: 18px;
-    top: 62%;
-    transform: translateY(-50%);
+    bottom: 24px;
     z-index: 40;
     padding: 8px;
     border: 1px solid var(--line);
@@ -310,6 +316,8 @@
   .gs-no { font-size: 10px; letter-spacing: .1em; color: var(--muted); }
   .gs-item[data-game="stick"].is-active .gs-no { color: var(--stick); }
   .gs-item[data-game="mini"].is-active .gs-no { color: var(--mini); }
+  .gs-item[data-game="pet"].is-active .gs-no { color: var(--pet); }
+  .gs-item[data-game="jam"].is-active .gs-no { color: var(--jam); }
 
   @media (max-width: 900px) {
     .game-switcher {
@@ -376,7 +384,7 @@
       <span class="mark">SG</span>
       <div>
         <h1>SIDE GAMES</h1>
-        <p>两个副游戏 · 两种平台约束</p>
+        <p>副游戏与边角料 · 四种平台约束</p>
       </div>
     </div>
     <div class="meta">CLIENT PROGRAMMING · 2026</div>
@@ -528,10 +536,96 @@
     <p class="note">竖屏、单上屏画布、触点分家、平台适配层；核心模拟层零 DOM / 零平台依赖，1.1MB 主包，上限 4MB。</p>
   </section>
 
+  <section class="game game--pet" id="pet">
+    <div class="game-head">
+      <div>
+        <p class="eyebrow">SIDE GAME 03 / DESKTOP PET / UNITY + WIN32</p>
+        <h2>Transparent Pet</h2>
+        <p class="lede">贴在桌面上的活史莱姆：像素级点击穿透、拖拽抛掷、呼吸与挤压的生命感。Godot 原版桌宠的 Unity 2022.3 重制。</p>
+        <p class="role">SOLO · CLIENT / ENGINE · WINDOWS DESKTOP</p>
+      </div>
+      <div class="metrics">
+        <div><b>164</b><span>NUnit tests</span></div>
+        <div><b>4.3ms</b><span>glass frame / single</span></div>
+        <div><b>2</b><span>paired windows</span></div>
+      </div>
+    </div>
+
+    <figure class="hero hero--pet">
+      <img src="assets/pet-over-ui.webp" alt="透明桌宠叠加在真实窗口之上">
+      <figcaption>液态玻璃叠在真实窗口上 · 玻璃内折射背后界面的文字</figcaption>
+    </figure>
+
+    <div class="grid">
+      <figure class="shot shot--fit">
+        <img src="assets/pet-throw.gif" alt="拖拽抛掷演示">
+        <figcaption>拖拽抛掷 · 抛物线 / 地面回弹</figcaption>
+      </figure>
+      <figure class="shot shot--fit">
+        <img src="assets/pet-breathe.gif" alt="呼吸与落地挤压">
+        <figcaption>呼吸与挤压 · 落地 Q 弹</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/pet-hero.webp" alt="液态玻璃史莱姆">
+        <figcaption>液态玻璃 · SDF 轮廓 + 折射</figcaption>
+      </figure>
+    </div>
+
+    <ul class="tags">
+      <li>Unity 2022.3</li><li>C#</li><li>Win32</li><li>UniWinC</li><li>Liquid glass</li><li>NUnit</li>
+    </ul>
+
+    <div class="proof">
+      <div><b>Problem</b><span>桌面常驻窗口要同时做到透明、置顶、点击穿透，且不能抢焦点。</span></div>
+      <div><b>Approach</b><span>Win32 能力收口 Platform/；物理与表现分层；玻璃合成按包围盒收敛 + 两级剪枝。</span></div>
+      <div><b>Result</b><span>单只玻璃 78.6 → 4.3ms/帧；164 项 NUnit；双进程配对退出，无孤儿窗口。</span></div>
+    </div>
+
+    <p class="note">Godot 原版桌宠的 Unity 重制；<a href="https://github.com/fanboran/transparent-pet-unity/releases" target="_blank" rel="noopener">Windows Release</a> 可直接下载体验。</p>
+  </section>
+
+  <section class="game game--jam" id="jam">
+    <div class="game-head">
+      <div>
+        <p class="eyebrow">GAME JAM 04 / SPEED PLATFORMER / TAPTAP</p>
+        <h2>临界行者</h2>
+        <p class="lede">聚光灯 GameJam 合作项目：以速度为核心的跑跳平台动作，矢量转换器 + 循环地图 + 碎片叙事。</p>
+        <p class="role">TEAM · 无限回响工作室 · TAPTAP 聚光灯 2026</p>
+      </div>
+      <div class="metrics">
+        <div><b>21</b><span>days</span></div>
+        <div><b>10</b><span>TapTap score</span></div>
+        <div><b>DEMO</b><span>PC build</span></div>
+      </div>
+    </div>
+
+    <figure class="hero">
+      <img src="assets/jam-run.webp" alt="临界行者高速跑酷">
+      <figcaption>高速跑酷 · 霓虹几何与矢量转换</figcaption>
+    </figure>
+
+    <div class="grid">
+      <figure class="shot">
+        <img src="assets/jam-title.webp" alt="临界行者标题界面">
+        <figcaption>标题界面 · 循环地图</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/jam-move.webp" alt="临界行者操作教学">
+        <figcaption>WASD 移动 · 跑跳与战斗</figcaption>
+      </figure>
+    </div>
+
+    <ul class="tags">
+      <li>Game Jam</li><li>平台动作</li><li>TapTap</li><li>21 天</li><li>团队合作</li>
+    </ul>
+
+    <p class="note">与无限回响工作室合作；PC demo 在 <a href="https://www.taptap.cn/app/954490?os=pc" target="_blank" rel="noopener">TapTap</a> 可玩。</p>
+  </section>
+
 </main>
 
 <footer>
-  <div class="wrap">SIDE GAMES · STICK WORLD / STICK MINI-GAME · 2026</div>
+  <div class="wrap">SIDE GAMES · STICK WORLD / STICK MINI-GAME / TRANSPARENT PET / 临界行者 · 2026</div>
 </footer>
 
 <div class="lightbox" id="lightbox">
@@ -566,6 +660,12 @@
     </a>
     <a class="gs-item" href="#mini" data-game="mini">
       <span class="gs-no">02</span><span class="gs-name">Stick Mini-game</span>
+    </a>
+    <a class="gs-item" href="#pet" data-game="pet">
+      <span class="gs-no">03</span><span class="gs-name">Transparent Pet</span>
+    </a>
+    <a class="gs-item" href="#jam" data-game="jam">
+      <span class="gs-no">04</span><span class="gs-name">临界行者</span>
     </a>
   </div>
 </nav>

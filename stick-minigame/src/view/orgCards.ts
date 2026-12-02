@@ -89,7 +89,7 @@ export const orgCard = (s: GameState, org: Org): OrgCard => {
       options: p.choices.map(c => c.name),
       hint: `${p.label}：${p.choices.map(c => `${c.name}（${c.tip}）`).join('；')}。点一下换下一项。`,
     })),
-    rules: ruleRows(org),
+    rules: ruleRows(s, org),
     sub: { orgs: roll.orgs, on: roll.on, need: roll.need, stalled: roll.stalled },
     outputs: roll.outputs,
     upgrade: (() => {

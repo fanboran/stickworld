@@ -43,9 +43,13 @@ export interface Slot {
   persons: number[];
   inst: number;
 }
-/* 生产规则：条件→动作（见 core/org/rules.ts）。when=null／act=null 是还没搭完的半截规则；'always'＝无条件。 */
-export interface RuleCond { item: ItemId; below: number }
-export type RuleWhen = RuleCond | 'always';
+/* 规则条件：仓料低于／自家门口堆到／下游某组织某料低于／某岗缺员；'always'＝无条件。 */
+export type RuleWhen =
+  | { kind: 'stock'; item: ItemId; below: number }
+  | { kind: 'out'; above: number }
+  | { kind: 'lack'; org: number; item: ItemId; below: number }
+  | { kind: 'vacancy'; slot: string }
+  | 'always';
 export type RuleAct = { kind: 'stop'; step: string } | { kind: 'boost'; step: string } | { kind: 'quota'; step: string; n: number };
 export interface OrgRule { when: RuleWhen | null; act: RuleAct | null }
 

@@ -116,8 +116,19 @@ export function orgCmd(s: GameState, c: OrgCmd): Result {
       const rules = org.rules ?? (org.rules = []);
       const cur = rules[c.index] ?? { when: null, act: null };
       if (c.when !== undefined && c.when !== null && c.when !== 'always') {
-        if (!ITEMS[c.when.item]) return fail('没有这种料');
-        if (!Number.isFinite(c.when.below) || c.when.below <= 0) return fail('阈值不对');
+        const w = c.when;
+        if (w.kind === 'stock') {
+          if (!ITEMS[w.item]) return fail('没有这种料');
+          if (!Number.isFinite(w.below) || w.below <= 0) return fail('阈值不对');
+        } else if (w.kind === 'out') {
+          if (!Number.isFinite(w.above) || w.above <= 0) return fail('阈值不对');
+        } else if (w.kind === 'lack') {
+          if (!s.orgs[w.org] || w.org === org.id) return fail('没有这个下游组织');
+          if (!ITEMS[w.item]) return fail('没有这种料');
+          if (!Number.isFinite(w.below) || w.below <= 0) return fail('阈值不对');
+        } else if (w.kind === 'vacancy') {
+          if (!ORGS[org.tpl].slots.some(sl => sl.id === w.slot)) return fail('这株组织没有这个岗位');
+        } else return fail('条件格式不对');
       }
       if (c.act !== undefined && c.act !== null) {
         const act = c.act;

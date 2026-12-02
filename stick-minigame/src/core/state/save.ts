@@ -223,9 +223,24 @@ export function alignToCatalog(s: GameState): void {
       const a = r.act;
       let when: RuleWhen | null = null;
       if (w === 'always') when = 'always';
-      else if (isObj(w) && ITEM_IDS.includes(w.item as ItemId)
-        && typeof w.below === 'number' && Number.isFinite(w.below) && w.below > 0) {
-        when = { item: w.item as ItemId, below: w.below };
+      else if (isObj(w)) {
+        // 旧档的仓料条件是 { item, below }，没有 kind——读时补成 stock
+        if ((w.kind === 'stock' || w.kind === undefined)
+          && ITEM_IDS.includes(w.item as ItemId)
+          && typeof w.below === 'number' && Number.isFinite(w.below) && w.below > 0) {
+          when = { kind: 'stock', item: w.item as ItemId, below: w.below };
+        } else if (w.kind === 'out'
+          && typeof w.above === 'number' && Number.isFinite(w.above) && w.above > 0) {
+          when = { kind: 'out', above: w.above };
+        } else if (w.kind === 'lack'
+          && typeof w.org === 'number' && w.org !== org.id && s.orgs[w.org]
+          && ITEM_IDS.includes(w.item as ItemId)
+          && typeof w.below === 'number' && Number.isFinite(w.below) && w.below > 0) {
+          when = { kind: 'lack', org: w.org, item: w.item as ItemId, below: w.below };
+        } else if (w.kind === 'vacancy'
+          && typeof w.slot === 'string' && def.slots.some(sl => sl.id === w.slot)) {
+          when = { kind: 'vacancy', slot: w.slot };
+        }
       }
       let act: RuleAct | null = null;
       if (isObj(a) && (a.kind === 'stop' || a.kind === 'boost' || a.kind === 'quota')
@@ -333,8 +348,15 @@ export function sanityCheck(s: GameState): string[] {
     }
     for (const r of org.rules ?? []) {
       if (!r) continue;
-      if (r.when !== null && r.when !== 'always' && !ITEM_IDS.includes(r.when.item)) {
-        bad.push(`org ${org.id} rule → unknown item ${r.when.item}`);
+      const w = r.when;
+      if (w !== null && w !== 'always') {
+        if ((w.kind === 'stock' || w.kind === 'lack') && !ITEM_IDS.includes(w.item)) {
+          bad.push(`org ${org.id} rule → unknown item ${w.item}`);
+        }
+        if (w.kind === 'lack' && !s.orgs[w.org]) bad.push(`org ${org.id} rule → unknown org ${w.org}`);
+        if (w.kind === 'vacancy' && !ORGS[org.tpl]?.slots.some(sl => sl.id === w.slot)) {
+          bad.push(`org ${org.id} rule → unknown slot ${w.slot}`);
+        }
       }
       if (r.act !== null) {
         if (!ORGS[org.tpl]?.steps?.some(st => st.id === r.act!.step)) bad.push(`org ${org.id} rule → unknown step ${r.act.step}`);

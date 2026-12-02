@@ -1,5 +1,5 @@
 /* 规则编辑器——从组织卡的规则位点进来的抽屉：先选"则"（停线/增产/配额落在哪道工序），
-   再选"当"（仓里哪样料低于多少；缺省始终）。动作一选上规则就生效，条件可以之后再收紧。
+   再选"当"（仓里料低于/自家门口堆积/岗位缺员/下游缺料；缺省始终）。动作一选上规则就生效，条件可以之后再收紧。
    一切写状态都走 br.command({type:'org.rule'})；这里只摆可点的行与当前选中态。 */
 
 import { QUOTA_LEVELS, type RuleWhen } from '@/core';
@@ -14,8 +14,15 @@ import type { Bridge } from '../shell';
 
 type RuleModel = Extract<SheetModel, { kind: 'rule' }>;
 
-const sameWhen = (a: RuleWhen | null, b: RuleWhen): boolean =>
-  a === b || (a !== null && typeof a === 'object' && typeof b === 'object' && a.item === b.item && a.below === b.below);
+const sameWhen = (a: RuleWhen | null, b: RuleWhen): boolean => {
+  if (a === b) return true;
+  if (!a || typeof a !== 'object' || typeof b !== 'object' || a.kind !== b.kind) return false;
+  if (a.kind === 'stock' && b.kind === 'stock') return a.item === b.item && a.below === b.below;
+  if (a.kind === 'out' && b.kind === 'out') return a.above === b.above;
+  if (a.kind === 'lack' && b.kind === 'lack') return a.org === b.org && a.item === b.item && a.below === b.below;
+  if (a.kind === 'vacancy' && b.kind === 'vacancy') return a.slot === b.slot;
+  return false;
+};
 
 /** 规则编辑器的正文。paint=false 时只推排版，不登记命中 */
 export function ruleBody(ui: Ui, sheet: RuleModel, br: Bridge, body: Rect, paint: boolean): number {
@@ -92,7 +99,7 @@ export function ruleBody(ui: Ui, sheet: RuleModel, br: Bridge, body: Rect, paint
 
   /* ── 当：条件 ── */
   const condHead = f.row(18);
-  if (paint) drawText(ui.ctx, '当 · 仓里料低于', condHead.x, condHead.y + 14, { size: 12, color: COLOR.textDim, bold: true }, ui.dpr);
+  if (paint) drawText(ui.ctx, '当 · 触发条件', condHead.x, condHead.y + 14, { size: 12, color: COLOR.textDim, bold: true }, ui.dpr);
   for (let i = 0; i < sh.conds.length; i++) {
     const c = sh.conds[i];
     const r = f.row(34);
@@ -101,7 +108,7 @@ export function ruleBody(ui: Ui, sheet: RuleModel, br: Bridge, body: Rect, paint
       title: c.label,
       selected: sameWhen(sh.when, c.when),
       value: sameWhen(sh.when, c.when) ? '✓' : '',
-      hint: c.when === 'always' ? '无条件：这条规则一直生效' : '仓里这样料低于这个数时，动作才生效',
+      hint: c.when === 'always' ? '无条件：这条规则一直生效' : '这个条件成立时，动作才生效',
     })) {
       br.command({ type: 'org.rule', org: sh.org, index: sh.index, when: c.when });
     }

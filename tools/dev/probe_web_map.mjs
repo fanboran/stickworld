@@ -48,6 +48,8 @@ for (let i = 0; i < args.length; i++) {
     actions.push({ type: "drag", x1, y1, x2, y2 });
   } else if (a === "--scroll") {
     actions.push({ type: "scroll", y: Number(args[++i]) });
+  } else if (a === "--eval") {
+    actions.push({ type: "eval", code: args[++i] });
   } else if (a === "--shot") actions.push({ type: "shot", name: args[++i] });
   else if (!a.startsWith("--")) url = a;
 }
@@ -313,6 +315,8 @@ for (const act of actions) {
     await cdp("Input.dispatchMouseEvent", {
       type: "mouseReleased", x: act.x, y: act.y, button: "left", buttons: 0, clickCount: 1,
     });
+  } else if (act.type === "eval") {
+    await evaluate(act.code);
   } else if (act.type === "scroll") {
     // 页面若开了 scroll-behavior:smooth，截图会落在滚动动画中途；测试用瞬时滚动
     await evaluate(`(() => {
@@ -326,6 +330,10 @@ for (const act of actions) {
     await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: act.key, code: act.key });
     await cdp("Input.dispatchKeyEvent", { type: "keyUp", key: act.key, code: act.key });
   } else if (act.type === "drag") {
+    await cdp("Input.dispatchMouseEvent", {
+      type: "mouseMoved", x: act.x1, y: act.y1, button: "none", buttons: 0,
+    });
+    await sleep(40);
     await cdp("Input.dispatchMouseEvent", {
       type: "mousePressed", x: act.x1, y: act.y1, button: "left", buttons: 1, clickCount: 1,
     });
@@ -371,7 +379,17 @@ const ostState = await evaluate(`(() => {
   if (!a) return null;
   return { src: a.currentSrc, t: +a.currentTime.toFixed(2), paused: a.paused,
            dur: +(a.duration || 0).toFixed(2),
-           playing: document.querySelectorAll('.ost-card.is-playing').length };
+           playing: document.querySelectorAll('.ost-card.is-playing').length,
+           visible: [...document.querySelectorAll('.ost-card')].filter((c) => !c.classList.contains('is-hidden')).length,
+           seekRect: (() => {
+             const r = document.getElementById('ostSeek')?.getBoundingClientRect();
+             return r ? [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)] : null;
+           })(),
+           seekDisabled: document.getElementById('ostSeek')?.disabled,
+           hit: (() => {
+             const e = document.elementFromPoint(300, 368);
+             return e ? e.tagName + '#' + e.id + '.' + e.className : null;
+           })() };
 })()`);
 const scrollInfo = await evaluate(`(() => ({
   y: Math.round(scrollY),

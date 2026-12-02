@@ -366,12 +366,20 @@ if (sampleFps) {
   })()`);
 }
 const inputLog = await evaluate(`window.__stickInput ?? null`);
+const ostState = await evaluate(`(() => {
+  const a = document.getElementById('ostAudio');
+  if (!a) return null;
+  return { src: a.currentSrc, t: +a.currentTime.toFixed(2), paused: a.paused,
+           dur: +(a.duration || 0).toFixed(2),
+           playing: document.querySelectorAll('.ost-card.is-playing').length };
+})()`);
 const scrollInfo = await evaluate(`(() => ({
   y: Math.round(scrollY),
   stick: Math.round((document.querySelector('#stick')?.getBoundingClientRect().top ?? 0) + scrollY),
   mini: Math.round((document.querySelector('#mini')?.getBoundingClientRect().top ?? 0) + scrollY),
   pet: Math.round((document.querySelector('#pet')?.getBoundingClientRect().top ?? 0) + scrollY),
   jam: Math.round((document.querySelector('#jam')?.getBoundingClientRect().top ?? 0) + scrollY),
+  ost: Math.round((document.querySelector('#ost')?.getBoundingClientRect().top ?? 0) + scrollY),
   active: [...document.querySelectorAll('.gs-item')].map((a) => a.className),
   styles: [...document.querySelectorAll('.gs-item')].map((a) => ({
     color: getComputedStyle(a.querySelector('.gs-no')).color,
@@ -380,8 +388,8 @@ const scrollInfo = await evaluate(`(() => ({
 }))()`);
 if (shots.length === 0) shots.push(await shot("ready.png"));
 
-writeFileSync(join(outDir, "probe.json"), JSON.stringify({ url, readyMs, wallMs, glRenderer, canvasBox, landing, state0Clicked, mainStarted, mainLoadMs, pckBefore, pckAfterClick, state, fps, shots, clickLog, inputLog, scrollInfo, consoleErrors }, null, 2));
-console.log(JSON.stringify({ readyMs, wallMs, glRenderer, canvasBox, landing, state0Clicked, mainStarted, mainLoadMs, pckBefore, pckAfterClick, steps: state?.steps ?? null, drill: state?.drill ?? null, fps, shots, clickLog, inputLog, scrollInfo, consoleErrors }, null, 2));
+writeFileSync(join(outDir, "probe.json"), JSON.stringify({ url, readyMs, wallMs, glRenderer, canvasBox, landing, state0Clicked, mainStarted, mainLoadMs, ostState, pckBefore, pckAfterClick, state, fps, shots, clickLog, inputLog, scrollInfo, consoleErrors }, null, 2));
+console.log(JSON.stringify({ readyMs, wallMs, glRenderer, canvasBox, landing, state0Clicked, mainStarted, mainLoadMs, ostState, pckBefore, pckAfterClick, steps: state?.steps ?? null, drill: state?.drill ?? null, fps, shots, clickLog, inputLog, scrollInfo, consoleErrors }, null, 2));
 
 ws.close();
 proc.kill("SIGKILL");

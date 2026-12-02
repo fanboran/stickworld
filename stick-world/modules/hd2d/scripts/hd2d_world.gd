@@ -125,10 +125,6 @@ const CLOUD_POOL := 14
 const BAND_SIDEWALK := Vector2(0.42, 1.95)  # 路肩（建筑根部 → 外缘；细条，占位）
 const PLAT_H := 0.65                        # 人行道台面高（格）≈17px：整面垫高，建筑落在台面上
 const BAND_ROAD := Vector2(1.9, 46.0)       # 道路（角色活动面，铺到画面外）
-## 草地染色统一淡草档：草地贴图已换回创始人认可的原 AI 手绘源（自带花草
-## 笔触与配色），深绿染色档会把花草压成暗橄榄——战场全幅草与街景城外草带
-## 同用一档，野地草色一色（创始人 2026-09-17：AI 草地按原色呈现）
-const GRASS_TINT := Color(0.90, 0.93, 0.80)
 
 ## 天幕色档（纯蓝临时口径；夜档近黑蓝）。属主 hd2d_atmosphere；天幕域与
 ## 光照域经门面别名共读，换手绘贴图时只动 atmosphere 与天幕域材质贴图口。
@@ -141,8 +137,9 @@ const SKY_NIGHT := Hd2dAtmosphere.NIGHT_SKY
 ## 读法；墙体碰撞整带封死，过墙唯一方式=城门传送带（宿主 Area2D，get_gates
 ## 供全带范围）。
 const WALL_X := 95.0          # 城墙线（格，±）；地图边界 ±123 格
-const WALL_T := 1.2           # 墙厚（格）
+const WALL_T := 2.8           # 墙厚（格）：正交侧视下墙端要有体量，1.2 读成纸片
 const WALL_H := 10.0          # 墙高（格，管线 v3 §4.1 town 档 320px）
+const WALL_NEAR_Z := 0.4      # 墙体近端（格）：只到前排楼线为止，不再伸进行走带
 const GATE_Z0 := 8.0          # 门洞纵深带起（格）
 const GATE_Z1 := 14.0         # 门洞纵深带止（格）
 const WALK_FRONT_PX := 970.5 # 行走带前端 px（宿主 WALK_FRONT_Y；= 516 + 18.94*24，旧 1294=688+18.93*32）

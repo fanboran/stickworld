@@ -1,5 +1,5 @@
 extends RefCounted
-## hd2d_wild_backdrop.gd —— 野外多层 matte 背景（战场/城外资源图）。
+## hd2d_wild_backdrop.gd —— 野外多层 matte 背景（战场/城外资源图/城市城外远景）。
 ##
 ## 旧卡片拼贴方案已整体删除；本文件按
 ## `docs/设计/参考/野外与街景/01_森林_雨.png` 的整幅绘制语言重做：
@@ -34,36 +34,49 @@ const TILE_UNITS := 128.0
 const QUAD_W := 560.0
 
 ## 层表（顺序 = 装配顺序，不决定深度；深度由 z 决定）
+## city_z / city_scale / city_alpha：城市场景的"城外远景"口径——城市背景楼群
+## 占着 -6.73~-13.73 三段，野外层必须整体退到 bg3 之后，只从城市天际线上方
+## 露头（城外大地与门口处的天空才是它的主场）；高度按压低，避免 64 格高的
+## 树线把城市天际线整个吞掉。花坡（transition）不进城市（会出现在楼后院子）。
 const LAYER_SPECS := [
 	{"name": "Layer_transition", "stage": "transition",
-		"file": "wild_bank.png", "alpha": 1.0, "priority": 100},
+		"file": "wild_bank.png", "alpha": 1.0, "priority": 100, "city": false},
 	{"name": "Layer_back_row_1", "stage": "back_row_1",
-		"file": "wild_tree_line.png", "alpha": 1.0, "priority": 90},
+		"file": "wild_tree_line.png", "alpha": 1.0, "priority": 90,
+		"city_z": -14.40, "city_scale": 0.45, "city_alpha": 0.85},
 	{"name": "Layer_back_row_2", "stage": "back_row_2",
-		"file": "wild_far_forest.png", "alpha": 1.0, "priority": 80},
+		"file": "wild_far_forest.png", "alpha": 1.0, "priority": 80,
+		"city_z": -14.95, "city_scale": 0.60, "city_alpha": 0.90},
 	{"name": "WildRidgeNear", "stage": "horizon",
 		"file": "wild_ridge.png", "alpha": 0.95, "tint_key": "ridge_tint",
-		"priority": 70},
+		"priority": 70, "city_z": -15.60, "city_scale": 0.80, "city_alpha": 0.95},
 	{"name": "WildRidgeFar", "stage": "horizon",
 		"file": "wild_ridge.png", "alpha": 0.55, "z": -16.0,
-		"uv_offset": 0.37, "tint_key": "ridge_far_tint", "priority": 60},
+		"uv_offset": 0.37, "tint_key": "ridge_far_tint", "priority": 60,
+		"city_z": -17.00, "city_scale": 0.80, "city_alpha": 0.55},
 ]
 
 var w: Node3D = null   # 宿主门面回引（_ready 注入；禁循环 preload 不标类型）
 var _root: Node3D = null
 ## 层记录：{root, mat, stage, tint_key}
 var _layers: Array = []
+## 城市场景标记：只建 city=true 的层，z/高度/alpha 走 city_* 覆盖
+var _city := false
 
 
-## 装配（layout_scene.build 调；城市模式内部空转并清掉旧根）。
+## 装配（layout_scene.build 调）：战场/资源图 = 全五层；城市 = 退到 bg3 之后的
+## 远林/山脊层，给城外大地与城市天际线补远景。
 func build() -> void:
 	clear()
-	if w == null or not bool(w.get("battlefield")):
+	if w == null:
 		return
+	_city = not bool(w.get("battlefield"))
 	_root = Node3D.new()
 	_root.name = "WildBackdrop"
 	w.add_child(_root)
 	for spec: Dictionary in LAYER_SPECS:
+		if _city and not bool(spec.get("city", true)):
+			continue
 		_build_layer(spec)
 	apply_light(str(w.get("_last_light_mode")) if str(w.get("_last_light_mode")) != "" else "day")
 
@@ -95,8 +108,8 @@ func apply_light(mode: String) -> void:
 	var p: Dictionary = Hd2dAtmosphere.profile(mode)
 	var wild: Dictionary = p.get("wild", {})
 	var night := 1.0 if mode == "night" else 0.0
-	# 雾幕挂在天幕 quad 上（相机子节点，全屏覆盖），不在这里建独立 quad
-	if w != null and w.get("sky") != null and w.sky.has_method("apply_wild_haze"):
+	# 暖雾幕只属于野外漫射林光；城市场景保持原有蓝天/夜幕，不吃野外暖雾
+	if not _city and w != null and w.get("sky") != null and w.sky.has_method("apply_wild_haze"):
 		w.sky.apply_wild_haze(wild, night)
 	for rec: Dictionary in _layers:
 		var mat: ShaderMaterial = rec["mat"]
@@ -135,14 +148,19 @@ func _build_layer(spec: Dictionary) -> void:
 		push_warning("[hd2d] 野外层缺贴图: " + str(spec["file"]))
 		return
 	var stage := str(spec["stage"])
-	var z: float = float(spec.get("z", Hd2dStageModel.anchor_z(stage)))
-	var h: float = float(tex.get_height()) / TEX_PX_PER_UNIT
+	var z: float = float(spec.get("city_z", spec.get("z",
+			Hd2dStageModel.anchor_z(stage)))) if _city \
+			else float(spec.get("z", Hd2dStageModel.anchor_z(stage)))
+	var h_scale: float = float(spec.get("city_scale", 1.0)) if _city else 1.0
+	var h: float = float(tex.get_height()) / TEX_PX_PER_UNIT * h_scale
+	var alpha_mul: float = float(spec.get("city_alpha", spec.get("alpha", 1.0))) \
+			if _city else float(spec.get("alpha", 1.0))
 	var mat := ShaderMaterial.new()
 	mat.shader = LAYER_SHADER
 	mat.set_shader_parameter("albedo_tex", tex)
 	mat.set_shader_parameter("uv_repeat", QUAD_W / TILE_UNITS)
 	mat.set_shader_parameter("uv_offset", float(spec.get("uv_offset", 0.0)))
-	mat.set_shader_parameter("alpha_mul", float(spec.get("alpha", 1.0)))
+	mat.set_shader_parameter("alpha_mul", alpha_mul)
 	mat.render_priority = int(spec.get("priority", 0))
 	var mesh := QuadMesh.new()
 	mesh.size = Vector2(QUAD_W, h)

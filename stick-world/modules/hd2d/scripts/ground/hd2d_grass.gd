@@ -52,9 +52,13 @@ var _mat: StandardMaterial3D = null
 ## 城内段由石板台面/远景石板带压在草底层之上，本组件不铺。
 func build(battlefield: bool, far_z: float, far_x: float, far_y: float,
 		wx: float) -> void:
-	var tex_name := "grass_wild_alb_128.png" if battlefield else "grass_alb_128.png"
-	var tint: Color = Color(1.0, 0.96, 0.88) if battlefield else w.GRASS_TINT
-	var near_z: float = 210.0 if battlefield else w.BAND_ROAD.y
+	# 草皮统一用野外秋草（T8 认可档）：城内草底被石板/路面压住不可见，城外的
+	# 墙外草带与城外大地就是这张图——不再出现"城内绿草、城外亮绿"两套色。
+	var tex_name := "grass_wild_alb_128.png"
+	var tint: Color = Color(1.0, 0.96, 0.88)
+	# 近端一律铺到 210 格：城市场景的镜头在低缩放档会看到 z≈46 以外，
+	# 旧口径只铺到路带近端会在屏底露一条"地面断口"黑带。
+	var near_z := 210.0
 	_add_plane(tex_name, 0.0, 600.0, far_z, near_z, 0.0, tint)
 	_add_wear(600.0, far_z, near_z)
 	if battlefield:
@@ -82,10 +86,9 @@ func _add_plane(tex_name: String, cx: float, width: float, z0: float, z1: float,
 func _build_material() -> StandardMaterial3D:
 	var gm := StandardMaterial3D.new()
 	var period: float = WILD_PERIOD if w.battlefield else PERIOD
-	var base: Texture2D = null
-	if w.battlefield:
-		# 野外草皮：秋调锈金草 + 小白花（与野 backdrop 同一套色板；城市仍用绿草）
-		base = load("res://modules/hd2d/assets/tex/proto_hd2d/wild/grass_wild_alb.png")
+	# 野外秋草与战场/城外同一张源图（城内草底不可见；口径见 build 注释）
+	var base: Texture2D = load(
+			"res://modules/hd2d/assets/tex/proto_hd2d/wild/grass_wild_alb.png")
 	if base == null:
 		base = w._tex_abs_soft(w._temp + w.GROUND_DIR + "src/grass_alb.png")
 	if base == null:
@@ -111,7 +114,7 @@ func _build_material() -> StandardMaterial3D:
 		gm.albedo_texture = base
 	if gm.roughness_texture == null:
 		gm.roughness = 0.95
-	gm.albedo_color = w.GRASS_TINT
+	gm.albedo_color = Color.WHITE
 	gm.uv1_triplanar = true
 	gm.uv1_world_triplanar = true
 	gm.uv1_scale = Vector3.ONE / period

@@ -145,8 +145,8 @@ func run(which: String) -> void:
 				w.light._apply_stage("c")
 				w.set_cam_x(0.0)
 			"wall":
-				# 城墙/城门 closeup（T7 验收）：贴墙近景看勒脚—墙身—垛口—门楼
-				# 的层次，以及墙脚与地面的接缝；内外两侧 × 昼/夜四张 1920×1080。
+				# 城墙/城门验收：贴墙近景看墙端角楼、墙身收边与门楼卡的关系，
+				# 以及城外远景；内外两侧 × 昼/夜 + 两张 gameplay 视距宽图。
 				w.light._apply_light("day")
 				w.light._apply_stage("c")
 				w.set_cam_zoom(1.35)
@@ -169,12 +169,26 @@ func run(which: String) -> void:
 				w.light._apply_stage("e")
 				await h._settle(1.2)
 				await h._shot("hd2d_wall_outside_night", out_wall)
+				# gameplay 视距：正常行走时看到的城门/墙端与城外大地
+				w.light._apply_light("day")
+				w.light._apply_stage("c")
+				w.set_cam_zoom(1.0)
+				w.set_cam_x(wall_x - 22.0)
+				await h._settle(1.1)
+				await h._shot("hd2d_wall_inside_wide", out_wall)
+				w.set_cam_x(wall_x + 22.0)
+				await h._settle(1.1)
+				await h._shot("hd2d_wall_outside_wide", out_wall)
+				w.light._apply_light("night")
+				w.light._apply_stage("e")
+				await h._settle(1.2)
+				await h._shot("hd2d_wall_outside_wide_night", out_wall)
 				w.light._apply_light("day")
 				w.light._apply_stage("c")
 				w.set_cam_x(0.0)
 				w.set_cam_zoom(0.75)
 			"wallbase":
-				# 墙脚接缝 closeup：勒脚—路缘—接触影—杂草—路面同框，
+				# 墙脚接缝 closeup：勒脚—路缘/夯土沿—接触影—地面同框，
 				# 判断"墙脚是否悬空/硬切"；日/夜两张 1920×1080。
 				w.light._apply_light("day")
 				w.light._apply_stage("c")
@@ -192,35 +206,6 @@ func run(which: String) -> void:
 				w.light._apply_light("day")
 				w.light._apply_stage("c")
 				w.set_cam_x(0.0)
-				w.set_cam_zoom(0.75)
-			"walltiers":
-				# 三档城墙 closeup（T7）：tier1/2/3 攻城墙段转 90° 正对相机，
-				# 看勒脚/墙身/垛口/腰线的档位差异；日/夜各三张 1920×1080。
-				w.light._apply_light("day")
-				w.light._apply_stage("c")
-				w.set_cam_zoom(1.2)
-				await h._ensure_window_px(Vector2i(1920, 1080))
-				var out_tiers := ProjectSettings.globalize_path("user://shots/")
-				var z0_px: float = Hd2dPlacement.ground_y(8.0)
-				var z1_px: float = Hd2dPlacement.ground_y(26.0)
-				for i in 3:
-					var run: Node3D = w.spawn_wall_run(0.0, z0_px, z1_px, i + 1)
-					run.rotation.y = PI * 0.5
-					run.position = Vector3(-17.0, 0.0, 6.0)
-					await h._settle(0.8)
-					await h._shot("hd2d_wall_tier%d_day" % (i + 1), out_tiers)
-					run.free()
-				w.light._apply_light("night")
-				w.light._apply_stage("e")
-				for i in 3:
-					var run: Node3D = w.spawn_wall_run(0.0, z0_px, z1_px, i + 1)
-					run.rotation.y = PI * 0.5
-					run.position = Vector3(-17.0, 0.0, 6.0)
-					await h._settle(0.9)
-					await h._shot("hd2d_wall_tier%d_night" % (i + 1), out_tiers)
-					run.free()
-				w.light._apply_light("day")
-				w.light._apply_stage("c")
 				w.set_cam_zoom(0.75)
 			"g":
 				# 城市室外地面 closeup（路缘/路肩/路面转折）：zoom 1.6 贴近地面带

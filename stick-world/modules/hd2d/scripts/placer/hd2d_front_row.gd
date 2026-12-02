@@ -9,6 +9,7 @@ extends RefCounted
 
 
 const Tables := preload("res://modules/hd2d/scripts/placer/hd2d_street_tables.gd")
+const BackdropLayout := preload("res://modules/hd2d/scripts/placer/hd2d_backdrop_layout.gd")
 
 var p: RefCounted = null  # street placer 宿主回引
 
@@ -55,6 +56,11 @@ func place() -> void:
 			w._door_path_xs.append({"x": cx, "w": 1.6, "road_to": 3.4,
 				"curb": false, "z": z_off})
 		var cw: float = w.cards._cw(card)
+		# 墙前留白硬闸（debug 断言）：前排卡完整画面不得压墙；整体在城外的
+		# 孤屋（cottage 等）允许，只禁跨墙/压墙（创始人 2026-12-02 穿模返工）。
+		assert(BackdropLayout.card_misses_wall(w._wall_x(), w.WALL_T, cx, cw),
+				"[hd2d] 前排卡压墙: %s x=%.2f w=%.2f wall_x=%.2f" % [
+					card, cx, cw, w._wall_x()])
 		occ_front.append([cx - cw * 0.5, cx + cw * 0.5, card, z_off])
 	w._prop_slots = []
 	w._front_occ = occ_front

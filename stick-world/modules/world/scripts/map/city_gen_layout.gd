@@ -22,8 +22,9 @@ const StreetRules := preload("res://modules/world/scripts/map/city_gen_street.gd
 
 ## 相邻两件的保底间隙（格）：檐口不相压。属主在成街规则域（ABUT_GAP 是同一个数）
 const MIN_GAP := StreetRules.ABUT_GAP
-## 墙留边（格）：街宽 = 前排跨度 + 两侧各留这么多（城墙在楼外留出的台面）
-const WALL_MARGIN := 3.0
+## 墙留边（格）：街宽 = 前排跨度 + 两侧各留这么多（城墙在楼外留出的台面 +
+## 门楼卡与墙端角楼之间的空档；墙前留白由 hd2d 排布域同口径校验）
+const WALL_MARGIN := 5.0
 const GATE_DEF := "gatehouse_w8"
 
 ## 城市中心广场（创始人：#2 唯一合法的大空隙）——**不是 x 序列里的空档**：前排照样

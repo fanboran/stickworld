@@ -82,6 +82,11 @@ SIZE_BASELINE = {
     "modules/fx/scripts/crystal_sparkles.gd": 519,
     "modules/hd2d/scripts/char_rig_3d.gd": 762,
     "modules/hd2d/scripts/hd2d_world.gd": 911,
+    # 入册理由：后景排布域本体（布局/手摆三排落位、地标槽、补缝、墙前留白夹紧）——
+    # 选卡/落位/补缝口径必须在一处收口；墙前留白判据与整卡宽度夹紧同批入册。
+    # 后续增行须先拆"选池适配"或"落位记账"子域，不许继续往本文件堆。
+    "modules/hd2d/scripts/placer/hd2d_backdrop_layout.gd": 445,
+    "modules/hd2d/scripts/hd2d_world.gd": 911,
     "modules/organization/api.gd": 419,
     "modules/organization/scripts/organization_manager.gd": 734,
     "modules/organization/ui/command_chain_board.gd": 676,

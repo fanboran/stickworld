@@ -287,14 +287,15 @@
   .game-switcher {
     position: fixed;
     right: 18px;
-    bottom: 24px;
+    top: 50%;
+    transform: translateY(-50%);
     z-index: 40;
-    padding: 8px;
+    padding: 6px;
     border: 1px solid var(--line);
-    border-radius: 999px;
-    background: rgba(20, 22, 26, .82);
+    border-radius: 16px;
+    background: rgba(20, 22, 26, .78);
     backdrop-filter: blur(14px);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .4);
   }
   .gs-toggle { display: none; }
   .gs-list { display: flex; flex-direction: column; gap: 8px; }
@@ -302,8 +303,8 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 10px 14px;
-    border-radius: 999px;
+    padding: 8px 12px;
+    border-radius: 10px;
     color: var(--muted);
     font-size: 12px;
     font-weight: 700;
@@ -312,7 +313,7 @@
     transition: background .15s ease, color .15s ease;
   }
   .gs-item:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
-  .gs-item.is-active { color: var(--text); background: var(--panel); }
+  .gs-item.is-active { color: var(--text); background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05); }
   .gs-no { font-size: 10px; letter-spacing: .1em; color: var(--muted); }
   .gs-item[data-game="stick"].is-active .gs-no { color: var(--stick); }
   .gs-item[data-game="mini"].is-active .gs-no { color: var(--mini); }

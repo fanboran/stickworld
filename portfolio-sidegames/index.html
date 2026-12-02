@@ -118,6 +118,16 @@
     border-radius: 18px;
     border: 1px solid var(--line);
   }
+  .live-map { margin: 0 0 12px; }
+  .live-map iframe {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 18px;
+    border: 1px solid var(--line);
+    background: #1e375f;
+  }
+  .live-map figcaption a { color: var(--accent); text-decoration: none; }
   figcaption { margin-top: 8px; color: var(--muted); font-size: 11px; }
 
   .grid {
@@ -309,9 +319,9 @@
       </div>
     </div>
 
-    <figure class="hero shot">
-      <img src="assets/stick-map-terrain.webp" alt="Stick World 战略图地形视图" loading="eager">
-      <figcaption>L3 大陆地形 · 地形 / 政治 / 文化三层共用一套数据</figcaption>
+    <figure class="live-map">
+      <iframe src="map/index.html" title="Stick World 战略图 WebGL 切片" allow="fullscreen"></iframe>
+      <figcaption>L3 大陆地形 · 拖拽平移 / 滚轮缩放 / 点击地区下钻 · <a href="map/index.html" target="_blank" rel="noopener">全屏打开</a></figcaption>
     </figure>
 
     <div class="grid">

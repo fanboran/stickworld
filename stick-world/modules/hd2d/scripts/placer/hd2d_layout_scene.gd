@@ -24,6 +24,9 @@ extends RefCounted
 
 var w: Node3D = null   # 门面回引（_ready 注入；禁循环 preload 故不标门面类型）
 const Hd2dStageModel := preload("res://modules/hd2d/scripts/depth/hd2d_stage_model.gd")
+const Hd2dWildBackdrop := preload("res://modules/hd2d/scripts/depth/hd2d_wild_backdrop.gd")
+## 野外多层背景（战场/资源图；城市 build 时内部空转）：树线/远林/山脊/雾 + 视差
+var wild := Hd2dWildBackdrop.new()
 
 ## 上一次 build 搭出来的节点（清场对象）
 var _nodes: Array = []
@@ -44,6 +47,8 @@ func build() -> void:
 	w.placer._place_props()  # 街面小零件（摊/桶/车/井…）；战场模式 = 战场遗物（BF_PROPS）
 	w.placer._place_nature() # 野外树木/矿物卡（西森林带+东段城外）；战场模式 = 战痕散布
 	_ground()
+	wild.w = w
+	wild.build()             # 野外多层背景（仅战场/资源图；城市内部空转）
 	_end_capture()
 
 
@@ -68,6 +73,19 @@ func clear() -> void:
 ## 本域上一次 build 搭出来的节点是否含 n（外部清场口辨认「谁的节点」用）
 func owns(n: Node) -> bool:
 	return n != null and _nodes.has(n)
+
+
+## 野外多层背景的对外薄壳（门面 set_cam_x / 光照域 / 小地图烘焙经此访问）
+func update_parallax(cam_x: float) -> void:
+	wild.update_parallax(cam_x)
+
+
+func apply_wild_light(mode: String) -> void:
+	wild.apply_light(mode)
+
+
+func wild_visual_root() -> Node3D:
+	return wild.visual_root()
 
 
 # ─────────────────────────────── 记账 ────────────────────────────────
@@ -190,3 +208,4 @@ func _ground() -> void:
 		w.ground._add_ground_plane_at("band_road_stone_128.png", 0.0, wx * 2.0,
 			w.BAND_ROAD.x, w.BAND_ROAD.y, 0.02, 10.0, Color(0.86, 0.89, 0.96))
 		w.ground._add_street_wear(wx * 2.0, far_z, far_y)   # 脏旧叠加层（同材质内的大尺度明暗）
+		w.ground._add_damp_patches(wx)                      # 街面湿痕/泥斑（局部贴花）

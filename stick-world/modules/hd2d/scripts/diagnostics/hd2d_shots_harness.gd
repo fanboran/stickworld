@@ -118,11 +118,49 @@ func _apply_hide_groups() -> void:
 					if str(n.name).begins_with("PlatRim"):
 						n.visible = false
 				continue
+			"wild":
+				var wr: Node = w.layout_scene.wild_visual_root()
+				if wr != null:
+					wr.visible = false
+				continue
+			"wildridge":
+				_hide_named(w.layout_scene.wild_visual_root(),
+						["WildRidgeFar", "WildRidgeNear"])
+				continue
+			"wildhaze":
+				_hide_named(w.layout_scene.wild_visual_root(), ["WildHaze"])
+				continue
+			"wildfar":
+				_hide_named(w.layout_scene.wild_visual_root(),
+						["Layer_back_row_2"])
+				continue
+			"wildtree":
+				_hide_named(w.layout_scene.wild_visual_root(),
+						["Layer_back_row_1"])
+				continue
+			"wildroad":
+				for n: Node in w._ground_root.get_children():
+					var rn := str(n.name)
+					if rn.begins_with("Road") or rn == "Seg_rammed_earth" \
+							or rn == "Seg_grass_sparse_alb":
+						n.visible = false
+				continue
 			_:
 				continue
 		for r: Node3D in roots:
 			r.visible = false
 	print("[hd2d] 已隐藏分组: ", spec)
+
+
+## 按节点名隐藏（递归；诊断分组用）
+func _hide_named(root: Node, names: Array) -> void:
+	if root == null or not is_instance_valid(root):
+		return
+	if names.has(str(root.name)):
+		if root is Node3D:
+			(root as Node3D).visible = false
+	for c in root.get_children():
+		_hide_named(c, names)
 
 
 func _set_owner_recursive(n: Node, root: Node) -> void:

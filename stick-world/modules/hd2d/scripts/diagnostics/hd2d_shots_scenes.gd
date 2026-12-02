@@ -113,6 +113,41 @@ func run(which: String) -> void:
 				await h._shot("hd2d_i6_narrow_inside", out_dir)
 				w.interiors.set_inside_at(narrow_x, false)
 				w.set_cam_x(0.0)
+			"w":
+				# 野外多层背景/视差验收档（战场或资源图）：同一机位横移对照 +
+				# 昼/夜两张全景。相机 x 跨 40 格：近层应明显位移、远层几乎不动。
+				w.light._apply_light("day")
+				w.light._apply_stage("c")
+				w.set_cam_zoom(0.75)
+				var out_w := ProjectSettings.globalize_path("user://shots/")
+				for cam_x: float in [-80.0, -40.0, 0.0]:
+					w.set_cam_x(cam_x)
+					await h._settle(0.9)
+					await h._shot("hd2d_w_day_x%d" % int(cam_x), out_w)
+				w.light._apply_light("night")
+				w.light._apply_stage("e")
+				w.set_cam_x(-40.0)
+				await h._settle(1.1)
+				await h._shot("hd2d_w_night_x-40", out_w)
+				w.light._apply_light("day")
+				w.light._apply_stage("c")
+				w.set_cam_x(0.0)
+			"g":
+				# 城市室外地面 closeup（路缘/路肩/路面转折）：zoom 1.6 贴近地面带
+				w.light._apply_light("day")
+				w.light._apply_stage("c")
+				w.set_cam_zoom(1.6)
+				w.set_cam_x(0.0)
+				await h._settle(1.0)
+				await h._shot("hd2d_g_kerb_closeup")
+				w.light._apply_light("night")
+				w.light._apply_stage("e")
+				await h._settle(1.1)
+				await h._shot("hd2d_g_kerb_closeup_night")
+				w.light._apply_light("day")
+				w.light._apply_stage("c")
+				w.set_cam_zoom(0.75)
+
 			"k":
 				# 装备皮肤验收档：裸/布/皮/锁子四档并排（HD-2D 关节烘焙链），
 				# 白天与夜晚各一张 1920×1080 → user://shots/。

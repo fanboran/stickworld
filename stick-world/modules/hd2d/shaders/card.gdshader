@@ -32,6 +32,14 @@ uniform float glow_energy : hint_range(0.0, 8.0) = 0.0;
 uniform vec3 glow_tint : source_color = vec3(1.0, 0.90, 0.78);
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float rough : hint_range(0.0, 1.0) = 0.85;
+// 材质级空气透视（只给背景层/远景层用；前排卡默认全 0 = 零改动）：
+//   atmos_color 当前时段的天/地平线色；atmos_mix 向该色混合比例；
+//   atmos_desat 降饱和；atmos_contrast 压对比（抬暗部）。四件事按顺序做，
+//   不与全局雾/DOF 抢职责——背景层靠它融进天空，horizon 微雾只管最远层。
+uniform vec3 atmos_color : source_color = vec3(0.84, 0.89, 0.96);
+uniform float atmos_mix : hint_range(0.0, 1.0) = 0.0;
+uniform float atmos_desat : hint_range(0.0, 1.0) = 0.0;
+uniform float atmos_contrast : hint_range(0.0, 1.0) = 0.0;
 // 内景夜版调色（仅内景 _back 材质 =1）：日版内景没有夜版贴图，夜档按亮度/
 // 色温就地分色——整体压冷压暗（夜色），暖亮像素保留并加自发光（灯光层次），
 // 家具暗部再压一档靠伪法线剪影读形。0 = 常规卡（昼夜贴图混切不变）。
@@ -101,6 +109,12 @@ void fragment() {
 		col = mix(col, night_c, interior_night);
 		ALBEDO = col * tint;
 	} else {
+		// 材质级空气透视（背景/远景层；默认参数 0 → 与旧行为逐像素相同）：
+		// ① 降饱和 ② 压对比抬暗部 ③ 向当前时段天/地平线色混合
+		float lum0 = dot(col, LUMA);
+		col = mix(col, vec3(lum0), atmos_desat);
+		col = mix(col, vec3(0.5), (0.5 - lum0) * atmos_contrast);
+		col = mix(col, atmos_color, atmos_mix);
 		ALBEDO = col * tint;
 	}
 	// albedo 亮度差分 -> 切空间法线（TANGENT/BINORMAL 由 quad 的 UV 给出）

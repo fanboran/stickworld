@@ -104,6 +104,8 @@ func _apply_light(mode: String) -> void:
 	w._last_light_mode = mode
 	if w._cloud_root != null:
 		w._cloud_root._apply_cloud_light(mode)
+	# 野外多层背景：树线/远林/山脊/雾带的时段色与空气透视（城市空转）
+	w.layout_scene.apply_wild_light(mode)
 	_set_post(p["post"])
 	# 光照档是生产路径运行期状态（昼夜换档即打）——收进 STICK_HD2D_VERBOSE 门控
 	if OS.get_environment("STICK_HD2D_VERBOSE") != "":

@@ -27,6 +27,7 @@ func _ready() -> void:
 	_runner.add_test("纵深: Stage 表自洽（深度序/band/锚点）", _test_stage_table)
 	_runner.add_test("纵深: 背景层 z 与 Stage 锚点同源", _test_back_row_z)
 	_runner.add_test("纵深: 尺度/大气/LOD 单调与过渡带档", _test_monotonic)
+	_runner.add_test("纵深: 视差系数契约（默认 1.0 / 非匀速 / 纯函数）", _test_parallax)
 	_runner.add_test("纵深: 坏表被校验器拦住", _test_bad_tables)
 	_runner.add_test("大气: 昼剖面与旧实现逐项等价", _test_day_profile)
 	_runner.add_test("大气: 夜剖面与旧实现逐项等价（缺键=不写）", _test_night_profile)
@@ -117,6 +118,53 @@ func _test_monotonic() -> void:
 	_runner.assert_equal(StageModel.lod_name("horizon"), "L3", "horizon L3")
 
 
+func _test_parallax() -> void:
+	# 每档都有 parallax 且落在契约区间；交互层与世界同步
+	for s: String in StageModel.STAGES:
+		var p: float = StageModel.parallax_factor(s)
+		_runner.assert_true(p >= StageModel.PARALLAX_MIN and p <= StageModel.PARALLAX_MAX,
+				"%s parallax 落 [%.2f, %.2f]（实际 %.2f）" % [
+					s, StageModel.PARALLAX_MIN, StageModel.PARALLAX_MAX, p])
+	for s: String in ["walk", "front_row"]:
+		_runner.assert_approx(StageModel.parallax_factor(s), 1.0, 0.0001,
+				"%s 是交互层，视差必须 1.0" % s)
+	_runner.assert_gt(StageModel.parallax_factor("foreground"),
+			StageModel.parallax_factor("walk"), "近景前景比行走层快")
+	# 默认层：factor 1.0 等于当前行为（零偏移）
+	_runner.assert_approx(StageModel.parallax_shift_x(37.5, "walk"), 0.0, 0.0001,
+			"walk 在任意相机 x 下零偏移（默认行为不变）")
+	_runner.assert_approx(StageModel.parallax_shift_x(-37.5, "front_row"), 0.0, 0.0001,
+			"front_row 零偏移")
+	# 纯函数：shift = cam_x × (1 − factor)
+	_runner.assert_approx(StageModel.parallax_shift_x(20.0, "back_row_1"),
+			20.0 * (1.0 - StageModel.parallax_factor("back_row_1")), 0.0001,
+			"shift 公式 = cam_x × (1 − factor)")
+	# 非匀速：同一相机位移下，越远层偏移越大（近层动得多、远层动得少）
+	var cam := 30.0
+	var near_shift: float = StageModel.parallax_shift_x(cam, "transition")
+	var mid_shift: float = StageModel.parallax_shift_x(cam, "back_row_1")
+	var far_shift: float = StageModel.parallax_shift_x(cam, "back_row_2")
+	var ridge_shift: float = StageModel.parallax_shift_x(cam, "horizon")
+	_runner.assert_gt(mid_shift, near_shift, "bg1 比过渡带偏移大（滚得慢）")
+	_runner.assert_gt(far_shift, mid_shift, "bg2 比 bg1 偏移大")
+	_runner.assert_gt(ridge_shift, far_shift, "horizon 偏移最大（滚得最慢）")
+	# 单调性：cam_x 线性放大时偏移线性放大；反向相机 x 偏移反向
+	_runner.assert_approx(StageModel.parallax_shift_x(60.0, "horizon"),
+			2.0 * StageModel.parallax_shift_x(30.0, "horizon"), 0.0001,
+			"horizon 偏移随相机 x 线性")
+	_runner.assert_approx(StageModel.parallax_shift_x(-30.0, "horizon"),
+			-StageModel.parallax_shift_x(30.0, "horizon"), 0.0001,
+			"相机反向移动 → 偏移反向")
+	# 屏幕速度 = factor：远层在屏幕上移动更少（等价判据）
+	for s: String in ["back_row_1", "back_row_2", "horizon"]:
+		_runner.assert_lt(StageModel.parallax_factor(s), 1.0,
+				"%s 必须慢于相机" % s)
+	# 未来失效：cam_x=0 时任何层都无偏移
+	for s: String in StageModel.STAGES:
+		_runner.assert_approx(StageModel.parallax_shift_x(0.0, s), 0.0, 0.0001,
+				"%s 在街心零偏移" % s)
+
+
 func _test_bad_tables() -> void:
 	var base: Dictionary = StageModel.DEFS.duplicate(true)
 	_runner.assert_equal(StageModel.validate_table(base), [] as Array[String],
@@ -146,6 +194,26 @@ func _test_bad_tables() -> void:
 	bad5["front_row"]["anchor_z"] = 9.0
 	_runner.assert_true(not StageModel.validate_table(bad5).is_empty(),
 			"锚点跑出 band 必须报错")
+	# 视差越界（负值）
+	var bad6: Dictionary = StageModel.DEFS.duplicate(true)
+	bad6["horizon"]["parallax"] = -0.1
+	_runner.assert_true(not StageModel.validate_table(bad6).is_empty(),
+			"视差为负必须报错")
+	# 交互层偏离 1.0
+	var bad7: Dictionary = StageModel.DEFS.duplicate(true)
+	bad7["walk"]["parallax"] = 0.8
+	_runner.assert_true(not StageModel.validate_table(bad7).is_empty(),
+			"walk 视差 != 1.0 必须报错")
+	# 背景视差递增破序
+	var bad8: Dictionary = StageModel.DEFS.duplicate(true)
+	bad8["back_row_2"]["parallax"] = 0.95
+	_runner.assert_true(not StageModel.validate_table(bad8).is_empty(),
+			"背景视差不递减必须报错")
+	# 近景前景未快于行走层
+	var bad9: Dictionary = StageModel.DEFS.duplicate(true)
+	bad9["foreground"]["parallax"] = 1.0
+	_runner.assert_true(not StageModel.validate_table(bad9).is_empty(),
+			"foreground 未快于 walk 必须报错")
 
 
 func _test_day_profile() -> void:

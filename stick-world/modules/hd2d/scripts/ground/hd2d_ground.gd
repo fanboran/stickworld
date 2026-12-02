@@ -17,6 +17,8 @@ var w: Node3D = null   # 门面回引（_ready 注入；禁循环 preload 故不
 ## 倒角长条石截面顶缘削角（格）：棱线吃光用
 const KERB_CHAMFER := 0.08
 
+const Hd2dGroundDressing := preload("res://modules/hd2d/scripts/ground/hd2d_ground_dressing.gd")
+
 ## 地面条带账本（小地图地表色数据源）：_add_ground_plane_at 每次铺地追加
 ## [cx 格, width 格, 纹理名, 染色]。按铺设顺序记录 = 叠色顺序（后铺者压前），
 ## 小地图照原顺序重放即得"主街石板、城外草地"的实际地表分布。
@@ -59,6 +61,13 @@ func _add_ground_plane_at(tex_name: String, cx: float, width: float,
 	mi.name = "Seg_" + tex_name.get_basename()
 	w._ground_root.add_child(mi)
 	# 小地图地表账本（格口径；消费见门面 get_minimap_layout）
+	_ground_strips.append([cx, width, tex_name, tint])
+	w._minimap_layout_cache = {}
+
+
+## 地面条带账本登记（不铺面）：给不规则轮廓的地皮（如野外土路多边形）补一条
+## 地表色记录，小地图仍能画出这块地表。width 取近似横向跨度。
+func note_strip(tex_name: String, cx: float, width: float, tint: Color) -> void:
 	_ground_strips.append([cx, width, tex_name, tint])
 	w._minimap_layout_cache = {}
 
@@ -193,6 +202,19 @@ func _add_platform() -> void:
 	_kerb_run(-wx, wx, "band_kerb_stone", cuts)
 	for c: Array in cuts:
 		_kerb_ramp((float(c[0]) + float(c[1])) * 0.5, float(c[1]) - float(c[0]))
+	_dress().add_kerb_dressing(wx, cuts)
+
+
+## 街沿接地收边（路缘草缝/碎石/接触影/湿痕）：实现归子域 hd2d_ground_dressing
+func _dress() -> RefCounted:
+	var d := Hd2dGroundDressing.new()
+	d.w = w
+	return d
+
+
+## 街面湿痕/泥斑（布局场景域在脏旧层之后调；实现在子域）
+func _add_damp_patches(wx: float) -> void:
+	_dress().add_damp_patches(wx)
 
 
 ## 原天空贴图剪影板：复用 2D 游戏的 assets/sky/*（SkyDecor 同源），两张不透明
@@ -239,6 +261,9 @@ func _kerb_run(x0: float, x1: float, tex_base: String, cuts: Array = []) -> void
 		gm.normal_scale = 1.0
 	if tex_base != "band_kerb_stone":
 		gm.albedo_color = Color(0.82, 0.76, 0.66)        # 土坎：偏夯土色
+	else:
+		# 石坎压暗一档：与亮石板台面拉开，路缘线才读得出来（不是一条白边）
+		gm.albedo_color = Color(0.82, 0.81, 0.78)
 	gm.roughness = 0.90
 	for sp: Array in spans:
 		var x := float(sp[0])

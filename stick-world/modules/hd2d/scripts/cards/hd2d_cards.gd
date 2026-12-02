@@ -10,10 +10,13 @@ extends RefCounted
 ## 模块内部自由域，模块对外契约仍只有 modules/hd2d/api.gd 的 duck 面。
 
 const BUILDING_SHADOW_SHADER := preload("res://modules/hd2d/shaders/building_shadow.gdshader")
+const Hd2dDecorCards := preload("res://modules/hd2d/scripts/cards/hd2d_decor_cards.gd")
 
 ## 宿主门面（hd2d_world）回引：门面 _ready 时注入。禁循环 preload（门面 preload 本文件），
 ## 故不标类型——拆分前所有函数都在门面类内，成员经 w 直访。
 var w: Node3D = null
+## 纯视觉装饰卡子域（路缘草缝/野外树线/近景草簇）
+var decor := Hd2dDecorCards.new()
 
 ## 门面 _apply_light 按昼夜档遍历写 glow/night 参数（前排放全档、后景按折减档）
 var _card_mats: Array[ShaderMaterial] = []
@@ -95,6 +98,13 @@ func _spawn_card(card: String, x: float, z_off: float, skyline: bool = false,
 			(m as ShaderMaterial).set_shader_parameter("window_reveal", 1.0)
 		w.interiors.register_front_card(card, x, z_off, ground, mi)
 	return mi
+
+
+## 纯视觉装饰卡（实现归子域 hd2d_decor_cards；无碰撞/不登记内景）
+func spawn_decor_card(card: String, x: float, z: float, ground: float = 0.0,
+		scale: float = 1.0, stage: String = "", parent: Node3D = null) -> MeshInstance3D:
+	decor.w = w
+	return decor.spawn_decor_card(card, x, z, ground, scale, stage, parent)
 
 
 ## 建筑卡接地影：贴在路肩带**之上**（y=0.07，高过所有分带面）的程序化软影。

@@ -191,7 +191,6 @@ var solids := Hd2dSolids.new()               # solid 数据域（碰撞/占地/�
 var interiors := Hd2dInteriors.new()         # 内景域（_back 内景层/前墙化开/交互区）
 var shots := Hd2dShotsHarness.new()          # 出图工装（CLI/截图 harness/辅助线）
 
-
 ## 战场地面占比推入（一屏战场宿主调；同带前缘的迟到重算语义）
 func set_bf_ground_ratio(p: float) -> void:
 	if not battlefield or absf(p - _bf_ground_ratio) < 0.001:
@@ -561,6 +560,7 @@ func get_layout_width() -> float:
 func set_cam_x(cx: float) -> void:
 	if _cam != null:
 		_cam.position.x = cx
+	layout_scene.update_parallax(cx)   # 纯视觉背景层：按 Stage 视差系数反向偏移（非匀速滚动）
 
 
 ## 3D 相机缩放镜像——与 2D CameraRig **逐像素 1:1**（旧固定视宽 74 格在

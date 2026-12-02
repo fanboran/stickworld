@@ -156,6 +156,9 @@ func bake_minimap_strip(world_x0: float, world_x1: float,
 	_bake_exclude_layer(w._prop_root)
 	# 云牌：整个容器归排除层（云贴图异步烘制——逐节点排除会漏掉烘焙后才入树的那些）
 	_bake_exclude_layer(w._cloud_root)
+	# 野外多层背景（树线/远林/山脊/雾带）：远景视觉件不进小地图照片
+	if w.layout_scene != null:
+		_bake_exclude_layer(w.layout_scene.wild_visual_root())
 	var front_n: int = w._front_occ.size()
 	if w._card_root != null:
 		for i in w._card_root.get_child_count():

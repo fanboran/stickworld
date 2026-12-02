@@ -99,11 +99,10 @@ func set_l2_view(view: L2MapController) -> void:
 		l2_view.back_requested.connect(_on_l2_back)
 
 
-## Web 切片：设置可下钻地区（空 = 全部可下钻，生产行为不变）
+## Web 切片：设置可下钻地区（空 = 全部可下钻，生产行为不变）。
+## 白名单只用于拒绝未打包地区，不在地图上加任何额外描边。
 func set_supported_regions(ids: PackedStringArray) -> void:
 	supported_regions = ids
-	if map_renderer != null and map_renderer.has_method("set_supported_regions"):
-		map_renderer.set_supported_regions(ids)
 
 
 func _auto_find_components() -> void:

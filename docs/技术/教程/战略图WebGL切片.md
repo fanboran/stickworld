@@ -19,7 +19,7 @@
 `world_relief_4096.png`（lossless，两张 ctex 合计二十多 MB）。Web 切片反过来：
 
 - L3 用 `l3_terrain.png`（2048）做地形底；
-- L2 用各包 `l2_terrain.png`（地区 context 原分辨率）；
+- L2 用各包 `l2_terrain.png`（地区 context 原分辨率；Web 加载时 >2048 的降到 2048 并生成 mipmap）；
 - L1 用各包 `l1_terrain.png`（地块 context 原分辨率）；
 - L3 政治层用 `l3_political_mesh.bin` 矢量填充；L2 政治层用各包 `l2_political_id` + 矢量边界。
 
@@ -56,6 +56,19 @@ Web 构建用 `variant/thread_support=false`，以下路径必须绕开 `Thread`
 下钻链返回时，L1 打开会触发 L3 `close()`（视图互斥）并收起海洋底；L3 的
 `_on_l2_back` / `show_l3` 负责把全屏海洋底补回来，否则会露出引擎默认灰底。
 
+## 性能：软件 WebGL 下的三处专项
+
+- **地块描边烘网格**：L2 一个地区有 3.7 万条地块边界段，逐段 `draw_line` 或
+  抗锯齿 `draw_multiline` 在软件 GL 下每帧数百毫秒。Web 端把描边段烘成四边形网格，
+  一次 `draw_mesh` 画完（线宽变化超 10% 才重烘）；L1/L3 的线宽与段数小，保持矢量。
+- **大底图 mipmap + LOD**：L2 底图 4312²，Web 加载时降到 2048 并生成 mipmap；L1 底图
+  与 L3 地形也在 Web 加载时补 mipmap。桌面/生产不降分辨率。
+- **切掉无主流动描边**：L3 渲染器默认 `player_region_label = 13`，切片没有玩家位置，
+  会把整张图每帧重绘。装配时 `set_player_region(0)` 清空，idle 不再逐帧重绘。
+
+默认地形视图的实测帧率（headless Chrome 软件 GL，仅供回归对照，绝对值随机器变化）：
+L3 约 30fps、L2 60fps、L1 约 55fps；政治视图因 210k 顶点填充更重，桌面 GPU 下正常。
+
 ## 构建
 
 前置：
@@ -72,9 +85,6 @@ bash tools/dev/export_map_web.sh
 `l1_travel`），导出 Web 构建到 `stick-world/build/web-map/`，结束后无条件还原。产物大小与
 gzip 后大小由脚本末行打印；pck 不内压，正式托管需要服务器开 gzip/Brotli。
 
-重新导出前先停掉本机预览服务器：它的工作目录在产物目录内，Windows 会锁住目录导致
-`rm -rf` 失败。
-
 本机验收：
 
 ```bash
@@ -88,9 +98,10 @@ python tools/dev/serve_web_gzip.py
 
 - `?drill=region_006`：就绪后自动进 L2；
 - `?drill=region_006&l1=27`：再进 L1；
+- `?political=1`：直接进政治视图（默认地形视图）；
 - `?debug=1`：加载页显示逐阶段耗时（默认只显示阶段词）。
 
-1. L3 打开后，可下钻地区有琥珀描边；
+1. L3 打开后是地形视图；可下钻地区不额外描边，点击有效地区进入 L2；
 2. 点 `region_006` → L2「地区 6」；
 3. 点地块 27 → L1「地块 #27」；
 4. ESC 返回 L2，再 ESC 返回 L3；返回后四周仍是海洋色，不出现引擎灰底；
@@ -126,3 +137,16 @@ node tools/dev/probe_web_map.mjs --out temp/webprobe/back \
 
 `__stickMapReadyMs` 含 wasm 加载/编译时间；`__stickMapSteps` 最后一项才是引擎内装配耗时，
 判断地图本身快慢看后者。
+
+## 作品集页面嵌入
+
+作品集页面把切片作为 hero 区块，用 `<iframe src="map/index.html">` 嵌入；交付目录布局：
+
+```
+stickworld-作品集网页/
+  index.html
+  assets/
+  map/            ← stick-world/build/web-map/ 的拷贝
+```
+
+`serve_web_gzip.py` 可直接以该目录为根起服务，子目录里的 `.pck` / `.wasm` 同样走 gzip。

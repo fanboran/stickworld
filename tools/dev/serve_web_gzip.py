@@ -1,24 +1,23 @@
 #!/usr/bin/env python3
-"""本地预览战略图 WebGL 构建：对 index.pck 做 gzip 并带 Content-Encoding 返回。
+"""本地预览 Web 构建（单页或整个作品集目录）：对 .pck / .wasm 做 gzip 并带
+Content-Encoding 返回。
 
 Godot 导出的 pck 不内压；Web 端原样下载太慢。正式托管交给带 gzip/Brotli 的
 静态服务器即可；本脚本只服务本机验收（COOP/COEP 也给足，方便切到线程构建）。
+支持子目录（如作品集页面里的 /map/index.pck），按文件 mtime 缓存压缩结果。
+不 chdir 到站点根，避免 Windows 下锁住构建目录导致重新导出失败。
 """
 import argparse
 import gzip
 import os
 import sys
+from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-
-
-PCK_NAME = "index.pck"
-WASM_NAME = "index.wasm"
 
 
 class Handler(SimpleHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    pck_gz = b""
-    wasm_gz = b""
+    gz_cache: dict = {}
 
     def end_headers(self):
         self.send_header("Cross-Origin-Opener-Policy", "same-origin")
@@ -36,11 +35,18 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]
-        if path.endswith("/" + PCK_NAME):
-            self._send_gzip(self.pck_gz, "application/octet-stream")
-            return
-        if path.endswith("/" + WASM_NAME):
-            self._send_gzip(self.wasm_gz, "application/wasm")
+        fs = self.translate_path(path)
+        if os.path.isfile(fs) and path.endswith((".pck", ".wasm")):
+            st = os.stat(fs)
+            key = (fs, st.st_mtime, st.st_size)
+            body = self.gz_cache.get(key)
+            if body is None:
+                with open(fs, "rb") as f:
+                    body = gzip.compress(f.read(), 9)
+                self.gz_cache[key] = body
+                print("gzip %s %d -> %d" % (path, st.st_size, len(body)))
+            ctype = "application/wasm" if path.endswith(".wasm") else "application/octet-stream"
+            self._send_gzip(body, ctype)
             return
         super().do_GET()
 
@@ -52,20 +58,12 @@ def main() -> int:
     ap.add_argument("--bind", default="127.0.0.1")
     args = ap.parse_args()
     root = os.path.abspath(args.root)
-    pck = os.path.join(root, PCK_NAME)
-    if not os.path.exists(pck):
-        print("缺少", pck, "（先跑 tools/dev/export_map_web.sh）", file=sys.stderr)
+    if not os.path.isdir(root):
+        print("缺少目录", root, file=sys.stderr)
         return 1
-    raw = open(pck, "rb").read()
-    Handler.pck_gz = gzip.compress(raw, 9)
-    print("pck raw %d -> gzip %d" % (len(raw), len(Handler.pck_gz)))
-    wasm = os.path.join(root, WASM_NAME)
-    if os.path.exists(wasm):
-        raw = open(wasm, "rb").read()
-        Handler.wasm_gz = gzip.compress(raw, 9)
-        print("wasm raw %d -> gzip %d" % (len(raw), len(Handler.wasm_gz)))
-    os.chdir(root)
-    srv = ThreadingHTTPServer((args.bind, args.port), Handler)
+    handler = partial(Handler, directory=root)
+    srv = ThreadingHTTPServer((args.bind, args.port), handler)
+    print("root", root)
     print("http://%s:%d/" % (args.bind, args.port))
     try:
         srv.serve_forever()

@@ -132,8 +132,15 @@ func _pump_web() -> void:
 func _archive_web_texture(job: Dictionary, tex: Texture2D) -> void:
 	var kind := str(job.get("kind", ""))
 	if kind == "base":
-		_h._base_tex = tex
-		_h._terrain_img = tex.get_image()  # 降档擦除取样源；取不到时保留 null（只影响擦除补丁）
+		# 软件 WebGL 下无 mipmap 的大底图采样很贵：Web 同步路线顺便生成一份
+		# 带 mipmap 的副本（_terrain_img 仍保留基础层像素供擦除补丁取样）。
+		var img := tex.get_image()
+		if img != null:
+			img.generate_mipmaps()
+			_h._base_tex = ImageTexture.create_from_image(img)
+			_h._terrain_img = img
+		else:
+			_h._base_tex = tex
 		return
 	if kind == "blob":
 		var slot := int(job.get("slot", -1))

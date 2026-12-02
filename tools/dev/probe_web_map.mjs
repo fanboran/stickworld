@@ -22,17 +22,26 @@ let url = "http://127.0.0.1:8770/";
 let outDir = join(ROOT, "temp/webprobe");
 let waitMs = 800;
 let timeoutMs = 120000;
+let sampleFps = false;
+let skipReady = false;
+let useGpu = false;
 const actions = [];
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === "--out") outDir = resolve(args[++i]);
   else if (a === "--wait") waitMs = Number(args[++i]);
   else if (a === "--timeout") timeoutMs = Number(args[++i]);
+  else if (a === "--fps") sampleFps = true;
+  else if (a === "--skip-ready") skipReady = true;
+  else if (a === "--gpu") useGpu = true;
   else if (a === "--click") {
     const [x, y] = args[++i].split(",").map(Number);
     actions.push({ type: "click", x, y });
   } else if (a === "--key") actions.push({ type: "key", key: args[++i] });
-  else if (a === "--shot") actions.push({ type: "shot", name: args[++i] });
+  else if (a === "--drag") {
+    const [x1, y1, x2, y2] = args[++i].split(",").map(Number);
+    actions.push({ type: "drag", x1, y1, x2, y2 });
+  } else if (a === "--shot") actions.push({ type: "shot", name: args[++i] });
   else if (!a.startsWith("--")) url = a;
 }
 mkdirSync(outDir, { recursive: true });
@@ -65,6 +74,7 @@ const proc = spawn(chrome, [
   "--hide-scrollbars",
   "--force-device-scale-factor=1",
   "--window-size=1440,900",
+  ...(useGpu ? ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=d3d11"] : []),
   "about:blank",
 ], { stdio: "ignore" });
 
@@ -137,7 +147,7 @@ await cdp("Log.enable");
 const t0 = Date.now();
 let readyMs = null;
 let state = null;
-while (Date.now() - t0 < timeoutMs) {
+while (!skipReady && Date.now() - t0 < timeoutMs) {
   try {
     state = await evaluate(`(() => ({
       ready: window.__stickMapReadyMs ?? null,
@@ -157,6 +167,11 @@ while (Date.now() - t0 < timeoutMs) {
 }
 const wallMs = Date.now() - t0;
 await sleep(waitMs);
+const glRenderer = await evaluate(`(() => {
+  const c = document.createElement('canvas');
+  const gl = c.getContext('webgl2') || c.getContext('webgl');
+  return gl ? gl.getParameter(gl.RENDERER) : 'none';
+})()`);
 if (url.includes("drill=")) {
   // 下钻在 __stickMapReadyMs 之后才跑（0.2s + L1 0.2s），等结果落位再截图
   for (let i = 0; i < 40 && state && state.drill == null; i++) {
@@ -177,6 +192,29 @@ async function shot(name) {
   return path;
 }
 
+// 帧率采样：页面 rAF 回调计数（Godot 主循环也跑在 rAF 上；rAF 停则游戏停）
+let fps = null;
+if (sampleFps) {
+  await evaluate(`(() => {
+    if (window.__fpsProbe) return;
+    const p = window.__fpsProbe = {t0: 0, frames: 0, gaps: [], last: 0, active: false};
+    function tick(t) {
+      if (p.active) {
+        if (!p.t0) { p.t0 = t; p.last = t; }
+        p.frames++;
+        p.gaps.push(t - p.last);
+        p.last = t;
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  })()`);
+  await evaluate(`(() => {
+    const p = window.__fpsProbe;
+    p.t0 = 0; p.frames = 0; p.gaps = []; p.active = true;
+  })()`);
+}
+
 const shots = [];
 let actionIndex = 0;
 for (const act of actions) {
@@ -189,16 +227,50 @@ for (const act of actions) {
   } else if (act.type === "key") {
     await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: act.key, code: act.key });
     await cdp("Input.dispatchKeyEvent", { type: "keyUp", key: act.key, code: act.key });
+  } else if (act.type === "drag") {
+    await cdp("Input.dispatchMouseEvent", {
+      type: "mousePressed", x: act.x1, y: act.y1, button: "left", buttons: 1, clickCount: 1,
+    });
+    for (let s = 1; s <= 24; s++) {
+      const t = s / 24;
+      await cdp("Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        x: act.x1 + (act.x2 - act.x1) * t,
+        y: act.y1 + (act.y2 - act.y1) * t,
+        button: "left", buttons: 1,
+      });
+      await sleep(35);
+    }
+    await cdp("Input.dispatchMouseEvent", {
+      type: "mouseReleased", x: act.x2, y: act.y2, button: "left", buttons: 0, clickCount: 1,
+    });
   } else if (act.type === "shot") {
     const name = act.name.includes(".") ? act.name : `${String(++actionIndex).padStart(2, "0")}-${act.name}.png`;
     shots.push(await shot(name));
   }
   await sleep(600);
 }
+if (sampleFps) {
+  await sleep(1200);
+  fps = await evaluate(`(() => {
+    const p = window.__fpsProbe;
+    p.active = false;
+    const dur = (performance.now() - p.t0) / 1000;
+    const gaps = p.gaps.slice().sort((a, b) => a - b);
+    const at = (q) => +(gaps[Math.floor(gaps.length * q)] || 0).toFixed(1);
+    return {
+      frames: p.frames,
+      seconds: +dur.toFixed(2),
+      fps: +(p.frames / dur).toFixed(1),
+      p50: at(0.5), p95: at(0.95),
+      max: +(gaps[gaps.length - 1] || 0).toFixed(1),
+    };
+  })()`);
+}
 if (shots.length === 0) shots.push(await shot("ready.png"));
 
-writeFileSync(join(outDir, "probe.json"), JSON.stringify({ url, readyMs, wallMs, state, shots, consoleErrors }, null, 2));
-console.log(JSON.stringify({ readyMs, wallMs, steps: state?.steps ?? null, drill: state?.drill ?? null, shots, consoleErrors }, null, 2));
+writeFileSync(join(outDir, "probe.json"), JSON.stringify({ url, readyMs, wallMs, glRenderer, state, fps, shots, consoleErrors }, null, 2));
+console.log(JSON.stringify({ readyMs, wallMs, glRenderer, steps: state?.steps ?? null, drill: state?.drill ?? null, fps, shots, consoleErrors }, null, 2));
 
 ws.close();
 proc.kill("SIGKILL");

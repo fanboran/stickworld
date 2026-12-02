@@ -114,11 +114,16 @@ func _run() -> void:
 	v1.api.initialize(SM_BASE + "/l1_world.json", SM_BASE)
 	_mark("装配 L3…")
 	v3.map_renderer.set_data(l3_data)
+	# 切片没有玩家位置：清掉默认 region 13 的流动描边，否则渲染器每帧重绘整张图
+	v3.map_renderer.set_player_region(0)
 	v3.set_l2_view(v2)
 	v2.set_l1_view(v1)
 	v3.set_supported_regions(PackedStringArray(SUPPORTED_REGIONS))
-	MapModeManager.set_layer_on(MapModeManager.Layer.POLITICAL, true)
-	MapModeManager.set_layer_on(MapModeManager.Layer.CITY, true)
+	# 默认地形视图（与作品集封面一致，也最轻）；?political=1 直接进政治视图。
+	# 城市层在切片里没有栅格底图，恒关。
+	var political := _web_param("political") == "1"
+	MapModeManager.set_layer_on(MapModeManager.Layer.POLITICAL, political)
+	MapModeManager.set_layer_on(MapModeManager.Layer.CITY, false)
 
 	_mark("打开 L3…")
 	v3.open()
@@ -162,10 +167,15 @@ func _maybe_drill(v1: Node, v2: Node, v3: Node) -> void:
 		l1_ok = v2.open_l1_label(label) if v2.has_method("open_l1_label") else false
 		await get_tree().process_frame
 	if OS.has_feature("web"):
+		var l2tex: Texture2D = v2.data.terrain_texture if v2.data != null else null
+		var l2img: Image = l2tex.get_image() if l2tex != null else null
 		JavaScriptBridge.eval("window.__stickMapDrill=%s;" % JSON.stringify({
 			"region": region, "opened": opened, "l2": l2_ok,
 			"l1Label": label, "l1": l1_ok,
 			"l1Base": v1.map_renderer._base_tex != null,
+			"l2Tex": l2tex.get_width() if l2tex != null else 0,
+			"l2Mips": l2img.has_mipmaps() if l2img != null else false,
+			"l2Segs": v2.map_renderer._tile_border_segs.size(),
 		}), true)
 	if OS.is_debug_build():
 		print("MAP_WEB_DRILL region=%s opened=%s l2=%s l1_label=%d l1=%s base=%s"
@@ -192,7 +202,14 @@ func _show_hint() -> void:
 ## 这里统一走 ResourceLoader，把结果塞进数据对象，渲染器的 _ensure_* 见到字段
 ## 已就绪就直接跳过线程。
 func _preload_l3_textures(data) -> void:
-	data.terrain_texture = _load_texture(L3_TERRAIN)
+	var tex := _load_texture(L3_TERRAIN)
+	# 软件 WebGL 下 2048² 无 mipmap 也会拖帧：预载时生成一份带 mipmap 的副本。
+	if tex != null and OS.has_feature("web"):
+		var img := tex.get_image()
+		if img != null:
+			img.generate_mipmaps()
+			tex = ImageTexture.create_from_image(img)
+	data.terrain_texture = tex
 	# 8192² 的 hover 索引图 / 城市预览图 / 政治 ID mask 一律不预载：
 	# 每张 268MB 级 CPU 图，Web 软件 GL 上传一张就要几分钟；政治层改走
 	# l3_political_mesh.bin 矢量填充（gzip 4MB），渲染器见 image 为 null 也不起线程。

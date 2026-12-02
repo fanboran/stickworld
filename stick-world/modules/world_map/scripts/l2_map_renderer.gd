@@ -80,6 +80,14 @@ var _tiles_offset := Vector2.ZERO        # 当前地区 bbox 原点在 context �
 var _context_size := Vector2.ONE
 var _tile_border_segs: Array = []        # 地块描边段（烘焙，已合并共线段并滤除湖泊/边缘段）
 var _neighbor_border_segs: Array = []    # 相邻地区分界线段（烘焙，同上）
+## 端点对扁平缓存：逐段 draw_line 在 Web/软件 GL 上是几千次绘制命令，整图重绘会掉到个位数帧率；
+## 摊平成 PackedVector2Array 后一次 draw_multiline。
+var _tile_border_lines := PackedVector2Array()
+var _neighbor_border_lines := PackedVector2Array()
+## 地块描边烘成的四边形网格（Web/软件 GL 下 3.7 万段线命令每帧数百毫秒；
+## 一次 draw_mesh 替代）。按线宽缓存，缩放变化超阈值才重烘。
+var _tile_border_mesh: ArrayMesh = null
+var _tile_border_mesh_w := -1.0
 
 ## 政治模式着色层（R7/R9 mask 路线：政权 ID mask + PoliticalLut 查表 shader；
 ## 边界超分 S3 起为**回退路线**。mask 含海洋/湖泊/邻区底色保留码，垫底后本节点
@@ -194,6 +202,71 @@ func _build_static_mesh() -> void:
 	# 描边段（烘焙时已合并共线段并滤除边缘段）
 	_tile_border_segs = _data.tile_border_segs
 	_neighbor_border_segs = _data.neighbor_border_segs
+	_tile_border_lines = _seg_pairs(_tile_border_segs)
+	_neighbor_border_lines = _seg_pairs(_neighbor_border_segs)
+	_tile_border_mesh = null
+	_tile_border_mesh_w = -1.0
+
+
+## [a,b] 段数组 → draw_multiline 端点对扁平数组（一次绘制命令）
+static func _seg_pairs(segs: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	out.resize(segs.size() * 2)
+	var i := 0
+	for seg: Variant in segs:
+		var pair: Array = seg
+		out[i] = pair[0]
+		out[i + 1] = pair[1]
+		i += 2
+	return out
+
+
+## 地块描边 → 四边形网格（线宽变化超 10% 才重烘；一次 draw_mesh 替代数万条线命令）
+func _tile_border_baked(width: float) -> ArrayMesh:
+	if _tile_border_mesh != null and absf(width - _tile_border_mesh_w) <= _tile_border_mesh_w * 0.1:
+		return _tile_border_mesh
+	var verts := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var hw := maxf(width, 0.5) * 0.5
+	var col := TILE_BORDER_COLOR
+	var base := 0
+	for seg: Variant in _tile_border_segs:
+		var pair: Array = seg
+		var a: Vector2 = pair[0]
+		var b: Vector2 = pair[1]
+		var d := b - a
+		if d.length_squared() < 0.000001:
+			continue
+		var dir := d.normalized()
+		var n := Vector2(-dir.y, dir.x) * hw
+		# 两端各外扩半宽，短段拼接处不留缺口
+		a -= dir * hw
+		b += dir * hw
+		verts.append(a - n)
+		verts.append(a + n)
+		verts.append(b + n)
+		verts.append(b - n)
+		colors.append(col)
+		colors.append(col)
+		colors.append(col)
+		colors.append(col)
+		indices.append(base)
+		indices.append(base + 1)
+		indices.append(base + 2)
+		indices.append(base)
+		indices.append(base + 2)
+		indices.append(base + 3)
+		base += 4
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_COLOR] = colors
+	arr[Mesh.ARRAY_INDEX] = indices
+	_tile_border_mesh = ArrayMesh.new()
+	_tile_border_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	_tile_border_mesh_w = width
+	return _tile_border_mesh
 
 
 func _make_mesh_from_baked(baked: Dictionary) -> ArrayMesh:
@@ -272,8 +345,6 @@ func _draw() -> void:
 				draw_multiline(_political_free_segs, MapTokens.LINE_FREE_COLOR,
 					MapTokens.LINE_FREE / zz, true)
 			if _political_national.size() >= 2:
-				draw_multiline(_political_national, MapTokens.LINE_NATIONAL_CASING_COLOR,
-					(MapTokens.LINE_NATIONAL + MapTokens.LINE_NATIONAL_CASING_EXTRA) / zz, true)
 				draw_multiline(_political_national, MapTokens.LINE_NATIONAL_COLOR,
 					MapTokens.LINE_NATIONAL / zz, true)
 		else:
@@ -294,13 +365,16 @@ func _draw() -> void:
 			var zz: float = _camera.get_zoom()
 			if zz > 0.0001:
 				twidth = minf(TILE_BORDER_WIDTH, 7.8 / zz)
-		for seg in _tile_border_segs:
-			draw_line(seg[0], seg[1], TILE_BORDER_COLOR, twidth, true)
+		if OS.has_feature("web"):
+			# 3.7 万段线命令在软件 GL 下每帧数百毫秒：烘成四边形网格一次 draw_mesh
+			if not _tile_border_segs.is_empty():
+				draw_mesh(_tile_border_baked(twidth), null)
+		elif _tile_border_lines.size() >= 2:
+			draw_multiline(_tile_border_lines, TILE_BORDER_COLOR, twidth, true)
 		# 6. 相邻地区分界线（深色，抗锯齿矢量线；已烘焙合并共线段）
-		if not _neighbor_border_segs.is_empty():
-			var bw := _border_width()
-			for seg in _neighbor_border_segs:
-				draw_line(seg[0], seg[1], BORDER_COLOR, bw, true)
+		if _neighbor_border_lines.size() >= 2:
+			draw_multiline(_neighbor_border_lines, BORDER_COLOR, _border_width(),
+					not OS.has_feature("web"))
 	# 6.5 湖泊绘制到最上层：覆盖灰色相邻地区/非地块区（湖是水域，不应被灰影盖住）。
 	# 地块内湖泊已作洞（5 步洞网格同色），此处再绘一次湖泊多边形，确保非地块区的湖也显现。
 	# 地形模式纹理 / 风格化底图已含湖色跳过；矢量政治层 fill 已含湖（code 254）也跳过。

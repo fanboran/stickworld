@@ -110,7 +110,16 @@ static func load_from(json_path: String, base_dir: String) -> L2WorldData:
 	# 地形模式底图（可选，B2 程序着色产物）
 	var terrain_path := "%s/l2_terrain.png" % base_dir
 	if ResourceLoader.exists(terrain_path):
-		world.terrain_texture = load(terrain_path) as Texture2D
+		var ttex := load(terrain_path) as Texture2D
+		# Web LOD：4312² 原图在软件 WebGL 下单帧采样过重（L2 实测掉到个位数帧率）。
+		# 切片降到 2048 并生成 mipmap；桌面/生产仍用原图。
+		if ttex != null and OS.has_feature("web") and ttex.get_width() > 2048:
+			var timg := ttex.get_image()
+			if timg != null:
+				timg.resize(2048, 2048, Image.INTERPOLATE_BILINEAR)
+				timg.generate_mipmaps()
+				ttex = ImageTexture.create_from_image(timg)
+		world.terrain_texture = ttex
 	# 政权 ID mask（可选，R7/R9 政权 ID 烘焙 + 运行时 LUT 上色）
 	var political_path := "%s/l2_political_id.png" % base_dir
 	if ResourceLoader.exists(political_path):

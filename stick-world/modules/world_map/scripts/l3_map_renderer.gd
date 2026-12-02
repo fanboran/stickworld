@@ -11,7 +11,7 @@ class_name L3MapRenderer
 ##   MODE_CITY : 底 = 1038 块城市（像 city_preview 花花绿绿）
 ## hover 恒命中老 L1 索引图（label 直编）；点击下钻仍按 L2（L3MapController 用 L2 索引图）。
 ## 线条语言（R8 层2 token 化 + feedback1 去抖动 + feedback2 统一几何源 +
-## 第三批 C19 界线重设计）：政治模式界线三级——国界（浅色 casing + 深墨主线）+
+## 第三批 C19 界线重设计）：政治模式界线三级——国界（深墨主线）+
 ## 地区界（墨色长虚线）+ 自由城邦界（灰短虚线），**都从 l3_city 城块共享边邻接提取**
 ## （同一几何源，同一条物理边界只有一条线；旧 region polygon 虚线双源错位退役）；
 ## 线条平滑直绘（antialiased），共享边端点共点严丝合缝；线宽/色全部走 MapTokens。
@@ -22,13 +22,9 @@ enum DisplayMode { MODE_L1, MODE_CITY }
 ## 底面层绘制件：风格化底图 → [政治层] 政权 fill → 浮雕叠层的次序编排，
 ## 以及资源缺失时各视图原有的底面链（map_style_base.gd）
 const _StyleBase := preload("res://modules/world_map/scripts/style/map_style_base.gd")
-## Web 作品集切片：可下钻地区的琥珀描边（不改变生产 L3 的默认绘制）
-const _SliceOverlay := preload("res://modules/world_map/scripts/l3_slice_overlay.gd")
 
 var _data: L3WorldData = null
 var _camera: MapCamera = null
-## 可下钻 L2 地区 id（region_XXX）；空 = 不限制/不描边
-var supported_regions: PackedStringArray = []
 
 ## 政治层开关（读 MapModeManager 静态表；控制器在 layer_toggled 时调 set_layer_on 刷新）
 func _political_on() -> bool:
@@ -255,12 +251,6 @@ func set_layer_on(layer: int, on: bool) -> void:
 
 
 func refresh() -> void:
-	queue_redraw()
-
-
-## Web 切片：设置可下钻地区（空 = 全部可下钻，生产行为不变）
-func set_supported_regions(ids: PackedStringArray) -> void:
-	supported_regions = ids
 	queue_redraw()
 
 
@@ -611,12 +601,6 @@ func _draw() -> void:
 		_draw_political_borders()
 	else:
 		_draw_l2_borders()
-	# 3.25 Web 切片：可下钻地区琥珀描边（视觉说明哪些地区能点，不靠文字）
-	if not supported_regions.is_empty():
-		var szz := 1.0
-		if _camera != null and _camera.has_method("get_zoom"):
-			szz = _camera.get_zoom()
-		_SliceOverlay.draw_supported(self, _data, supported_regions, szz)
 	# 3.5 玩家当前所在 L2 地区：整区蓝光流动描边（"你在这里"）。
 	#     FlowOutline 流动语义保留（feedback1 去抖动：平滑轮廓直绘）
 	if not _glow_outlines.is_empty():
@@ -647,11 +631,10 @@ func _draw_l2_borders() -> void:
 			draw_polyline(bpts, L2_BORDER_COLOR, bw, true)
 
 
-## 政治模式界线三级绘制（第三批 C19 重设计）：**国界 = 浅色底衬 casing + 深墨主线**，
-## 地区界 = 墨色长虚线，自由城邦界 = 灰色短虚线（全部屏幕像素口径恒定粗细）。
-## 三类都由城块邻接提取（单一几何源，feedback2 A/C）；平滑直绘（feedback1 去抖动）。
-## 绘制次序 = 语义层级倒序（低级先画、国界最后压顶）：地区界 → 自由城邦界 →
-## 国界底衬 → 国界主线（底衬必须紧贴主线之下，中间不能被别的线插队）。
+## 政治模式界线三级绘制：**国界 = 深墨主线**，地区界 = 墨色长虚线，
+## 自由城邦界 = 灰色短虚线（全部屏幕像素口径恒定粗细）。
+## 三类都由城块邻接/共享弧提取（单一几何源，feedback2 A/C）；平滑直绘（feedback1 去抖动）。
+## 绘制次序 = 语义层级倒序（低级先画、国界最后压顶）：地区界 → 自由城邦界 → 国界。
 func _draw_political_borders() -> void:
 	if not _political_borders_built:
 		_build_political_borders()
@@ -667,9 +650,6 @@ func _draw_political_borders() -> void:
 		draw_multiline(_free_city_border_segs, MapTokens.LINE_FREE_COLOR,
 			MapTokens.LINE_FREE / zz, true)
 	if _national_border_segs.size() >= 2:
-		# 底衬（暖白半透明）→ 主线（墨）；底衬宽 = 主线宽 + CASING_EXTRA
-		draw_multiline(_national_border_segs, MapTokens.LINE_NATIONAL_CASING_COLOR,
-			(MapTokens.LINE_NATIONAL + MapTokens.LINE_NATIONAL_CASING_EXTRA) / zz, true)
 		draw_multiline(_national_border_segs, MapTokens.LINE_NATIONAL_COLOR,
 			MapTokens.LINE_NATIONAL / zz, true)
 

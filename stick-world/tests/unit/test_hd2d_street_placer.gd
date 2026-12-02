@@ -17,6 +17,7 @@ signal test_done(code: int)
 const TestRunner := preload("res://tests/core/test_runner.gd")
 const StreetPlacer := preload("res://modules/hd2d/scripts/placer/hd2d_street_placer.gd")
 const GapFill := preload("res://modules/hd2d/scripts/placer/hd2d_gap_fill.gd")
+const BackdropLayout := preload("res://modules/hd2d/scripts/placer/hd2d_backdrop_layout.gd")
 
 var _runner: TestRunner
 
@@ -41,6 +42,7 @@ func _ready() -> void:
 	_runner.add_test("摆街: 卡宽缺失兜底 8.0", _test_missing_card_fallback)
 	_runner.add_test("摆街: _pick_card 顺位取卡与放不下回退", _test_pick_card)
 	_runner.add_test("摆街: 露空补位规划（墙体账 × 画面槽）", _test_plan_gap_fill)
+	_runner.add_test("摆街: 墙前留白（整卡宽度不得压墙）", _test_wall_clearance)
 	_runner.run()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
@@ -244,3 +246,25 @@ func _test_plan_gap_fill() -> void:
 				ok_see = false
 	_runner.assert_true(ok_gap, "同层补件画面零重叠（间隔 ≥ FILL_TUCK）")
 	_runner.assert_true(ok_see, "露空内无遮挡连续段 < 1 格（不留可看穿的余隙）")
+
+
+## 用例 7：墙前留白——卡宽是**整卡宽度**，卡中心在界内不代表卡缘不进墙。
+## 旧口径 _bg_lo/_bg_hi=±93 只夹卡中心，8 格宽卡放在 93 会把卡缘送到 97，
+## 与 95 的墙线穿模（创始人 2026-12-02：月余未修的可见问题）。
+func _test_wall_clearance() -> void:
+	# 城内：完整画面必须停在墙内侧面 − 2.2 格留白（95 − 1.4 − 2.2 = 91.4）
+	_runner.assert_true(BackdropLayout.card_clears_wall(95.0, 2.8, 87.0, 8.0),
+			"门楼卡 87±4 = 83..91：留 0.4 格，合法")
+	_runner.assert_true(not BackdropLayout.card_clears_wall(95.0, 2.8, 87.5, 8.0),
+			"87.5±4 = 83.5..91.5：越过留白线，应判压墙")
+	_runner.assert_true(not BackdropLayout.card_clears_wall(95.0, 2.8, 93.0, 8.0),
+			"旧口径卡心 93 + 半宽 4 = 97：伸进墙里，应判压墙（回归锁）")
+	# 只禁跨墙/压墙；整体在城外的孤屋（cottage 等）允许
+	_runner.assert_true(BackdropLayout.card_misses_wall(95.0, 2.8, -102.0, 6.0),
+			"墙外孤屋 −105..−99：整体在城外侧，合法")
+	_runner.assert_true(BackdropLayout.card_misses_wall(95.0, 2.8, 0.0, 8.0),
+			"街心卡不碰墙")
+	_runner.assert_true(not BackdropLayout.card_misses_wall(95.0, 2.8, 95.0, 8.0),
+			"卡心压在墙线上，应判压墙")
+	_runner.assert_true(not BackdropLayout.card_misses_wall(95.0, 2.8, 92.0, 8.0),
+			"88..96 与墙前留白带 91.4..98.6 相交，应判压墙")

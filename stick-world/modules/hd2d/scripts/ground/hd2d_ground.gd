@@ -54,6 +54,9 @@ func _add_ground_plane_at(tex_name: String, cx: float, width: float,
 	var mi := MeshInstance3D.new()
 	mi.mesh = pm
 	mi.position = Vector3(cx, y, (z0 + z1) * 0.5)
+	# 地皮只受影不投影：台面/路面是水平大面，默认投影会把自身下方路面压出
+	# 一条沿台沿的硬黑带（创始人 2026-12-02「地板转折生硬」的根因之一）。
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if mat == null:
 		mi.material_override = _plane_material(tex_name, tile, tint)
 	else:
@@ -273,11 +276,15 @@ func _kerb_run(x0: float, x1: float, tex_base: String, cuts: Array = []) -> void
 		gm.normal_enabled = true
 		gm.normal_texture = nt
 		gm.normal_scale = 1.0
+	# 正立面是竖直面：实时光照下与地面几乎垂直，低角度太阳照不到，会压成
+	# 一条近黑的横带（创始人 2026-12-02「地板转折生硬」）。台沿石是小尺度
+	# 收边件，改无光材质、按贴图原色呈现，只保留接触影层做接地。
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	if tex_base != "band_kerb_stone":
-		gm.albedo_color = Color(0.82, 0.76, 0.66)        # 土坎：偏夯土色
+		gm.albedo_color = Color(0.86, 0.80, 0.70)        # 土坎：偏夯土色
 	else:
 		# 石坎压暗一档：与亮石板台面拉开，路缘线才读得出来（不是一条白边）
-		gm.albedo_color = Color(0.82, 0.81, 0.78)
+		gm.albedo_color = Color(1.00, 0.99, 0.96)
 	gm.roughness = 0.90
 	for sp: Array in spans:
 		var x := float(sp[0])
@@ -290,6 +297,9 @@ func _kerb_run(x0: float, x1: float, tex_base: String, cuts: Array = []) -> void
 				w.BAND_SIDEWALK.y + w.PLAT_H * 0.35)
 			mi.material_override = gm
 			mi.name = "PlatRim"
+			# 路缘石不投实时影：0.65 格高的石坎在低角度阳光下会在路面拉出一条
+			# 硬黑横带（创始人 2026-12-02「地板转折生硬」）。接地感交给
+			# KerbContact 贴地渐隐层。
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			w._ground_root.add_child(mi)
 			x += bw

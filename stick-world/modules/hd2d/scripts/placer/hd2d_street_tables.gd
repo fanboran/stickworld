@@ -53,16 +53,19 @@ const PROPS: Array = [
 const BF_PROPS: Array = []
 
 ## 前排**摆位意图表**：人只声明 card + 语义锚点 x + 纵深（"大概在哪"），
-## 实际 x 由 _resolve_front_row 按**画面宽**（cards.json units 数据包围盒）
-## 推挤分配——重叠在求解阶段就不可能发生；中心吸附整格（创始人 2026-09-15：
+## 实际 x 由 _resolve_front_row 按**画面宽**（cards.json units 数据包围盒）推挤
+## 分配——重叠在求解阶段就不可能发生；中心吸附整格（创始人 2026-09-15：
 ## 建筑位置必须整格摆放）。顺序 = 村A 语义翻译：
 ## 西段居住/仓储（tower/hayloft/house_w16/warehouse）→ 中段市集/行政（smithy1/
-## guildhall/shop/house_w8）→ 东段作坊/田园（barn/windmill/stable/gatehouse）；
+## guildhall/shop/house_w8）→ 东段作坊/田园（barn/windmill/gatehouse）；
 ## cottage 落墙外开阔带。未进前排的卡种全量参与背景层分带轮转。
 ## `z` = 纵深错落（0.4~1.3 台面为主，谷仓/孤屋落地面）；`door` = 门前短径。
+## 东段不再塞 stable_w12：四栋大卡（barn/windmill/stable/gatehouse）连排在
+## ±95 墙线内放不下，求解器会把门楼卡顶进墙里（2026-12-02 穿模根因）。
+## stable 仍在背景池/生成城里出现，手摆主街保留 barn + windmill 两种田园卡。
 const FRONT_ROW: Array = [
-	{"card": "cottage_w6", "x": -102.0, "z": 2.4, "door": false},
-	{"card": "tower_w6", "x": -90.0, "z": 0.9, "door": false},
+	{"card": "cottage_w6", "x": -104.5, "z": 2.4, "door": false},
+	{"card": "tower_w6", "x": -87.0, "z": 0.9, "door": false},
 	{"card": "hayloft_w8", "x": -69.0, "z": 0.7, "door": false},
 	{"card": "house_w16", "x": -50.0, "z": 0.7, "door": true},
 	{"card": "warehouse_w16", "x": -26.0, "z": 1.25, "door": false},
@@ -72,6 +75,5 @@ const FRONT_ROW: Array = [
 	{"card": "house_w8", "x": 36.0, "z": 0.6, "door": true},
 	{"card": "barn_w12", "x": 51.5, "z": 2.4, "door": false},
 	{"card": "windmill_w6", "x": 67.0, "z": 0.7, "door": false},
-	{"card": "stable_w12", "x": 76.0, "z": 0.7, "door": false},
-	{"card": "gatehouse_w8", "x": 88.5, "z": 0.4, "door": true},
+	{"card": "gatehouse_w8", "x": 86.0, "z": 0.4, "door": true},
 ]

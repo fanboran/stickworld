@@ -205,7 +205,7 @@ func _ground() -> void:
 		# 草底层由草地域全幅先铺（y=0），城内石板分段压其上（路面 y 0.02 防
 		# z-fight）
 		w.ground._add_ground_plane_at("band_road_stone_128.png", 0.0, wx * 2.0,
-			w.BAND_ROAD.x, w.BAND_ROAD.y, 0.02, 10.0, Color(0.86, 0.89, 0.96))
+			w.BAND_ROAD.x, 210.0, 0.02, 10.0, Color(0.86, 0.89, 0.96))
 		w.ground._add_street_wear(wx * 2.0, far_z, far_y)   # 脏旧叠加层（同材质内的大尺度明暗）
 		w.ground._add_damp_patches(wx)                      # 街面湿痕/泥斑（局部贴花）
 		# 中心广场铺装（plan.plaza：连续楼排前方的大块铺装；不是楼间空档）

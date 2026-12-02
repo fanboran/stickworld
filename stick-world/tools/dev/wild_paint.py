@@ -10,9 +10,7 @@
     wild_far_forest.png  3072x1024  远林（back_row_2）：更小更淡的桦林 + 雾
     wild_ridge.png       3072x640   山脊/远树线（horizon）：低对比剪影
     wild_bank.png        3072x1024  花坡（transition）：锈金草花坡 + 两盏灯
-    grass_wild_alb.png    512x512   秋草地皮（无缝平铺，战场/资源图草面）
-    grass_tuft.png         96x96    墙脚/路缘草丛（透明底，billboard 点缀）
-    outskirts_silhouette.png 2048x384 城外远郊剪影（白色+alpha，引擎按昼夜 tint）
+    grass_wild_alb.png    512x512   秋草地皮（无缝平铺，战场/资源图/城外草面）
     wall_stone.png        512x512   城墙砌石（无缝错缝块料，三平面投射）
 
 画法：PIL 多边形/椭圆分遍绘制，每遍一张 RGB + L 蒙版，最后合成 RGBA；
@@ -991,72 +989,6 @@ def paint_grass_tile():
     return base
 
 
-def paint_grass_tuft():
-    """墙脚草丛：96x96 透明底，7~10 根弯叶；引擎 tint 后贴墙根/路缘做点缀。"""
-    S = 96
-    rng = random.Random(SEED + 7)
-    p = Pass(S, S)
-    for _ in range(rng.randrange(7, 11)):
-        x = S * 0.5 + rng.uniform(-16, 16)
-        y = S - rng.uniform(1, 4)
-        h = rng.uniform(34, 78)
-        # 墙根是苔草/湿草，不用秋草花坡的锈金；压成深绿/橄榄，夜里不发亮
-        col = rng.choice([GRASS_DARK, GRASS_OLIVE, (96, 116, 58),
-                          (78, 100, 50), (110, 128, 64)])
-        grass_blade(p, rng, x, y, h, col, rng.uniform(1.2, 2.4))
-    # 根部一小撮暗色土/枯草，避免草叶像浮在空中
-    p.ellipse(S * 0.5, S - 3, 12, 4, (52, 44, 30), alpha=180)
-    return p.composite(new_rgba(S, S), opacity=1.0, blur=0.35)
-
-
-def paint_outskirts():
-    """城外远郊剪影：低层屋顶/树冠/塔尖，白色 + alpha；引擎按昼夜 tint 成
-    青灰/夜蓝，压在城墙与城景之后，填住墙外空白天空。横向绕边绘制，可平铺。"""
-    W2, H2 = 2048, 384
-    rng = random.Random(SEED + 8)
-    p = Pass(W2, H2)
-    # 底部连续地带（远郊地平线）
-    p.poly([(0, H2), (W2, H2), (W2, 352), (0, 352)], (255, 255, 255))
-
-    def rect(x, w, top, bottom=H2):
-        for dx in (-W2, 0, W2):
-            p.poly([(x + dx, bottom), (x + dx + w, bottom),
-                    (x + dx + w, top), (x + dx, top)], (255, 255, 255))
-
-    def roof(x, w, top, peak):
-        for dx in (-W2, 0, W2):
-            p.poly([(x + dx, top), (x + dx + w, top),
-                    (x + dx + w * 0.5, peak)], (255, 255, 255))
-
-    def tree(cx, cy, r):
-        for dx in (-W2, 0, W2):
-            p.ellipse(cx + dx, cy, r, r * 0.85, (255, 255, 255))
-
-    # 远层：低矮屋顶群（错落、带烟囱）
-    x = 0
-    while x < W2:
-        w = rng.randrange(50, 130)
-        top = rng.randrange(250, 330)
-        rect(x, w, top)
-        if rng.random() < 0.65:
-            roof(x - 6, w + 12, top, top - rng.randrange(18, 40))
-        if rng.random() < 0.4:
-            rect(x + rng.randrange(8, w - 8), 10,
-                 top - rng.randrange(18, 34), top)
-        x += w + rng.randrange(-10, 30)
-    # 树冠群：压在屋顶之间，读作城外林地
-    for _ in range(26):
-        tree(rng.randrange(0, W2), rng.randrange(270, 340), rng.randrange(18, 46))
-    # 近层：几座塔/尖顶，高出屋顶一截（远郊教堂/钟楼）
-    for i in range(5):
-        bx = int(W2 * (i + 0.5) / 5 + rng.randrange(-80, 80))
-        w = rng.randrange(26, 50)
-        top = rng.randrange(150, 230)
-        rect(bx, w, top)
-        roof(bx - 8, w + 16, top, top - rng.randrange(30, 60))
-    return p.composite(new_rgba(W2, H2), opacity=1.0, blur=0.6)
-
-
 def paint_wall_stone():
     """城墙砌石：512 无缝错缝块料。灰米色石块 + 深灰砂浆 + 上左高光/下右暗边，
     块与行都按环面复制，三平面投射到墙身/门楼不露接缝。"""
@@ -1099,8 +1031,7 @@ def paint_wall_stone():
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    want = set(sys.argv[1:]) or {"ridge", "far", "tree", "bank", "grass",
-                                 "tuft", "outskirts", "wall"}
+    want = set(sys.argv[1:]) or {"ridge", "far", "tree", "bank", "grass", "wall"}
     if "ridge" in want:
         print("[wild_paint] ridge ...")
         paint_ridge().save(os.path.join(OUT, "wild_ridge.png"))
@@ -1116,12 +1047,6 @@ def main():
     if "grass" in want:
         print("[wild_paint] grass tile ...")
         paint_grass_tile().save(os.path.join(OUT, "grass_wild_alb.png"))
-    if "tuft" in want:
-        print("[wild_paint] grass tuft ...")
-        paint_grass_tuft().save(os.path.join(OUT, "grass_tuft.png"))
-    if "outskirts" in want:
-        print("[wild_paint] outskirts silhouette ...")
-        paint_outskirts().save(os.path.join(OUT, "outskirts_silhouette.png"))
     if "wall" in want:
         print("[wild_paint] wall stone ...")
         paint_wall_stone().save(os.path.join(OUT, "wall_stone.png"))

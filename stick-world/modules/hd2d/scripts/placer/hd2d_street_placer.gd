@@ -116,6 +116,12 @@ func _place_rows() -> void:
 ## 背景横向跨度账（_bg_span_x：草地条远端覆盖依据）在此统一记账——三路
 ## 供卡（布局 row1/row2、补缝、手摆自由铺）都经本函数，不再各分支自记。
 func _spawn_bg_card(card: String, x: float, lz: float, tint: Color) -> void:
+	# 墙前留白硬闸（debug 断言）：背景卡的**完整画面**不得压进墙体。
+	# 所有落卡路径（布局 row1/row2、补缝、手摆自由铺、加建补楼）都经本函数，
+	# 任何一条绕过夹紧都会在这里当场炸出来。
+	assert(BackdropLayout.card_clears_wall(w._wall_x(), w.WALL_T, x, w.cards._cw(card)),
+			"[hd2d] 背景卡穿墙: %s x=%.2f w=%.2f wall_x=%.2f" % [
+				card, x, w.cards._cw(card), w._wall_x()])
 	var mi: MeshInstance3D = w.cards._spawn_card(card, x, lz, true, w.PLAT_H)
 	if mi == null:
 		return

@@ -36,6 +36,10 @@ const LANDMARK_PEEK_MARGIN := 1.0
 const HAND_LANDMARK_SLOT_W := 30.0
 ## 同屏判定半径（格）：±40 = zoom 1 的一屏（80 格）；后景选卡避开该范围内前排同卡
 const VIEW_HALF_CELLS := 40.0
+## 墙前留白（格）：任何建筑卡的**完整画面区间**与墙体内侧面之间至少留这么多。
+## 卡中心夹在 ±_bg_hi 不够——8 格宽的卡中心放在 91 会伸到 95，正好压进墙里。
+## 创始人 2026-12-02：建筑不得与城墙穿模（此问题已存在月余）。
+const WALL_CLEARANCE := 2.2
 
 var p: RefCounted = null   # 摆街域回引
 var _rng := RandomNumberGenerator.new()
@@ -70,6 +74,35 @@ func recent(stage: String) -> Array:
 	return (_recent.get(stage, []) as Array).duplicate()
 
 
+## 建筑卡完整画面可用的横向半宽（格）：墙线 − 半墙厚 − 留白。
+## 前后排共用：卡中心 + 半宽不得超过它，否则卡缘压进墙体。
+func wall_limit() -> float:
+	return p.w._wall_x() - p.w.WALL_T * 0.5 - WALL_CLEARANCE
+
+
+## 纯判据（单测入口）：给定墙线/墙厚/留白，卡的完整画面区间是否避开墙体。
+## 两侧都要满足：卡的 |中心| + 半宽 ≤ 墙内侧面 − 留白。
+static func card_clears_wall(wall_x: float, wall_t: float, x: float, cw: float) -> bool:
+	var limit: float = wall_x - wall_t * 0.5 - WALL_CLEARANCE
+	return absf(x) + cw * 0.5 <= limit + 0.0001
+
+
+## 纯判据（单测入口）：卡的完整画面区间是否与两侧墙前留白带都不相交。
+## 允许卡**整体在城外**（如墙外孤屋）：只禁跨墙/压墙，不禁出城。
+static func card_misses_wall(wall_x: float, wall_t: float, x: float, cw: float) -> bool:
+	var clear: float = wall_t * 0.5 + WALL_CLEARANCE
+	var lo: float = wall_x - clear
+	var hi: float = wall_x + clear
+	var x0: float = x - cw * 0.5
+	var x1: float = x + cw * 0.5
+	# 东墙带 [lo, hi] 与西墙带 [-hi, -lo]
+	if x1 > lo + 0.0001 and x0 < hi - 0.0001:
+		return false
+	if x1 > -hi + 0.0001 and x0 < -lo - 0.0001:
+		return false
+	return true
+
+
 ## 背景三层总入口（布局驱动或手摆主街）。
 ## 布局：bg1=plan row1 整排；bg2=plan row2 整排（纵深错层）+ 补缝；bg3=补缝+补洞。
 ## 手摆：bg1/bg2 各在街心注入一个地标，bg1 其余自由铺、bg2/bg3 补缝+补洞。
@@ -98,8 +131,17 @@ func place() -> void:
 			_bg_lo = -half_w
 			_bg_hi = half_w
 	else:
-		_bg_lo = -93.0
-		_bg_hi = 93.0
+		var lim := wall_limit()
+		_bg_lo = -lim
+		_bg_hi = lim
+	# 墙前留白夹紧：plan 跨度再大也不许把卡缘送进墙体（卡宽是整卡宽度，
+	# 夹中心不够——创始人 2026-12-02 的建筑与城墙穿模就是这个口径漏洞）
+	var wall_lim := wall_limit()
+	_bg_lo = maxf(_bg_lo, -wall_lim)
+	_bg_hi = minf(_bg_hi, wall_lim)
+	if _bg_hi - _bg_lo < 1.0:
+		_bg_lo = -wall_lim
+		_bg_hi = wall_lim
 	var wall_occ: Array = []   # 前面各层墙体占用（累计）——后层补缝的目标账本
 	for li in w.BG_LAYERS:
 		var lz: float = Hd2dStageModel.back_row_z(li)
@@ -137,9 +179,13 @@ func _place_layout_row(entries: Array, stage: String, lz: float, tint: Color,
 			card = _pick_for_slot(stage, w.cards._cw(str(b["card"])), cx)
 		if card == "":
 			continue   # 槽里没有放得下的池内卡：留缝，由后层补缝接管，不硬塞重叠
+		var cw: float = w.cards._cw(card)
+		# 安全网：plan 槽位若贴墙，把卡整体往街心挪到完整画面避开墙体为止
+		var lim := wall_limit()
+		var max_cx: float = maxf(lim - cw * 0.5, 0.0)
+		cx = clampf(cx, -max_cx, max_cx)
 		p._spawn_bg_card(card, cx, lz, tint)
 		_note(stage, card)
-		var cw: float = w.cards._cw(card)
 		occ.append([cx - cw * 0.5, cx + cw * 0.5])
 		wall_occ.append(_wall_of(card, cx))
 
@@ -204,15 +250,18 @@ func _inject_hand_landmark(stage: String, lz: float, tint: Color,
 	if BackdropPool.landmark_slot_target(stage, 1) <= 0:
 		return
 	var center := (_bg_lo + _bg_hi) * 0.5
-	var peek_h := _occluder_height(center, HAND_LANDMARK_SLOT_W, wall_occ) + LANDMARK_PEEK_MARGIN
-	var lm := _pick_landmark(stage, HAND_LANDMARK_SLOT_W, center,
+	var slot_w: float = minf(HAND_LANDMARK_SLOT_W, 2.0 * wall_limit())
+	var peek_h := _occluder_height(center, slot_w, wall_occ) + LANDMARK_PEEK_MARGIN
+	var lm := _pick_landmark(stage, slot_w, center,
 			_landmark_used_cards, peek_h)
 	if lm == "":
-		lm = _pick_landmark(stage, HAND_LANDMARK_SLOT_W, center,
+		lm = _pick_landmark(stage, slot_w, center,
 				_landmark_used_cards, 0.0)
 	if lm == "":
 		return
 	var cw: float = p.w.cards._cw(lm)
+	if cw > slot_w + 0.0001:
+		return   # 地标比墙前可用跨度还宽：不摆，宁可空槽也不穿墙
 	p._spawn_bg_card(lm, center, lz, tint)
 	_note(stage, lm)
 	occ.append([center - cw * 0.5, center + cw * 0.5])
@@ -231,10 +280,17 @@ func _place_hand_bg1(stage: String, lz: float, tint: Color, occ: Array, wall_occ
 		if skip_to > gx:
 			gx = skip_to + _rng.randf_range(1.2, 2.6)
 			continue
-		var card: String = _pick_for_slot(stage, 999.0, gx)
+		var room: float = _bg_hi - gx
+		if room < 1.0:
+			break
+		# 按**剩余整段宽度**选卡：卡的完整画面必须放得进 [gx, _bg_hi]，
+		# 不许中心进界、卡缘出界（墙前留白的最后一道闸）。
+		var card: String = _pick_for_slot(stage, room, gx + room * 0.5)
 		if card == "":
 			break
 		var cw: float = p.w.cards._cw(card)
+		if cw > room + 0.0001:
+			break   # 池里无更窄卡（防御：选池契约被破坏时宁可留缝）
 		if _front_cards_near(gx + cw * 0.5).has(card):
 			gx += cw + _rng.randf_range(1.2, 2.6)
 			continue
@@ -297,10 +353,17 @@ func _fill_layer(occ: Array, wall_ledger: Array, lz: float, tint: Color, stage: 
 ## 前排加建时补背景楼：只补 bg1 主天际线一张普通卡，仍走专用池与 recent 窗口。
 ## 地标槽只在初次生成时规划；玩家增量建造改天际线属 BackdropSolver 增量契约（P3）。
 func spawn_for_front(fx: float) -> void:
-	var card: String = _pick_for_slot("back_row_1", 999.0, fx)
+	var lim := wall_limit()
+	var room: float = 2.0 * maxf(lim - absf(fx), 0.0)
+	if room < 1.0:
+		return
+	var card: String = _pick_for_slot("back_row_1", room, fx)
 	if card == "":
 		return
-	p._spawn_bg_card(card, roundf(fx), Hd2dStageModel.back_row_z(0),
+	var cw: float = p.w.cards._cw(card)
+	var max_cx: float = maxf(lim - cw * 0.5, 0.0)
+	var cx: float = clampf(roundf(fx), -max_cx, max_cx)
+	p._spawn_bg_card(card, cx, Hd2dStageModel.back_row_z(0),
 			Hd2dAtmosphere.BG_TINTS[0])
 	_note("back_row_1", card)
 

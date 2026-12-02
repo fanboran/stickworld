@@ -26,6 +26,7 @@ var _runner: TestRunner
 func _ready() -> void:
 	_runner = TestRunner.new()
 	_runner.add_test("野外: 层表自洽（Stage/贴图/z 递减/优先级）", _test_specs)
+	_runner.add_test("野外: 城市城外远景层（退到 bg3 后/压低/不建花坡）", _test_city_specs)
 	_runner.add_test("野外: 视差系数按深度递减", _test_parallax)
 	_runner.add_test("野外: quad 宽度覆盖地图+视差+最小缩放", _test_quad_cover)
 	_runner.add_test("野外: 贴图密度与平铺周期", _test_tile_scale)
@@ -59,6 +60,27 @@ func _test_specs() -> void:
 	for i in prio.size() - 1:
 		_runner.assert_gt(prio[i], prio[i + 1],
 				"render_priority 必须近层大于远层（%d→%d）" % [i, i + 1])
+
+
+func _test_city_specs() -> void:
+	var by_name: Dictionary = {}
+	for spec: Dictionary in Wild.LAYER_SPECS:
+		by_name[str(spec["name"])] = spec
+	# 花坡不进城市：z=-3.5 会出现在前排楼后的"院子"里，读成荒草
+	_runner.assert_true(not bool(by_name["Layer_transition"].get("city", true)),
+			"花坡层必须 city=false")
+	var prev := 0.0
+	for n: String in ["Layer_back_row_1", "Layer_back_row_2",
+			"WildRidgeNear", "WildRidgeFar"]:
+		var spec: Dictionary = by_name[n]
+		var cz := float(spec.get("city_z", 0.0))
+		_runner.assert_true(cz < -13.73, n + " city_z 必须退到 bg3(-13.73) 之后")
+		_runner.assert_true(cz < prev, n + " city_z 必须按层递减")
+		prev = cz
+		var sc := float(spec.get("city_scale", 1.0))
+		_runner.assert_true(sc > 0.0 and sc <= 1.0, n + " city_scale 越界")
+		var ca := float(spec.get("city_alpha", 1.0))
+		_runner.assert_true(ca > 0.0 and ca <= 1.0, n + " city_alpha 越界")
 
 
 func _test_parallax() -> void:

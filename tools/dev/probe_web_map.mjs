@@ -286,7 +286,14 @@ for (const act of actions) {
       type: "mouseReleased", x: act.x, y: act.y, button: "left", buttons: 0, clickCount: 1,
     });
   } else if (act.type === "scroll") {
-    await evaluate(`window.scrollTo(0, ${act.y})`);
+    // 页面若开了 scroll-behavior:smooth，截图会落在滚动动画中途；测试用瞬时滚动
+    await evaluate(`(() => {
+      const h = document.documentElement;
+      const prev = h.style.scrollBehavior;
+      h.style.scrollBehavior = 'auto';
+      window.scrollTo(0, ${act.y});
+      h.style.scrollBehavior = prev;
+    })()`);
   } else if (act.type === "key") {
     await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: act.key, code: act.key });
     await cdp("Input.dispatchKeyEvent", { type: "keyUp", key: act.key, code: act.key });
@@ -331,10 +338,20 @@ if (sampleFps) {
   })()`);
 }
 const inputLog = await evaluate(`window.__stickInput ?? null`);
+const scrollInfo = await evaluate(`(() => ({
+  y: Math.round(scrollY),
+  stick: Math.round((document.querySelector('#stick')?.getBoundingClientRect().top ?? 0) + scrollY),
+  mini: Math.round((document.querySelector('#mini')?.getBoundingClientRect().top ?? 0) + scrollY),
+  active: [...document.querySelectorAll('.gs-item')].map((a) => a.className),
+  styles: [...document.querySelectorAll('.gs-item')].map((a) => ({
+    color: getComputedStyle(a.querySelector('.gs-no')).color,
+    bg: getComputedStyle(a).backgroundColor,
+  })),
+}))()`);
 if (shots.length === 0) shots.push(await shot("ready.png"));
 
-writeFileSync(join(outDir, "probe.json"), JSON.stringify({ url, readyMs, wallMs, glRenderer, canvasBox, landing, state0Clicked, pckBefore, pckAfterClick, state, fps, shots, clickLog, inputLog, consoleErrors }, null, 2));
-console.log(JSON.stringify({ readyMs, wallMs, glRenderer, canvasBox, landing, state0Clicked, pckBefore, pckAfterClick, steps: state?.steps ?? null, drill: state?.drill ?? null, fps, shots, clickLog, inputLog, consoleErrors }, null, 2));
+writeFileSync(join(outDir, "probe.json"), JSON.stringify({ url, readyMs, wallMs, glRenderer, canvasBox, landing, state0Clicked, pckBefore, pckAfterClick, state, fps, shots, clickLog, inputLog, scrollInfo, consoleErrors }, null, 2));
+console.log(JSON.stringify({ readyMs, wallMs, glRenderer, canvasBox, landing, state0Clicked, pckBefore, pckAfterClick, steps: state?.steps ?? null, drill: state?.drill ?? null, fps, shots, clickLog, inputLog, scrollInfo, consoleErrors }, null, 2));
 
 ws.close();
 proc.kill("SIGKILL");

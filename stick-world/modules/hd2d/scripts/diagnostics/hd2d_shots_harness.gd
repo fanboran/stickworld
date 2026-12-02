@@ -127,9 +127,6 @@ func _apply_hide_groups() -> void:
 				_hide_named(w.layout_scene.wild_visual_root(),
 						["WildRidgeFar", "WildRidgeNear"])
 				continue
-			"wildhaze":
-				_hide_named(w.layout_scene.wild_visual_root(), ["WildHaze"])
-				continue
 			"wildfar":
 				_hide_named(w.layout_scene.wild_visual_root(),
 						["Layer_back_row_2"])
@@ -137,6 +134,10 @@ func _apply_hide_groups() -> void:
 			"wildtree":
 				_hide_named(w.layout_scene.wild_visual_root(),
 						["Layer_back_row_1"])
+				continue
+			"wildbank":
+				_hide_named(w.layout_scene.wild_visual_root(),
+						["Layer_transition"])
 				continue
 			"wildroad":
 				for n: Node in w._ground_root.get_children():

@@ -149,7 +149,8 @@ blender -b --factory-startup -P stick-world/tests/dev/proto_25d/blender_proto.py
 #   只重烘几张时（材质 / 配方改了，几个变体受影响）：壳体卡 BAKE_SHELLS=1 SHELL_ONLY=<卡名,…>；
 #   组合卡 BAKE_COMPOSED=1 RECIPE=<配方> VARIANTS=<变体号,…>（各配方变体不同就分几次跑）——只动点名的卡
 blender -b --factory-startup -P stick-world/tests/dev/proto_hd2d/bake_props.py      # 道具卡
-# 野外树线/林地按参考图重建，旧自然物建模/烘卡脚本已删除；新管线落地前不重烘自然物卡。
+# 野外树线/林地/花坡改为程序化绘制的整幅 matte，不再烘自然物卡；
+# 重绘走 python tools/dev/wild_paint.py，装配见 HD-2D纵深分层.md §七。
 # 算法村布局
 python tools/blender_buildings/export_city_layout.py --tier village --seed 611036 --name village_b
 # 烘完把 temp/{proto25d,proto_hd2d} 的 png+json 同步进 stick-world/modules/hd2d/assets/tex/（随包入库）；

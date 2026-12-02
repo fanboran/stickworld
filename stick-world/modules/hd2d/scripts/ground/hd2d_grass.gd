@@ -24,6 +24,8 @@ const TILE := 8.0
 const MACRO_CELLS := 4
 ## 宏图整张的世界周期（格）= 底图周期 × 拼格数——UV 缩放按整张宏图算，不是按单张底图
 const PERIOD := TILE * MACRO_CELLS
+## 野外草皮的宏图周期（格）：野外镜头更远、草花要能读出来，单图铺 16 格而不是 8
+const WILD_PERIOD := 64.0
 ## 翻转变体种数：4 个 90° 旋转 × 是否镜像
 const ORIENTATIONS := 8
 ## 拼图随机种子（固定：宏图逐次启动同构，截图可比对）
@@ -50,8 +52,8 @@ var _mat: StandardMaterial3D = null
 ## 城内段由石板台面/远景石板带压在草底层之上，本组件不铺。
 func build(battlefield: bool, far_z: float, far_x: float, far_y: float,
 		wx: float) -> void:
-	var tex_name := "grass_alb_128.png"
-	var tint: Color = w.GRASS_TINT
+	var tex_name := "grass_wild_alb_128.png" if battlefield else "grass_alb_128.png"
+	var tint: Color = Color(1.0, 0.96, 0.88) if battlefield else w.GRASS_TINT
 	var near_z: float = 210.0 if battlefield else w.BAND_ROAD.y
 	_add_plane(tex_name, 0.0, 600.0, far_z, near_z, 0.0, tint)
 	_add_wear(600.0, far_z, near_z)
@@ -79,7 +81,13 @@ func _add_plane(tex_name: String, cx: float, width: float, z0: float, z1: float,
 ## 用哪套 UV 都与反照率同一网格）
 func _build_material() -> StandardMaterial3D:
 	var gm := StandardMaterial3D.new()
-	var base: Texture2D = w._tex_abs_soft(w._temp + w.GROUND_DIR + "src/grass_alb.png")
+	var period: float = WILD_PERIOD if w.battlefield else PERIOD
+	var base: Texture2D = null
+	if w.battlefield:
+		# 野外草皮：秋调锈金草 + 小白花（与野 backdrop 同一套色板；城市仍用绿草）
+		base = load("res://modules/hd2d/assets/tex/proto_hd2d/wild/grass_wild_alb.png")
+	if base == null:
+		base = w._tex_abs_soft(w._temp + w.GROUND_DIR + "src/grass_alb.png")
 	if base == null:
 		base = w._tex_abs(w._temp + w.GROUND_DIR + "grass_alb_128.png")
 	var macro: Image = _quilt(base)
@@ -98,7 +106,7 @@ func _build_material() -> StandardMaterial3D:
 			gm.roughness = 1.0
 			gm.uv2_triplanar = true
 			gm.uv2_world_triplanar = true
-			gm.uv2_scale = Vector3.ONE / PERIOD
+			gm.uv2_scale = Vector3.ONE / period
 	elif base != null:
 		gm.albedo_texture = base
 	if gm.roughness_texture == null:
@@ -106,7 +114,7 @@ func _build_material() -> StandardMaterial3D:
 	gm.albedo_color = w.GRASS_TINT
 	gm.uv1_triplanar = true
 	gm.uv1_world_triplanar = true
-	gm.uv1_scale = Vector3.ONE / PERIOD
+	gm.uv1_scale = Vector3.ONE / period
 	gm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return gm
 
@@ -122,6 +130,10 @@ func _quilt(base: Texture2D) -> Image:
 		return null
 	if src.is_compressed():
 		src.decompress()
+	# 导入档开了 mipmap 时 get_data() 会带上 mip 链；下面按单层尺寸
+	# create_from_data 只认 base level，不先清掉会拼出黑图（野外草皮实测）。
+	if src.has_mipmaps():
+		src.clear_mipmaps()
 	var tw: int = src.get_width()
 	var th: int = src.get_height()
 	var out := Image.create(tw * MACRO_CELLS, th * MACRO_CELLS, false, src.get_format())

@@ -85,6 +85,7 @@ const UNIT_SCRIPTS: Array[String] = [
 	"res://tests/unit/test_hd2d_fx_anchor.gd",
 	"res://tests/unit/test_hd2d_depth_stages.gd",
 	"res://tests/unit/test_hd2d_backdrop_pool.gd",
+	"res://tests/unit/test_wild_backdrop.gd",
 	"res://tests/unit/test_map_mode_manager.gd",
 	"res://tests/unit/test_population_jitter.gd",
 	"res://tests/unit/test_river_parse.gd",

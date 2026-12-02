@@ -342,6 +342,8 @@ const scrollInfo = await evaluate(`(() => ({
   y: Math.round(scrollY),
   stick: Math.round((document.querySelector('#stick')?.getBoundingClientRect().top ?? 0) + scrollY),
   mini: Math.round((document.querySelector('#mini')?.getBoundingClientRect().top ?? 0) + scrollY),
+  pet: Math.round((document.querySelector('#pet')?.getBoundingClientRect().top ?? 0) + scrollY),
+  jam: Math.round((document.querySelector('#jam')?.getBoundingClientRect().top ?? 0) + scrollY),
   active: [...document.querySelectorAll('.gs-item')].map((a) => a.className),
   styles: [...document.querySelectorAll('.gs-item')].map((a) => ({
     color: getComputedStyle(a.querySelector('.gs-no')).color,

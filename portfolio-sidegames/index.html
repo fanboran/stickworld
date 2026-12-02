@@ -78,6 +78,48 @@
     align-items: end;
     margin-bottom: 28px;
   }
+  /* 主游戏头图：主视觉铺满整条横幅，左侧压暗承载标题，右侧留出画面 */
+  .game--main .game-head {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    grid-template-columns: 1fr;
+    gap: 26px;
+    align-content: end;
+    min-height: 380px;
+    margin-bottom: 18px;
+    padding: 34px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+  }
+  /* 文案与指标都压在左侧，右侧整片留给主视觉，也避开右侧悬浮切换器 */
+  .game--main .game-head .metrics { width: min(620px, 100%); }
+  .game--main .game-head::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background:
+      linear-gradient(90deg, rgba(9, 10, 12, .96) 0%, rgba(9, 10, 12, .84) 38%, rgba(9, 10, 12, .3) 72%, rgba(9, 10, 12, .16) 100%),
+      linear-gradient(0deg, rgba(9, 10, 12, .82) 0%, rgba(9, 10, 12, 0) 52%);
+  }
+  .game--main .main-hero {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 54%;
+  }
+  .game--main .game-head > :not(.main-hero) { position: relative; z-index: 2; }
+  .game--main .game-head .lede { color: #cdd0d4; }
+  .game--main .game-head .metrics { background: rgba(255, 255, 255, .16); }
+  .game--main .game-head .metrics div {
+    background: rgba(14, 16, 19, .78);
+    backdrop-filter: blur(10px);
+  }
   .eyebrow {
     margin: 0 0 10px;
     color: var(--accent);
@@ -157,6 +199,27 @@
     letter-spacing: .18em;
     color: var(--muted);
   }
+
+  /* 商品页素材：不同长宽比的胶囊按底边对齐，保留各自比例，不裁成统一 16:9 */
+  .store-row {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-top: 12px;
+  }
+  .store-row figure { margin: 0; cursor: zoom-in; }
+  .store-row img {
+    display: block;
+    height: 160px;
+    width: auto;
+    max-width: 100%;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    transition: transform .25s ease, border-color .25s ease;
+  }
+  .store-row figure:hover img { transform: translateY(-2px); border-color: var(--accent); }
+  .store-row figcaption { margin-top: 6px; }
 
   .tags {
     display: flex;
@@ -492,11 +555,15 @@
       box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
     }
     .game-switcher.open .gs-list { display: flex; }
-  }
-
     .wrap { width: min(100% - 32px, 1380px); }
     .game-head { grid-template-columns: 1fr; gap: 24px; }
+    .game--main .game-head { min-height: 0; padding: 28px 22px; }
+    .game--main .main-hero { object-position: 62% center; }
+    .game--main .game-head::before {
+      background: linear-gradient(180deg, rgba(9, 10, 12, .9) 0%, rgba(9, 10, 12, .7) 100%);
+    }
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .store-row img { height: 150px; }
     .phones { flex-wrap: wrap; }
     .phone { width: min(240px, 78vw); }
   }
@@ -529,6 +596,7 @@
 
   <section class="game game--main" id="main">
     <div class="game-head">
+      <img class="main-hero" src="assets/store-hero.webp" alt="军团夺宝 主视觉：浮空岛与珊瑚海">
       <div>
         <p class="eyebrow">MAIN GAME / TURN-BASED PROJECTILE / UNITY WEBGL</p>
         <h2>军团夺宝</h2>
@@ -562,11 +630,31 @@
       </figure>
     </div>
 
+    <h3 class="subhead">商品页素材 · 准备中</h3>
+    <div class="store-row">
+      <figure>
+        <img src="assets/store-library.webp" alt="库封面 · 跳棋乱斗">
+        <figcaption>Library capsule · 600 × 900</figcaption>
+      </figure>
+      <figure>
+        <img src="assets/store-main.webp" alt="主胶囊 · 跳棋乱斗">
+        <figcaption>Main capsule · 1232 × 706</figcaption>
+      </figure>
+      <figure>
+        <img src="assets/store-header.webp" alt="页头胶囊 · 跳棋乱斗">
+        <figcaption>Header capsule · 920 × 430</figcaption>
+      </figure>
+      <figure>
+        <img src="assets/store-small.webp" alt="小胶囊 · 跳棋乱斗">
+        <figcaption>Small capsule · 462 × 174</figcaption>
+      </figure>
+    </div>
+
     <ul class="tags">
       <li>Unity</li><li>WebGL</li><li>Turn-based</li><li>Physics</li><li>3D</li>
     </ul>
 
-    <p class="note">主游戏 · 完整 WebGL 试玩；游戏资源在窗口内点击后才开始下载。</p>
+    <p class="note">主游戏 · 完整 WebGL 试玩；游戏资源在窗口内点击后才开始下载。商品页名称是「跳棋乱斗」，当前试玩版是「军团夺宝」0.6.0。</p>
   </section>
 
   <section class="game game--stick" id="stick">
@@ -1085,7 +1173,7 @@
 <script>
   const lightbox = document.getElementById('lightbox');
   const lightboxImg = document.getElementById('lightboxImg');
-  document.querySelectorAll('.shot img').forEach((img) => {
+  document.querySelectorAll('.shot img, .store-row img').forEach((img) => {
     img.addEventListener('click', () => {
       lightboxImg.src = img.src;
       lightboxImg.alt = img.alt;

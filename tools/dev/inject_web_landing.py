@@ -67,9 +67,9 @@ LANDING = """
 	<img class="poster" src="poster.jpg" alt="">
 	<div class="veil"></div>
 	<div class="panel">
-		<div class="eyebrow">STICK WORLD · 战略图</div>
-		<h1>火柴人帝国模拟</h1>
-		<p class="meta">WebGL · 约 <span id="size-mb">__GAME_SIZE_MB__</span> MB</p>
+		<div class="eyebrow">STICK WORLD</div>
+		<h1>游戏内世界地图</h1>
+		<p class="meta">丐版切片 · L3 全大陆 + 核心地区下钻 · WebGL · 约 <span id="size-mb">__GAME_SIZE_MB__</span> MB</p>
 		<button id="start" class="go" type="button">下载并开始</button>
 		<div class="bar"><i id="bar-fill"></i></div>
 		<p class="err" id="err"></p>

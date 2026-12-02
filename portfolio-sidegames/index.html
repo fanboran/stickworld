@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Side Games · Stick World / Stick Mini-game / Transparent Pet / 临界行者</title>
+<title>Game Portfolio · 军团夺宝 / Stick World / Stick Mini-game / Transparent Pet / 临界行者</title>
 <style>
   :root {
     --bg: #0c0d10;
@@ -15,6 +15,7 @@
     --mini: #7ec46a;
     --pet: #6ea8fe;
     --jam: #d98cff;
+    --main: #e8c15a;
   }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
@@ -59,7 +60,7 @@
     border-radius: 10px;
     border: 1px solid var(--line);
     background: var(--panel);
-    color: var(--stick);
+    color: var(--main);
     font-weight: 900;
     letter-spacing: -.04em;
     font-size: 13px;
@@ -216,6 +217,7 @@
   .game--mini { --accent: var(--mini); }
   .game--pet { --accent: var(--pet); }
   .game--jam { --accent: var(--jam); }
+  .game--main { --accent: var(--main); }
 
   .phones {
     display: flex;
@@ -319,6 +321,7 @@
   .gs-item[data-game="mini"].is-active .gs-no { color: var(--mini); }
   .gs-item[data-game="pet"].is-active .gs-no { color: var(--pet); }
   .gs-item[data-game="jam"].is-active .gs-no { color: var(--jam); }
+  .gs-item[data-game="main"].is-active .gs-no { color: var(--main); }
 
   @media (max-width: 900px) {
     .game-switcher {
@@ -382,10 +385,10 @@
 <header class="top">
   <div class="wrap" style="display:flex;align-items:center;justify-content:space-between;gap:20px;">
     <div class="brand">
-      <span class="mark">SG</span>
+      <span class="mark">GP</span>
       <div>
-        <h1>SIDE GAMES</h1>
-        <p>副游戏与边角料 · 四种平台约束</p>
+        <h1>GAME PORTFOLIO</h1>
+        <p>主游戏 · 副游戏与边角料</p>
       </div>
     </div>
     <div class="meta">CLIENT PROGRAMMING · 2026</div>
@@ -393,6 +396,48 @@
 </header>
 
 <main class="wrap">
+
+  <section class="game game--main" id="main">
+    <div class="game-head">
+      <div>
+        <p class="eyebrow">MAIN GAME / TURN-BASED PROJECTILE / UNITY WEBGL</p>
+        <h2>军团夺宝</h2>
+        <p class="lede">主游戏 · 回合制投掷对战：在浮空岛与机械甲板上算角度、借地形，一发定胜负。</p>
+        <p class="role">TEAM · CLIENT / ENGINE · WEBGL PLAYABLE</p>
+      </div>
+      <div class="metrics">
+        <div><b>37.9MB</b><span>webgl build</span></div>
+        <div><b>0.6.0</b><span>version</span></div>
+        <div><b>WebGL</b><span>playable demo</span></div>
+      </div>
+    </div>
+
+    <figure class="live-map">
+      <iframe src="main/index.html" title="军团夺宝 WebGL 试玩" allow="fullscreen"></iframe>
+      <figcaption>主游戏 · 点「下载并开始」后加载 37.9 MB · <a href="main/index.html" target="_blank" rel="noopener">全屏打开</a></figcaption>
+    </figure>
+
+    <div class="grid">
+      <figure class="shot">
+        <img src="assets/main-cloudsea.gif" alt="云端漫步 · 浮空岛投掷对战">
+        <figcaption>云端漫步 · 浮空岛投掷对战</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/main-gem-map-1.webp" alt="巨宝石金币岛 · 实时小地图与落点瞄准">
+        <figcaption>巨宝石金币岛 · 实时小地图与落点瞄准</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/main-mech-demo.webp" alt="机械标准件示范 · Y2K 生产甲板">
+        <figcaption>机械标准件示范 · Y2K 生产甲板</figcaption>
+      </figure>
+    </div>
+
+    <ul class="tags">
+      <li>Unity</li><li>WebGL</li><li>Turn-based</li><li>Physics</li><li>3D</li>
+    </ul>
+
+    <p class="note">主游戏 · 完整 WebGL 试玩；游戏资源在窗口内点击后才开始下载。</p>
+  </section>
 
   <section class="game game--stick" id="stick">
     <div class="game-head">
@@ -626,7 +671,7 @@
 </main>
 
 <footer>
-  <div class="wrap">SIDE GAMES · STICK WORLD / STICK MINI-GAME / TRANSPARENT PET / 临界行者 · 2026</div>
+  <div class="wrap">GAME PORTFOLIO · 军团夺宝 / STICK WORLD / STICK MINI-GAME / TRANSPARENT PET / 临界行者 · 2026</div>
 </footer>
 
 <div class="lightbox" id="lightbox">
@@ -656,7 +701,10 @@
 <nav class="game-switcher" id="gameSwitcher" aria-label="快速切换游戏">
   <button class="gs-toggle" id="gsToggle" type="button" aria-label="切换游戏" aria-expanded="false">SG</button>
   <div class="gs-list">
-    <a class="gs-item is-active" href="#stick" data-game="stick">
+    <a class="gs-item is-active" href="#main" data-game="main">
+      <span class="gs-no">M</span><span class="gs-name">军团夺宝</span>
+    </a>
+    <a class="gs-item" href="#stick" data-game="stick">
       <span class="gs-no">01</span><span class="gs-name">Stick World</span>
     </a>
     <a class="gs-item" href="#mini" data-game="mini">

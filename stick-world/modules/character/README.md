@@ -92,6 +92,20 @@ bash tools/dev/shot.sh res://tests/dev/character_v2_ingame.tscn -- \
   --out=<绝对路径>/temp/anim_review/v2_ingame
 ```
 
+## 画风契约（不可随意改）
+
+V2 必须画成和旧 `stick_rig` 同一个火柴人，不是细线骨架图。常量同源：
+
+- 肢体 23px 圆头胶囊、外描边 2px/侧（`stickman_skeleton.SKELETON_DATA.thickness` / `OUTLINE_WIDTH`）→ `character_batch_render.FILL_W/STROKE_W`；
+- 头半径 19px（`SKELETON_DATA[10].length/2`）→ `HEAD_R`；
+- 身体 / 武器 / 护手色取 `DEFAULT_BODY / DEFAULT_WEAPON / DEFAULT_GUARD`；
+- 小腿末端即圆头，**不画独立脚掌横线**；toe 通道只做脚掌贴平自检；
+- 膝弯方向必须是绝对世界方向（朝行进侧），不能用相对髋→踝的 bend——脚一前一后会把两腿绞成菱形；
+- 支撑腿近直、摆动腿按离地高度收膝，否则步态只是两根棍子开合；
+- 街景 rig px → 屏幕 px 统一乘 `character_v2_layer.RIG_TO_SCREEN`（`char_rig_3d.RIG_SCALE` 同源），线宽同比缩放，不能把 rig px 直接当屏幕 px。
+
+对照基线：`temp/anim_review/after/clips`（旧）与 `temp/anim_review/v2/gif_out`（新）。
+
 ## 验收口径
 
 `tests/unit/test_character_v2_runtime.gd`（11 用例 / 1315 断言）锁定：姿态表全部来自

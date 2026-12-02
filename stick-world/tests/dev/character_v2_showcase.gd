@@ -73,7 +73,8 @@ func _build_stage() -> void:
 	add_child(_viewport)
 	var bg := ColorRect.new()
 	# 中灰底：火柴人是「深色填充 + 白描边」，纯黑底会把填充吃掉只剩线框
-	bg.color = Color(0.30, 0.33, 0.38)
+	# 与旧审查台 char_anim_review.gd 同一底色，before/after 才能直接对比画风。
+	bg.color = Color(0.075, 0.085, 0.105)
 	bg.size = Vector2(CELL)
 	bg.z_index = -10
 	_viewport.add_child(bg)

@@ -42,6 +42,12 @@ var _id_to_unit: Dictionary = {}
 var _last_anim: Dictionary = {}
 var _base_px: float = 516.0
 
+## rig px → 屏幕 px。旧 billboard 经 char_rig_3d.RIG_SCALE(0.35625) 把
+## ~274 rig px 压成街景里的人形；V2 若把 rig px 直接当屏幕 px 画，角色会
+## 比旧版大约 3 倍、挤成一团。与 hd2d/char_rig_3d.gd 的 RIG_SCALE 同源，
+## 改那边需同步此处（tests/unit/test_hd2d_projection.gd 另有口径断言）。
+const RIG_TO_SCREEN := 0.35625
+
 
 func _ready() -> void:
 	name = "CharacterV2Layer"
@@ -106,8 +112,9 @@ func _sync_entities(cam: Camera3D) -> void:
 				Hd2dPlacement.to_3d(pos, lift, _base_px))
 		_soa.world_x[u] = screen.x
 		_soa.ground_y[u] = screen.y
-		_soa.unit_scale[u] = float(map_node.call("depth_scale_at", pos.y)) \
-				if map_node.has_method("depth_scale_at") else 1.0
+		# 统一 rig→屏幕换算；近大远小已由 3D 投影承担，不再叠 2D 画布的
+		# depth_scale_at(0.92~1.10)，否则缩放口径混用、线宽与身高不同步。
+		_soa.unit_scale[u] = RIG_TO_SCREEN
 		_soa.facing[u] = -1.0 if (e.has_method("get_facing") \
 				and float(e.call("get_facing")) < 0.0) else 1.0
 		var vel: Vector2 = (body as CharacterBody2D).velocity \

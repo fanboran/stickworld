@@ -51,8 +51,8 @@ const SHOULDER := Vector2(0.0, -90.6)
 const LEG_UPPER := Vector2(0.0, 66.0)
 const LEG_LOWER := Vector2(0.0, 69.0)
 const FOOT_LEN := 11.0
-const HEAD_RADIUS := 23.0
-const STRIDE := 92.0
+const HEAD_RADIUS := 19.0   ## 旧骨架 id=10 TYPE_CIRCLE length/2
+const STRIDE := 88.0        ## 半幅 44；过大在双支撑帧像劈叉
 
 var _fails: Array[String] = []
 
@@ -201,8 +201,8 @@ func _targets_for(n: String, u: float, t: float, length: float,
 func _base_targets() -> Dictionary:
 	return {
 		"hip": Vector2(0.0, 0.0), "hip_rot": 0.0,
-		"outfoot": Vector2(20.0, GROUND_Y),
-		"innerfoot": Vector2(-20.0, GROUND_Y),
+		"outfoot": Vector2(14.0, GROUND_Y),
+		"innerfoot": Vector2(-14.0, GROUND_Y),
 		"outhand": Vector2(-10.0, 6.0),
 		"innerhand": Vector2(18.0, 4.0),
 		"flat_outer": true, "flat_inner": true,
@@ -448,15 +448,27 @@ func _solve(t: Dictionary) -> Array:
 	for side in ["outer", "inner"]:
 		var ankle: Vector2 = t["outfoot"] if side == "outer" else t["innerfoot"]
 		var wrist: Vector2 = t["outhand"] if side == "outer" else t["innerhand"]
-		# 腿：两骨 IK 做足底锁定；弯曲方向统一（按 side 取反会交叉成 X）。
-		var leg := IK.solve(hip, ankle, LEG_UPPER, LEG_LOWER,
-				1.0, false, 0.08)
-		# 臂：火柴人画风只需肩→肘→腕的微弯两段线。跑两骨 IK 会因目标
-		# 距离短而把肘折成三角，反而像脱臼；这里用解析式固定微弯。
+		# 腿：两骨 IK 定膝。第三方 IK 的 bend 是「相对髋→踝方向」的
+		# 旋转偏移，脚一前一后时膝会跟着翻转，两腿绞成菱形。2D 侧视里
+		# 膝必须永远朝行进方向弯，故把弯曲方向改成绝对世界向量；余弦定理
+		# 与距离钳制仍走 IK.cos_from_sides / 成熟口径，不是另造公式。
+		# 抬脚收膝：支撑腿近直（画风），摆动腿按离地高度放大膝弯，
+		# 否则整段步态只是两根棍子开合，看不出「迈步」。
+		var lift: float = clampf((GROUND_Y - ankle.y) / 30.0, 0.0, 1.0)
+		var bend_scale: float = lerpf(0.25, 0.78, lift)
+		var knee: Vector2 = _knee_absolute(hip, ankle,
+				LEG_UPPER.length(), LEG_LOWER.length(), bend_scale)
+		# 臂：肘同样用绝对弯曲方向微弯，避免相对 perp 随挥手翻转成三角。
 		var sw: Vector2 = wrist - shoulder
-		var perp: Vector2 = Vector2(-sw.y, sw.x).normalized() * 8.0
+		var arm_dir: Vector2 = sw.normalized() if sw.length_squared() > 0.001 \
+				else Vector2.DOWN
+		var arm_bend: Vector2 = Vector2(-1.0, 0.0)
+		var perp: Vector2 = arm_bend - arm_dir * arm_bend.dot(arm_dir)
+		if perp.length_squared() < 0.0001:
+			perp = Vector2(0.0, -1.0)
+		perp = perp.normalized() * 8.0
 		j["thigh_" + side] = hip
-		j["shin_" + side] = hip + LEG_UPPER.rotated(float(leg["rot1"]))
+		j["shin_" + side] = knee
 		j["foot_" + side] = ankle
 		# 贴地是运动学状态（踝高），不是动画标记：只要脚踝仍在踏面上，
 		# 脚掌面就必须水平，避免离地首帧出现「脚掌突然折断」的倾斜。
@@ -475,6 +487,30 @@ func _solve(t: Dictionary) -> Array:
 		out.append(snappedf(p.x, 0.1))
 		out.append(snappedf(p.y, 0.1))
 	return out
+
+
+## 绝对弯曲方向的两骨 IK：余弦定理沿用 CharacterTwoBoneIK.cos_from_sides，
+## 但「哪一侧弯」由固定的行进方向决定，而非相对髋→踝向量。
+## 这样左右脚交替前后时膝不会翻转，两腿不会绞成菱形。
+static func _knee_absolute(hip: Vector2, ankle: Vector2,
+		len_a: float, len_b: float, bend_scale: float) -> Vector2:
+	var raw: Vector2 = ankle - hip
+	var dist: float = raw.length()
+	if dist < 0.001:
+		return hip + Vector2(0.0, len_a)
+	var dir: Vector2 = raw / dist
+	var d: float = clampf(dist, absf(len_a - len_b) + 0.001,
+			len_a + len_b - 0.001)
+	var along: float = len_a * clampf(
+			IK.cos_from_sides(len_a, d, len_b), -1.0, 1.0)
+	var h: float = sqrt(maxf(len_a * len_a - along * along, 0.0))
+	var bend: Vector2 = Vector2(1.0, 0.0)
+	var perp: Vector2 = bend - dir * bend.dot(dir)
+	if perp.length_squared() < 0.0001:
+		perp = Vector2(0.0, -1.0)
+	# 火柴人侧视：支撑腿近直、摆动腿收膝。bend_scale 由脚离地高度驱动，
+	# h 全量会把两腿撑成菱形框；0 则退化成两根棍子开合。
+	return hip + dir * along + perp.normalized() * (h * bend_scale)
 
 
 static func _ease(u: float) -> float:

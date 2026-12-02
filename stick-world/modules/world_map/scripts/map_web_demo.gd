@@ -33,6 +33,8 @@ var _step: String = "启动"
 var _marks: Array[String] = []
 ## 调试构建或 ?debug=1 时加载页显示逐步耗时（排查 Web 慢加载用）
 var _verbose_steps := false
+## ?huddebug=1：输入观测开启（记录真实鼠标事件坐标，见 _input）
+var _hud_debug_on := false
 
 
 func _ready() -> void:
@@ -43,9 +45,26 @@ func _ready() -> void:
 	_status.theme = theme
 	_hint.theme = theme
 	_verbose_steps = OS.is_debug_build() or _web_param("debug") == "1"
+	_hud_debug_on = OS.has_feature("web") and _web_param("huddebug") == "1"
 	_t0 = Time.get_ticks_msec()
 	_watchdog()
 	await _run()
+
+
+## 输入观测（仅 ?huddebug=1）：把 Godot 真实收到的鼠标事件坐标写进 window.__stickInput，
+## 与引擎算出的按钮窗口矩形对照，定位 DOM→视口的坐标换算问题。
+func _input(event: InputEvent) -> void:
+	if not _hud_debug_on or not (event is InputEventMouseButton):
+		return
+	var mb := event as InputEventMouseButton
+	var hover := get_viewport().gui_get_hovered_control()
+	JavaScriptBridge.eval("window.__stickInput=%s;" % JSON.stringify({
+		"pos": [mb.position.x, mb.position.y],
+		"global": [mb.global_position.x, mb.global_position.y],
+		"button": mb.button_index,
+		"pressed": mb.pressed,
+		"hover": str(hover.get_path()) if hover != null else "",
+	}), true)
 
 
 ## 检查点：页面侧 __stickMapSteps 记录阶段与耗时；调试模式才写进加载页。
@@ -119,9 +138,9 @@ func _run() -> void:
 	v3.set_l2_view(v2)
 	v2.set_l1_view(v1)
 	v3.set_supported_regions(PackedStringArray(SUPPORTED_REGIONS))
-	# 默认地形视图（与作品集封面一致，也最轻）；?political=1 直接进政治视图。
+	# 默认政治视图（政权色是作品集主画面）；?terrain=1 切地形视图。
 	# 城市层在切片里没有栅格底图，恒关。
-	var political := _web_param("political") == "1"
+	var political := _web_param("terrain") != "1"
 	MapModeManager.set_layer_on(MapModeManager.Layer.POLITICAL, political)
 	MapModeManager.set_layer_on(MapModeManager.Layer.CITY, false)
 
@@ -131,8 +150,10 @@ func _run() -> void:
 	# 等两帧让首帧绘制与 L1 同步贴图加载落位
 	await get_tree().process_frame
 	await get_tree().process_frame
-	_mark("就绪")
 	_loading.visible = false
+	# HUD 诊断必须在加载遮罩隐藏之后：遮罩是全屏 Control，盖住时 GUI 拾取命不中底部按钮
+	await _debug_hud(v3)
+	_mark("就绪")
 	# Web 首屏真实就绪时刻（页面侧可直接读 performance.now，用于作品集口径）
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.__stickMapReadyMs = Math.round(performance.now());", true)
@@ -190,6 +211,70 @@ func _web_param(name: String) -> String:
 			"new URLSearchParams(location.search).get(%s) ?? ''" % JSON.stringify(name), true))
 
 
+## HUD 工装：在引擎内向政治按钮中心注入一次鼠标点击，验 GUI 拾取/按钮链路。
+## 触发：原生 MAP_WEB_HUD_DEBUG=1；Web ?huddebug=1。结果写 window.__stickHud，
+## 原生打印 HUD_DEBUG 后退出。
+func _debug_hud(v3: Node) -> void:
+	var native := OS.get_environment("MAP_WEB_HUD_DEBUG") == "1"
+	var web := OS.has_feature("web") and _web_param("huddebug") == "1"
+	if not native and not web:
+		return
+	_mark("HUD调试 入口")
+	var zi: Control = v3.get_parent().get_node_or_null("ZoomIndicator")
+	if zi == null:
+		_mark("HUD调试 zi=null")
+		return
+	var b: Button = zi._layer_btns.get(MapModeManager.Layer.POLITICAL)
+	if b == null:
+		_mark("HUD调试 btn=null")
+		return
+	var vp := get_viewport()
+	var rect := b.get_global_rect()
+	var c := rect.get_center()
+	var before := MapModeManager.is_layer_on(MapModeManager.Layer.POLITICAL)
+	var motion := InputEventMouseMotion.new()
+	motion.position = c
+	motion.global_position = c
+	# in_local_coords=true：按视口逻辑坐标注入；默认 false 会再经窗口→视口的拉伸变换，
+	# Web 的 0.74 倍缩放会把点移到按钮外（原生 1:1 掩盖此问题）
+	vp.push_input(motion, true)
+	await get_tree().process_frame
+	var hover_move := vp.gui_get_hovered_control()
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = c
+	press.global_position = c
+	vp.push_input(press, true)
+	await get_tree().process_frame
+	var release := press.duplicate()
+	release.pressed = false
+	vp.push_input(release, true)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var xf := vp.get_screen_transform()
+	var win := DisplayServer.window_get_size()
+	var payload := JSON.stringify({
+		"before": before,
+		"after": MapModeManager.is_layer_on(MapModeManager.Layer.POLITICAL),
+		"zi": [zi.position.x, zi.position.y, zi.size.x, zi.size.y, zi.mouse_filter],
+		"rect": [rect.position.x, rect.position.y, rect.size.x, rect.size.y],
+		"viewport": [vp.get_visible_rect().size.x, vp.get_visible_rect().size.y],
+		"win": [win.x, win.y],
+		"screen": [xf.get_scale().x, xf.get_scale().y, xf.origin.x, xf.origin.y],
+		"hoverMove": str(hover_move.get_path()) if hover_move != null else "",
+		"hoverEnd": str(vp.gui_get_hovered_control().get_path()) if vp.gui_get_hovered_control() != null else "",
+	})
+	_mark("HUD调试 完成")
+	if web:
+		# console.error 与全局双通道：探针能区分"eval 没跑"与"状态没变"
+		JavaScriptBridge.eval("window.__stickHud=%s;console.error('HUD_DEBUG',%s);"
+				% [payload, JSON.stringify(payload)], true)
+	else:
+		print("HUD_DEBUG ", payload)
+		get_tree().quit()
+
+
 ## 操作提示只留"必须说明的操作后果"，播完自动收起，不长期占画面。
 func _show_hint() -> void:
 	_hint_layer.visible = true
@@ -227,10 +312,19 @@ func _load_texture(path: String) -> Texture2D:
 
 ## 带窗出图工装：设 MAP_WEB_SHOT=<绝对 png 路径> 时等两秒抓一张后退出
 ## （经 tools/dev/shot.sh 跑在不可见桌面上；Web 构建本身不设此环境变量）。
+## MAP_WEB_SHOT_CLEAN=1 时先藏掉操作类 UI，只留地图本体（作品集启动页海报用）。
 func _maybe_capture() -> void:
 	var path := OS.get_environment("MAP_WEB_SHOT")
 	if path.is_empty():
 		return
+	if OS.get_environment("MAP_WEB_SHOT_CLEAN") == "1":
+		_hint_layer.visible = false
+		var l3: Node = get_node_or_null("StrategicMapL3")
+		if l3 != null:
+			for child in l3.get_children():
+				if child is CanvasItem and String(child.name) in [
+						"ZoomIndicator", "GranularityIndicator", "MapTitleBar"]:
+					(child as CanvasItem).visible = false
 	await get_tree().create_timer(2.0).timeout
 	await RenderingServer.frame_post_draw
 	var img := get_viewport().get_texture().get_image()

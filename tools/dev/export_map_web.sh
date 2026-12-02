@@ -104,15 +104,18 @@ echo "--- export web"
 
 echo "--- web build"
 ls -lh "$OUT"
-python - "$OUT/index.pck" <<'PY'
+python - "$OUT/index.pck" "$OUT/index.wasm" "$ROOT/tools/dev/inject_web_landing.py" "$OUT/index.html" <<'PY'
 import gzip
 import os
+import subprocess
 import sys
-p = sys.argv[1]
-raw = open(p, "rb").read()
-print("pck raw %d -> gzip %d" % (len(raw), len(gzip.compress(raw, 9))))
-wasm = os.path.join(os.path.dirname(p), "index.wasm")
-if os.path.exists(wasm):
-    raw = open(wasm, "rb").read()
-    print("wasm raw %d -> gzip %d" % (len(raw), len(gzip.compress(raw, 9))))
+
+total = 0
+for p in sys.argv[1:3]:
+    raw = open(p, "rb").read()
+    gz = len(gzip.compress(raw, 9))
+    total += gz
+    print("%s raw %d -> gzip %d" % (os.path.basename(p), len(raw), gz))
+# 启动页大小按实际 gzip 传输量写死，避免和包体漂移
+subprocess.check_call([sys.executable, sys.argv[3], sys.argv[4], "--total-bytes", str(total)])
 PY

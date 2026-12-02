@@ -25,6 +25,8 @@ let timeoutMs = 120000;
 let sampleFps = false;
 let skipReady = false;
 let useGpu = false;
+let autoStart = false;
+let state0Clicked = null;
 const actions = [];
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -34,6 +36,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--fps") sampleFps = true;
   else if (a === "--skip-ready") skipReady = true;
   else if (a === "--gpu") useGpu = true;
+  else if (a === "--start") autoStart = true;
   else if (a === "--click") {
     const [x, y] = args[++i].split(",").map(Number);
     actions.push({ type: "click", x, y });
@@ -41,6 +44,8 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--drag") {
     const [x1, y1, x2, y2] = args[++i].split(",").map(Number);
     actions.push({ type: "drag", x1, y1, x2, y2 });
+  } else if (a === "--scroll") {
+    actions.push({ type: "scroll", y: Number(args[++i]) });
   } else if (a === "--shot") actions.push({ type: "shot", name: args[++i] });
   else if (!a.startsWith("--")) url = a;
 }
@@ -145,6 +150,35 @@ await cdp("Runtime.enable");
 await cdp("Log.enable");
 
 const t0 = Date.now();
+// 启动页门控验收：点击前不应有任何 pck/wasm 请求；--start 点大按钮后再等就绪
+let landing = null;
+// 新标签还没导航完时 document 是 about:blank，轮询等启动页落 DOM
+for (let i = 0; i < 100 && landing == null; i++) {
+  try {
+    landing = await evaluate(`(() => {
+      const l = document.getElementById('landing');
+      if (!l) return null;
+      return { size: document.getElementById('size-mb')?.textContent ?? '',
+               button: document.getElementById('start')?.textContent ?? '' };
+    })()`);
+  } catch {}
+  if (landing == null) await sleep(100);
+}
+const pckBefore = await evaluate(`performance.getEntriesByType('resource')
+  .filter((e) => /index\.(pck|wasm)/.test(e.name)).map((e) => e.name)`);
+let pckAfterClick = null;
+if (autoStart && landing) {
+  const clicked = await evaluate(`(() => {
+    const b = document.getElementById('start');
+    if (!b) return false;
+    b.click();
+    return true;
+  })()`);
+  await sleep(400);
+  pckAfterClick = await evaluate(`performance.getEntriesByType('resource')
+    .filter((e) => /index\.(pck|wasm)/.test(e.name)).map((e) => e.name)`);
+  state0Clicked = clicked;
+}
 let readyMs = null;
 let state = null;
 while (!skipReady && Date.now() - t0 < timeoutMs) {
@@ -154,6 +188,8 @@ while (!skipReady && Date.now() - t0 < timeoutMs) {
       steps: window.__stickMapSteps ?? null,
       alive: window.__stickMapAlive ?? null,
       drill: window.__stickMapDrill ?? null,
+      hud: window.__stickHud ?? null,
+      href: location.href,
       now: Math.round(performance.now())
     }))()`);
     if (state && state.ready != null) {
@@ -172,6 +208,16 @@ const glRenderer = await evaluate(`(() => {
   const gl = c.getContext('webgl2') || c.getContext('webgl');
   return gl ? gl.getParameter(gl.RENDERER) : 'none';
 })()`);
+// 画布在页面里的实际矩形：点击坐标要从 Godot 逻辑分辨率换算到 CSS 像素
+const canvasBox = await evaluate(`(() => {
+  const c = document.querySelector('canvas');
+  if (!c) return null;
+  const r = c.getBoundingClientRect();
+  return {x: r.x, y: r.y, w: r.width, h: r.height,
+          cw: c.width, ch: c.height,
+          styleW: c.style.width, styleH: c.style.height,
+          innerW: innerWidth, innerH: innerHeight, dpr: devicePixelRatio};
+})()`);
 if (url.includes("drill=")) {
   // 下钻在 __stickMapReadyMs 之后才跑（0.2s + L1 0.2s），等结果落位再截图
   for (let i = 0; i < 40 && state && state.drill == null; i++) {
@@ -180,6 +226,8 @@ if (url.includes("drill=")) {
       ready: window.__stickMapReadyMs ?? null,
       steps: window.__stickMapSteps ?? null,
       drill: window.__stickMapDrill ?? null,
+      hud: window.__stickHud ?? null,
+      href: location.href,
       now: Math.round(performance.now())
     }))()`);
   }
@@ -216,14 +264,29 @@ if (sampleFps) {
 }
 
 const shots = [];
+const clickLog = [];
 let actionIndex = 0;
 for (const act of actions) {
   if (act.type === "click") {
-    for (const type of ["mousePressed", "mouseReleased"]) {
-      await cdp("Input.dispatchMouseEvent", {
-        type, x: act.x, y: act.y, button: "left", clickCount: 1,
-      });
-    }
+    // 先移入再按下：部分前端/引擎依赖 pointermove 建立 hover 目标
+    await cdp("Input.dispatchMouseEvent", {
+      type: "mouseMoved", x: act.x, y: act.y, button: "none", buttons: 0,
+    });
+    await sleep(40);
+    const top = await evaluate(`(() => {
+      const e = document.elementFromPoint(${act.x}, ${act.y});
+      return e ? e.tagName + "#" + e.id + "." + (e.className || "") : null;
+    })()`);
+    clickLog.push({ x: act.x, y: act.y, top });
+    await cdp("Input.dispatchMouseEvent", {
+      type: "mousePressed", x: act.x, y: act.y, button: "left", buttons: 1, clickCount: 1,
+    });
+    await sleep(90);
+    await cdp("Input.dispatchMouseEvent", {
+      type: "mouseReleased", x: act.x, y: act.y, button: "left", buttons: 0, clickCount: 1,
+    });
+  } else if (act.type === "scroll") {
+    await evaluate(`window.scrollTo(0, ${act.y})`);
   } else if (act.type === "key") {
     await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: act.key, code: act.key });
     await cdp("Input.dispatchKeyEvent", { type: "keyUp", key: act.key, code: act.key });
@@ -267,10 +330,11 @@ if (sampleFps) {
     };
   })()`);
 }
+const inputLog = await evaluate(`window.__stickInput ?? null`);
 if (shots.length === 0) shots.push(await shot("ready.png"));
 
-writeFileSync(join(outDir, "probe.json"), JSON.stringify({ url, readyMs, wallMs, glRenderer, state, fps, shots, consoleErrors }, null, 2));
-console.log(JSON.stringify({ readyMs, wallMs, glRenderer, steps: state?.steps ?? null, drill: state?.drill ?? null, fps, shots, consoleErrors }, null, 2));
+writeFileSync(join(outDir, "probe.json"), JSON.stringify({ url, readyMs, wallMs, glRenderer, canvasBox, landing, state0Clicked, pckBefore, pckAfterClick, state, fps, shots, clickLog, inputLog, consoleErrors }, null, 2));
+console.log(JSON.stringify({ readyMs, wallMs, glRenderer, canvasBox, landing, state0Clicked, pckBefore, pckAfterClick, steps: state?.steps ?? null, drill: state?.drill ?? null, fps, shots, clickLog, inputLog, consoleErrors }, null, 2));
 
 ws.close();
 proc.kill("SIGKILL");

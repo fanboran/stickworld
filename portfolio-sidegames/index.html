@@ -284,6 +284,7 @@
 
   .ost {
     padding: 64px 0 68px;
+    scroll-margin-top: 84px;
     border-top: 1px solid var(--line);
     --accent: var(--stick);
   }
@@ -308,6 +309,54 @@
     line-height: 1; cursor: pointer;
   }
   .ost-nav button:hover { border-color: var(--accent); color: var(--accent); }
+  .ost-filter { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+  .ost-filter button {
+    padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px;
+    background: transparent; color: var(--muted); font: inherit; font-size: 11px;
+    letter-spacing: .04em; cursor: pointer;
+  }
+  .ost-filter button span { margin-left: 4px; opacity: .55; }
+  .ost-filter button:hover { border-color: var(--accent); color: var(--text); }
+  .ost-filter button.is-active {
+    border-color: var(--accent); color: var(--accent); background: rgba(232, 100, 28, .08);
+  }
+  .ost-card.is-hidden { display: none; }
+  .ost-var { margin-left: 4px; color: var(--accent); font-size: 9px; font-style: normal; letter-spacing: .08em; }
+  .ost-seek {
+    display: flex; align-items: center; gap: 16px;
+    margin: 0 0 22px; padding: 12px 16px;
+    border: 1px solid var(--line); border-radius: 12px;
+    background: rgba(20, 22, 26, .55);
+  }
+  .ost-now {
+    flex: 0 0 auto; min-width: 156px; max-width: 260px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: 12px; color: var(--muted); letter-spacing: .04em;
+  }
+  .ost-now b { color: var(--text); font-weight: 700; }
+  .ost-range {
+    flex: 1 1 auto; height: 6px; min-width: 120px;
+    -webkit-appearance: none; appearance: none; outline: none; cursor: pointer;
+    border-radius: 3px;
+    background: linear-gradient(to right,
+      var(--accent) 0, var(--accent) var(--p, 0%),
+      rgba(255, 255, 255, .12) var(--p, 0%), rgba(255, 255, 255, .12) 100%);
+  }
+  .ost-range::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+    background: var(--accent); border: 2px solid #0c0d10;
+    box-shadow: 0 0 0 1px var(--line); cursor: grab;
+  }
+  .ost-range:active::-webkit-slider-thumb { cursor: grabbing; }
+  .ost-range::-moz-range-thumb {
+    width: 14px; height: 14px; border-radius: 50%; background: var(--accent);
+    border: 2px solid #0c0d10; box-shadow: 0 0 0 1px var(--line); cursor: grab;
+  }
+  .ost-range:disabled { opacity: .4; cursor: default; }
+  .ost-times {
+    flex: 0 0 auto; font-size: 11px; color: var(--muted);
+    font-variant-numeric: tabular-nums; letter-spacing: .04em;
+  }
   .ost-row {
     display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory;
     padding: 2px 2px 14px; scrollbar-width: thin; scrollbar-color: var(--line) transparent;
@@ -356,6 +405,11 @@
     .ost-nav { display: none; }
     .ost-card { flex-basis: 184px; }
   }
+  @media (max-width: 700px) {
+    .ost-seek { flex-wrap: wrap; gap: 10px; }
+    .ost-now { flex-basis: 100%; max-width: none; }
+    .ost-times { margin-left: auto; }
+  }
 
   .game { scroll-margin-top: 84px; }
   .hero--pet img { aspect-ratio: 4 / 3; }
@@ -397,6 +451,7 @@
   .gs-item[data-game="pet"].is-active .gs-no { color: var(--pet); }
   .gs-item[data-game="jam"].is-active .gs-no { color: var(--jam); }
   .gs-item[data-game="main"].is-active .gs-no { color: var(--main); }
+  .gs-item[data-game="ost"].is-active .gs-no { color: var(--stick); }
 
   @media (max-width: 900px) {
     .game-switcher {
@@ -627,88 +682,99 @@
         <button type="button" id="ostNext" aria-label="向后浏览">›</button>
       </div>
     </div>
+    <div class="ost-filter" id="ostFilter">
+      <button type="button" class="is-active" data-group="all">全部 <span>17</span></button>
+      <button type="button" data-group="scene">场景 <span>10</span></button>
+      <button type="button" data-group="battle">战斗 <span>3</span></button>
+      <button type="button" data-group="sting">短句 <span>4</span></button>
+    </div>
+    <div class="ost-seek">
+      <span class="ost-now" id="ostNow">选一首播放</span>
+      <input class="ost-range" id="ostSeek" type="range" min="0" max="1000" step="1" value="0" aria-label="播放进度" disabled>
+      <span class="ost-times"><span id="ostCur">0:00</span> / <span id="ostTotal">--:--</span></span>
+    </div>
     <div class="ost-row" id="ostRow">
-      <button class="ost-card" type="button" data-file="sw-music-menu_title.ogg" data-duration="1:56">
+      <button class="ost-card" type="button" data-file="sw-music-strategic.ogg" data-group="scene" data-duration="2:00">
         <span class="ost-no">01</span>
-        <span class="ost-icon" aria-hidden="true"></span>
-        <span class="ost-title">原野·序</span>
-        <span class="ost-meta">66 BPM · D major</span>
-        <span class="ost-time">1:56</span>
-        <span class="ost-bar"><i></i></span>
-      </button>
-      <button class="ost-card" type="button" data-file="sw-music-field_day.ogg" data-duration="1:47">
-        <span class="ost-no">02</span>
-        <span class="ost-icon" aria-hidden="true"></span>
-        <span class="ost-title">原野·昼</span>
-        <span class="ost-meta">72 BPM · D major</span>
-        <span class="ost-time">1:47</span>
-        <span class="ost-bar"><i></i></span>
-      </button>
-      <button class="ost-card" type="button" data-file="sw-music-field_day_b.ogg" data-duration="1:47">
-        <span class="ost-no">03</span>
-        <span class="ost-icon" aria-hidden="true"></span>
-        <span class="ost-title">原野·昼·竖琴</span>
-        <span class="ost-meta">72 BPM · D major</span>
-        <span class="ost-time">1:47</span>
-        <span class="ost-bar"><i></i></span>
-      </button>
-      <button class="ost-card" type="button" data-file="sw-music-field_night.ogg" data-duration="2:02">
-        <span class="ost-no">04</span>
-        <span class="ost-icon" aria-hidden="true"></span>
-        <span class="ost-title">原野·夜</span>
-        <span class="ost-meta">63 BPM · B minor</span>
-        <span class="ost-time">2:02</span>
-        <span class="ost-bar"><i></i></span>
-      </button>
-      <button class="ost-card" type="button" data-file="sw-music-village.ogg" data-duration="1:31">
-        <span class="ost-no">05</span>
-        <span class="ost-icon" aria-hidden="true"></span>
-        <span class="ost-title">小镇</span>
-        <span class="ost-meta">84 BPM · G major</span>
-        <span class="ost-time">1:31</span>
-        <span class="ost-bar"><i></i></span>
-      </button>
-      <button class="ost-card" type="button" data-file="sw-music-village_b.ogg" data-duration="1:31">
-        <span class="ost-no">06</span>
-        <span class="ost-icon" aria-hidden="true"></span>
-        <span class="ost-title">小镇·木琴</span>
-        <span class="ost-meta">84 BPM · G major</span>
-        <span class="ost-time">1:31</span>
-        <span class="ost-bar"><i></i></span>
-      </button>
-      <button class="ost-card" type="button" data-file="sw-music-village_night.ogg" data-duration="1:47">
-        <span class="ost-no">07</span>
-        <span class="ost-icon" aria-hidden="true"></span>
-        <span class="ost-title">夜镇</span>
-        <span class="ost-meta">72 BPM · E minor</span>
-        <span class="ost-time">1:47</span>
-        <span class="ost-bar"><i></i></span>
-      </button>
-      <button class="ost-card" type="button" data-file="sw-music-interior.ogg" data-duration="2:12">
-        <span class="ost-no">08</span>
-        <span class="ost-icon" aria-hidden="true"></span>
-        <span class="ost-title">灯下</span>
-        <span class="ost-meta">58 BPM · F major</span>
-        <span class="ost-time">2:12</span>
-        <span class="ost-bar"><i></i></span>
-      </button>
-      <button class="ost-card" type="button" data-file="sw-music-interior_hall.ogg" data-duration="2:04">
-        <span class="ost-no">09</span>
-        <span class="ost-icon" aria-hidden="true"></span>
-        <span class="ost-title">厅堂</span>
-        <span class="ost-meta">62 BPM · F major</span>
-        <span class="ost-time">2:04</span>
-        <span class="ost-bar"><i></i></span>
-      </button>
-      <button class="ost-card" type="button" data-file="sw-music-strategic.ogg" data-duration="2:00">
-        <span class="ost-no">10</span>
         <span class="ost-icon" aria-hidden="true"></span>
         <span class="ost-title">远望</span>
         <span class="ost-meta">64 BPM · C major</span>
         <span class="ost-time">2:00</span>
         <span class="ost-bar"><i></i></span>
       </button>
-      <button class="ost-card" type="button" data-file="sw-music-battle.ogg" data-duration="1:14">
+      <button class="ost-card" type="button" data-file="sw-music-village_b.ogg" data-group="scene" data-duration="1:31">
+        <span class="ost-no">02 <em class="ost-var">变奏</em></span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">小镇·木琴</span>
+        <span class="ost-meta">84 BPM · G major</span>
+        <span class="ost-time">1:31</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-field_day_b.ogg" data-group="scene" data-duration="1:47">
+        <span class="ost-no">03 <em class="ost-var">变奏</em></span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">原野·昼·竖琴</span>
+        <span class="ost-meta">72 BPM · D major</span>
+        <span class="ost-time">1:47</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-village_night.ogg" data-group="scene" data-duration="1:47">
+        <span class="ost-no">04</span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">夜镇</span>
+        <span class="ost-meta">72 BPM · E minor</span>
+        <span class="ost-time">1:47</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-menu_title.ogg" data-group="scene" data-duration="1:56">
+        <span class="ost-no">05</span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">原野·序</span>
+        <span class="ost-meta">66 BPM · D major</span>
+        <span class="ost-time">1:56</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-field_day.ogg" data-group="scene" data-duration="1:47">
+        <span class="ost-no">06</span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">原野·昼</span>
+        <span class="ost-meta">72 BPM · D major</span>
+        <span class="ost-time">1:47</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-field_night.ogg" data-group="scene" data-duration="2:02">
+        <span class="ost-no">07</span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">原野·夜</span>
+        <span class="ost-meta">63 BPM · B minor</span>
+        <span class="ost-time">2:02</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-village.ogg" data-group="scene" data-duration="1:31">
+        <span class="ost-no">08</span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">小镇</span>
+        <span class="ost-meta">84 BPM · G major</span>
+        <span class="ost-time">1:31</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-interior.ogg" data-group="scene" data-duration="2:12">
+        <span class="ost-no">09</span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">灯下</span>
+        <span class="ost-meta">58 BPM · F major</span>
+        <span class="ost-time">2:12</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-interior_hall.ogg" data-group="scene" data-duration="2:04">
+        <span class="ost-no">10</span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">厅堂</span>
+        <span class="ost-meta">62 BPM · F major</span>
+        <span class="ost-time">2:04</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-battle.ogg" data-group="battle" data-duration="1:14">
         <span class="ost-no">11</span>
         <span class="ost-icon" aria-hidden="true"></span>
         <span class="ost-title">出征</span>
@@ -716,15 +782,15 @@
         <span class="ost-time">1:14</span>
         <span class="ost-bar"><i></i></span>
       </button>
-      <button class="ost-card" type="button" data-file="sw-music-battle_b.ogg" data-duration="1:14">
-        <span class="ost-no">12</span>
+      <button class="ost-card" type="button" data-file="sw-music-battle_b.ogg" data-group="battle" data-duration="1:14">
+        <span class="ost-no">12 <em class="ost-var">变奏</em></span>
         <span class="ost-icon" aria-hidden="true"></span>
         <span class="ost-title">出征·弦乐</span>
         <span class="ost-meta">104 BPM · D minor</span>
         <span class="ost-time">1:14</span>
         <span class="ost-bar"><i></i></span>
       </button>
-      <button class="ost-card" type="button" data-file="sw-music-battlefield.ogg" data-duration="1:56">
+      <button class="ost-card" type="button" data-file="sw-music-battlefield.ogg" data-group="battle" data-duration="1:56">
         <span class="ost-no">13</span>
         <span class="ost-icon" aria-hidden="true"></span>
         <span class="ost-title">余烬</span>
@@ -732,7 +798,7 @@
         <span class="ost-time">1:56</span>
         <span class="ost-bar"><i></i></span>
       </button>
-      <button class="ost-card" type="button" data-file="sw-music-sting_victory.ogg" data-duration="0:09">
+      <button class="ost-card" type="button" data-file="sw-music-sting_victory.ogg" data-group="sting" data-duration="0:09">
         <span class="ost-no">14</span>
         <span class="ost-icon" aria-hidden="true"></span>
         <span class="ost-title">凯旋</span>
@@ -740,7 +806,7 @@
         <span class="ost-time">0:09</span>
         <span class="ost-bar"><i></i></span>
       </button>
-      <button class="ost-card" type="button" data-file="sw-music-sting_defeat.ogg" data-duration="0:08">
+      <button class="ost-card" type="button" data-file="sw-music-sting_defeat.ogg" data-group="sting" data-duration="0:08">
         <span class="ost-no">15</span>
         <span class="ost-icon" aria-hidden="true"></span>
         <span class="ost-title">折戟</span>
@@ -748,7 +814,7 @@
         <span class="ost-time">0:08</span>
         <span class="ost-bar"><i></i></span>
       </button>
-      <button class="ost-card" type="button" data-file="sw-music-sting_conquest.ogg" data-duration="0:28">
+      <button class="ost-card" type="button" data-file="sw-music-sting_conquest.ogg" data-group="sting" data-duration="0:28">
         <span class="ost-no">16</span>
         <span class="ost-icon" aria-hidden="true"></span>
         <span class="ost-title">入主</span>
@@ -756,7 +822,7 @@
         <span class="ost-time">0:28</span>
         <span class="ost-bar"><i></i></span>
       </button>
-      <button class="ost-card" type="button" data-file="sw-music-sting_arrival.ogg" data-duration="0:06">
+      <button class="ost-card" type="button" data-file="sw-music-sting_arrival.ogg" data-group="sting" data-duration="0:06">
         <span class="ost-no">17</span>
         <span class="ost-icon" aria-hidden="true"></span>
         <span class="ost-title">抵达</span>
@@ -774,11 +840,36 @@
     const audio = document.getElementById('ostAudio');
     const row = document.getElementById('ostRow');
     const cards = Array.from(row.querySelectorAll('.ost-card'));
+    const seek = document.getElementById('ostSeek');
+    const nowLabel = document.getElementById('ostNow');
+    const curLabel = document.getElementById('ostCur');
+    const totalLabel = document.getElementById('ostTotal');
+    const filter = document.getElementById('ostFilter');
+    const chips = Array.from(filter.querySelectorAll('button'));
     let current = -1;
+    let seeking = false;
 
     function fmt(seconds) {
       const s = Math.max(0, Math.floor(seconds || 0));
       return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    }
+    function setProgress(p) {
+      seek.style.setProperty('--p', (p * 100).toFixed(2) + '%');
+    }
+    function resetSeek(card) {
+      seek.value = '0';
+      setProgress(0);
+      curLabel.textContent = '0:00';
+      totalLabel.textContent = card ? card.dataset.duration : '--:--';
+      seek.disabled = !card;
+      if (!card) nowLabel.textContent = '选一首播放';
+    }
+    function applyFilter(group) {
+      chips.forEach((c) => c.classList.toggle('is-active', c.dataset.group === group));
+      cards.forEach((c) => {
+        c.classList.toggle('is-hidden', group !== 'all' && c.dataset.group !== group);
+      });
+      row.scrollTo({ left: 0, behavior: 'smooth' });
     }
     function syncState() {
       cards.forEach((card, i) => {
@@ -798,24 +889,46 @@
       current = i;
       audio.src = 'assets/music/' + card.dataset.file;
       audio.play().catch(() => {});
-      cards.forEach((c, j) => {
+      cards.forEach((c) => {
         c.querySelector('.ost-bar i').style.width = '0%';
         c.querySelector('.ost-time').textContent = c.dataset.duration;
       });
+      nowLabel.innerHTML = '正在播放 · <b>' + card.querySelector('.ost-title').textContent + '</b>';
+      resetSeek(card);
       card.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
       syncState();
     }
     cards.forEach((card, i) => card.addEventListener('click', () => select(i)));
+    chips.forEach((chip) => chip.addEventListener('click', () => applyFilter(chip.dataset.group)));
     audio.addEventListener('play', syncState);
     audio.addEventListener('pause', syncState);
+    audio.addEventListener('loadedmetadata', () => {
+      if (current >= 0 && isFinite(audio.duration)) totalLabel.textContent = fmt(audio.duration);
+    });
     audio.addEventListener('timeupdate', () => {
       if (current < 0) return;
       const card = cards[current];
       if (!card) return;
-      const p = audio.duration ? Math.min(100, audio.currentTime / audio.duration * 100) : 0;
-      card.querySelector('.ost-bar i').style.width = p.toFixed(1) + '%';
-      card.querySelector('.ost-time').textContent =
-        fmt(audio.currentTime) + ' / ' + card.dataset.duration;
+      if (isFinite(audio.duration) && audio.duration > 0) {
+        const p = Math.min(1, audio.currentTime / audio.duration);
+        card.querySelector('.ost-bar i').style.width = (p * 100).toFixed(1) + '%';
+        if (!seeking) {
+          seek.value = String(Math.round(p * 1000));
+          setProgress(p);
+          curLabel.textContent = fmt(audio.currentTime);
+          totalLabel.textContent = fmt(audio.duration);
+        }
+      }
+      card.querySelector('.ost-time').textContent = fmt(audio.currentTime) + ' / ' + card.dataset.duration;
+    });
+    seek.addEventListener('pointerdown', () => { seeking = true; });
+    window.addEventListener('pointerup', () => { seeking = false; });
+    seek.addEventListener('input', () => {
+      if (current < 0 || !isFinite(audio.duration) || audio.duration <= 0) return;
+      const p = Number(seek.value) / 1000;
+      audio.currentTime = p * audio.duration;
+      setProgress(p);
+      curLabel.textContent = fmt(audio.currentTime);
     });
     audio.addEventListener('ended', () => select((current + 1) % cards.length));
     document.getElementById('ostPrev').addEventListener('click', () => {
@@ -824,6 +937,8 @@
     document.getElementById('ostNext').addEventListener('click', () => {
       row.scrollBy({ left: 460, behavior: 'smooth' });
     });
+    applyFilter('all');
+    resetSeek(null);
   }());
   </script>
 
@@ -994,6 +1109,9 @@
     </a>
     <a class="gs-item" href="#stick" data-game="stick">
       <span class="gs-no">01</span><span class="gs-name">Stick World</span>
+    </a>
+    <a class="gs-item" href="#ost" data-game="ost">
+      <span class="gs-no">♪</span><span class="gs-name">原声带</span>
     </a>
     <a class="gs-item" href="#mini" data-game="mini">
       <span class="gs-no">02</span><span class="gs-name">Stick Mini-game</span>

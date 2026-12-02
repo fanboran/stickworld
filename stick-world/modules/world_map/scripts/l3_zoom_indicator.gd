@@ -79,9 +79,11 @@ func _ready() -> void:
 				if ch.has_method("toggle_display_mode"):
 					_renderer = ch
 					break
-	set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	offset_top = -H
 	offset_bottom = 0.0
+	# 只设 anchors 不设 offsets 时，CanvasLayer 直下的顶层 Control 可能保持 0 宽（R0 教训）；
+	# 按钮照画，但父级 rect 不含点击点，整条 HUD 的按钮全部点不动。
 	# 根 STOP：底部横条整条 = 不可穿透区（F1 验收反馈），点击不落到地图地块上；
 	# 地图拖拽/滚轮走 MapCamera._input（先于 GUI），不受本条影响
 	mouse_filter = Control.MOUSE_FILTER_STOP

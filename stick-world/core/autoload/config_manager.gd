@@ -50,6 +50,11 @@ func _ready() -> void:
 func apply_startup_display() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
+	# Web：画布尺寸与缩放由浏览器/导出壳决定，不套桌面窗口、UI 缩放与分辨率存档。
+	# 强设 window.size 会让引擎窗口小于画布，内容缩在左下角且输入坐标错位
+	# （战略图 HUD 点不动的根因）。
+	if OS.has_feature("web"):
+		return
 	if _data.has("video/window_mode"):
 		apply_window_mode(int(_data["video/window_mode"]))
 	if _data.has("video/ui_scale"):

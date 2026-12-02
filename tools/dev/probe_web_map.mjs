@@ -26,6 +26,7 @@ let sampleFps = false;
 let skipReady = false;
 let useGpu = false;
 let autoStart = false;
+let startMain = false;
 let state0Clicked = null;
 const actions = [];
 for (let i = 0; i < args.length; i++) {
@@ -37,6 +38,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--skip-ready") skipReady = true;
   else if (a === "--gpu") useGpu = true;
   else if (a === "--start") autoStart = true;
+  else if (a === "--start-main") startMain = true;
   else if (a === "--click") {
     const [x, y] = args[++i].split(",").map(Number);
     actions.push({ type: "click", x, y });
@@ -178,6 +180,32 @@ if (autoStart && landing) {
   pckAfterClick = await evaluate(`performance.getEntriesByType('resource')
     .filter((e) => /index\.(pck|wasm)/.test(e.name)).map((e) => e.name)`);
   state0Clicked = clicked;
+}
+let mainStarted = null;
+let mainLoadMs = null;
+if (startMain) {
+  const tMain = Date.now();
+  const clicked = await evaluate(`(() => {
+    const f = [...document.querySelectorAll('iframe')].find((x) => x.src.includes('main/index.html'));
+    if (!f || !f.contentDocument) return false;
+    const b = f.contentDocument.getElementById('download');
+    if (!b) return false;
+    b.click();
+    return true;
+  })()`);
+  mainStarted = clicked;
+  for (let i = 0; i < 180 && clicked; i++) {
+    const ok = await evaluate(`(() => {
+      const f = [...document.querySelectorAll('iframe')].find((x) => x.src.includes('main/index.html'));
+      if (!f || !f.contentWindow) return false;
+      return !!f.contentWindow.unityInstance;
+    })()`);
+    if (ok) {
+      mainLoadMs = Date.now() - tMain;
+      break;
+    }
+    await sleep(500);
+  }
 }
 let readyMs = null;
 let state = null;
@@ -352,8 +380,8 @@ const scrollInfo = await evaluate(`(() => ({
 }))()`);
 if (shots.length === 0) shots.push(await shot("ready.png"));
 
-writeFileSync(join(outDir, "probe.json"), JSON.stringify({ url, readyMs, wallMs, glRenderer, canvasBox, landing, state0Clicked, pckBefore, pckAfterClick, state, fps, shots, clickLog, inputLog, scrollInfo, consoleErrors }, null, 2));
-console.log(JSON.stringify({ readyMs, wallMs, glRenderer, canvasBox, landing, state0Clicked, pckBefore, pckAfterClick, steps: state?.steps ?? null, drill: state?.drill ?? null, fps, shots, clickLog, inputLog, scrollInfo, consoleErrors }, null, 2));
+writeFileSync(join(outDir, "probe.json"), JSON.stringify({ url, readyMs, wallMs, glRenderer, canvasBox, landing, state0Clicked, mainStarted, mainLoadMs, pckBefore, pckAfterClick, state, fps, shots, clickLog, inputLog, scrollInfo, consoleErrors }, null, 2));
+console.log(JSON.stringify({ readyMs, wallMs, glRenderer, canvasBox, landing, state0Clicked, mainStarted, mainLoadMs, pckBefore, pckAfterClick, steps: state?.steps ?? null, drill: state?.drill ?? null, fps, shots, clickLog, inputLog, scrollInfo, consoleErrors }, null, 2));
 
 ws.close();
 proc.kill("SIGKILL");

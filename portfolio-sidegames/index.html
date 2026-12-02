@@ -1,0 +1,1256 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Portfolio · 军团夺宝 / Stick World / Stick Mini-game / Transparent Pet / 临界行者</title>
+<style>
+  :root {
+    --bg: #0c0d10;
+    --panel: #14161a;
+    --line: #2a2d33;
+    --text: #f4efe6;
+    --muted: #9a958b;
+    --stick: #e8641c;
+    --mini: #7ec46a;
+    --pet: #6ea8fe;
+    --jam: #d98cff;
+    --main: #e8c15a;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: .035;
+    z-index: 99;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  a { color: inherit; }
+  .wrap { width: min(1380px, calc(100% - 48px)); margin: 0 auto; }
+
+  .top {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 14px 0;
+    background: rgba(12, 13, 16, .86);
+    border-bottom: 1px solid var(--line);
+    backdrop-filter: blur(14px);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .mark {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    color: var(--main);
+    font-weight: 900;
+    letter-spacing: -.04em;
+    font-size: 13px;
+  }
+  .brand h1 { margin: 0; font-size: 15px; letter-spacing: .18em; }
+  .brand p { margin: 3px 0 0; color: var(--muted); font-size: 11px; letter-spacing: .06em; }
+  .meta { color: var(--muted); font-size: 10.5px; letter-spacing: .14em; white-space: nowrap; }
+
+  .game { padding: 76px 0 84px; border-top: 1px solid var(--line); }
+  .game:first-of-type { border-top: 0; }
+  .game-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(300px, .65fr);
+    gap: 40px;
+    align-items: end;
+    margin-bottom: 28px;
+  }
+  /* 主游戏头图：主视觉铺满整条横幅，左侧压暗承载标题，右侧留出画面 */
+  .game--main .game-head {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    grid-template-columns: 1fr;
+    gap: 26px;
+    align-content: end;
+    min-height: 380px;
+    margin-bottom: 18px;
+    padding: 34px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+  }
+  /* 文案与指标都压在左侧，右侧整片留给主视觉，也避开右侧悬浮切换器 */
+  .game--main .game-head .metrics { width: min(620px, 100%); }
+  .game--main .game-head::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background:
+      linear-gradient(90deg, rgba(9, 10, 12, .96) 0%, rgba(9, 10, 12, .84) 38%, rgba(9, 10, 12, .3) 72%, rgba(9, 10, 12, .16) 100%),
+      linear-gradient(0deg, rgba(9, 10, 12, .82) 0%, rgba(9, 10, 12, 0) 52%);
+  }
+  .game--main .main-hero {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 54%;
+  }
+  .game--main .game-head > :not(.main-hero) { position: relative; z-index: 2; }
+  .game--main .game-head .lede { color: #cdd0d4; }
+  .game--main .game-head .metrics { background: rgba(255, 255, 255, .16); }
+  .game--main .game-head .metrics div {
+    background: rgba(14, 16, 19, .78);
+    backdrop-filter: blur(10px);
+  }
+  .eyebrow {
+    margin: 0 0 10px;
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+  }
+  h2 {
+    margin: 0;
+    font-size: clamp(42px, 6vw, 78px);
+    line-height: .92;
+    letter-spacing: -.04em;
+  }
+  .lede {
+    max-width: 620px;
+    margin: 18px 0 0;
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1.7;
+  }
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1px;
+    background: var(--line);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .metrics div { padding: 16px 14px; background: var(--panel); }
+  .metrics b { display: block; font-size: 24px; letter-spacing: -.03em; }
+  .metrics span { display: block; margin-top: 4px; color: var(--muted); font-size: 10.5px; line-height: 1.3; }
+
+  .hero { margin: 0 0 12px; }
+  .hero img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: 18px;
+    border: 1px solid var(--line);
+  }
+  .live-map { margin: 0 0 12px; }
+  .live-map iframe {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 18px;
+    border: 1px solid var(--line);
+    background: #1e375f;
+  }
+  .live-map figcaption a { color: var(--accent); text-decoration: none; }
+  figcaption { margin-top: 8px; color: var(--muted); font-size: 11px; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .shot { margin: 0; cursor: zoom-in; }
+  .shot img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    transition: transform .25s ease, border-color .25s ease;
+  }
+  .shot:hover img { transform: translateY(-2px); border-color: var(--accent); }
+  .shot figcaption { margin-top: 6px; }
+  .subhead {
+    margin: 38px 0 14px;
+    font-size: 12px;
+    letter-spacing: .18em;
+    color: var(--muted);
+  }
+
+  /* 商品页素材：不同长宽比的胶囊按底边对齐，保留各自比例，不裁成统一 16:9 */
+  .store-row {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-top: 12px;
+  }
+  .store-row figure { margin: 0; cursor: zoom-in; }
+  .store-row img {
+    display: block;
+    height: 160px;
+    width: auto;
+    max-width: 100%;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    transition: transform .25s ease, border-color .25s ease;
+  }
+  .store-row figure:hover img { transform: translateY(-2px); border-color: var(--accent); }
+  .store-row figcaption { margin-top: 6px; }
+
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 26px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .tags li {
+    padding: 7px 10px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: .04em;
+  }
+  .role {
+    margin: 12px 0 0;
+    color: var(--accent);
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+  }
+  .proof {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1px;
+    margin-top: 18px;
+    background: var(--line);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .proof div { padding: 15px 16px; background: var(--panel); }
+  .proof b {
+    display: block;
+    margin-bottom: 6px;
+    color: var(--accent);
+    font-size: 10px;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+  }
+  .proof span { color: var(--muted); font-size: 12px; line-height: 1.6; }
+  .note {
+    margin: 22px 0 0;
+    padding: 16px 18px;
+    border-left: 2px solid var(--accent);
+    background: linear-gradient(90deg, rgba(255,255,255,.03), transparent);
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.7;
+  }
+
+  .game--stick { --accent: var(--stick); }
+  .game--mini { --accent: var(--mini); }
+  .game--pet { --accent: var(--pet); }
+  .game--jam { --accent: var(--jam); }
+  .game--main { --accent: var(--main); }
+
+  .phones {
+    display: flex;
+    justify-content: center;
+    gap: clamp(18px, 4vw, 54px);
+    margin-top: 8px;
+    padding: 34px 0 10px;
+  }
+  .phone {
+    margin: 0;
+    width: min(260px, 28vw);
+    padding: 10px;
+    border-radius: 34px;
+    border: 1px solid #3a3d44;
+    background: #050506;
+    box-shadow: 0 24px 60px rgba(0,0,0,.5);
+  }
+  .phone img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 780 / 1688;
+    object-fit: cover;
+    border-radius: 25px;
+  }
+  .phone figcaption { text-align: center; margin-top: 10px; }
+
+  footer {
+    padding: 34px 0 46px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: .08em;
+  }
+
+  .lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    display: none;
+    place-items: center;
+    padding: 4vw;
+    background: rgba(5,5,6,.94);
+  }
+  .lightbox.on { display: grid; }
+  .lightbox img {
+    max-width: 100%;
+    max-height: 90vh;
+    border-radius: 10px;
+    box-shadow: 0 30px 120px rgba(0,0,0,.7);
+  }
+  .lightbox button {
+    position: fixed;
+    top: 18px;
+    right: 22px;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    border: 1px solid #3a3d44;
+    background: #14161a;
+    color: #f4efe6;
+    font-size: 22px;
+    cursor: pointer;
+  }
+
+  .ost {
+    padding: 64px 0 68px;
+    scroll-margin-top: 84px;
+    border-top: 1px solid var(--line);
+    --accent: var(--stick);
+  }
+  .ost-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    margin-bottom: 22px;
+  }
+  .ost h3 {
+    margin: 0;
+    font-size: clamp(30px, 3.4vw, 46px);
+    line-height: 1;
+    letter-spacing: -.03em;
+  }
+  .ost-sub { margin: 10px 0 0; color: var(--muted); font-size: 12px; letter-spacing: .08em; }
+  .ost-nav { display: flex; gap: 8px; }
+  .ost-nav button {
+    width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--panel); color: var(--text); font: inherit; font-size: 20px;
+    line-height: 1; cursor: pointer;
+  }
+  .ost-nav button:hover { border-color: var(--accent); color: var(--accent); }
+  .ost-filter { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+  .ost-filter button {
+    padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px;
+    background: transparent; color: var(--muted); font: inherit; font-size: 11px;
+    letter-spacing: .04em; cursor: pointer;
+  }
+  .ost-filter button span { margin-left: 4px; opacity: .55; }
+  .ost-filter button:hover { border-color: var(--accent); color: var(--text); }
+  .ost-filter button.is-active {
+    border-color: var(--accent); color: var(--accent); background: rgba(232, 100, 28, .08);
+  }
+  .ost-card.is-hidden { display: none; }
+  .ost-var { margin-left: 4px; color: var(--accent); font-size: 9px; font-style: normal; letter-spacing: .08em; }
+  .ost-seek {
+    display: flex; align-items: center; gap: 16px;
+    margin: 0 0 22px; padding: 12px 16px;
+    border: 1px solid var(--line); border-radius: 12px;
+    background: rgba(20, 22, 26, .55);
+  }
+  .ost-now {
+    flex: 0 0 auto; min-width: 156px; max-width: 260px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: 12px; color: var(--muted); letter-spacing: .04em;
+  }
+  .ost-now b { color: var(--text); font-weight: 700; }
+  .ost-range {
+    flex: 1 1 auto; height: 6px; min-width: 120px;
+    -webkit-appearance: none; appearance: none; outline: none; cursor: pointer;
+    border-radius: 3px;
+    background: linear-gradient(to right,
+      var(--accent) 0, var(--accent) var(--p, 0%),
+      rgba(255, 255, 255, .12) var(--p, 0%), rgba(255, 255, 255, .12) 100%);
+  }
+  .ost-range::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+    background: var(--accent); border: 2px solid #0c0d10;
+    box-shadow: 0 0 0 1px var(--line); cursor: grab;
+  }
+  .ost-range:active::-webkit-slider-thumb { cursor: grabbing; }
+  .ost-range::-moz-range-thumb {
+    width: 14px; height: 14px; border-radius: 50%; background: var(--accent);
+    border: 2px solid #0c0d10; box-shadow: 0 0 0 1px var(--line); cursor: grab;
+  }
+  .ost-range:disabled { opacity: .4; cursor: default; }
+  .ost-times {
+    flex: 0 0 auto; font-size: 11px; color: var(--muted);
+    font-variant-numeric: tabular-nums; letter-spacing: .04em;
+  }
+  .ost-row {
+    display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory;
+    padding: 2px 2px 14px; scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+  }
+  .ost-row::-webkit-scrollbar { height: 6px; }
+  .ost-row::-webkit-scrollbar-thumb { background: var(--line); border-radius: 3px; }
+  .ost-card {
+    position: relative; flex: 0 0 208px; scroll-snap-align: start;
+    display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+    min-height: 132px; padding: 15px 15px 13px;
+    border: 1px solid var(--line); border-radius: 14px; background: var(--panel);
+    color: var(--text); font: inherit; text-align: left; cursor: pointer;
+    transition: border-color .15s ease, background .15s ease, transform .15s ease;
+  }
+  .ost-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+  .ost-card.is-active { border-color: var(--accent); background: rgba(232, 100, 28, .07); }
+  .ost-no { font-size: 10px; letter-spacing: .14em; color: var(--muted); }
+  .ost-card.is-active .ost-no { color: var(--accent); }
+  .ost-icon {
+    position: absolute; top: 13px; right: 13px; width: 24px; height: 24px;
+    display: grid; place-items: center; border: 1px solid var(--line);
+    border-radius: 50%; color: var(--muted);
+  }
+  .ost-icon::before {
+    content: ""; border-left: 7px solid currentColor;
+    border-top: 5px solid transparent; border-bottom: 5px solid transparent; margin-left: 2px;
+  }
+  .ost-card.is-playing .ost-icon { border-color: var(--accent); color: var(--accent); }
+  .ost-card.is-playing .ost-icon::before {
+    border: 0; width: 3px; height: 9px; background: currentColor;
+    box-shadow: 6px 0 0 currentColor; margin-left: 0;
+  }
+  .ost-title { margin-top: 4px; font-size: 16px; font-weight: 800; letter-spacing: .02em; }
+  .ost-meta { font-size: 10.5px; color: var(--muted); letter-spacing: .05em; }
+  .ost-time {
+    margin-top: auto; padding-top: 10px; font-size: 10.5px; color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .ost-card.is-active .ost-time { color: var(--text); }
+  .ost-bar { width: 100%; height: 2px; margin-top: 8px; border-radius: 1px; overflow: hidden; background: rgba(255, 255, 255, .1); }
+  .ost-bar i { display: block; width: 0; height: 100%; background: var(--accent); transition: width .12s linear; }
+  .ost-hint { margin: 10px 0 0; font-size: 11px; color: var(--muted); }
+  @media (max-width: 900px) {
+    .ost { padding: 48px 0 52px; }
+    .ost-head { align-items: flex-start; flex-direction: column; }
+    .ost-nav { display: none; }
+    .ost-card { flex-basis: 184px; }
+  }
+  @media (max-width: 700px) {
+    .ost-seek { flex-wrap: wrap; gap: 10px; }
+    .ost-now { flex-basis: 100%; max-width: none; }
+    .ost-times { margin-left: auto; }
+  }
+
+  .game { scroll-margin-top: 84px; }
+  .hero--pet img { aspect-ratio: 4 / 3; }
+  .shot--fit img { object-fit: contain; background: #0b0c0e; }
+  .note a { color: var(--accent); text-decoration: none; }
+  .game-switcher {
+    position: fixed;
+    right: 18px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 40;
+    padding: 6px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: rgba(20, 22, 26, .78);
+    backdrop-filter: blur(14px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .4);
+  }
+  .gs-toggle { display: none; }
+  .gs-list { display: flex; flex-direction: column; gap: 8px; }
+  .gs-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background .15s ease, color .15s ease;
+  }
+  .gs-item:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
+  .gs-item.is-active { color: var(--text); background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05); }
+  .gs-no { font-size: 10px; letter-spacing: .1em; color: var(--muted); }
+  .gs-item[data-game="stick"].is-active .gs-no { color: var(--stick); }
+  .gs-item[data-game="mini"].is-active .gs-no { color: var(--mini); }
+  .gs-item[data-game="pet"].is-active .gs-no { color: var(--pet); }
+  .gs-item[data-game="jam"].is-active .gs-no { color: var(--jam); }
+  .gs-item[data-game="main"].is-active .gs-no { color: var(--main); }
+  .gs-item[data-game="ost"].is-active .gs-no { color: var(--stick); }
+
+  @media (max-width: 900px) {
+    .game-switcher {
+      right: 14px;
+      top: auto;
+      bottom: 16px;
+      transform: none;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+    }
+    .gs-toggle {
+      display: grid;
+      place-items: center;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      border: 1px solid var(--line);
+      background: rgba(20, 22, 26, .92);
+      color: var(--text);
+      font: 800 12px/1 "Segoe UI", system-ui, sans-serif;
+      letter-spacing: .06em;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+      cursor: pointer;
+    }
+    .gs-list {
+      display: none;
+      position: absolute;
+      right: 0;
+      bottom: 58px;
+      padding: 8px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: rgba(20, 22, 26, .95);
+      backdrop-filter: blur(14px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+    }
+    .game-switcher.open .gs-list { display: flex; }
+    .wrap { width: min(100% - 32px, 1380px); }
+    .game-head { grid-template-columns: 1fr; gap: 24px; }
+    .game--main .game-head { min-height: 0; padding: 28px 22px; }
+    .game--main .main-hero { object-position: 62% center; }
+    .game--main .game-head::before {
+      background: linear-gradient(180deg, rgba(9, 10, 12, .9) 0%, rgba(9, 10, 12, .7) 100%);
+    }
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .store-row img { height: 150px; }
+    .phones { flex-wrap: wrap; }
+    .phone { width: min(240px, 78vw); }
+  }
+  @media (max-width: 620px) {
+    .game { padding: 52px 0 60px; }
+    .grid { grid-template-columns: 1fr; }
+    .proof { grid-template-columns: 1fr; }
+    .metrics { grid-template-columns: 1fr 1fr 1fr; }
+    .metrics b { font-size: 19px; }
+    .meta { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap" style="display:flex;align-items:center;justify-content:space-between;gap:20px;">
+    <div class="brand">
+      <span class="mark">GP</span>
+      <div>
+        <h1>GAME PORTFOLIO</h1>
+        <p>主游戏 · 副游戏与边角料</p>
+      </div>
+    </div>
+    <div class="meta">CLIENT PROGRAMMING · 2026</div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section class="game game--main" id="main">
+    <div class="game-head">
+      <img class="main-hero" src="assets/store-hero.webp" alt="军团夺宝 主视觉：浮空岛与珊瑚海">
+      <div>
+        <p class="eyebrow">MAIN GAME / TURN-BASED PROJECTILE / UNITY WEBGL</p>
+        <h2>军团夺宝</h2>
+        <p class="lede">主游戏 · 回合制投掷对战：在浮空岛与机械甲板上算角度、借地形，一发定胜负。</p>
+        <p class="role">TEAM · CLIENT / ENGINE · WEBGL PLAYABLE</p>
+      </div>
+      <div class="metrics">
+        <div><b>37.9MB</b><span>webgl build</span></div>
+        <div><b>0.6.0</b><span>version</span></div>
+        <div><b>WebGL</b><span>playable demo</span></div>
+      </div>
+    </div>
+
+    <figure class="live-map">
+      <iframe src="main/index.html" title="军团夺宝 WebGL 试玩" allow="fullscreen"></iframe>
+      <figcaption>主游戏 · 点「下载并开始」后加载 37.9 MB · <a href="main/index.html" target="_blank" rel="noopener">全屏打开</a></figcaption>
+    </figure>
+
+    <div class="grid">
+      <figure class="shot">
+        <img src="assets/main-cloudsea.gif" alt="云端漫步 · 浮空岛投掷对战">
+        <figcaption>云端漫步 · 浮空岛投掷对战</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/main-gem-map-1.webp" alt="巨宝石金币岛 · 实时小地图与落点瞄准">
+        <figcaption>巨宝石金币岛 · 实时小地图与落点瞄准</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/main-mech-demo.webp" alt="机械标准件示范 · Y2K 生产甲板">
+        <figcaption>机械标准件示范 · Y2K 生产甲板</figcaption>
+      </figure>
+    </div>
+
+    <h3 class="subhead">商品页素材 · 准备中</h3>
+    <div class="store-row">
+      <figure>
+        <img src="assets/store-library.webp" alt="库封面 · 跳棋乱斗">
+        <figcaption>Library capsule · 600 × 900</figcaption>
+      </figure>
+      <figure>
+        <img src="assets/store-main.webp" alt="主胶囊 · 跳棋乱斗">
+        <figcaption>Main capsule · 1232 × 706</figcaption>
+      </figure>
+      <figure>
+        <img src="assets/store-header.webp" alt="页头胶囊 · 跳棋乱斗">
+        <figcaption>Header capsule · 920 × 430</figcaption>
+      </figure>
+      <figure>
+        <img src="assets/store-small.webp" alt="小胶囊 · 跳棋乱斗">
+        <figcaption>Small capsule · 462 × 174</figcaption>
+      </figure>
+    </div>
+
+    <ul class="tags">
+      <li>Unity</li><li>WebGL</li><li>Turn-based</li><li>Physics</li><li>3D</li>
+    </ul>
+
+    <p class="note">主游戏 · 完整 WebGL 试玩；游戏资源在窗口内点击后才开始下载。商品页名称是「跳棋乱斗」，当前试玩版是「军团夺宝」0.6.0。</p>
+  </section>
+
+  <section class="game game--stick" id="stick">
+    <div class="game-head">
+      <div>
+        <p class="eyebrow">SIDE GAME 01 / MAP SLICE / GODOT 4 / WEBGL</p>
+        <h2>Stick World</h2>
+        <p class="lede">游戏内世界地图的丐版：L3 全大陆 + 核心地区下钻，只展示地图，不冒充完整游戏。</p>
+        <p class="role">SOLO · CLIENT / ENGINE · MAP-ONLY WEBGL</p>
+      </div>
+      <div class="metrics">
+        <div><b>3</b><span>map scales</span></div>
+        <div><b>210k</b><span>pre-baked vertices</span></div>
+        <div><b>~30MB</b><span>web build gzip</span></div>
+      </div>
+    </div>
+
+    <figure class="live-map">
+      <iframe src="map/index.html" title="Stick World 战略图 WebGL 切片" allow="fullscreen"></iframe>
+      <figcaption>L3 大陆政权色 · 拖拽平移 / 滚轮缩放 / 点击地区下钻 · <a href="map/index.html" target="_blank" rel="noopener">全屏打开</a></figcaption>
+    </figure>
+
+    <div class="grid">
+      <figure class="shot">
+        <img src="assets/stick-map-political.webp" alt="战略图政治分区视图">
+        <figcaption>政治层 · 193 个政权</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/stick-street-hd2d.webp" alt="HD-2D 主街实机">
+        <figcaption>HD-2D 主街 · 同一条生成链的落地结果</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/stick-city-city.webp" alt="城市档完整街面">
+        <figcaption>city 档 · 前排门面 + 后排天际线</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/stick-battle.webp" alt="96 人战斗">
+        <figcaption>96 人战斗 · 客户端侧实时表现</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/stick-settlement.webp" alt="聚落总览面板">
+        <figcaption>聚落总览 · 信息密度最高的界面</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/stick-scale-audit.webp" alt="45 档建筑比例审计">
+        <figcaption>45 档建筑比例审计 · 管线产物</figcaption>
+      </figure>
+    </div>
+
+    <h3 class="subhead">界面与自绘 UI</h3>
+    <div class="grid">
+      <figure class="shot">
+        <img src="assets/stick-ui-loading.webp" alt="加载页">
+        <figcaption>加载页 · 阶段进度与提示</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/stick-ui-menu.webp" alt="主菜单">
+        <figcaption>主菜单 · 新游戏 / 读档 / 设置</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/stick-ui-pause.webp" alt="暂停菜单">
+        <figcaption>暂停菜单 · 继续 / 存档 / 设置</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/stick-ui-settings.webp" alt="设置面板">
+        <figcaption>设置面板 · 画面 / 音频 / 按键</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/stick-ui-settings-page.webp" alt="设置页">
+        <figcaption>设置页 · 手绘皮肤下的表单</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/stick-ui-components.webp" alt="自绘组件库">
+        <figcaption>自绘组件库 · 全手绘皮肤家族</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/stick-ui-workspace.webp" alt="工作区">
+        <figcaption>工作区 · 建造与派工</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/stick-ui-encounter.webp" alt="遭遇战开场">
+        <figcaption>遭遇战开场 · 战场与编队</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/stick-ui-formation-night.webp" alt="编队与夜空">
+        <figcaption>编队与夜空 · 昼夜与星野</figcaption>
+      </figure>
+    </div>
+
+    <ul class="tags">
+      <li>Godot 4</li><li>GDScript</li><li>Procedural mesh</li><li>WebGL2</li><li>L3 / L2 / L1</li>
+    </ul>
+
+    <div class="proof">
+      <div><b>Problem</b><span>一块大陆要在 L3 / L2 / L1 三级都读得懂。</span></div>
+      <div><b>Approach</b><span>一套数据三级渲染；210k 顶点预烘焙；地形 / 政治 / 文化共用 LUT。</span></div>
+      <div><b>Result</b><span>地图可单独导出 WebGL：~30MB gzip，不拖整包；引擎内三级装配约 4~5s，wasm 编译另计。</span></div>
+    </div>
+
+    <p class="note">WebGL 只导出地图：L3 大陆 → L2 地区 → L1 地块；地形 / 政治 / 文化三层切换，不导出整包。</p>
+  </section>
+
+  <!-- OST：17 首由 tools/dev/render_ost_web.py 从游戏分层 BGM 混出；曲目卡静态生成，换曲需重跑脚本并重排本段。 -->
+  <section class="ost" id="ost">
+    <div class="ost-head">
+      <div>
+        <p class="eyebrow">STICK WORLD · ORIGINAL SOUNDTRACK</p>
+        <h3>游戏内音乐</h3>
+        <p class="ost-sub">17 首 · 全原创 · 本地音源离线渲染</p>
+      </div>
+      <div class="ost-nav">
+        <button type="button" id="ostPrev" aria-label="向前浏览">‹</button>
+        <button type="button" id="ostNext" aria-label="向后浏览">›</button>
+      </div>
+    </div>
+    <div class="ost-filter" id="ostFilter">
+      <button type="button" class="is-active" data-group="all">全部 <span>17</span></button>
+      <button type="button" data-group="scene">场景 <span>10</span></button>
+      <button type="button" data-group="battle">战斗 <span>3</span></button>
+      <button type="button" data-group="sting">短句 <span>4</span></button>
+    </div>
+    <div class="ost-seek">
+      <span class="ost-now" id="ostNow">选一首播放</span>
+      <input class="ost-range" id="ostSeek" type="range" min="0" max="1000" step="1" value="0" aria-label="播放进度" disabled>
+      <span class="ost-times"><span id="ostCur">0:00</span> / <span id="ostTotal">--:--</span></span>
+    </div>
+    <div class="ost-row" id="ostRow">
+      <button class="ost-card" type="button" data-file="sw-music-strategic.ogg" data-group="scene" data-duration="2:00">
+        <span class="ost-no">01</span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">远望</span>
+        <span class="ost-meta">64 BPM · C major</span>
+        <span class="ost-time">2:00</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-village_b.ogg" data-group="scene" data-duration="1:31">
+        <span class="ost-no">02 <em class="ost-var">变奏</em></span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">小镇·木琴</span>
+        <span class="ost-meta">84 BPM · G major</span>
+        <span class="ost-time">1:31</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-field_day_b.ogg" data-group="scene" data-duration="1:47">
+        <span class="ost-no">03 <em class="ost-var">变奏</em></span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">原野·昼·竖琴</span>
+        <span class="ost-meta">72 BPM · D major</span>
+        <span class="ost-time">1:47</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-village_night.ogg" data-group="scene" data-duration="1:47">
+        <span class="ost-no">04</span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">夜镇</span>
+        <span class="ost-meta">72 BPM · E minor</span>
+        <span class="ost-time">1:47</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-menu_title.ogg" data-group="scene" data-duration="1:56">
+        <span class="ost-no">05</span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">原野·序</span>
+        <span class="ost-meta">66 BPM · D major</span>
+        <span class="ost-time">1:56</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-field_day.ogg" data-group="scene" data-duration="1:47">
+        <span class="ost-no">06</span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">原野·昼</span>
+        <span class="ost-meta">72 BPM · D major</span>
+        <span class="ost-time">1:47</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-field_night.ogg" data-group="scene" data-duration="2:02">
+        <span class="ost-no">07</span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">原野·夜</span>
+        <span class="ost-meta">63 BPM · B minor</span>
+        <span class="ost-time">2:02</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-village.ogg" data-group="scene" data-duration="1:31">
+        <span class="ost-no">08</span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">小镇</span>
+        <span class="ost-meta">84 BPM · G major</span>
+        <span class="ost-time">1:31</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-interior.ogg" data-group="scene" data-duration="2:12">
+        <span class="ost-no">09</span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">灯下</span>
+        <span class="ost-meta">58 BPM · F major</span>
+        <span class="ost-time">2:12</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-interior_hall.ogg" data-group="scene" data-duration="2:04">
+        <span class="ost-no">10</span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">厅堂</span>
+        <span class="ost-meta">62 BPM · F major</span>
+        <span class="ost-time">2:04</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-battle.ogg" data-group="battle" data-duration="1:14">
+        <span class="ost-no">11</span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">出征</span>
+        <span class="ost-meta">104 BPM · D minor</span>
+        <span class="ost-time">1:14</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-battle_b.ogg" data-group="battle" data-duration="1:14">
+        <span class="ost-no">12 <em class="ost-var">变奏</em></span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">出征·弦乐</span>
+        <span class="ost-meta">104 BPM · D minor</span>
+        <span class="ost-time">1:14</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-battlefield.ogg" data-group="battle" data-duration="1:56">
+        <span class="ost-no">13</span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">余烬</span>
+        <span class="ost-meta">66 BPM · D minor</span>
+        <span class="ost-time">1:56</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-sting_victory.ogg" data-group="sting" data-duration="0:09">
+        <span class="ost-no">14</span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">凯旋</span>
+        <span class="ost-meta">72 BPM · D major</span>
+        <span class="ost-time">0:09</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-sting_defeat.ogg" data-group="sting" data-duration="0:08">
+        <span class="ost-no">15</span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">折戟</span>
+        <span class="ost-meta">63 BPM · B minor</span>
+        <span class="ost-time">0:08</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-sting_conquest.ogg" data-group="sting" data-duration="0:28">
+        <span class="ost-no">16</span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">入主</span>
+        <span class="ost-meta">76 BPM · D major</span>
+        <span class="ost-time">0:28</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+      <button class="ost-card" type="button" data-file="sw-music-sting_arrival.ogg" data-group="sting" data-duration="0:06">
+        <span class="ost-no">17</span>
+        <span class="ost-icon" aria-hidden="true"></span>
+        <span class="ost-title">抵达</span>
+        <span class="ost-meta">72 BPM · D major</span>
+        <span class="ost-time">0:06</span>
+        <span class="ost-bar"><i></i></span>
+      </button>
+    </div>
+    <p class="ost-hint">横向浏览 · 点卡片播放</p>
+    <audio id="ostAudio" preload="none"></audio>
+  </section>
+
+  <script>
+  (function () {
+    const audio = document.getElementById('ostAudio');
+    const row = document.getElementById('ostRow');
+    const cards = Array.from(row.querySelectorAll('.ost-card'));
+    const seek = document.getElementById('ostSeek');
+    const nowLabel = document.getElementById('ostNow');
+    const curLabel = document.getElementById('ostCur');
+    const totalLabel = document.getElementById('ostTotal');
+    const filter = document.getElementById('ostFilter');
+    const chips = Array.from(filter.querySelectorAll('button'));
+    let current = -1;
+    let seeking = false;
+
+    function fmt(seconds) {
+      const s = Math.max(0, Math.floor(seconds || 0));
+      return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    }
+    function setProgress(p) {
+      seek.style.setProperty('--p', (p * 100).toFixed(2) + '%');
+    }
+    function resetSeek(card) {
+      seek.value = '0';
+      setProgress(0);
+      curLabel.textContent = '0:00';
+      totalLabel.textContent = card ? card.dataset.duration : '--:--';
+      seek.disabled = !card;
+      if (!card) nowLabel.textContent = '选一首播放';
+    }
+    function applyFilter(group) {
+      chips.forEach((c) => c.classList.toggle('is-active', c.dataset.group === group));
+      cards.forEach((c) => {
+        c.classList.toggle('is-hidden', group !== 'all' && c.dataset.group !== group);
+      });
+      row.scrollTo({ left: 0, behavior: 'smooth' });
+    }
+    function syncState() {
+      cards.forEach((card, i) => {
+        const active = i === current;
+        card.classList.toggle('is-active', active);
+        card.classList.toggle('is-playing', active && !audio.paused);
+      });
+    }
+    function select(i) {
+      if (i < 0 || i >= cards.length) return;
+      const card = cards[i];
+      if (i === current) {
+        if (audio.paused) audio.play().catch(() => {});
+        else audio.pause();
+        return;
+      }
+      current = i;
+      audio.src = 'assets/music/' + card.dataset.file;
+      audio.play().catch(() => {});
+      cards.forEach((c) => {
+        c.querySelector('.ost-bar i').style.width = '0%';
+        c.querySelector('.ost-time').textContent = c.dataset.duration;
+      });
+      nowLabel.innerHTML = '正在播放 · <b>' + card.querySelector('.ost-title').textContent + '</b>';
+      resetSeek(card);
+      card.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+      syncState();
+    }
+    cards.forEach((card, i) => card.addEventListener('click', () => select(i)));
+    chips.forEach((chip) => chip.addEventListener('click', () => applyFilter(chip.dataset.group)));
+    audio.addEventListener('play', syncState);
+    audio.addEventListener('pause', syncState);
+    audio.addEventListener('loadedmetadata', () => {
+      if (current >= 0 && isFinite(audio.duration)) totalLabel.textContent = fmt(audio.duration);
+    });
+    audio.addEventListener('timeupdate', () => {
+      if (current < 0) return;
+      const card = cards[current];
+      if (!card) return;
+      if (isFinite(audio.duration) && audio.duration > 0) {
+        const p = Math.min(1, audio.currentTime / audio.duration);
+        card.querySelector('.ost-bar i').style.width = (p * 100).toFixed(1) + '%';
+        if (!seeking) {
+          seek.value = String(Math.round(p * 1000));
+          setProgress(p);
+          curLabel.textContent = fmt(audio.currentTime);
+          totalLabel.textContent = fmt(audio.duration);
+        }
+      }
+      card.querySelector('.ost-time').textContent = fmt(audio.currentTime) + ' / ' + card.dataset.duration;
+    });
+    seek.addEventListener('pointerdown', () => { seeking = true; });
+    window.addEventListener('pointerup', () => { seeking = false; });
+    seek.addEventListener('input', () => {
+      if (current < 0 || !isFinite(audio.duration) || audio.duration <= 0) return;
+      const p = Number(seek.value) / 1000;
+      audio.currentTime = p * audio.duration;
+      setProgress(p);
+      curLabel.textContent = fmt(audio.currentTime);
+    });
+    audio.addEventListener('ended', () => select((current + 1) % cards.length));
+    document.getElementById('ostPrev').addEventListener('click', () => {
+      row.scrollBy({ left: -460, behavior: 'smooth' });
+    });
+    document.getElementById('ostNext').addEventListener('click', () => {
+      row.scrollBy({ left: 460, behavior: 'smooth' });
+    });
+    applyFilter('all');
+    resetSeek(null);
+  }());
+  </script>
+
+  <section class="game game--mini" id="mini">
+    <div class="game-head">
+      <div>
+        <p class="eyebrow">SIDE GAME 02 / 0.5 SLICE / TYPESCRIPT / WECHAT MINI GAME</p>
+        <h2>Stick Mini-game</h2>
+        <p class="lede">没有引擎，只有 Canvas 2D、单画布和触屏。1.1MB 主包里的放置小城。</p>
+        <p class="role">CLIENT / PLATFORM · 0.5 VERTICAL SLICE</p>
+      </div>
+      <div class="metrics">
+        <div><b>1.1MB</b><span>main package</span></div>
+        <div><b>218</b><span>TS files</span></div>
+        <div><b>0</b><span>engine deps</span></div>
+      </div>
+    </div>
+
+    <div class="phones">
+      <figure class="phone shot">
+        <img src="assets/mini-main.webp" alt="小游戏城镇主界面">
+        <figcaption>城镇 · 建造与派工</figcaption>
+      </figure>
+      <figure class="phone shot">
+        <img src="assets/mini-org.webp" alt="小游戏组织面板">
+        <figcaption>组织 · 岗位与建制</figcaption>
+      </figure>
+      <figure class="phone shot">
+        <img src="assets/mini-build.webp" alt="小游戏建造菜单">
+        <figcaption>建造 · 工程队与材料</figcaption>
+      </figure>
+    </div>
+
+    <ul class="tags">
+      <li>TypeScript</li><li>Canvas 2D</li><li>WeChat Mini Game</li><li>Zero engine</li><li>Deterministic sim</li>
+    </ul>
+
+    <div class="proof">
+      <div><b>Problem</b><span>没有引擎、主包 4MB、竖屏触控，还要能上微信小游戏。</span></div>
+      <div><b>Approach</b><span>自研 Canvas 2D 控件；单上屏画布 + 触点分家；核心模拟层零 DOM / 平台依赖。</span></div>
+      <div><b>Result</b><span>1.1MB 主包；218 个 TS 文件；黄金路径 + soak 测试。</span></div>
+    </div>
+
+    <p class="note">竖屏、单上屏画布、触点分家、平台适配层；核心模拟层零 DOM / 零平台依赖，1.1MB 主包，上限 4MB。</p>
+  </section>
+
+  <section class="game game--pet" id="pet">
+    <div class="game-head">
+      <div>
+        <p class="eyebrow">SIDE GAME 03 / DESKTOP PET / UNITY + WIN32</p>
+        <h2>Transparent Pet</h2>
+        <p class="lede">贴在桌面上的活史莱姆：像素级点击穿透、拖拽抛掷、呼吸与挤压的生命感。Godot 原版桌宠的 Unity 2022.3 重制。</p>
+        <p class="role">SOLO · CLIENT / ENGINE · WINDOWS DESKTOP</p>
+      </div>
+      <div class="metrics">
+        <div><b>164</b><span>NUnit tests</span></div>
+        <div><b>4.3ms</b><span>glass frame / single</span></div>
+        <div><b>2</b><span>paired windows</span></div>
+      </div>
+    </div>
+
+    <figure class="hero hero--pet">
+      <img src="assets/pet-over-ui.webp" alt="透明桌宠叠加在真实窗口之上">
+      <figcaption>液态玻璃叠在真实窗口上 · 玻璃内折射背后界面的文字</figcaption>
+    </figure>
+
+    <div class="grid">
+      <figure class="shot shot--fit">
+        <img src="assets/pet-throw.gif" alt="拖拽抛掷演示">
+        <figcaption>拖拽抛掷 · 抛物线 / 地面回弹</figcaption>
+      </figure>
+      <figure class="shot shot--fit">
+        <img src="assets/pet-breathe.gif" alt="呼吸与落地挤压">
+        <figcaption>呼吸与挤压 · 落地 Q 弹</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/pet-hero.webp" alt="液态玻璃史莱姆">
+        <figcaption>液态玻璃 · SDF 轮廓 + 折射</figcaption>
+      </figure>
+    </div>
+
+    <ul class="tags">
+      <li>Unity 2022.3</li><li>C#</li><li>Win32</li><li>UniWinC</li><li>Liquid glass</li><li>NUnit</li>
+    </ul>
+
+    <div class="proof">
+      <div><b>Problem</b><span>桌面常驻窗口要同时做到透明、置顶、点击穿透，且不能抢焦点。</span></div>
+      <div><b>Approach</b><span>Win32 能力收口 Platform/；物理与表现分层；玻璃合成按包围盒收敛 + 两级剪枝。</span></div>
+      <div><b>Result</b><span>单只玻璃 78.6 → 4.3ms/帧；164 项 NUnit；双进程配对退出，无孤儿窗口。</span></div>
+    </div>
+
+    <p class="note">Godot 原版桌宠的 Unity 重制；<a href="https://github.com/fanboran/transparent-pet-unity/releases" target="_blank" rel="noopener">Windows Release</a> 可直接下载体验。</p>
+  </section>
+
+  <section class="game game--jam" id="jam">
+    <div class="game-head">
+      <div>
+        <p class="eyebrow">GAME JAM 04 / SPEED PLATFORMER / TAPTAP</p>
+        <h2>临界行者</h2>
+        <p class="lede">聚光灯 GameJam 合作项目：以速度为核心的跑跳平台动作，矢量转换器 + 循环地图 + 碎片叙事。</p>
+        <p class="role">TEAM · 无限回响工作室 · TAPTAP 聚光灯 2026</p>
+      </div>
+      <div class="metrics">
+        <div><b>21</b><span>days</span></div>
+        <div><b>10</b><span>TapTap score</span></div>
+        <div><b>DEMO</b><span>PC build</span></div>
+      </div>
+    </div>
+
+    <figure class="hero">
+      <img src="assets/jam-run.webp" alt="临界行者高速跑酷">
+      <figcaption>高速跑酷 · 霓虹几何与矢量转换</figcaption>
+    </figure>
+
+    <div class="grid">
+      <figure class="shot">
+        <img src="assets/jam-title.webp" alt="临界行者标题界面">
+        <figcaption>标题界面 · 循环地图</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="assets/jam-move.webp" alt="临界行者操作教学">
+        <figcaption>WASD 移动 · 跑跳与战斗</figcaption>
+      </figure>
+    </div>
+
+    <ul class="tags">
+      <li>Game Jam</li><li>平台动作</li><li>TapTap</li><li>21 天</li><li>团队合作</li>
+    </ul>
+
+    <p class="note">与无限回响工作室合作；PC demo 在 <a href="https://www.taptap.cn/app/954490?os=pc" target="_blank" rel="noopener">TapTap</a> 可玩。</p>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">GAME PORTFOLIO · 军团夺宝 / STICK WORLD / STICK MINI-GAME / TRANSPARENT PET / 临界行者 · 2026</div>
+</footer>
+
+<div class="lightbox" id="lightbox">
+  <button type="button" aria-label="关闭" id="close">×</button>
+  <img id="lightboxImg" alt="">
+</div>
+
+<script>
+  const lightbox = document.getElementById('lightbox');
+  const lightboxImg = document.getElementById('lightboxImg');
+  document.querySelectorAll('.shot img, .store-row img').forEach((img) => {
+    img.addEventListener('click', () => {
+      lightboxImg.src = img.src;
+      lightboxImg.alt = img.alt;
+      lightbox.classList.add('on');
+    });
+  });
+  function close() {
+    lightbox.classList.remove('on');
+    lightboxImg.src = '';
+  }
+  document.getElementById('close').addEventListener('click', close);
+  lightbox.addEventListener('click', (e) => { if (e.target === lightbox) close(); });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+</script>
+
+<nav class="game-switcher" id="gameSwitcher" aria-label="快速切换游戏">
+  <button class="gs-toggle" id="gsToggle" type="button" aria-label="切换游戏" aria-expanded="false">SG</button>
+  <div class="gs-list">
+    <a class="gs-item is-active" href="#main" data-game="main">
+      <span class="gs-no">M</span><span class="gs-name">军团夺宝</span>
+    </a>
+    <a class="gs-item" href="#stick" data-game="stick">
+      <span class="gs-no">01</span><span class="gs-name">Stick World</span>
+    </a>
+    <a class="gs-item" href="#ost" data-game="ost">
+      <span class="gs-no">♪</span><span class="gs-name">原声带</span>
+    </a>
+    <a class="gs-item" href="#mini" data-game="mini">
+      <span class="gs-no">02</span><span class="gs-name">Stick Mini-game</span>
+    </a>
+    <a class="gs-item" href="#pet" data-game="pet">
+      <span class="gs-no">03</span><span class="gs-name">Transparent Pet</span>
+    </a>
+    <a class="gs-item" href="#jam" data-game="jam">
+      <span class="gs-no">04</span><span class="gs-name">临界行者</span>
+    </a>
+  </div>
+</nav>
+
+<script>
+(function () {
+  const switcher = document.getElementById('gameSwitcher');
+  const toggle = document.getElementById('gsToggle');
+  const links = Array.from(document.querySelectorAll('.gs-item'));
+  const sections = links.map((a) => document.querySelector(a.getAttribute('href')));
+  toggle.addEventListener('click', function () {
+    const open = switcher.classList.toggle('open');
+    toggle.setAttribute('aria-expanded', String(open));
+  });
+  links.forEach(function (a) {
+    a.addEventListener('click', function () {
+      switcher.classList.remove('open');
+      toggle.setAttribute('aria-expanded', 'false');
+    });
+  });
+  let ticking = false;
+  function sync() {
+    ticking = false;
+    const y = window.scrollY + window.innerHeight * 0.35;
+    let idx = 0;
+    sections.forEach(function (sec, i) {
+      if (sec && sec.getBoundingClientRect().top + window.scrollY <= y) {
+        idx = i;
+      }
+    });
+    links.forEach(function (a, i) {
+      a.classList.toggle('is-active', i === idx);
+    });
+  }
+  window.addEventListener('scroll', function () {
+    if (!ticking) {
+      ticking = true;
+      requestAnimationFrame(sync);
+    }
+  }, { passive: true });
+  sync();
+}());
+</script>
+</body>
+</html>

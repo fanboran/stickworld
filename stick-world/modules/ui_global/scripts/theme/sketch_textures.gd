@@ -1,6 +1,6 @@
 class_name SketchTextures
 extends RefCounted
-## 手绘贴图集 —— assets/ui/sketch 的沸腾帧贴图（tools 生成：见 temp/gen_sketch_ui_a10.py）。
+## 手绘贴图集 —— assets/ui/sketch 的沸腾帧贴图（tools 生成：见 tools/dev/gen_sketch_ui_a10.py）。
 ##
 ## AnimatedTexture 在 StyleBoxTexture 渲染路径不推进帧 → 全局 _FrameDriver
 ## 定时把注册的九宫格 stylebox 换到下一帧贴图（真沸腾）。

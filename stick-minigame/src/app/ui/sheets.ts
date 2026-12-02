@@ -19,6 +19,7 @@ import type { Bridge } from '../shell';
 import { BUILDING_ICON, itemIcon, orgIcon } from './icons';
 import { buildingBody } from './buildingSheet';
 import { ruleBody } from './ruleSheet';
+import { wireBody } from './wireSheet';
 import { section } from './sheetParts';
 
 interface ShellOpts {
@@ -319,4 +320,5 @@ export function drawSheet(ui: Ui, sheet: SheetModel, o: ShellOpts, br: Bridge): 
   else if (sheet.kind === 'army') shell(ui, o, '军备', '战鼓', (body, paint) => armyBody(ui, sheet.sheet, br, body, paint));
   else if (sheet.kind === 'battle') shell(ui, o, '战报', '旗帜', (body, paint) => battleBody(ui, sheet.report, br, body, paint));
   else if (sheet.kind === 'rule') shell(ui, o, sheet.sheet.title, orgIcon(sheet.sheet.tpl), (body, paint) => ruleBody(ui, sheet, br, body, paint));
+  else if (sheet.kind === 'wire') shell(ui, o, sheet.sheet.title, orgIcon(sheet.sheet.tpl), (body, paint) => wireBody(ui, sheet, br, body, paint));
 }

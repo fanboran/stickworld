@@ -5,11 +5,12 @@
 
 import {
   armyView, dispatch, personById, tabUnlocked, worldView,
-  type Act, type BuildingId, type Command, type Focus, type HandOut, type Result, type TabId,
+  type Act, type BuildingId, type Command, type Focus, type HandOut, type ItemId, type Result, type TabId,
 } from '../core';
 import type { Platform } from '../platform/types';
 import { buildHud, buildingSheet, orgCards, personnelRows, warehouseRows } from '../view/hud';
 import { ruleSheet } from '../view/rules';
+import { wireSheet } from '../view/wires';
 import { buildTownView } from '../view/townView';
 import { BattleFlow } from './battleFlow';
 import { Game } from './game';
@@ -47,6 +48,9 @@ export interface Bridge {
   /** 规则编辑器：打开某株组织的某个规则位；kind 只是面板本地状态（停线/增产/配额），不下指令 */
   openRule(org: number, index: number): void;
   ruleKind(kind: 'stop' | 'boost' | 'quota'): void;
+  /** 供料接线：打开某株组织的接线抽屉（可带正在编辑的料）；wireItem 只切料，不下指令 */
+  openWire(org: number, item?: ItemId): void;
+  wireItem(item: ItemId): void;
   /** 设置二级页的汇总数据（统计与图鉴）：由当前局面直接出数，界面不碰游戏状态 */
   settingsData(): SettingsData;
   /** 删档重开 */
@@ -110,8 +114,8 @@ export class Shell {
       },
       tab: id => this.openTab(id),
       closeSheet: () => {
-        // 战报关了回打之前那一页：军备来的回编制，地图来的回城邦；规则编辑器是从组织卡点开的，回组织页
-        if (this.sheet?.kind === 'rule') {
+        // 战报关了回打之前那一页：军备来的回编制，地图来的回城邦；规则/接线编辑器是从组织卡点开的，回组织页
+        if (this.sheet?.kind === 'rule' || this.sheet?.kind === 'wire') {
           this.tab = 'org';
           this.sheet = { kind: 'org', orgs: orgCards(this.parts.game.s, this.sheet.sheet.org), prefer: this.sheet.sheet.org };
         } else if (this.sheet?.kind !== 'battle') this.sheet = null;
@@ -133,6 +137,15 @@ export class Shell {
         if (sh) this.sheet = { kind: 'rule', sheet: sh, kindSel: sh.act?.kind ?? 'stop' };
       },
       ruleKind: kind => { if (this.sheet?.kind === 'rule') this.sheet = { ...this.sheet, kindSel: kind }; },
+      openWire: (org, item) => {
+        const sh = wireSheet(this.parts.game.s, org, item);
+        if (sh) this.sheet = { kind: 'wire', sheet: sh, itemSel: sh.item };
+      },
+      wireItem: item => {
+        if (this.sheet?.kind !== 'wire') return;
+        const sh = wireSheet(this.parts.game.s, this.sheet.sheet.org, item);
+        if (sh) this.sheet = { kind: 'wire', sheet: sh, itemSel: sh.item };
+      },
       settingsData: () => buildSettingsData(this.parts.game.s),
       help: () => {
         const r = this.parts.game.help();

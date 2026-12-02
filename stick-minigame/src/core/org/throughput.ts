@@ -13,7 +13,7 @@ import { EPS } from '../util/math';
 import { attrMult, mineCap, onDuty, orgActive, orgEquip, orgsOfTpl, resOf } from './base';
 import { OUT_CAP, outFullOfOrg, outTotalOfOrg } from './outbox';
 import {
-  ALL_PILES, RULE_STOP, WIP_CAP, catRoom, freeOf, hasInputs, heldForConstruction, itemCat, stepAtTarget, stepSlotId, wipOf,
+  ALL_PILES, RULE_STOP, WIP_CAP, catRoom, freeOf, hasInputs, heldFor, itemCat, stepAtTarget, stepSlotId, wipOf,
 } from './queries';
 import { RULE_BOOST, ruleFx, ruleQuota, ruleStopped } from './rules';
 import { orgInteriorFactor } from '../interior/layout';
@@ -119,7 +119,7 @@ const outNames = (st: StepDef): string =>
 
 /** 缺料说明：先看是不是让给施工了，再说真正缺的料 */
 function inputDetail(s: GameState, org: Org, st: StepDef): string {
-  const held = heldForConstruction(s, org, st);
+  const held = heldFor(s, org, st);
   const miss: string[] = [];
   let heldBack = false;
   if (st.inCity) {
@@ -142,7 +142,7 @@ function inputDetail(s: GameState, org: Org, st: StepDef): string {
 
 /** 带替代料的工序先吃哪种：跟随指令面板，缺什么就退到另一种 */
 function wipSource(s: GameState, org: Org, st: StepDef): 'city' | 'wip' {
-  const held = heldForConstruction(s, org, st);
+  const held = heldFor(s, org, st);
   const cityOk = !!st.altCity && Object.entries(st.altCity).every(
     ([id, n]) => freeOf(s, held, id as ItemId) + EPS >= (n ?? 0),
   );

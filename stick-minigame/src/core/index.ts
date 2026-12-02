@@ -30,6 +30,7 @@ export {
   condOptions, ruleSteps, ruleValid, stepDefOf,
 } from './org/rules';
 export type { RuleFx } from './org/rules';
+export { WIRE_KEEPS, WIRE_DEFAULT_KEEP, wiresOf, inputItemsOf, eatsItem, suppliersOf, wireValid } from './org/wires';
 export {
   interiorCols, FLOOR_TRAVEL, TRAVEL_MAX, TRAVEL_MIN, LAYOUT_REWORK_H, LAYOUT_REWORK_MULT,
   layoutOf, defaultLayoutOf, travelOf, layoutFactor, orgInteriorFactor, moveBlocked, moveDevice,

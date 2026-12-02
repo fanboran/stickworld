@@ -4,6 +4,7 @@
 import { armyView, pickBuildSide, worldView, type BuildingId, type GameState } from '../core';
 import { buildCrew, buildMenu, buildStreets, buildingSheet, orgCards, personnelRows, warehouseRows } from '../view/hud';
 import { ruleSheet } from '../view/rules';
+import { wireSheet } from '../view/wires';
 import type { SheetModel } from './ports';
 
 export type BuildMenuSheet = Extract<SheetModel, { kind: 'buildMenu' }>;
@@ -36,6 +37,11 @@ export function refreshSheet(s: GameState, cur: SheetModel | null): SheetModel |
   if (cur.kind === 'rule') {
     // 规则一改，摘要与选中态立刻变；kindSel 是玩家正在挑的动作类型，保留
     const sheet = ruleSheet(s, cur.sheet.org, cur.sheet.index);
+    return sheet ? { ...cur, sheet } : null;
+  }
+  if (cur.kind === 'wire') {
+    // 接线一改，预留档与选中态立刻变；itemSel 是玩家正在看的料，保留
+    const sheet = wireSheet(s, cur.sheet.org, cur.itemSel);
     return sheet ? { ...cur, sheet } : null;
   }
   return cur;

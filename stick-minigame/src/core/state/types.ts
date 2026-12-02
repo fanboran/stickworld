@@ -53,6 +53,9 @@ export type RuleWhen =
 export type RuleAct = { kind: 'stop'; step: string } | { kind: 'boost'; step: string } | { kind: 'quota'; step: string; n: number };
 export interface OrgRule { when: RuleWhen | null; act: RuleAct | null }
 
+/** 供料接线：收货方给某样料向供货方订的保底预留（件）。仓库全城共用，接线保证的是「这份先别动」。 */
+export interface OrgWire { item: ItemId; from: number; keep: number }
+
 export interface Org {
   id: number;
   tpl: OrgTplId;
@@ -75,6 +78,8 @@ export interface Org {
   trainProg: number;
   /** 规则槽（见 core/org/rules.ts）；未完成/空位为 null，旧档没有＝没有规则 */
   rules?: (OrgRule | null)[];
+  /** 供料接线（见 core/org/wires.ts）：每样进料至多一条，旧档没有＝没接 */
+  wires?: OrgWire[];
 }
 
 export interface BuildingInst {

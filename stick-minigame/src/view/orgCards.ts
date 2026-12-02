@@ -17,6 +17,7 @@ import type { GameState, Org } from '../core/state/types';
 import type { OrgCard, PersonCard, SlotRow } from './contracts';
 import { bill } from './bill';
 import { ruleRows } from './rules';
+import { wireRows } from './wires';
 
 const card = (s: GameState, pid: number): PersonCard | null => {
   const p = personById(s, pid);
@@ -90,6 +91,7 @@ export const orgCard = (s: GameState, org: Org): OrgCard => {
       hint: `${p.label}：${p.choices.map(c => `${c.name}（${c.tip}）`).join('；')}。点一下换下一项。`,
     })),
     rules: ruleRows(s, org),
+    wires: wireRows(s, org),
     sub: { orgs: roll.orgs, on: roll.on, need: roll.need, stalled: roll.stalled },
     outputs: roll.outputs,
     upgrade: (() => {

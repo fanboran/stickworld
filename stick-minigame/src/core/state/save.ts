@@ -13,6 +13,7 @@ import { reindexPeople } from '../org/people';
 import { ensureWorld } from '../sim/world';
 import { STREET_BASE, STREET_MAX_LV, streetUsed } from '../street';
 import { ORG_RULE_SLOTS } from '../org/rules';
+import { wireValid } from '../org/wires';
 
 export const SAVE_VERSION = 1;
 
@@ -258,6 +259,15 @@ export function alignToCatalog(s: GameState): void {
     });
     while (org.rules.length && org.rules[org.rules.length - 1] === null) org.rules.pop();
   }
+  // 供料接线：只留指得回目录的（收货方真吃、供货方真产）；悬空的整条丢，旧档没有＝没接
+  for (const org of Object.values(s.orgs)) {
+    if (!Array.isArray(org.wires)) {
+      org.wires = undefined;
+      continue;
+    }
+    org.wires = org.wires.filter(w => wireValid(s, org, w));
+    if (!org.wires.length) org.wires = undefined;
+  }
   s.orgOrder = s.orgOrder.filter(id => s.orgs[id] !== undefined);
   for (const id of Object.keys(s.orgs).map(Number)) {
     if (!s.orgOrder.includes(id)) s.orgOrder.push(id);
@@ -345,6 +355,11 @@ export function sanityCheck(s: GameState): string[] {
       const inst = s.buildings[org.bldg.b]?.[org.bldg.idx];
       if (!inst) bad.push(`org ${org.id} → missing building ${org.bldg.b}[${org.bldg.idx}]`);
       else if (inst.org !== org.id) bad.push(`building ${org.bldg.b}[${org.bldg.idx}].org=${inst.org} but claimed by ${org.id}`);
+    }
+    for (const w of org.wires ?? []) {
+      if (!ITEM_IDS.includes(w.item)) bad.push(`org ${org.id} wire → unknown item ${w.item}`);
+      if (!s.orgs[w.from] || w.from === org.id) bad.push(`org ${org.id} wire → bad supplier ${w.from}`);
+      if (!(w.keep > 0)) bad.push(`org ${org.id} wire ${w.item} keep=${w.keep}`);
     }
     for (const r of org.rules ?? []) {
       if (!r) continue;

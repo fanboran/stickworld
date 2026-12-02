@@ -211,6 +211,25 @@ export function orgCard(ui: Ui, o: OrgCard, br: Bridge, y: number, w: number, ga
       if (clicked) br.openRule(o.id, r.index);
     }
   }
+  // 供料接线：哪样料由谁供、给收货方留多少。一行汇总，点开抽屉切料/换供货方/改预留
+  if (o.wires.length) {
+    const done = o.wires.filter(w => w.done);
+    const r: Rect = { x: 0, y: cy, w, h: 44 };
+    const clicked = ui.row(`wire.${o.id}`, r, {
+      title: '供料接线',
+      sub: done.length
+        ? done.slice(0, 2).map(x => x.summary).join(' · ')
+        : '未接：点开给进料接供货方，留一份保底',
+      value: `${done.length}/${o.wires.length}`,
+      tone: done.length ? 'success' : 'dim',
+      chevron: true,
+      hint: done.length
+        ? '改供料接线：切料、换供货方或改预留档；预留的这份别的组织先不动'
+        : '给这株吃的料接供货方并留一份保底；别的组织（含供货方）取料时先扣掉这份',
+    });
+    cy += 44 + 2;
+    if (clicked) br.openWire(o.id);
+  }
   // 运行策略：库存目标、运输计划、兵役制度……每点一下换一项，是本作主要的"调参"决策
   for (const p of o.panels) {
     const r: Rect = { x: 0, y: cy, w, h: 42 };

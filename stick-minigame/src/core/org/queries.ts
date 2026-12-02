@@ -143,9 +143,32 @@ export function heldForConstruction(s: GameState, org: Org, st: StepDef): Partia
 export const freeOf = (s: GameState, held: Partial<Record<ItemId, number>>, id: ItemId): number =>
   Math.max(0, resOf(s, id) - (held[id] ?? 0));
 
+/** 别家供料接线订走、本株取料时要让出的量（按料合计）。供货方不在册的接线不算数；
+    收货方自己不受自己预留的限制（本函数只统计别家）。 */
+export function wireHeldOf(s: GameState, org: Org): Partial<Record<ItemId, number>> {
+  const held: Partial<Record<ItemId, number>> = {};
+  for (const other of liveOrgs(s)) {
+    if (other.id === org.id) continue;
+    for (const w of other.wires ?? []) {
+      if (!s.orgs[w.from] || !(w.keep > 0)) continue;
+      held[w.item] = (held[w.item] ?? 0) + w.keep;
+    }
+  }
+  return held;
+}
+
+/** 工序取料前要扣掉的全部预留：施工队头那份 ＋ 别家接线订走的那份 */
+export function heldFor(s: GameState, org: Org, st: StepDef): Partial<Record<ItemId, number>> {
+  const held = { ...heldForConstruction(s, org, st) };
+  for (const [id, n] of Object.entries(wireHeldOf(s, org))) {
+    held[id as ItemId] = (held[id as ItemId] ?? 0) + (n ?? 0);
+  }
+  return held;
+}
+
 /** 这道工序眼下拿得到料：厂内半成品有货，或仓库付得起（锻打可吃铁水也可吃铁锭）——仓库料先扣掉给施工留的那份 */
 export function hasInputs(s: GameState, org: Org, st: StepDef): boolean {
-  const held = heldForConstruction(s, org, st);
+  const held = heldFor(s, org, st);
   const afford = (bill: Bill): boolean => Object.entries(bill).every(([id, n]) => freeOf(s, held, id as ItemId) + EPS >= (n ?? 0));
   if (st.inCity && !afford(st.inCity)) return false;
   if (st.wipIn) {

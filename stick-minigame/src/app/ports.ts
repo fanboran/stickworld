@@ -2,8 +2,9 @@
    子系统交付后各写一个薄适配器把自己接上来；测试用假端口把外壳整个无头跑一遍。 */
 
 import type { BuildingId } from '../core/catalog/buildings';
+import type { ItemId } from '../core/catalog/items';
 import type { BattleResult, BattleSpec } from '../core/battle';
-import type { BuildCard, BuildCrew, BuildSideInfo, BuildingSheet, HudModel, OfflineReport, OrgCard, PersonRow, RuleKind, RuleSheet, TownView, WarehouseRow } from '../view/contracts';
+import type { BuildCard, BuildCrew, BuildSideInfo, BuildingSheet, HudModel, OfflineReport, OrgCard, PersonRow, RuleKind, RuleSheet, TownView, WarehouseRow, WireSheet } from '../view/contracts';
 import type { ArmyView } from '../core/sim/army';
 import type { WorldView } from '../core/sim/world';
 import type { ArmyLast } from '../core/state/types';
@@ -71,6 +72,8 @@ export type SheetModel =
   | { kind: 'org'; orgs: OrgCard[]; prefer?: number }
   /** 规则编辑器：某株组织的某个规则位。kindSel＝当前选的动作类型（面板本地状态，不下指令） */
   | { kind: 'rule'; sheet: RuleSheet; kindSel: RuleKind }
+  /** 供料接线：itemSel＝正在编辑的料（面板本地状态，不下指令） */
+  | { kind: 'wire'; sheet: WireSheet; itemSel: ItemId }
   | { kind: 'warehouse'; rows: WarehouseRow[] }
   | { kind: 'personnel'; rows: PersonRow[] }
   | { kind: 'army'; sheet: ArmyView }

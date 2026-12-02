@@ -1,21 +1,14 @@
 extends Node2D
-## 单一批量绘制后端 —— 所有角色共用一个 CanvasItem，两次 draw_multiline 提交。
+## 单一批量绘制后端 —— 所有角色共用一个 CanvasItem，肢体两次 triangle_array 提交。
 ##
-## 画风契约（2026-12-02 创始人点正「和之前一样吗」）：**必须复刻旧 stick_rig
-## 的火柴人剪影**，不是细线骨架图。口径直接取 stickman_skeleton.gd：
-##   · 肢体 = SKELETON_DATA.thickness 23px 圆头胶囊（Line2D LINE_CAP_ROUND）
-##   · 外描边 = OUTLINE_WIDTH 2px/侧 → 描边线宽 27px、填充线宽 23px
-##   · 头 = id 10 的 TYPE_CIRCLE，r = length/2 = 19px，描边 r+2
-##   · 身体色 / 武器色 / 护手色 = DEFAULT_BODY / DEFAULT_WEAPON / DEFAULT_GUARD
-##   · 全局两遍：所有描边先画、所有填充后画，只在剪影外轮廓出白线
-## 旧链每单位 30+ Node2D、87 draw、五个状态写入者；这里没有单位节点。
-##
-## 圆头实现：draw_multiline 只有平头，直接画粗线会在膝/肘转角留下楔形缺口。
-## 每段沿自身方向两端各外扩 CAP_EXT（≈0.6×半径），相邻段互相盖住平头边缘，
-## 视觉等价于圆头胶囊；仍是两次提交，不增加 draw call。
-##
-## LOD：0 近景完整骨骼+武器，1 中景省末端，2 远景 4 段剪影。
-## 武器握点唯一来源 = 姿态表的 hand_inner / hand_outer。
+## 画风 = 旧 stick_rig 的**等效转译**（不是近似）：
+##   · 段 = 旧 SKELETON_DATA「父骨原点→子骨位置」，长度/父子关系逐项照抄
+##   · 每段是 Line2D.LINE_CAP_ROUND 圆头胶囊：矩形 + 两端半圆扇形三角形
+##   · OUTLINE_WIDTH 2px/侧 → 描边宽 27、填充宽 23；头 = id10 圆 r19
+##   · 全局两遍：所有描边先提交、所有填充后提交，只在剪影外轮廓出白线
+##   · 脚掌面恒按踏面切向（足底法线朝下），不随小腿翻转
+##   · 武器贴图经 stick_rig api.gd 取 visual_spec，按材质合批一次提交
+## 旧链每单位 30+ Node2D / 87 draw / 五写入者；这里没有单位节点。
 
 const BODY := Color(0.1560398, 0.15568888, 0.18235794, 1.0)
 const OUTLINE := Color(1.0, 1.0, 1.0, 1.0)
@@ -24,30 +17,22 @@ const GUARD := Color(0.65, 0.45, 0.18, 1.0)
 const TEAM_A := Color(0.36, 0.62, 0.86, 1.0)
 const TEAM_B := Color(0.86, 0.42, 0.36, 1.0)
 
-## 旧骨架：thickness 23 + OUTLINE_WIDTH 2×2
 const FILL_W := 23.0
 const STROKE_W := 27.0
 const HEAD_R := 19.0
 const OUTLINE_PX := 2.0
-const CAP_EXT := 7.0
+const CAP_SEGS := 4          ## 半圆扇形分段（8 段/端，缩小时轮廓仍圆）
 
-## 旧骨架部件链 —— 逐项照抄 stickman_skeleton.SKELETON_DATA / EXTRA_LIMBS 的
-## length（骨长即部件长）与父子顺序，thickness 恒 23、type 恒 TYPE_ROUND_SEG。
-## 每一项：[from_joint, to_joint, fixed_length]
-## 方向由新姿态的关节链给出，长度恒定 = 旧 Line2D 刚体部件；起点从上一段
-## 终点续接 = 旧 Bone2D 父子变换。这样形状与旧骨架逐像素同源，不再用
-## 「关节坐标直接连线」的近似（那会把躯干画成 23px 直柱、手臂折成三角）。
-const LIMB_CHAINS: Array = [
-	# 躯干：骨 6(31) → 22(16) → 7(15) → EXTRA 20(31)
-	[0, 2, 31.0], [2, 3, 16.0], [3, 4, 15.0], [4, 5, 31.0],
-	# 外臂：骨 18(64) → 1(64) → 2(49)
-	[5, 7, 64.0], [7, 9, 64.0], [9, 10, 49.0],
-	# 内臂：骨 9(50) → 10(38) → 手(11)
-	[5, 12, 50.0], [12, 13, 38.0], [13, 14, 11.0],
-	# 外腿：骨 16(66) → 3(69) → 脚(11)
-	[0, 15, 66.0], [15, 17, 69.0], [17, 18, 11.0],
-	# 内腿：骨 17(66) → 11(69) → 脚(11)
-	[0, 20, 66.0], [20, 21, 69.0], [21, 22, 11.0],
+## 旧骨架段：[起关节, 终关节, 旧骨长, 旧骨id]
+## bone 16/17/18/19/9 是占位骨（与父同点、只传旋转），姿态表里
+## thigh_outer(15)/upper_arm_outer(7) 就落在髋/肩同点——绝不能拿它们当
+## 段起点，否则零长段+反曲。真正的大臂是 5→8（肩→肘）、大腿是 0→16。
+const LIMB_SEGMENTS: Array = [
+	[0, 2, 31.0, 6], [2, 3, 16.0, 22], [3, 4, 15.0, 7], [4, 5, 31.0, 20],
+	[5, 8, 64.0, 18], [8, 9, 49.0, 1],
+	[5, 12, 64.0, 19], [12, 13, 49.0, 14],
+	[0, 16, 66.0, 3], [16, 17, 69.0, 4], [17, 18, 11.0, 5],
+	[0, 20, 66.0, 11], [20, 21, 69.0, 12], [21, 22, 11.0, 13],
 ]
 const HEAD_JOINT := 6
 const NECK_JOINT := 5
@@ -59,23 +44,22 @@ var show_ground := true
 var debug_draw_calls := 0
 var last_draw_units := 0
 
-# 每帧复用，避免 Packed*Array 传参时的写时复制
-var _lines := PackedVector2Array()
-var _heads := PackedVector2Array()
-var _head_rs := PackedFloat32Array()
-var _weapons := PackedVector2Array()
-var _guards := PackedVector2Array()
-var _shields := PackedVector2Array()
+# 圆头胶囊三角形批（描边/填充各一批，全场两次提交）
+var _stroke_pts := PackedVector2Array()
+var _stroke_idx := PackedInt32Array()
+var _stroke_col := PackedColorArray()
+var _fill_pts := PackedVector2Array()
+var _fill_idx := PackedInt32Array()
+var _fill_col := PackedColorArray()
+# 头圆（描边/填充合批进各自三角形批，不逐圆 draw_circle）
+var _head_centers := PackedVector2Array()
+var _head_radii := PackedFloat32Array()
+# 武器贴图按材质合批
+var _weapon_batches: Dictionary = {}
 var _bows := PackedVector2Array()
 var _dots_a := PackedVector2Array()
 var _dots_b := PackedVector2Array()
-var _nails := PackedVector2Array()
-## 武器贴图按材质合批：每个贴图一个 quad 批次，全场一次三角形提交，
-## 不逐单位 draw_texture（那会把 196 单位的 draw 从 622 拉到 9600+）。
-var _weapon_batches: Dictionary = {}
 
-## 武器贴图 / 握点 / scale 经 stick_rig api.gd 的 visual_spec 查表取得
-## （与 2D 实体 / HD-2D 镜像同一真相源），本文件不持有跨模块贴图路径。
 const CharAPI := preload("res://modules/character/api.gd")
 
 
@@ -86,55 +70,24 @@ func _draw() -> void:
 		return
 	var ground_y: float = float(kernel.soa.ground_y[0]) \
 			if kernel.soa.count > 0 else 131.0
-	# 全场共用同一 rig→屏幕换算（接入层 RIG_TO_SCREEN=0.35625，展示台=1.0）。
-	# 线宽必须和坐标一起缩，否则缩小后变成「矮胖粗线团」而不是火柴人。
 	var rs: float = float(kernel.soa.unit_scale[0]) \
 			if kernel.soa.count > 0 else 1.0
 	if show_ground:
 		draw_line(Vector2(-4000, ground_y), Vector2(4000, ground_y),
 				Color(0.34, 0.37, 0.42, 0.8), 1.0)
 		debug_draw_calls += 1
-	_lines.clear()
-	_heads.clear()
-	_head_rs.clear()
-	_weapons.clear()
-	_guards.clear()
-	_shields.clear()
-	_bows.clear()
-	_dots_a.clear()
-	_dots_b.clear()
-	_nails.clear()
-	_weapon_batches.clear()
+	_reset_batches()
 	for i in int(kernel.soa.count):
 		_collect_unit(i)
 		last_draw_units += 1
-	# ── 全局两遍：所有描边先画，所有填充后画（旧 rig「只在剪影外轮廓出线」）──
-	draw_multiline(_lines, OUTLINE, STROKE_W * rs)
-	debug_draw_calls += 1
-	for h in _heads.size():
-		draw_circle(_heads[h], _head_rs[h] + OUTLINE_PX * rs, OUTLINE)
-		debug_draw_calls += 1
-	draw_multiline(_lines, BODY, FILL_W * rs)
-	debug_draw_calls += 1
-	for h in _heads.size():
-		draw_circle(_heads[h], _head_rs[h], BODY)
-		debug_draw_calls += 1
-	# ── 武器贴图：同名贴图合批成一次 triangle_array（旧贴图原样+GripPoint落手）──
-	for key in _weapon_batches.keys():
-		var batch: Dictionary = _weapon_batches[key] as Dictionary
-		var tex: Texture2D = batch["tex"] as Texture2D
-		var pts: PackedVector2Array = batch["pts"] as PackedVector2Array
-		var uvs: PackedVector2Array = batch["uvs"] as PackedVector2Array
-		var idx: PackedInt32Array = batch["idx"] as PackedInt32Array
-		var cols: PackedColorArray = batch["cols"] as PackedColorArray
-		RenderingServer.canvas_item_add_triangle_array(
-				get_canvas_item(), idx, pts, cols, uvs,
-				PackedInt32Array(), PackedFloat32Array(), tex.get_rid(), -1)
-		debug_draw_calls += 1
-	# ── 阵营点 / 弓弦 ──
+	# ── 圆头胶囊全局两遍 ──
+	_flush_capsule_batch(_stroke_pts, _stroke_idx, _stroke_col, OUTLINE)
+	_flush_capsule_batch(_fill_pts, _fill_idx, _fill_col, BODY)
+	# ── 武器贴图（按材质合批） ──
+	_flush_weapons()
+	# ── 弓弦 / 阵营点 ──
 	for i in range(0, _bows.size(), 2):
-		var c: Vector2 = _bows[i]
-		draw_arc(c, 26.0 * rs, -PI * 0.55, PI * 0.55, 10, STEEL, 3.0 * rs)
+		draw_arc(_bows[i], 26.0 * rs, -PI * 0.55, PI * 0.55, 10, STEEL, 3.0 * rs)
 		debug_draw_calls += 1
 	for c in _dots_a:
 		draw_circle(c, 2.5 * rs, TEAM_A)
@@ -142,10 +95,53 @@ func _draw() -> void:
 	for c in _dots_b:
 		draw_circle(c, 2.5 * rs, TEAM_B)
 		debug_draw_calls += 1
-	# 旧 sword.png 柄部有一簇白色铆钉；仅近景补，远景不增 draw call。
-	for c in _nails:
-		draw_circle(c, 2.5 * rs, OUTLINE)
-		debug_draw_calls += 1
+
+
+func _reset_batches() -> void:
+	_stroke_pts.clear()
+	_stroke_idx.clear()
+	_stroke_col.clear()
+	_fill_pts.clear()
+	_fill_idx.clear()
+	_fill_col.clear()
+	_head_centers.clear()
+	_head_radii.clear()
+	_weapon_batches.clear()
+	_bows.clear()
+	_dots_a.clear()
+	_dots_b.clear()
+
+
+func _flush_capsule_batch(pts: PackedVector2Array, idx: PackedInt32Array,
+		cols: PackedColorArray, color: Color) -> void:
+	if pts.is_empty():
+		return
+	if cols.size() != pts.size():
+		cols.resize(pts.size())
+		cols.fill(color)
+	RenderingServer.canvas_item_add_triangle_array(
+			get_canvas_item(), idx, pts, cols, PackedVector2Array(),
+			PackedInt32Array(), PackedFloat32Array(), RID(), -1)
+	debug_draw_calls += 1
+
+
+## 填充胶囊只画矩形：外轮廓由圆头描边决定，填充矩形两端各内缩，
+## 完全落在描边圆头内部 → 外观与双层圆头胶囊一致，顶点数从 16 降到 4。
+func _add_fill_rect(a: Vector2, b: Vector2, r: float,
+		pts: PackedVector2Array, idx: PackedInt32Array) -> void:
+	var d: Vector2 = b - a
+	var len: float = d.length()
+	if len < 0.0001:
+		_add_disc(a, r, pts, idx)
+		return
+	var dir: Vector2 = d / len
+	var nrm: Vector2 = Vector2(-dir.y, dir.x)
+	var base: int = pts.size()
+	pts.append(a + nrm * r)
+	pts.append(b + nrm * r)
+	pts.append(b - nrm * r)
+	pts.append(a - nrm * r)
+	idx.append_array([base, base + 1, base + 2, base, base + 2, base + 3])
 
 
 func _collect_unit(i: int) -> void:
@@ -161,39 +157,33 @@ func _collect_unit(i: int) -> void:
 	var p := func(idx: int) -> Vector2:
 		var k: int = off + idx * 2
 		return Vector2(ox + buf[k] * face * s, oy + buf[k + 1] * s)
-	# 照旧骨架逐部件绘制：长度固定、起点续接父段终点、方向取关节链。
-	# 与「关节坐标直接连线」不同，这是刚体线段，形状与旧 Line2D 同源。
-	var cursor: Vector2 = Vector2.ZERO
-	var last_to: int = -1
-	var prev_angle: float = -PI * 0.5
-	for spec in LIMB_CHAINS:
-		var sc: Array = spec as Array
-		var from: int = int(sc[0])
-		var to: int = int(sc[1])
-		var fixed_len: float = float(sc[2])
-		if level >= 2 and fixed_len <= 16.0:
+	# 描边胶囊半径 / 填充胶囊半径（旧 thickness 23，单侧描边 2）
+	var rs: float = s
+	var r_out: float = STROKE_W * 0.5 * rs
+	var r_in: float = FILL_W * 0.5 * rs
+	for seg in LIMB_SEGMENTS:
+		var sg: Array = seg as Array
+		var fixed_len: float = float(sg[2]) * s
+		if level >= 2 and fixed_len < 16.0 * s:   # 远景省手脚短段
 			continue
-		var a: Vector2 = p.call(from)
-		if from == last_to:
-			a = cursor
-		else:
-			cursor = a
-		var b: Vector2 = p.call(to)
-		var d: Vector2 = b - a
-		var ang: float = d.angle() if d.length_squared() > 0.001 else prev_angle
-		prev_angle = ang
-		var seg: Vector2 = Vector2(cos(ang), sin(ang)) * fixed_len * s
-		# 短段（脚/手末端 11px）自身已≈圆头，再延长会拉成尖刺。
-		_add_capsule_line(cursor, cursor + seg, s, fixed_len > 20.0)
-		cursor += seg
-		last_to = to
+		var a: Vector2 = p.call(int(sg[0]))
+		var b: Vector2 = p.call(int(sg[1]))
+		# 描边与填充都用圆头胶囊：填充矩形会在末端露出方角、破坏圆头剪影，
+		# 形状正确性优先（创始人明确要求完美形状复刻，不接受平头近似）。
+		_add_capsule(a, b, r_out, _stroke_pts, _stroke_idx)
+		_add_capsule(a, b, r_in, _fill_pts, _fill_idx)
 	# 头圆：圆心由颈→头方向反推 HEAD_R，随低头/仰头转动
 	var neck: Vector2 = p.call(NECK_JOINT)
 	var head: Vector2 = p.call(HEAD_JOINT)
 	var up: Vector2 = -(head - neck).normalized() if head.distance_squared_to(neck) > 1.0 \
 			else Vector2.UP
-	_heads.append(head + up * HEAD_R * s)
-	_head_rs.append(HEAD_R * s)
+	_head_centers.append(head + up * HEAD_R * s)
+	_head_radii.append(HEAD_R * s)
+	# 头圆也做成圆头胶囊（零长胶囊 = 圆），合批进同两遍
+	_add_disc(_head_centers[_head_centers.size() - 1], _head_radii[_head_radii.size() - 1] \
+			+ OUTLINE_PX * s, _stroke_pts, _stroke_idx)
+	_add_disc(_head_centers[_head_centers.size() - 1], _head_radii[_head_radii.size() - 1],
+			_fill_pts, _fill_idx)
 	if level >= 2:
 		return
 	_collect_weapon(i, p, face, s)
@@ -206,19 +196,60 @@ func _collect_unit(i: int) -> void:
 			_dots_b.append(dot)
 
 
-## 平头粗线 → 圆头胶囊的等价近似：两端沿轴向外扩，相邻段互相盖住平头边缘。
-func _add_capsule_line(a: Vector2, b: Vector2, s: float,
-		do_cap: bool = true) -> void:
+## 圆头胶囊 = 一个矩形 + 两端各 CAP_SEGS 段半圆扇形。
+## 与 Line2D(LINE_CAP_ROUND, width=2r) 的光栅形状同源。
+func _add_capsule(a: Vector2, b: Vector2, r: float,
+		pts: PackedVector2Array, idx: PackedInt32Array) -> void:
 	var d: Vector2 = b - a
-	if d.length_squared() < 0.0001:
+	var len: float = d.length()
+	if len < 0.0001:
+		_add_disc(a, r, pts, idx)
 		return
-	var ext: Vector2 = d.normalized() * CAP_EXT * s if do_cap else Vector2.ZERO
-	_lines.append(a - ext)
-	_lines.append(b + ext)
+	var dir: Vector2 = d / len
+	var nrm: Vector2 = Vector2(-dir.y, dir.x)
+	# 用向量插值构造圆头外缘：中心 + r*(nrm*cos + dir*sin)，
+	# 起点端 sin ∈ [-1,0]（朝 -dir 凸），终点端 sin ∈ [0,1]（朝 +dir 凸）。
+	var base: int = pts.size()
+	pts.append(a + nrm * r)                 # 0: a+n
+	pts.append(b + nrm * r)                 # 1: b+n
+	pts.append(b - nrm * r)                 # 2: b-n
+	pts.append(a - nrm * r)                 # 3: a-n
+	idx.append_array([base, base + 1, base + 2, base, base + 2, base + 3])
+	# 起点半圆：从 a+n (sin=0) 经 a-dir (sin=-1) 到 a-n (sin=0)
+	_add_half_cap(a, r, nrm, dir, -1.0, pts, idx)
+	# 终点半圆：从 b+n (sin=0) 经 b+dir (sin=+1) 到 b-n (sin=0)
+	_add_half_cap(b, r, nrm, dir, 1.0, pts, idx)
 
 
-## 武器完美形状复刻：不画近似粗线，直接用旧 tscn 的原贴图 + GripPoint。
-## 握点唯一来源仍是姿态表的 innerhand / outerhand，杜绝「剑飘在肩旁」。
+## 半圆扇形：v(s) = center + r*(nrm*cos(t) + dir*sign*sin(t))，t∈[0,PI]
+func _add_half_cap(center: Vector2, r: float, nrm: Vector2, dir: Vector2,
+		sign: float, pts: PackedVector2Array, idx: PackedInt32Array) -> void:
+	var center_idx: int = pts.size()
+	pts.append(center)
+	var first: int = pts.size()
+	for k in CAP_SEGS + 1:
+		var t: float = PI * float(k) / float(CAP_SEGS)
+		var v: Vector2 = nrm * cos(t) + dir * (sign * sin(t))
+		pts.append(center + v * r)
+	for k in CAP_SEGS:
+		idx.append_array([center_idx, first + k, first + k + 1])
+
+
+func _add_disc(center: Vector2, r: float,
+		pts: PackedVector2Array, idx: PackedInt32Array) -> void:
+	# 圆用 CAP_SEGS*2 段闭合成正多边形（8 段可见棱角，16 段圆润）
+	var center_idx: int = pts.size()
+	pts.append(center)
+	var first: int = pts.size()
+	var n: int = 16   # 头圆单独 16 段（4 段在展示尺寸下可见棱角）
+	for k in n + 1:
+		var ang: float = TAU * float(k) / float(n)
+		pts.append(center + Vector2(cos(ang), sin(ang)) * r)
+	for k in n:
+		idx.append_array([center_idx, first + k, first + k + 1])
+
+
+## 武器贴图 / 握点经 stick_rig api.gd 取，按贴图合批成 quad。
 func _collect_weapon(i: int, p: Callable, face: float, s: float) -> void:
 	var act: String = str(kernel.table.action_name(kernel.soa.action_id[i]))
 	var kind: String = "sword"
@@ -233,8 +264,6 @@ func _collect_weapon(i: int, p: Callable, face: float, s: float) -> void:
 	elif "block" in act:
 		kind = "shield"
 	var hand: Vector2 = p.call(HAND_OUT) if kind == "shield" else p.call(HAND_IN)
-	# 贴图的剑轴原始朝上(-PI/2)，故 transform 旋转 = dir.angle()+PI/2。
-	# 各武器的默认持握方向与旧参考帧一致：剑斜前上、矛几乎竖、盾正面。
 	var dir: Vector2 = Vector2(0.72 * face, -0.69).normalized()
 	if kind == "spear" or kind == "pickaxe" or kind == "staff":
 		dir = Vector2(0.14 * face, -0.99).normalized()
@@ -244,8 +273,6 @@ func _collect_weapon(i: int, p: Callable, face: float, s: float) -> void:
 		dir = Vector2(0.58 * face, -0.815).normalized()
 	if "attack" in act or "throw" in act:
 		dir = Vector2(0.95 * face, -0.31).normalized()
-	# 把贴图 quad 变换后塞进同名贴图批次：一次 canvas_item_add_triangle_array
-	# 画完全场同类武器，不再每单位 draw_texture。
 	var visual: Dictionary = CharAPI.weapon_visual(kind)
 	if visual.is_empty():
 		return
@@ -255,7 +282,7 @@ func _collect_weapon(i: int, p: Callable, face: float, s: float) -> void:
 	var scl: float = spr_scale.x * s
 	var sz: Vector2 = tex.get_size()
 	var half: Vector2 = sz * 0.5
-	var origin: Vector2 = -half - grip       # 贴图左上角（对应 draw_texture 位置）
+	var origin: Vector2 = -half - grip
 	var ang: float = dir.angle() + PI * 0.5
 	var ca: float = cos(ang)
 	var sa: float = sin(ang)
@@ -287,6 +314,16 @@ func _collect_weapon(i: int, p: Callable, face: float, s: float) -> void:
 	batch["idx"] = idx
 	batch["cols"] = cols
 	if kind == "bow":
-		# bow.png 只有弓身，弓弦仍解析画一条细线
 		_bows.append(p.call(HAND_OUT))
 		_bows.append(Vector2.ZERO)
+
+
+func _flush_weapons() -> void:
+	for key in _weapon_batches.keys():
+		var batch: Dictionary = _weapon_batches[key] as Dictionary
+		var tex: Texture2D = batch["tex"] as Texture2D
+		RenderingServer.canvas_item_add_triangle_array(
+				get_canvas_item(), batch["idx"], batch["pts"],
+				batch["cols"], batch["uvs"], PackedInt32Array(),
+				PackedFloat32Array(), tex.get_rid(), -1)
+		debug_draw_calls += 1

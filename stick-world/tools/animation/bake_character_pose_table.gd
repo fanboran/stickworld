@@ -50,6 +50,11 @@ const TORSO_REST := {
 const SHOULDER := Vector2(0.0, -90.6)
 const LEG_UPPER := Vector2(0.0, 66.0)
 const LEG_LOWER := Vector2(0.0, 69.0)
+## 手臂两段长度照抄旧 SKELETON_DATA：骨 1=64、骨 2=49（外），
+## 骨 14=64、骨 15=49（内）。肘必须两骨 IK，不能用「微弯 8px」——
+## 挥击目标跨过肩线时微弯会翻到反侧，出现反曲。
+const ARM_UPPER_LEN := 64.0
+const ARM_LOWER_LEN := 49.0
 const FOOT_LEN := 11.0
 const HEAD_RADIUS := 19.0   ## 旧骨架 id=10 TYPE_CIRCLE length/2
 const STRIDE := 88.0        ## 半幅 44；过大在双支撑帧像劈叉
@@ -458,15 +463,10 @@ func _solve(t: Dictionary) -> Array:
 		var bend_scale: float = lerpf(0.25, 0.78, lift)
 		var knee: Vector2 = _knee_absolute(hip, ankle,
 				LEG_UPPER.length(), LEG_LOWER.length(), bend_scale)
-		# 臂：肘同样用绝对弯曲方向微弯，避免相对 perp 随挥手翻转成三角。
-		var sw: Vector2 = wrist - shoulder
-		var arm_dir: Vector2 = sw.normalized() if sw.length_squared() > 0.001 \
-				else Vector2.DOWN
-		var arm_bend: Vector2 = Vector2(-1.0, 0.0)
-		var perp: Vector2 = arm_bend - arm_dir * arm_bend.dot(arm_dir)
-		if perp.length_squared() < 0.0001:
-			perp = Vector2(0.0, -1.0)
-		perp = perp.normalized() * 8.0
+		# 臂：两骨 IK。旧实现只有 8px 微弯，挥击手越过肩线时肘会翻到
+		# 反侧＝反曲。这里用与腿同一套绝对弯曲方向求解，肘恒弯向前下方。
+		var elbow: Vector2 = _knee_absolute(shoulder, wrist,
+				ARM_UPPER_LEN, ARM_LOWER_LEN, 0.55)
 		j["thigh_" + side] = hip
 		j["shin_" + side] = knee
 		j["foot_" + side] = ankle
@@ -474,10 +474,10 @@ func _solve(t: Dictionary) -> Array:
 		# 脚掌面就必须水平，避免离地首帧出现「脚掌突然折断」的倾斜。
 		var flat: bool = bool(t["flat_outer"] if side == "outer" else t["flat_inner"]) \
 				or ankle.y >= GROUND_Y - 1.0
-		# 脚掌面：落地时沿踏面切向水平伸出；腾空时沿小腿方向自然背屈
-		j["toe_" + side] = ankle + (tangent * FOOT_LEN if flat \
-				else (ankle - j["shin_" + side]).normalized() * FOOT_LEN)
-		j["forearm_" + side] = shoulder + sw * 0.5 + perp
+		# 脚掌面是独立运动学约束：足底法线恒朝下 → 掌面恒沿踏面切向。
+		# 不能再「腾空时沿小腿方向」，那会让脚掌跟着小腿翻成竖的/反的。
+		j["toe_" + side] = ankle + tangent * FOOT_LEN
+		j["forearm_" + side] = elbow
 		j["hand_" + side] = wrist
 	j["shield_hand"] = t["outhand"]
 	j["weapon_hand"] = t["innerhand"]

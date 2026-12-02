@@ -78,36 +78,11 @@ var _built := false
 func build() -> void:
 	if _built or not w.battlefield:
 		return
-	# 诊断口（STICK_WILD_OFF=1）：关野外背景层做 before/after 对照，生产路径不设
-	if OS.get_environment("STICK_WILD_OFF") != "":
-		return
+	# 旧卡片拼贴方案已停用：创始人判读与参考图（森林/雨/花海/雾）差距过大，
+	# 且混入了已判废的自然物卡与蘑菇/坑等杂物。Stage/parallax 契约与
+	# update_parallax/apply_light 接口保留，按参考图重做整幅分层后再接。
 	_built = true
-	_rng.seed = 20261202
-	_root = Node3D.new()
-	_root.name = ROOT_NAME
-	w.add_child(_root)
-	var tile: float = tan(deg_to_rad(w.TILT_DEG))
-	# 最远 → 最近：先建 horizon（含山脊/雾带），再远林、树线，保证同 z 区内的
-	# 深度测试顺序不依赖创建顺序（z 本身已定序，这里只是读图方便）
-	var hz: Dictionary = _make_layer("horizon")
-	_build_ridge(hz["root"], tile)
-	_build_horizon_haze(hz["root"], tile)
-	_build_ground_haze()
-	var far: Dictionary = _make_layer("back_row_2")
-	_build_card_row(far["root"], "back_row_2", FAR_CARDS, SPAN_FAR, FAR_SCALE.x, FAR_SCALE.y,
-			tile, FAR_GAP)
-	var tree: Dictionary = _make_layer("back_row_1")
-	_build_card_row(tree["root"], "back_row_1", TREE_CARDS, SPAN_TREE, TREE_SCALE.x, TREE_SCALE.y,
-			tile, TREE_GAP)
-	var dressing := Hd2dWildDressing.new()
-	dressing.w = w
-	dressing.build_road()
-	var scat: Dictionary = _make_layer("walk")
-	dressing.scatter(scat["root"])
-	for c: Node in (scat["root"] as Node).get_children():
-		if c is MeshInstance3D:
-			_diorama_mats.append([(c as MeshInstance3D).material_override, ""])
-	apply_light(w._last_light_mode)
+	return
 
 
 ## 相机横移 → 各背景层根 x 偏移（宿主 set_cam_x 每帧调；纯视觉，不改世界逻辑）

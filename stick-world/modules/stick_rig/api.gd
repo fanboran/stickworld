@@ -84,6 +84,21 @@ const WEAPON_SCENE_PATHS: Dictionary = {
 	WeaponType.SLING: WEAPON_SLING_PATH,
 }
 
+## 武器视觉规格（贴图 / 握点 / Sprite 变换）查表：供 V2 合批渲染器等
+## 跨模块消费方按武器语义取，避免在自己文件里写跨模块贴图路径。
+static func weapon_visual(kind: String) -> Dictionary:
+	var path: String = ""
+	match kind:
+		"sword": path = WEAPON_SWORD_PATH
+		"spear": path = WEAPON_SPEAR_PATH
+		"pickaxe": path = WEAPON_PICKAXE_PATH
+		"staff": path = WEAPON_MAGICSTAFF_PATH
+		"bow": path = WEAPON_BOW_PATH
+		"shield": path = WEAPON_SHIELD_PATH
+		_: path = WEAPON_SWORD_PATH
+	return WEAPON_SCRIPT.visual_spec(load(path) as PackedScene)
+
+
 ## 弹体贴图（箭 = 既有解包图集裁剪；弩矢 / 石弹由 tools/dev/weapon_sprites.py
 ## 程序绘制）。弹体场景在 units，贴图归本模块资产——units 侧经本组常量取，
 ## 不在自己文件里持有跨模块资源路径（audit_deps 越界 preload 口径）。

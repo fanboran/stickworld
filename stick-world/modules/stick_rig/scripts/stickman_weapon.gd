@@ -33,6 +33,8 @@ static func visual_spec(scene: PackedScene) -> Dictionary:
 		out = {
 			"offset": -mapped,
 			"grip_mapped": mapped,
+			"grip": grip.position,       ## 原始握点（合批 quad 定位用）
+			"sprite_scale": spr.scale,   ## 原始实例缩放（合批 quad 用）
 			"texture": spr.texture,
 			"texture_path": spr.texture.resource_path,
 			"texture_size": spr.texture.get_size(),

@@ -152,13 +152,13 @@ export function alignToCatalog(s: GameState): void {
   const hoursNow = typeof s.hours === 'number' && Number.isFinite(s.hours) && s.hours >= 0 ? s.hours : 0;
   const dayNow = Math.floor(hoursNow / 24) + 1;
   if (!isObj(raw.daily)) {
-    s.daily = { day: dayNow, goals: [], base: { built: 0, contracts: 0, wins: 0, decided: 0, staffed: 0 }, done: 0 };
+    s.daily = { day: dayNow, goals: [], base: { built: 0, staffed: 0, rules: 0, wires: 0, wins: 0 }, done: 0 };
   }
   const daily = s.daily as unknown as Raw;
   if (typeof daily.day !== 'number' || !Number.isFinite(daily.day) || daily.day < 1) daily.day = dayNow;
   else daily.day = Math.floor(daily.day);
   const baseRaw = isObj(daily.base) ? daily.base : {};
-  const base: DailyBase = { built: 0, contracts: 0, wins: 0, decided: 0, staffed: 0 };
+  const base: DailyBase = { built: 0, staffed: 0, rules: 0, wires: 0, wins: 0 };
   for (const k of Object.keys(base) as (keyof DailyBase)[]) {
     const v = baseRaw[k];
     if (typeof v === 'number' && Number.isFinite(v) && v >= 0) base[k] = v;
@@ -178,6 +178,7 @@ export function alignToCatalog(s: GameState): void {
       kind: g.kind as DailyKind,
       target: Math.max(1, Math.floor(g.target as number)),
       done: g.done === true,
+      claimed: g.claimed === true,
     }));
   if (!isObj(raw.charter)) raw.charter = { shift: 'normal', creed: 'open' };
   const charter = raw.charter as { shift?: unknown; creed?: unknown };

@@ -1,12 +1,12 @@
-/* 总览页——点顶栏图标开整页：商会委托的单子摆在板上、接单钮点得到；
-   接单与交货走真桥，库存与回礼落回城里；军备抽屉按据点表列出出征钮，首处已解锁、末处还锁着。 */
+/* 总览页——点顶栏图标开整页：今日事摆得出来、做完点得到领取；
+   军备抽屉按据点表列出出征钮，首处已解锁、末处还锁着。 */
 
 import { describe, expect, it } from 'vitest';
 import { SETTLE } from '@/app/autoplay';
 import { Game } from '@/app/game';
 import { Shell } from '@/app/shell';
 import { TownUi } from '@/app/ui/uiPort';
-import { addOrgRaw, advance, armyView } from '@/core';
+import { addOrgRaw, armyView, resOf } from '@/core';
 import { Ui } from '@/ui/index';
 import type { ScenePort } from '@/app/ports';
 import { fakeCanvas } from './helpers/fakeCanvas';
@@ -57,38 +57,22 @@ function setup(w = 390, h = 844) {
 }
 
 describe('总览页', () => {
-  it('点顶栏总览图标打开整页，委托板上的单带着接单钮', () => {
-    const { shell, ui, tap } = setup();
+  it('总览页摆出今日事；做完点一下领取，资源进库', () => {
+    const { shell, ui, tap, frame } = setup();
     const s = shell.parts.game.s;
-    // 推到 20 时：商队已经递过单（板上至少一张），委托板的接单钮该出现在总览页上
-    advance(s, 20);
-    expect(s.market.offers.length).toBeGreaterThan(0);
     expect(tap('hud.overview')).toBe(true);
     expect(shell.tab).toBe('overview');
     expect(shell.sheet?.kind).toBe('overview');
-    // 整页的面板与滚动视图都画出来了
     expect(ui.rectOf('page.overview')).not.toBeNull();
-    for (const o of s.market.offers) expect(ui.rectOf(`ov.take.${o.id}`)).not.toBeNull();
-    shell.dispose();
-  });
-
-  it('接单占位，交货扣库存、回礼入库、单据从板上撤下', () => {
-    const { shell } = setup();
-    const s = shell.parts.game.s;
-    advance(s, 20);
-    const offer = s.market.offers[0];
-    expect(offer).toBeDefined();
-    // 接单：走界面用的同一条桥
-    expect(shell.bridge.command({ type: 'market.take', id: offer.id }).ok).toBe(true);
-    expect(s.market.offers.find(o => o.id === offer.id)?.taken).toBe(true);
-    // 仓库里正好备够这单要的货，交货后扣到 0、回礼按单上的数入账
-    s.res[offer.want] = offer.n;
-    const before = s.res[offer.get] ?? 0;
-    expect(shell.bridge.command({ type: 'market.deliver', id: offer.id }).ok).toBe(true);
-    expect(s.market.done).toBe(1);
-    expect(s.res[offer.want]).toBe(0);
-    expect(s.res[offer.get]).toBeCloseTo(before + offer.getN, 6);
-    expect(s.market.offers.some(o => o.id === offer.id)).toBe(false);
+    // 钉一条已完成的规则任务：行上出现"领"，点一下奖励进库
+    s.daily.goals = [{ id: 'rule', kind: 'rule', target: 1, done: true, claimed: false }];
+    s.daily.base = { built: 0, staffed: 0, rules: 0, wires: 0, wins: 0 };
+    frame(SETTLE);
+    expect(ui.rectOf('daily.rule')).not.toBeNull();
+    const before = resOf(s, 'ingot');
+    expect(tap('daily.rule')).toBe(true);
+    expect(resOf(s, 'ingot')).toBeGreaterThan(before);
+    expect(s.daily.goals[0].claimed).toBe(true);
     shell.dispose();
   });
 

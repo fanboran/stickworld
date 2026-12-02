@@ -48,7 +48,6 @@ export type Act =
   | { kind: 'orgUpgrade'; org: number }
   | { kind: 'orgExpand'; org: number }
   | { kind: 'orgRule'; org: number; index: number; rule: OrgRule }
-  | { kind: 'marketTake' | 'marketDeliver'; id: number }
   | { kind: 'staff' }
   | { kind: 'staffAny' };
 

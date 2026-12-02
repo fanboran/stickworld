@@ -32,9 +32,6 @@ function instanceOf(a: Act): string {
       return `${a.kind}:${a.org}`;
     case 'orgRule':
       return `orgRule:${a.org}:${a.rule.act?.kind ?? ''}:${a.rule.act?.step ?? ''}`;
-    case 'marketTake':
-    case 'marketDeliver':
-      return `${a.kind}:${a.id}`;
     default:
       return a.kind;
   }

@@ -96,6 +96,8 @@ export interface Bridge {
   ruleKind(kind: 'stop' | 'boost' | 'quota'): void;
   /** 供料接线：打开某株组织的接线抽屉（可带正在编辑的料）；wireItem 只切料，不下指令 */
   openWire(org: number, item?: ItemId): void;
+  /** 签到：外壳按平台真实时间取今天的日期，core 只校验收到的日期 */
+  checkin(): void;
   wireItem(item: ItemId): void;
   /** 设置二级页的汇总数据（统计与图鉴）：由当前局面直接出数，界面不碰游戏状态 */
   settingsData(): SettingsData;

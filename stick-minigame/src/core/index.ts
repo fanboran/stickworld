@@ -31,6 +31,8 @@ export {
 } from './org/rules';
 export type { RuleFx } from './org/rules';
 export { WIRE_KEEPS, WIRE_DEFAULT_KEEP, wiresOf, inputItemsOf, eatsItem, suppliersOf, wireValid, freeOf } from './org/wires';
+export { CHECKIN_REWARDS, CHECKIN_CYCLE, checkinView, claimCheckin } from './sim/checkin';
+export type { CheckinView } from './sim/checkin';
 export {
   interiorCols, FLOOR_TRAVEL, TRAVEL_MAX, TRAVEL_MIN, LAYOUT_REWORK_H, LAYOUT_REWORK_MULT,
   layoutOf, defaultLayoutOf, travelOf, layoutFactor, orgInteriorFactor, moveBlocked, moveDevice,

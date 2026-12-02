@@ -287,13 +287,11 @@ export interface HudModel {
   canStaff: boolean;
   /** 里程碑图章：全部里程碑与各自达成的时刻（没达成为 null） */
   stamps: Stamp[];
-  /** 商会委托板：总览页的"接哪单、交哪单" */
-  market: import('../core/sim/market').MarketView;
-  /** 议事厅：待玩家拍板的事 */
-  court: import('../core/sim/court').CourtView;
   charter: { shift: string; creed: string }; daily: import('../core/sim/daily').DailyView; flows: { id: number; name: string; input: string; output: string; bind: string; quiet: boolean }[]; // 章程、今日任务与产线吞吐（quiet＝只是歇着，不是卡住）
   /** 例外：机器状态自己冒出来的待办（每株最多一条、全城最多两条），每条带可下发的处理选项 */
   exceptions: import('../core/guide/exceptions').OrgException[];
+  /** 签到：七天一轮，按真实日期；doneToday 由外壳把今天的日期传给视图 */
+  checkin: import('../core/sim/checkin').CheckinView;
   /** 收货政策：三种基础原料是否从场地回运入库（仓库页开关） */
   intake: { id: ItemId; name: string; on: boolean }[];
 }

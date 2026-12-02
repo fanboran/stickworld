@@ -4,6 +4,8 @@ import type { GameState } from '../state/types';
 import { fail, type Result } from '../util/result';
 import type { Command } from './types';
 import { orgCmd } from './org';
+import { dailyCmd } from './daily';
+import { checkinCmd } from './checkin';
 import { buildCmd } from './build';
 import { policyCmd } from './policy';
 import { armyCmd } from './army';
@@ -28,6 +30,10 @@ export function dispatch(s: GameState, cmd: Command): Result {
     case 'org.rule':
     case 'org.wire':
       return orgCmd(s, cmd);
+    case 'daily.claim':
+      return dailyCmd(s, cmd);
+    case 'checkin.claim':
+      return checkinCmd(s, cmd);
     case 'build.queue':
     case 'build.cancel':
     case 'build.dismantle':

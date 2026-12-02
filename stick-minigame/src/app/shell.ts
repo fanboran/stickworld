@@ -106,6 +106,11 @@ export class Shell {
         const sh = wireSheet(this.parts.game.s, org, item);
         if (sh) this.sheet = { kind: 'wire', sheet: sh, itemSel: sh.item };
       },
+      checkin: () => {
+        const d = new Date(this.parts.platform.now());
+        const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        this.bridge.command({ type: 'checkin.claim', day });
+      },
       wireItem: item => {
         if (this.sheet?.kind !== 'wire') return;
         const sh = wireSheet(this.parts.game.s, this.sheet.sheet.org, item);
@@ -205,7 +210,7 @@ export class Shell {
     this.parts.battle?.frame(dt);
     this.refreshSheet();
     ui.setTab(this.tab);
-    ui.draw(buildHud(game.s, game.tr, game.life.clock), this.sheet, dt, this.parts.battle?.hud() ?? null);
+    ui.draw(buildHud(game.s, game.tr, game.life.clock, localDay(this.parts.platform.now())), this.sheet, dt, this.parts.battle?.hud() ?? null);
     for (const m of game.fresh.splice(0)) {
       ui.celebrate(m.title, m.blurb);
       platform.vibrate(60);
@@ -375,3 +380,9 @@ export const browserFrames = {
   request: (cb: (t: number) => void): number => globalThis.requestAnimationFrame(cb),
   cancel: (id: number): void => globalThis.cancelAnimationFrame(id),
 };
+
+/** 平台时间 → 本地 YYYY-MM-DD（签到按真实日期） */
+function localDay(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}

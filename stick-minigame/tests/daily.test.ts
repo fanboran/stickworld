@@ -1,18 +1,25 @@
 /* 每日任务——同一天同 seed 抽同一组、按当天基线算增量、跨天换一套但累计完成数不清零、
-   旧存档缺字段时读档不炸并在下一拍补生成。 */
+   做完点领取才发奖；旧存档缺字段时读档不炸并在下一拍补生成。 */
 
 import { describe, expect, it } from 'vitest';
 import {
-  addOrgRaw, dailyView, deserialize, newGame, resOf, runDaily, serialize, tick, TICK_H, type GameState,
+  addOrgRaw, dailyView, deserialize, dispatch, newGame, resOf, runDaily, serialize, tick, TICK_H,
+  type GameState,
 } from '@/core';
 
 const counts = (s: GameState) => ({
   built: Object.values(s.buildings).reduce((n, list) => n + list.length, 0),
-  contracts: s.market.done,
-  wins: s.army.wins ?? 0,
-  decided: s.court.decided,
   staffed: Object.values(s.people).filter(p => p.org !== 0).length,
+  rules: Object.values(s.orgs).reduce((n, o) => n + (o.rules ?? []).filter(r => r?.act).length, 0),
+  wires: Object.values(s.orgs).reduce((n, o) => n + (o.wires?.length ?? 0), 0),
+  wins: s.army.wins ?? 0,
 });
+
+/** 给一株锯木坊写一条规则：拿到一个真实的 rule 计数 */
+function makeRule(s: GameState): void {
+  const saw = addOrgRaw(s, 'sawmill');
+  dispatch(s, { type: 'org.rule', org: saw.id, index: 0, when: 'always', act: { kind: 'stop', step: 'saw' } });
+}
 
 describe('每日任务', () => {
   it('同 seed 同一天抽出的目标一致，当天内不重抽', () => {
@@ -28,7 +35,7 @@ describe('每日任务', () => {
     expect(JSON.stringify(a.daily.goals)).toBe(snapshot);
   });
 
-  it('第 1 天抽三个任务、基线不认旧账；出货后完成 contract 并发奖励', () => {
+  it('基线不认旧账；做完标完成，点领取才发奖，且只能领一次', () => {
     const s = newGame(22);
     runDaily(s);
     expect(s.daily.day).toBe(1);
@@ -38,39 +45,43 @@ describe('每日任务', () => {
       expect(g.target).toBe(1);
       expect(g.done).toBe(false);
     }
-    // 钉一条契约任务单独考完成口径：基线取当下的出货数
-    s.daily.goals = [{ id: 'contract', kind: 'contract', target: 1, done: false }];
-    s.daily.base = { ...counts(s), built: 0, wins: 0, decided: 0, staffed: 0 };
+    // 钉一条规则任务单独考完成口径：基线取当下的规则数
+    s.daily.goals = [{ id: 'rule', kind: 'rule', target: 1, done: false }];
+    s.daily.base = { ...counts(s) };
     runDaily(s);
     expect(s.daily.goals[0].done).toBe(false);
     expect(dailyView(s).goals[0].progress).toBe(0);
-    const before = resOf(s, 'ingot');
-    s.market.done += 1;
+    makeRule(s);
     runDaily(s);
     expect(s.daily.goals[0].done).toBe(true);
     expect(s.daily.done).toBe(1);
-    expect(resOf(s, 'ingot')).toBeCloseTo(before + 3, 6);
-    expect(dailyView(s).goals[0].progress).toBe(1);
-    expect(s.feed.some(f => f.text === '今日事·收几车')).toBe(true);
+    // 没领之前奖励不进库
+    const before = resOf(s, 'ingot');
+    expect(resOf(s, 'ingot')).toBeCloseTo(before, 6);
+    expect(dispatch(s, { type: 'daily.claim', id: 'rule' }).ok).toBe(true);
+    expect(resOf(s, 'ingot')).toBeGreaterThan(before);
+    expect(dailyView(s).goals[0].claimed).toBe(true);
+    expect(dispatch(s, { type: 'daily.claim', id: 'rule' }).ok).toBe(false);
+    expect(s.feed.some(f => f.text === '今日事·设几条规则')).toBe(true);
   });
 
   it('跨天换一套、基线归位；累计完成数不清零', () => {
     const s = newGame(23);
     runDaily(s);
-    s.daily.goals = [{ id: 'contract', kind: 'contract', target: 1, done: false }];
-    s.daily.base = { ...s.daily.base, contracts: s.market.done };
-    s.market.done += 1;
+    s.daily.goals = [{ id: 'rule', kind: 'rule', target: 1, done: false }];
+    s.daily.base = { ...s.daily.base, rules: counts(s).rules };
+    makeRule(s);
     runDaily(s);
     expect(s.daily.done).toBe(1);
     // 一次跳过三天：只生成当前这一套，中途的天不补抽
     s.hours = 24 * 3 + 2.5;
-    const contracts = s.market.done;
+    const rules = counts(s).rules;
     runDaily(s);
     expect(s.daily.day).toBe(4);
     expect(s.daily.goals.length).toBe(3);
     expect(s.daily.goals.every(g => !g.done)).toBe(true);
     expect(s.daily.done).toBe(1);
-    expect(s.daily.base.contracts).toBe(contracts);
+    expect(s.daily.base.rules).toBe(rules);
   });
 
   it('打仗任务只在有常备军组织时进池', () => {
@@ -110,15 +121,15 @@ describe('每日任务', () => {
       goals: [
         { id: 'x', kind: 'hack', target: 2, done: true },
         { id: 'y', kind: 'build', target: -1, done: true },
-        { kind: 'court', target: 2.6, done: 'yes' },
+        { kind: 'wire', target: 2.6, done: 'yes', claimed: true },
       ],
-      base: { built: 'bad', contracts: 3 },
+      base: { built: 'bad', rules: 3 },
       done: -2,
     };
     const s = deserialize(JSON.stringify(raw))!;
     expect(s.daily.day).toBe(2);
-    expect(s.daily.goals).toEqual([{ id: 'court', kind: 'court', target: 2, done: false }]);
-    expect(s.daily.base).toEqual({ built: 0, contracts: 3, wins: 0, decided: 0, staffed: 0 });
+    expect(s.daily.goals).toEqual([{ id: 'wire', kind: 'wire', target: 2, done: false, claimed: true }]);
+    expect(s.daily.base).toEqual({ built: 0, staffed: 0, rules: 3, wires: 0, wins: 0 });
     expect(s.daily.done).toBe(0);
   });
 });

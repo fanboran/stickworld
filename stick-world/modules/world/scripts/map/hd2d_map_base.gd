@@ -874,8 +874,9 @@ func _spawn_resource_nodes() -> void:
 	var b: int = int(map_right / CELL_PX) - 2
 	var nodes: Array = gen.call("generate_resource_nodes", a, b, resource_density)
 	# 类型 → 自然物卡池（多株轮转防同卡连排）
+	# 旧树木卡已整体删除；新树资产生成前，木材资源点用倒木卡占位。
 	var card_pools := {
-		ResourceNode.ResourceType.WOOD: ["broadleaf", "conifer", "broadleaf_tall"],
+		ResourceNode.ResourceType.WOOD: ["log_pile"],
 		ResourceNode.ResourceType.STONE: ["boulder"],
 		ResourceNode.ResourceType.METAL: ["iron_outcrop", "copper_vein"],
 		ResourceNode.ResourceType.DIAMOND: ["crystal_cluster"],
@@ -884,10 +885,14 @@ func _spawn_resource_nodes() -> void:
 	var cursors := {}
 	for n: Node2D in nodes:
 		var rtype: int = int(n.resource_type)
-		var pool: Array = card_pools.get(rtype, ["broadleaf"])
+		var pool: Array = card_pools.get(rtype, ["boulder"])
 		var ci: int = int(cursors.get(rtype, 0))
 		cursors[rtype] = ci + 1
-		_hd.spawn_nature_card_at(str(pool[ci % pool.size()]), n.position.x, n.position.y)
+		var card: String = str(pool[ci % pool.size()])
+		if rtype == ResourceNode.ResourceType.WOOD:
+			_hd.spawn_card_at(card, n.position.x, n.position.y)
+		else:
+			_hd.spawn_nature_card_at(card, n.position.x, n.position.y)
 	print_debug("[hd2d] 野外资源点 %d 处（resource_gen 算法分布，墙外带）" % nodes.size())
 
 

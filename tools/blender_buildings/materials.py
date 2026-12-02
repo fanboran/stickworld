@@ -3307,15 +3307,15 @@ def _b_wood_deck(b, gi, bsdf):
 
 # ============================================================ 四轮追加：自然物系
 #
-# 这一族服务 `nature.py`（树 / 灌木 / 岩石 / 矿脉 / 野外地面）。此前自然物只能
-# **借**建筑材质：树皮借 timber、树冠借 foliage、岩体借 slate_roof（板岩层理 →
+# 这一族服务野外自然物卡（树 / 灌木 / 岩石 / 矿脉 / 野外地面）。自然物只能
+# **借**建筑材质时：树皮借 timber、树冠借 foliage、岩体借 slate_roof（板岩层理 →
 # 读作"叠瓦/片岩"）、铜金矿借 slate_roof 染绿 / iron 染金 —— 这是"野外一眼假"的根因。
-# 四轮把缺口补成真 key：`bark` / `leaf_card`（alpha 裁切）/ `rock` / `copper_ore` /
-# `gold_ore` / `grass_band`。
+# 真 key：`bark` / `leaf_card`（alpha 裁切）/ `rock` / `copper_ore` /
+# `gold_ore` / `grass_band`，由重建后的野外资产管线消费。
 #
 # 与结构材质的纪律差别：
 #   * 自然物是**独立体量**、全向观看，所以不走 `AGE`（近地溅泥那一套是给墙面/屋面的）
-#     也不走 `OBJ_VAR`（同种树逐棵偏色会在条带上读成"一片不同树"，且 nature 侧已用
+#     也不走 `OBJ_VAR`（同种树逐棵偏色会在条带上读成"一片不同树"；建模侧用
 #     `tune(tint)` 给树种/岩性做色差）；
 #   * `leaf_card` 必须输出 alpha（`ALPHA_KEYS`），是"叶团不再像实心贴片"的关键。
 

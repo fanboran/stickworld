@@ -33,19 +33,18 @@
 ## 二、技术管线（环节 / 输入 / 输出 / 门禁）
 
 ```
-tools/blender_buildings/（共 40 个 .py，逐文件职责见 §10.2 模块地图）
+tools/blender_buildings/（逐文件职责见 §10.2 模块地图，以目录实存为准）
 ├── city_layout.py   城市平面求解：TIER_SPECS 8 档 + DEFS 42 def → lots/walls/roads/plaza（纯 Python，零 bpy）
 ├── buildings.py     建筑装配：ASSEMBLERS 39 种 + Builder 原语/倒角/窗表/屋顶（立项期的独立"模块库"已并入其中）
 ├── materials.py     材质库：PBR 节点图 65 key（M_PER_UV=0.42 米制标定）        → 门禁：样片渲染通过
 ├── props.py         道具/街具约 115 件 + dress 挂载 + dress_street 沿街节奏
 ├── interiors.py     内景 34 def 前后两层（对接游戏"前墙 alpha 0.3"机制）
-├── nature.py / field_dist.py                 野外自然物 16 类 + 三级密度场分布
 ├── ground_tiles.py / ground_transitions.py   地面真无缝贴图 12 种 + 材质交接过渡件
 ├── daynight.py      昼夜分层：夜 = albedo × tint + glow（发光层分离）
 ├── bake_export.py   烘焙入库：四件套 PNG + meta.json 对齐游戏内 1x 坐标      → 门禁：实机对照通过
 ├── export_city_layout.py / gen_initial_city.py   布局 JSON 导出 / 离线参考
 ├── validate.py      自动校验六项（出厂门禁，§10.3）
-└── probe_*.py（26 个）                        各环节验收/交付探针（渲染代码内联于探针，无独立渲染器）
+└── probe_*.py                                 各环节验收/交付探针（渲染代码内联于探针，无独立渲染器）
 ```
 
 **流程（每个环节产出必须过门禁才进下游）**：
@@ -390,7 +389,7 @@ rose 褪色粉橘 / terracotta 陶土红 / sand 暖米白），由块 spec 的 `
 
 ## 十、管线流程总览与模块地图（现行实态）
 
-> 本章按 `tools/blender_buildings/` 代码实态提取（**40 个 .py**），只写"是什么 / 怎么跑"。
+> 本章按 `tools/blender_buildings/` 代码实态提取（文件数以目录为准），只写"是什么 / 怎么跑"。
 > §一~§九 为立项期与历轮评审期的规范文本，凡与本章冲突处，**现行实态以 §10 为准**。
 
 ### 10.1 端到端流程链
@@ -432,11 +431,11 @@ rose 褪色粉橘 / terracotta 陶土红 / sand 暖米白），由块 spec 的 `
 - **分层契约**：back 层（后墙/地板/楼板/家具/暖光）+ front 层（复用装配器成品 `crop_back_half` 切掉后半栋、窗玻璃换 `thin_glass(alpha=0.07)` 真透明）——对接游戏"前墙 interact 时 `modulate.a → 0.3`"机制；逐 def 清单与坐标契约见《建筑室内结构》。
 - **被消费**：`probe_interiors`、`bake_export`（四件套中的 `back.png` / `front.png`）。
 
-#### ⑥ 野外 —— `nature.py` + `field_dist.py`
+#### ⑥ 野外 —— `nature.json` 现存卡与重建口径
 
-- **做什么**：`nature.py` 野外自然物 **16 类**（`TABLE`/`NOMINAL`：阔叶/高阔叶/针叶/枯树/树桩/灌木/芦苇/草簇/蘑菇/铁矿/铜矿/金矿/水晶簇/巨石/碎石/矿脉带；`LOD_KINDS` 5 类 LOD），米制比例锚 `M = 130/1.70`（1 米 = 76.47 世界单位）。
-- **分布**：`field_dist.generate(seed, region, cell_m=3.8, …)` 三级密度场——`cluster`（林区在哪）→ `subclump`（簇内哪最密）→ 逐点接受概率（核心密边缘疏），显式留白（clearing + 噪声开天窗）；成组—过渡—留白，严禁均匀撒点。纯 Python 可脱离 Blender 跑（`plan_png` 俯视分布图）。
-- **被消费**：`probe_nature`（含 field_dist 总览图）、`tests/dev/proto_hd2d/bake_nature.py`、HD-2D 野外树/矿采集点。
+- **现役卡**：`reeds` / `grass_clump` / `boulder` / `rubble` / `iron_outcrop` / `copper_vein` / `gold_vein` / `crystal_cluster`——地被、岩石与矿脉，随包镜像 `modules/hd2d/assets/tex/proto_hd2d/nature/`；`nature.json` 只保留这 8 条 meta。
+- **树线/林地**：按 [`docs/设计/参考/野外与街景/01_森林_雨.png`](../../../../设计/参考/野外与街景/README.md) 的整幅绘制语言重建为分层 matte（多层树干/树冠、林下花海、远雾与视差），不再用自然物卡拼树线，也不复用已删除的旧树/蘑菇/灌木/树桩资产。
+- **资源点**：位置仍由 `resource_gen` 算法给点，宿主 `spawn_nature_card_at` 落现役卡；木材点暂以倒木/木堆卡占位，树资产重建后替换。旧 `nature.py` 建模库、`field_dist.py` 分布场与对应探针已整体删除，不再作为施工依据。
 
 #### ⑦ 地面 —— `ground_tiles.py` / `ground_transitions.py`
 
@@ -458,13 +457,13 @@ rose 褪色粉橘 / terracotta 陶土红 / sand 暖米白），由块 spec 的 `
 #### ⑩ 烘焙入库与运行时 —— `proto_25d` / `proto_hd2d`
 
 - **建筑烘卡**：`stick-world/tests/dev/proto_25d/blender_proto.py` 只读导入 `buildings.py`，逐栋烘 **albedo 卡 + glow 卡**（双层像素对齐、透明白底），写 `cards.json`（anchor = 卡中心对应世界点）。入库副本 `stick-world/modules/hd2d/assets/tex/proto25d/cards/`。
-- **道具/自然物烘卡**：`tests/dev/proto_hd2d/bake_props.py` / `bake_nature.py`，与建筑卡同相机口径（正交 / 2x / 透明底；坐标 Blender (x,y,z) → Godot (x,z,-y)/32，1 格 = 32 Blender 单位），产出 `<name>.png` / `<name>_glow.png` + `props.json` / `nature.json`。
+- **道具烘卡**：`tests/dev/proto_hd2d/bake_props.py`，与建筑卡同相机口径（正交 / 2x / 透明底；坐标 Blender (x,y,z) → Godot (x,z,-y)/32，1 格 = 32 Blender 单位），产出 `<name>.png` / `<name>_glow.png` + `props.json`。自然物卡现为随包静态资产（地被/岩石/矿脉），树线/林地重建后由新管线接管 `nature.json`。
 - **布局 JSON**：`export_city_layout.py` 把 `plan_city` 平面换算成 HD-2D 场景布局（cell 1:1；row 0 → 前排、row ≥1 → 背景层；def → 卡名按卡库实际档位挑选，特殊映射 church→cathedral_w16、plaster_house→house；market_stall/well 走道具卡）；`gen_initial_city.py` 为新裁决语义的生成器（长度按建筑数量、中心向两侧、五带不对称——**运行时真相源已移交 `stick-world/modules/world/scripts/map/city_gen.gd`**，本脚本仅离线参考，重启用前须对表）。
 - **运行时消费**：Godot HD-2D 场景（主街/算法村）。运行时系统（卡落位/双渲染路径/batch_rig 开关）的真相源 = **《HD-2D街景系统.md》**。
 
 ### 10.2 模块地图（`tools/blender_buildings/` 逐文件）
 
-共 **40 个 .py**（核心库 10 + 交付/导出 3 + 校验 1 + 探针 26）：
+模块地图（文件数以目录实存为准）：
 
 | 文件 | 职责 | 被谁消费 |
 |---|---|---|
@@ -473,12 +472,10 @@ rose 褪色粉橘 / terracotta 陶土红 / sand 暖米白），由块 spec 的 `
 | `masonry_bake/` | 贴图材质的来源与烘焙：`pbr_stone.js`（砖石材质样例的生成部分，逐字抽出）、`extract.py`（从样例 HTML 重抽，`--check` 逐字核对）、`bake.js`（Node 零依赖，烘五通道 PNG 到 gitignored 的 `out/`） | materials（`limestone` / `bluestone`）、单测 |
 | `materials_plaster.py` | 暖色灰泥有色六色的构建器（`_b_plaster` 换底色）与剥落灰泥 `b_stucco`（缺口场 / 底料 / 亮边 / 法线混合）；登记段回写 `materials._BUILDERS` | materials（`plaster_*` / `stucco*`）、单测 |
 | `plaster_colors.py` | 灰泥七色的色表、sRGB↔线性换算、材质名与剥落灰泥 key 的拼法、`plaster` / `peeled` 字段合法性、`upper_row` 取数视图、`slot_presence` 缺口保底式子；纯数据，不 import bpy | materials_plaster、block、compose、单测 |
-| `buildings.py` | 39 种建筑装配器 + Builder 原语/倒角/窗表/屋顶 | props、interiors、nature、ground_transitions、各探针、烘卡脚本 |
+| `buildings.py` | 39 种建筑装配器 + Builder 原语/倒角/窗表/屋顶 | props、interiors、ground_transitions、各探针、烘卡脚本 |
 | `city_layout.py` | 城镇平面求解（8 档 / 42 def，确定性） | export_city_layout、validate、probe_city_plan/city_scene |
 | `props.py` | 道具/街具库 + dress 挂载 + dress_street 节奏 | probe_city_scene、bake_export、bake_props |
 | `interiors.py` | 34 def 内景前后两层 + thin_glass | probe_interiors、bake_export |
-| `nature.py` | 野外自然物 16 类（树/矿/石/植被） | probe_nature、bake_nature |
-| `field_dist.py` | 野外三级密度场分布（成组—过渡—留白） | probe_nature |
 | `ground_tiles.py` | 12 种真无缝地面贴图 + 分带/decal/macro | ground_transitions、probe_ground、HD-2D 地面 |
 | `ground_transitions.py` | 材质交接手工过渡件预制 | probe_transitions、HD-2D 地面 |
 | `daynight.py` | 昼夜分层 + 发光层分离（连通分簇） | probe_daynight、bake_export |
@@ -491,7 +488,7 @@ rose 褪色粉橘 / terracotta 陶土红 / sand 暖米白），由块 spec 的 `
 | `probe_materials_v2.py` | 材质样片 v2（平面 + 球 + 立方体同格并列） | 材质验收 |
 | `probe_mat3.py` | 做旧层 / 逐体色变 / 物理 25% 门禁三段对照 | 材质验收 |
 | `probe_mat4.py` | 三轮追加材质（玻璃系/魔法/城市地面） | 材质验收 |
-| `probe_mat5.py` | 四轮材质（玻璃语义修正 + 自然物 key） | 材质验收 |
+| `probe_mat5.py` | 四轮材质（玻璃语义修正 + 野外材质 key） | 材质验收 |
 | `probe_buildings.py` | 单体建筑比例对比图（§8 修订版） | 单体验收 |
 | `probe_scale.py` | 带尺寸标注的米制比例审计图 | 比例审计 |
 | `probe_roof2.py` | 屋顶结构二轮验收特写 | 屋顶验收 |
@@ -506,7 +503,6 @@ rose 褪色粉橘 / terracotta 陶土红 / sand 暖米白），由块 spec 的 `
 | `probe_props4.py` | 道具层三轮（玻璃/魔法/宗教/军政农事） | 道具验收 |
 | `probe_props5.py` | 道具层六轮（街道家具 + 沿街节奏） | 道具验收 |
 | `probe_interiors.py` | 内景层 + 前/后分层交付探针 | 内景验收 |
-| `probe_nature.py` | 野外自然物验收图（含 field_dist 总览） | 野外验收 |
 | `probe_ground.py` | 地面可平铺贴图成图 | 地面验收 |
 | `probe_transitions.py` | 手工预制过渡件成图 | 地面验收 |
 | `probe_daynight.py` | 昼夜分层出图证明 | 昼夜验收 |

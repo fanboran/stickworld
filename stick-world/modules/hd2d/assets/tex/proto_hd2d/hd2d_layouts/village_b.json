@@ -211,13 +211,6 @@
    "row": 0
   }
  ],
- "trees": [
-  {
-   "card": "conifer",
-   "x": 12.5,
-   "z": 5.5,
-   "res": "wood"
-  }
- ],
+ "trees": [],
  "skipped": []
 }

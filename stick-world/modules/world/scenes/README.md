@@ -20,7 +20,7 @@ scenes/
     │                             map_id 解析（西郊 -1 / 东郊 +1）
     ├── hd2d_battlefield.tscn     HD-2D 城郊战场（map_id = "battlefield"，东门外野地；
     │                             特化子类脚本覆写可行走带/阵型参数，保留专属 tscn）
-    └── decorations/              装饰物子场景（tree.tscn / stone.tscn，任意地图可复用）
+    └── decorations/              装饰物子场景（stone.tscn，任意地图可复用）
 ```
 
 ## 地图注册

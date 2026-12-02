@@ -22,7 +22,7 @@ modules/world/
 │   │                                   #   InputDispatcher / WorldChunkHost / BattleDirector 七常驻节点
 │   ├── README.md                       #   地图清单、map_id 注册表、地图切换流程
 │   └── maps/                           #   地图场景（HD-2D 主街/资源图/村B/战场/L1 聚落薄实例）
-│       └── decorations/                #     tree.tscn / stone.tscn 装饰物子场景
+│       └── decorations/                #     stone.tscn 装饰物子场景
 └── scripts/
     ├── game_root.gd                    # GameRoot 组合根：分帧装配 → 注册默认地图与出口 → 加载 START_MAP_ID（hd2d_street）
     │                                   #   快捷键总入口 / ESC 模态栈 / 跨图编队快照；头部有 process_mode 分层表

@@ -48,17 +48,13 @@ const PROPS: Array = [
 	{"card": "wheelbarrow", "x": 90.5, "z": 5.4, "plat": false},
 ]
 
-## 自然物（bake_nature.py 从 nature.py 16 类库烘的卡）——手摆**纯景**散布。
+## 自然物（旧树/蘑菇/灌木生成已整体删除，只留地被/岩石/矿脉卡）——手摆**纯景**散布。
 ## 资源点不在此表：野外资源分布走 resource_gen 程序化算法（群落散布+林区
 ## 梯度，创始人：算法就在那），宿主生成 ResourceNode 后经 spawn_nature_card_at
-## 让 PBR 卡随点落。`z` ≥ 5 前景带。
+## 让卡随点落。`z` ≥ 5 前景带。
 const NATURE_SPOTS: Array = [
-	# 西墙外开阔带纯景（创始人 2026-09-15：就一两棵树和木头，别摆密）
-	{"card": "dead_tree", "x": -118.0, "z": 9.0},
+	# 西墙外开阔带纯景（旧树/灌木卡已整体删除；新树资产生成前只留草簇）
 	{"card": "grass_clump", "x": -108.0, "z": 5.0},
-	# 东墙外东路开阔带纯景
-	{"card": "bush", "x": 101.0, "z": 5.5},
-	{"card": "dead_tree", "x": 116.0, "z": 9.5},
 ]
 
 ## 战场遗物（battlefield 模式手摆）：旧 12V12 战场旧址的残营读法——残旗/破车/

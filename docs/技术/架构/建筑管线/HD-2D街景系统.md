@@ -17,7 +17,7 @@
 Blender 离线端（tools/blender_buildings/）        Godot 运行时端
 ├─ buildings.py 27 装配器 → 烘建筑卡              ├─ modules/hd2d/scenes/hd2d_world.tscn  3D 世界（卡+地面+光照）
 ├─ props.py 94 件 → 烘道具卡          ──卡库──→  ├─ modules/hd2d/scripts/（hd2d_world 门面 + 职责组件 + char_rig_3d）
-├─ nature.py 16 类 → 烘自然物卡                  ├─ Hd2dMapBase 系宿主（world 侧，MapBase 子类）
+│                                              ├─ Hd2dMapBase 系宿主（world 侧，MapBase 子类）
 └─ city_layout.py 规模档布局算法                  └─ 布局 JSON ←── export_city_layout.py
 
 > **正式化**：3D 世界场景与卡资产已从 `tests/dev/proto_hd2d/` 迁入正式模块
@@ -41,7 +41,7 @@ Blender 离线端（tools/blender_buildings/）        Godot 运行时端
 - 建筑卡 = Blender 正交相机（yaw 0°/tilt 26°，与游戏 3D 相机同角度）烘的透明底 PNG + glow 层。卡是 QuadMesh 贴图，**写深度**参与遮挡，吃伪法线光照。
 - **台基不烘**（创始人）：地面灰白台基在烘端不生成（`buildings.py PLINTH_ENABLED=False`），接触阴影踏面同步剥除、整楼按实测最低点下沉贴地。引擎 `base_cut` 改口径：**alpha 扫描卡底透明留白**（同 `_prop_bottom_pad`，PAD≈10px 不沉墙脚会浮空），下沉后墙脚回到与台基时代同一条基线，接地影 blob（固定 `BSHADOW_Z`）不用动。
 - **地面占地随卡导出**：`cards/props/nature.json` 每条带 `footprint: [宽格, 深格]`（贴地顶点实测，排除出檐悬挑）。宽度档规则（创始人拍板）：**新增档位一律 2 格整数倍**，存量 4/6/8/12/16 档保留不动。
-- **卡库 meta 字段契约**（cards.json / props.json / nature.json 同构；烘焙端三脚本产出，`hd2d_world.gd` 装进 `_cards/_props/_nature` 字典）：
+- **卡库 meta 字段契约**（cards.json / props.json / nature.json 同构；烘焙端产出，`hd2d_world.gd` 装进 `_cards/_props/_nature` 字典；nature.json 现只余地被/岩石/矿脉条目）：
 
 | 字段 | 含义 |
 |---|---|
@@ -128,21 +128,21 @@ post（post_hd2d.gdshader）经 hint_screen_texture 整屏拷贝背缓冲，工�
 ### 2.6 碰撞模型（get_solid_rects → HD2DSolids）
 
 - **建筑=地基带**：x=建筑格宽，y=行走带后段到建筑基线外扩 1.4 格。不是贯穿全街的竖墙——街上可从建筑前景自由通行。
-- **道具/树木/矿=点障碍**：碰撞只在自身纵深带附近（z→y 窄带），可绕行。整带竖墙会把出生在树旁的 NPC 永久卡死（踩过）。
+- **道具/岩石/矿=点障碍**：碰撞只在自身纵深带附近（z→y 窄带），可绕行。整带竖墙会把出生在障碍旁的 NPC 永久卡死（踩过）。
 - F3 调试：HD2DSolids 并入 `get_walk_barriers()` 由 debug_drawers 画蓝框。
 
 ### 2.7 村民劳作（无 2D 建筑也能运转）
 
 - 落脚点：地图 `get_npc_spawn_points()` 按语义预排（铁砧旁/森林带资源点旁/街市）；没有则退回 2D 村图的两簇硬编码。
 - **露天工位** duck：TownLife 找不到建筑工位时，向上找地图 `get_open_work_sites()`——铁匠铺卡前的露天铁砧就是铁匠工位（`work_site_def="smithy_lv1"`）。回退链：建筑 WorkSlots > 露天工位 > 占位表。
-- 伐木/矿工直接用场上的 2D ResourceNode（13 个采集点由自然物摆位表驱动生成，2D 笔触视觉隐藏、PBR 卡负责观感）。
+- 伐木/矿工直接用场上的 2D ResourceNode（采集点由 `resource_gen` 算法撒点，2D 笔触视觉隐藏；木材点暂以倒木/木堆卡占位，树线重建后接入）。
 - **劳作可见（3D 角色通道）**：镜像层动画**全放行**——attack 是 oneshot，播完实体侧自动回切 idle/walk，逐拍重触发靠 `set_anim` 变更检测天然完成；此前 attack 被强制降级 walk/idle，挥镐/挥锤在街上不可见，干活与罚站无法区分。头顶进度条走双通道：2D 条挂 **RigHost**（街上随 RigHost 整体隐藏，不再重复渲染），角色宿主自带 3D 条（`char_rig_3d.set_work_progress`，bg+fill 双 quad 左锚定、随 depth 缩放）；数据源统一为 `entity.get_action_progress()`（VisualController 进度值缓存，采集/派工/搬运同源）。
 - **读档劳作恢复**：职业 id 与 `is_villager` 随 entities.extra_data 落档（`SaveHandler._save_entities`），读档回填并经 `TownLifeAPI.apply_profession_appearance` 重挂装具（工具不入档，按 id 重应用）——此前存档从不带这两字段，读档村民是"无职业、非村民"实体，AI 决策双拒（不采集也不闲逛），主街读档即全员罚站。老档（extra 无字段）安全回退保持默认；配置已删改的职业 id 回待业池。锁：`tests/unit/test_townlife_save_persistence.gd`。
 
 ## 三、跑法与资产再生产
 
 ```
-# 烘卡（改了建筑/道具/自然物库后；三套脚本每卡出 日版/glow/夜版 三张）
+# 烘卡（改了建筑/道具库后；两套脚本每卡出 日版/glow/夜版 三张）
 blender -b --factory-startup -P stick-world/tests/dev/proto_25d/blender_proto.py    # 建筑卡→temp/proto25d/
 #   组合卡先选后烘（入库口径）：择优器挑每配方 4 个面宽铺开的变体，约六十张——
 #   BAKE_COMPOSED=1 SPREAD=4 blender -b --factory-startup -P stick-world/tests/dev/proto_25d/blender_proto.py
@@ -150,7 +150,7 @@ blender -b --factory-startup -P stick-world/tests/dev/proto_25d/blender_proto.py
 #   只重烘几张时（材质 / 配方改了，几个变体受影响）：壳体卡 BAKE_SHELLS=1 SHELL_ONLY=<卡名,…>；
 #   组合卡 BAKE_COMPOSED=1 RECIPE=<配方> VARIANTS=<变体号,…>（各配方变体不同就分几次跑）——只动点名的卡
 blender -b --factory-startup -P stick-world/tests/dev/proto_hd2d/bake_props.py      # 道具卡
-blender -b --factory-startup -P stick-world/tests/dev/proto_hd2d/bake_nature.py     # 自然物卡
+# 野外树线/林地按参考图重建，旧自然物建模/烘卡脚本已删除；新管线落地前不重烘自然物卡。
 # 算法村布局
 python tools/blender_buildings/export_city_layout.py --tier village --seed 611036 --name village_b
 # 烘完把 temp/{proto25d,proto_hd2d} 的 png+json 同步进 stick-world/modules/hd2d/assets/tex/（随包入库）；
@@ -216,7 +216,7 @@ PostProcessLayer 的屏幕太阳 glow+streak+ghost，要它沿弧线到处移动
 - 游戏内只走三档：主街/村B = townlet，`l1_settlement_00/06` = town，其余 L1 聚落 = city（`hd2d_street_map.gd` 的 `SETTLEMENT_TIERS` 是唯一入口）；hamlet/village/burgh/capital/metropolis 只有出图工位（`tests/dev/city_tier_shots.tscn`）可达。街的规模不由档位表铺出来——按档位表铺楼是过渡期的视觉兜底，城市规模须由聚落真实拥有的建筑决定；量现状/回归用 `tests/dev/city_variety_audit.tscn`（栋数、平均宽、层数/间距分布、单卡重复、同宽同层连续段）。
 - 行政位按档升级（`TIERS.admin` 取第一张已烘卡）：hamlet~townlet 议事小屋 council_hall[8] → town 镇政厅 town_hall[12] → burgh/city 城市政厅 town_hall[16]（脊上钟楼）→ capital 总督府 → metropolis 帝国宫殿；行会厅 town 起进市场带。五级行政卡在物化层同归 `grand_hall`（`building_gen/api.gd` 的 `_PIPELINE_DEF_MAP`）——行政厅是 hall 家族的场景宿主，换行政卡必须同步该映射，否则该档行政厅只剩 3D 卡、没有实体。公共建筑按窗口浮动插位（`FLOAT_DEFS`）：兵营/图书馆 town 起、钟楼 city 起、学院/铸币厂/观星台 capital 起。
 - 城外资源两级：主街墙外带只露 2~3 个（resource_gen 低密度+林线净空），大宗采集走城门传送的**西郊/东郊资源图**（Hd2dResourceMap，密度 0.35）。
-- 资源分布口径：**整个前景地面段（建筑线→前缘）都可放**，不只道路段；资源间距 ≥96px（树冠卡宽 2~3 格，防互相穿模）；野外树/石**有建模体积**——碰撞收窄成树干/岩心窄条（±0.4 格），村民采集可达；城外开阔带纯景就一两棵树+木头。
+- 资源分布口径：**整个前景地面段（建筑线→前缘）都可放**，不只道路段；资源间距 ≥96px（按卡画面宽防互相穿模）；岩石/矿点**有建模体积**，碰撞收窄成岩心窄条（±0.4 格），村民采集可达；木材点暂以倒木/木堆卡占位，树线/林层按参考图重建后接入。
 - 地面贴图（定稿）：**全部世界坐标锚定 UV**（同材质跨带无缝续接、缩放全局一致）；背景地面带与建筑带**同高**——建筑带身后的城内地面保持台面标高到地平线，无"踩空"落差（创始人），同材质（flagstone）拉通到墙线，只铺到**第二排后景根部**（地平线=第二排楼脚）；墙外=草底层整幅贯通。
 - 档位：tiny（无分区随机）/ hamlet / village / townlet（=主街初始档）/ town / burgh / city / capital / metropolis。
 - **街面脏旧叠加层**（单材质质感层次）：城内石板地面与石板路面上各盖一层不受光的黑色 alpha 混合面（`hd2d_ground.gd` `_add_street_wear`），alpha = 脏旧遮罩 `ground_tiles/wear_mask.png`（与斑驳乘图同源，导出见 `ground_tiles.export_wear_mask`；世界锚定三平面 UV，16 格周期）。地面仍是"城内一个材质"——叠加层只做**同材质内**的大尺度明暗与脏旧变化、打断小贴图周期平铺的均匀感，不引入第二种铺装材质；遮罩各向同性，不会叠出横贯条带。遮罩未入库则整层不建。

@@ -223,7 +223,6 @@ func _icon_texture_path(resource_id: String) -> String:
 	if semantic_tex != null:
 		return semantic_tex.resource_path
 	match resource_id:
-		"res_wood": return "res://assets/resources/tree_paint.png"
 		"res_stone": return "res://assets/resources/stone_paint.png"
 		"res_metal_ore": return "res://assets/resources/metal_paint.png"
 	return ""

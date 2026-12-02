@@ -19,7 +19,7 @@ var w: Node3D = null
 func add_kerb_dressing(wx: float, cuts: Array) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261202
-	var cards: Array[String] = ["grass_clump", "rubble", "mushrooms", "bush"]
+	var cards: Array[String] = ["grass_clump", "rubble"]
 	var x: float = -wx + 2.0
 	while x < wx - 2.0:
 		var in_cut := false

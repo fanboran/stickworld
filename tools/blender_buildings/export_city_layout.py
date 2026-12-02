@@ -10,7 +10,7 @@ HD-2D 场景（tests/dev/proto_hd2d）能直接消费的布局 JSON：
   - def → 烘焙卡名：按卡库实际档位挑 `def_w<W>`；特殊映射
     church→cathedral_w16、plaster_house→house（卡库无灰泥屋装配器，取木筋屋近似）；
     market_stall/well 走道具卡（props 层）；
-  - 街面 props（barrel/crate/hay/cart…）→ HD-2D 道具；tree → 自然物卡（可采集）。
+  - 街面 props（barrel/crate/hay/cart…）→ HD-2D 道具；旧树点不再导出（树卡管线已整体删除）。
 
 跑法（纯 Python，不用 Blender）::
 
@@ -34,7 +34,6 @@ REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 OUT_DIR = os.path.join(REPO, "stick-world", "tests", "dev", "proto_hd2d", "tex", "proto_hd2d", "hd2d_layouts")
 CARDS_JSON = os.path.join(REPO, "stick-world", "tests", "dev", "proto_hd2d", "tex", "proto25d", "cards.json")
 PROPS_JSON = os.path.join(REPO, "stick-world", "tests", "dev", "proto_hd2d", "tex", "proto_hd2d", "props.json")
-NATURE_JSON = os.path.join(REPO, "stick-world", "tests", "dev", "proto_hd2d", "tex", "proto_hd2d", "nature.json")
 
 #: def → 卡库 def 名的特判映射（其余 def 原名找 `def_w<W>`）
 DEF_TO_CARD_DEF = {
@@ -54,10 +53,6 @@ PROP_KIND_MAP = {
     "barrel": "barrel", "crate": "crate", "hay": "haystack", "cart": "cart",
     "log": "log_pile", "bench": "bench", "lantern": "lantern",
 }
-
-#: 树道具 → 自然物卡池（bake_nature 的卡）与采集类型
-TREE_CARDS = [("broadleaf", "wood"), ("conifer", "wood"), ("bush", "")]
-
 
 def _load_card_defs(path):
     """卡库名集合 + {def 名: [可用格宽档]} + {卡名: 画面宽(格)}。"""
@@ -114,12 +109,9 @@ def export(name, tier, seed):
     by_def, by_def_cards = _load_card_defs(CARDS_JSON)
     with open(PROPS_JSON, encoding="utf-8") as f:
         prop_cards = {c["card"] for c in json.load(f)}
-    with open(NATURE_JSON, encoding="utf-8") as f:
-        nature_cards = {c["card"] for c in json.load(f)}
 
     buildings = []
     props = []
-    trees = []
     skipped = []
     # x 中心化：布局以 0 为中心（与 HD-2D 主街/相机横移/出生点同坐标系）
     half = plan["width_px"] / plan["cell_w"] / 2.0
@@ -149,9 +141,6 @@ def export(name, tier, seed):
         kind = p["kind"]
         cx = sum(p["x_cells"]) / 2.0 - half
         if kind == "tree":
-            card, res = TREE_CARDS[hash((p["x_cells"][0], seed)) % len(TREE_CARDS)]
-            if card in nature_cards:
-                trees.append({"card": card, "x": cx, "z": 5.5, "res": res})
             continue
         card = PROP_KIND_MAP.get(kind)
         if card is None or card not in prop_cards:
@@ -171,16 +160,16 @@ def export(name, tier, seed):
     out = {
         "name": name, "tier": tier, "seed": seed,
         "cell_w": plan["cell_w"], "width_cells": int(plan["width_px"] // plan["cell_w"]),
-        "buildings": buildings, "props": props, "trees": trees,
+        "buildings": buildings, "props": props, "trees": [],
         "skipped": skipped,
     }
     os.makedirs(OUT_DIR, exist_ok=True)
     path = os.path.join(OUT_DIR, name + ".json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
-    print("[export] %s: %d 建筑（前排 %d）+ %d 道具 + %d 树，跳过 %s -> %s"
+    print("[export] %s: %d 建筑（前排 %d）+ %d 道具，跳过 %s -> %s"
           % (name, len(buildings), sum(1 for b in buildings if b["row"] == 0),
-             len(props), len(trees), skipped or "无", path))
+             len(props), skipped or "无", path))
     return path
 
 

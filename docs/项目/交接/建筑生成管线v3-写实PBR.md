@@ -5,6 +5,7 @@
 > 参考图：`stick-world/assets/_raw/建筑/smithy.png`（铁匠铺 Lv1~4，创始人给的风格与造型目标）
 > **main 单仓推进**（原 worktree `.temp/building-pipeline-v2` 已收线，现行工作区 = 主仓 main 单仓）。
 > **未完成任务清单不在本档**：建筑系统（运行时/资产/玩法/主线交织）的待办统一在 [`待办/建筑系统总账.md`](../待办/建筑系统总账.md)（编号 `ROOT`/`INT`/`DYN`/`FUN`/`AST`/`SPN`）。本档只记进度、决策与踩坑；下面各节出现的"下一步/待办"为当时快照，取最新状态看总账。
+> **野外自然物现状**：旧树/蘑菇/灌木/树桩的建模、烘卡与分布脚本已整体删除；野外树线/林地按 [`docs/设计/参考/野外与街景/01_森林_雨.png`](../../设计/参考/野外与街景/README.md) 重建为分层 matte，不复用旧卡。本文涉及它们的段落是历史记录，不再作为施工依据。
 
 ---
 
@@ -152,8 +153,8 @@
 3. **台面/台后地面抬升**：proto `get_ground_lift_world(x,z)`（z<路肩前缘 1.95 且墙内 → PLAT_H，战场/资源图/墙外恒 0）+ `get_ground_lift_px`（×32×cosθ）；char_sprite_3d `set_world_pos` 加 ground_lift（卡/接地影/脚下框/劳作条整体抬）；宿主 `_sync_character_render` 传抬升、`remap_fx_pos` 扣同源抬升——青箱/FX/选中框/黄线自动贴合抬升地面。副作用：建筑白框底的 18.7×缩放 px 残差归零（探针实测全绿，含台面上角色脚 0.1px）。
 4. 文档：§4.2 remap 公式加抬升项、§4.4 实体碰撞箱口径、§4.5 行走带深端+已知口径重写（F3=碰撞真相定案入档）。测试 41/49 基线不变、自检干净。
 
-**第四轮（同日，footprint 原点字段，未提交）**：三套烘卡脚本（blender_proto/bake_props/bake_nature）新增 `footprint_off(ob)` 导出 `[dx格,dz格]`——dx=占地中心相对**卡面（剪影）中心**（与取景同源 shape_points/cam_axes）、dz=占地中心相对**墙脚基线**（引擎卡底贴地钉的"卡可视底边内容行"的地面等效 y=min(v)/sin(tilt)），正 dz 朝相机，兜底/异常回退 [0,0]；引擎 `_building_solid_rect` 消费（带中心 x=槽位中心+dx、带=[基线+(dz∓fd/2)×32]），**旧 JSON 无字段默认 [0,−fd/2] 精确退化回旧口径**——三张样卡（cottage_w6/house_w16/cathedral_w16）python 复算逐项相等，重烘前行为不变；重烘后地脚不居中的卡（如 house_w16 地脚偏左 ~192 模型 px）按实测原点精确落位（道具/自然物仅导出、引擎消费端本轮未接）。自检：py_compile×3 过、报错自检净、测试 41/8 基线不变；文档同步 `HD-2D街景系统.md` §4.4+§2.1 字段表。**重烘命令（需 Blender，本机 PATH 无 blender，待创始人/隔壁会话跑）**：
-`"F:/SteamLibrary/steamapps/common/Blender/blender.exe" -b --factory-startup -P stick-world/tests/dev/proto_25d/blender_proto.py`（建筑卡）／`"F:/SteamLibrary/steamapps/common/Blender/blender.exe" -b --factory-startup -P stick-world/tests/dev/proto_hd2d/bake_props.py`（道具卡）／`"F:/SteamLibrary/steamapps/common/Blender/blender.exe" -b --factory-startup -P stick-world/tests/dev/proto_hd2d/bake_nature.py`（自然物卡）
+**第四轮（同日，footprint 原点字段，未提交）**：烘卡脚本（blender_proto/bake_props）新增 `footprint_off(ob)` 导出 `[dx格,dz格]`——dx=占地中心相对**卡面（剪影）中心**（与取景同源 shape_points/cam_axes）、dz=占地中心相对**墙脚基线**（引擎卡底贴地钉的"卡可视底边内容行"的地面等效 y=min(v)/sin(tilt)），正 dz 朝相机，兜底/异常回退 [0,0]；引擎 `_building_solid_rect` 消费（带中心 x=槽位中心+dx、带=[基线+(dz∓fd/2)×32]），**旧 JSON 无字段默认 [0,−fd/2] 精确退化回旧口径**——三张样卡（cottage_w6/house_w16/cathedral_w16）python 复算逐项相等，重烘前行为不变；重烘后地脚不居中的卡（如 house_w16 地脚偏左 ~192 模型 px）按实测原点精确落位（道具/自然物仅导出、引擎消费端本轮未接）。自检：py_compile×3 过、报错自检净、测试 41/8 基线不变；文档同步 `HD-2D街景系统.md` §4.4+§2.1 字段表。**重烘命令（需 Blender，本机 PATH 无 blender，待创始人/隔壁会话跑）**：
+`"F:/SteamLibrary/steamapps/common/Blender/blender.exe" -b --factory-startup -P stick-world/tests/dev/proto_25d/blender_proto.py`（建筑卡）／`"F:/SteamLibrary/steamapps/common/Blender/blender.exe" -b --factory-startup -P stick-world/tests/dev/proto_hd2d/bake_props.py`（道具卡；自然物卡现为随包静态资产，不再重烘）
 
 **第五轮（同日，紫带范围两连修，未提交；Blender 实际在 F:/SteamLibrary/steamapps/common/Blender/，建筑卡已由本会话重烘两次）**：创始人指认①紫带比白框窄②紫带是扁片。落实：
 1. **宽度口径=占位槽宽**（=白包楼框宽；墙脚实测对 house_w16 只有 3.9 格/槽位 16 格，"比白框还窄"读作错误）——[0][1] 与 [6][7] 归一，footprint_off 的 dx 退出带位计算（字段仍导出备用）。
@@ -218,20 +219,20 @@
 | 建筑几何库 | `buildings.py` | **27 种装配器**（19 + 第三轮 8：mage_tower/alchemy/library/barracks/warehouse/stable/shelter 独立化 + hayloft；barn 黑盒子已消）。屋顶二轮（檐口断面/檐下 AO/檩条/草束）+ 立面修正（WINDOW_SPEC 窗表/二层补墙/烟囱落地泛水）。**比例审计已校正**：mage_tower 塔身 1×4.6m→2×3.66m、锥顶比 0.85→0.72；stable/hayloft 底层抬到 2.07/2.12m；带门层统一 2.62m（门占 75%）；`STOREY_H_BAND` 196~212；townhouse16 由 FAIL 转 PASS |
 | 道具层 | `props.py` | **94 件**（60 + 34 玻璃/魔法/宗教/军政：彩窗板/蒸馏器/符文碑/祭坛/兵器架/蜂箱…）+ 14 套 DRESS 配方（含 alchemy/chapel/library）；挂墙件贴**真实前墙面**（`wall_y/wall_depth/reserved`，cathedral 彩窗板悬空已修）；`MOUNT_SCALE` 小件补偿；炼金坊前场避让 |
 | **内景层** | `interiors.py` | **34 def 全覆盖**（7+19+3 别名+行政 5），每套后墙+地板+楼板+功能家具+暖光；`_back/_front` 两层带 alpha 交付并入库 `tex/proto25d/interiors/`，**像素对齐 34/34 ≤0.5px**（复现游戏 `WallFront.modulate.a=0.3` 机制）；`clip_to_walls()` 修 GAME_SCALE 越界。cottage/shelter 判定需 12 格档；gatehouse=门洞通道 |
-| **自然物** | `nature.py` + `field_dist.py` | 16 类（阔叶/窄冠/针叶/枯树/树桩/灌木/芦苇/草丛/蘑菇群/水晶簇/金铜铁矿露头/矿脉带/碎石/巨岩），已换新材质（bark/alpha 叶卡/rock/ore/crystal/grass_band）；三级密度场分布（簇包络×子团×开天窗，实测离散指数 2.7 vs 均匀≈0） |
+| **自然物** | 随包 `nature.json` + `tex/proto_hd2d/nature/` | 旧树/蘑菇/灌木/树桩建模与分布脚本已整体删除；现役只余地被/岩石/矿脉 8 卡（reeds/grass_clump/boulder/rubble/iron_outcrop/copper_vein/gold_vein/crystal_cluster）。野外树线/林地按参考图重建为分层 matte |
 | **地面体系** | `ground_tiles.py` | **分段链**：3 带（肩/缘/道）× 3 区带（center 石板大理石/mid 旧砖碎石/edge 夯土砾石）× 5 变体，可链式拼接；**规模包含映射**（村=[edge] 子集、镇=mid+edge、城=全档，`_manifest.json`）；**动态建造件**（落地环/门前径/位掩码过渡边角件，跟 PlacementGrid）；decal 8 种带撒布参数；新旧过渡段 3；多尺度补丁（0.4/0.8/1.6m）+ 去竖纹返工。硬指标：周期残差 ~e-13、光照中性 0/57 违规、夜晚调制 -44% |
 | **昼夜分层** | `daynight.py` | 发光白名单（按节点 Emission 真值：flat_fire/flat_ember/stained_glass/glass_lead/rune_glow/crystal）；glow 层干净分离（非黑像素 1.72% 全为发光件）；**合成公式已标定：夜 = albedo×tint(0.038,0.049,0.092) + glow×1.0，MAE 0.011**；窗户引擎侧抽 42% 随机亮 |
 | **HD-2D 原型** | `stick-world/tests/dev/proto_25d/`、`proto_hd2d/` | **八方旅人式验证通过**：2D 火柴人（真 StickmanRig）经 SubViewport(2x+MSAA4x) 贴相机对齐 billboard；建筑不透明通道写深度/角色透明通道测深度=零成本遮挡；性能唯一成本=后处理 ≈3.3ms；阳光高调（雾零，mean 0.440 无死黑无过曝）。**场景重排进行中**（地面语义/间距/非线性模糊/稀疏封底） |
 | 自动校验 | `validate.py` | 六项（def 覆盖/地块/装配/窗规格/纹素/道具挂载），~7 秒；①②④⑤⑥ PASS |
 | 城市布局器 | `city_layout.py` | 4 档确定性布局；DEFS 24 种（**新 8 def 未入表，待补**） |
-| 探针 | `probe_buildings/props/props3/props4/delivery/city_scene/roof2/facade/d3a/d3b/mat3/mat4/mat5/scale/interiors/nature/ground/daynight` + `probe_city_plan` | 均可复跑（§四） |
+| 探针 | `probe_buildings/props/props3/props4/delivery/city_scene/roof2/facade/d3a/d3b/mat3/mat4/mat5/scale/interiors/ground/daynight` + `probe_city_plan` | 均可复跑（§四） |
 
 ### 关键产物（`stick-world/temp/`）
 - 材质：`pbr_mat2/mat3/mat4/mat5_*.png`（样片/做旧对照/玻璃地面/透明实证与自然物）
 - 建筑：`pbr_buildings_v2.png`、`pbr_b2_*`、`pbr_d3a/d3b_<def>.png`、`pbr_roof2_*`、`pbr_facade_*`、**`pbr_scale_sheet.png`（45 档带 0.5m 刻度尺与偏差标注）** + `pbr_scale_<def>.png`×45
 - 道具：`pbr_props{,3,4}_*.png`（94 件总览/实景/挂墙修正对照）
 - 内景：`pbr_int_<def>_{back,front}.png`×34（**入库** `stick-world/modules/hd2d/assets/tex/proto25d/interiors/`；管线产出 `temp/proto25d/interiors/`，品控四件在 `docs/技术/架构/建筑管线/images/interiors/`）
-- 自然：`pbr_nature_{strip,forest,ore}.png`、`pbr_field_dist.png`
+- 自然：旧自然物验收图已随管线删除，不再作为目标；树线/林地重建产物另行登记。
 - 地面：`pbr_ground_{segments,chain_demo,pieces,grid_demo,decals,street,night}.png` + `ground_tiles/`（分段/件/decal + `_manifest.json`）
 - 昼夜：`pbr_dn_{day,night,glow,layers}.png`
 - 城市：`pbr_city_{hamlet,village,town,city}[_2x|_top].png` + `.json`、`city_plan_*`
@@ -240,7 +241,6 @@
 ### 已知落差（诚实清单）
 - **比例根因待裁**：20° 俯角把"进深×sin20°"计入屏幕高度（house12 屋顶屏占≈墙高 79%），是"头重脚轻"主因——相机为硬约束未动几何；门宽 0.60~0.76m 与规范 0.9~1.0m 冲突（§8.7 与 §8.3 自相矛盾）；窗宽 0.53~1.15m 待 WINDOW_SPEC 统一；瞭望塔 1.83m/段不达标（改高动城档天际线）。
 - 内景：gatehouse 偏暗；cottage/shelter 进深不足家具贴墙一排；塔类层间梯读作长斜板；cathedral 中殿净深 2.6~4m 长椅只 2 排；`manor`/`stone_warehouse` 无内景（`placeholder` 草棚可归 `shelter` 档）。
-- 自然物：针叶树冠仍实心锥台（叶卡会上洞）；bark 辨识度一般；叶卡偶见直线边。
 - HD-2D：2D 角色与 3D 光照非逐像素耦合（tint 近似）；角色 `depth_draw_never` 在高深度背景前有 DOF 误糊风险；批渲染路径未解算（矢量路径可用）。
 - 城市布局器新 8 def（mage_tower/alchemy/library/barracks/warehouse/stable/shelter/hayloft 独立档）未入 `city_layout.DEFS`；validate 的 ASM_TIER_ATTR 待补 stable/shelter。
 - 做旧偏克制；布篷无垂坠；灯笼无 bloom（Blender 5.2 合成器不可用）；25% 门禁 canvas/sack/rope/wattle 同族靠色分。
@@ -402,12 +402,12 @@ python probe_city_plan.py                                  # 城市平面图（�
 2. **main 合并 ✔**：本地 main 领先 96 提交（音频线/UI 顶栏/交接文档）零冲突并入（`2a44f77f`）。
 3. **语义翻译调研 ✔**（Explore 子代理）：关键发现——①recruit/conquest 两处 `HOME_MAP_ID="village_a"` 硬编码（招兵再生/败仗回村会送回旧图）；②昼夜真钟是 EnvironmentSystem 走 CanvasModulate（2D only），`WorldState.game_time` 单位即小时（0~24）；③HD-2D 图上跑 `spawn_npcs` 会全员待业（无工位/资源点）、`spawn_initial_warehouse` 静默失败（无 PlacementGrid）。
 4. **手工摆主场景 ✔**：FRONT_ROW 随机轮转改 9 栋语义清单（西村口民居@-51→石造仓库@-34→铁匠铺@-17→宅邸@+1（guildhall 代 manor，v3 无此装配器）→东民居@+17→谷仓@+33→酒馆@+48→城门塔@+59，两端 cottage/树补景）；道具改绝对坐标随楼；补烘 house_w16/warehouse_w16（修 library 档位 KeyError、剔 chapel 死引用，重烘 20 卡）。
-5. **树矿实装 ✔**：新增 `bake_nature.py`（15 件树/矿/石卡，**剔阴影踏板面片修脚下白雾**）；`NATURE_SPOTS` 西森林带+东段散布；实心卡入碰撞；带 `res` 点位由宿主生成 2D ResourceNode（**采集交互复用既有按 F 链路**，2D 笔触视觉隐藏），13 个采集点（木6/石2/铁3/金1/钻1）。
+5. **树矿实装（旧方案已整体拆除）**：旧树/蘑菇/灌木/树桩卡与 `bake_nature.py` 已删除；现役资源点由 `resource_gen` 算法撒点，木材点以倒木/木堆卡占位，树线/林地按参考图重建为分层 matte。
 6. **启动直连 ✔**：`START_MAP_ID=hd2d_street`；旅行链全部改挂（村A退役为调试图仍注册）；`supports_village_facilities()=false` 门控跳过仓库/NPC/资源生成；`boot_map_id_override` 供测试声明初始图；家图硬编码两处改 hd2d_street（recruit 的再生家图改实例字段供测试覆盖）；报幕「起始之地」登记。
 7. **覆盖率 ✔**：Hd2dStreetMap 补 `town_center_world_x`/`foreground_layer`、地图边界 ±2160（村A城墙语义）、东西村口 ChunkTrigger 出口、昼夜挂钩（game_time→day/night，6:00/19:00 换档）、相机横移；**横移露边穿帮**（相机到村口视窗 ±104 > 旧铺设 ±70）——背景三层/台面夯土/kerb/天幕平铺/灯笼全部扩幅。
 8. **验证 ✔**：全量测试 49/49（10 个失败全部修复：2 个断言同步新主街链、7 套集成测试声明 boot 回村A、1 个再生家图覆盖）；报错自检干净；实机探针 6 断言全绿（初始图即主街/玩家/13 资源点/2 出口/44 碰撞墙）；昼夜单位 bug（秒/小时）实测抓出已修。
 
-**遗留/豁免（显式登记）**：①村民 NPC 在主街暂不开（无工作场所，待 HD-2D 化立工位卡后开）；②ResourceNode 枯竭隐藏时 PBR 卡不跟着藏（视觉与数据二态不同步，小事）；③针叶树冠层叠感、矿露头矿色偏淡（v3 已知落差）；④`proto_hd2d_ground.tscn`（探索产物 9.9MB）仍未入库。
+**遗留/豁免（显式登记）**：①村民 NPC 在主街暂不开（无工作场所，待 HD-2D 化立工位卡后开）；②ResourceNode 枯竭隐藏时 PBR 卡不跟着藏（视觉与数据二态不同步，小事）；③矿露头矿色偏淡（v3 已知落差）；④`proto_hd2d_ground.tscn`（探索产物 9.9MB）仍未入库。
 
 **验收产物**（白天四机位巡览 + 实机直连开局 + 夜档）：
 `F:\VSCode\stickworld\.temp\building-pipeline-v2\stick-world\temp\proto_hd2d\` 下

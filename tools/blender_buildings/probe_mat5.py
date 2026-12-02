@@ -1,23 +1,21 @@
 # -*- coding: utf-8 -*-
-"""probe_mat5.py —— 四轮材质探针（玻璃语义修正 + 自然物 key）
+"""probe_mat5.py —— 四轮材质探针（玻璃语义修正 + 野外材质 key）
 
 本探针只判**本轮新增/修改的 key**，以及它们贴到真实场景后的样子：
 
 产物（`stick-world/temp/`）::
-    pbr_mat5_sheet.png    新 7 key + 本轮改过的 4 个玻璃 key：平面/球/立方体，
+    pbr_mat5_sheet.png    新 key + 本轮改过的 4 个玻璃 key：平面/球/立方体，
                           同格并列 100% 与**物理 25%** 双缩略（复用 P2.build）
-    pbr_mat5_true25.png   新 7 key 整表按物理 25% 分辨率渲一张（出厂门禁底片）
+    pbr_mat5_true25.png   新 key 整表按物理 25% 分辨率渲一张（出厂门禁底片）
     pbr_mat5_glass.png    **透明窗玻璃透视实证**：墙上开窗 → 窗后放可辨认彩对象
                           （红布/蓝桶/黄筐）+ 室内暖光；旁边两只灯笼并置对比
                           `glass_lead`（本轮修黑）与 `glass_clear`
-    pbr_mat5_nature.png   更新后的树/矿/岩石特写条（nature.py 真场景，同尺度火柴人）
     pbr_mat5_regress.png  回归底片：不改动的既有 key 整表（与改动前逐像素比对用）
 
 跑法::
     blender -b --factory-startup -P probe_mat5.py
     blender -b --factory-startup -P probe_mat5.py -- regress      # 只出回归底片
 """
-import math
 import os
 import sys
 
@@ -31,7 +29,6 @@ if HERE not in sys.path:
 
 import materials as M            # noqa: E402
 import buildings as B            # noqa: E402
-import nature as N               # noqa: E402   （import 时注入自然物材质解析器）
 import probe_materials_v2 as P2  # noqa: E402
 import probe_mat4 as P4          # noqa: E402（复用几何/取景/标注助手）
 
@@ -73,7 +70,6 @@ def clear_scene():
     """
     P2.clear()
     B._CACHE.clear()
-    N.install_materials()
 
 
 def mat_of(name, **kw):
@@ -187,77 +183,7 @@ def _room_light(x, y, z):
     bpy.context.collection.objects.link(ob)
 
 
-# ------------------------------------------------------------------ 段 4：自然物特写条
-NATURE_STRIP = [
-    ("broadleaf", {}, 3),
-    ("conifer", {}, 11),
-    ("dead_tree", dict(leaves=2), 21),
-    ("bush", {}, 31),
-    ("boulder", {}, 41),
-    ("rubble", {}, 51),
-    ("copper_vein", {}, 61),
-    ("gold_vein", {}, 71),
-    ("iron_outcrop", {}, 81),
-    ("crystal_cluster", {}, 91),
-    ("ore_band", dict(ln=8.0, angle=0.18), 101),
-]
-N_GAP = 110.0
-
-
-def section_nature():
-    clear_scene()
-    P4.scene_base()
-    cam = bpy.context.scene.camera
-    b = B.Builder("n5_strip")
-    cursor = 0.0
-    placed = []
-    for (kind, kw, sd) in NATURE_STRIP:
-        w, _h, _r = N.NOMINAL.get(kind, (2.0, 1.5, 1.0))
-        span = max(w * N.M * 1.15, 60.0)
-        N.place(b, kind, x=cursor + span * 0.5, y=0.0, z=0.0, seed=sd, **kw)
-        placed.append((kind, cursor + span * 0.5, span))
-        cursor += span + N_GAP
-    ob = b.to_object()
-    objs = [ob]
-    for i in range(8):                       # 同尺度火柴人比例尺
-        s = B.Builder("n5_stick_%d" % i)
-        B.stickman(s, x=0.0, y=-30.0)
-        o = s.to_object()
-        o.location.x = cursor * (i + 0.5) / 8.0
-        bpy.context.view_layer.update()
-        objs.append(o)
-    # 野外地被：grass_band（本轮新 key）。地面**不参与取景**（它远大于素材剪影）
-    gb = B.Builder("n5_ground")
-    gb.poly([(-500.0, -1400.0, 0.0), (cursor + 500.0, -1400.0, 0.0),
-             (cursor + 500.0, 1400.0, 0.0), (-500.0, 1400.0, 0.0)],
-            "field_ground", outward=(0.0, 0.0, 1.0))
-    gb.to_object()
-
-    # ---- 取景：**nature 的世界单位 = 1px@1:1**（Builder 直给 px），与样片探针的
-    #      u()=px/32 口径不同 → 这里自己算 ortho_scale / 分辨率，不能套 P4.frame。
-    pts = []
-    for o in objs:
-        pts += B.shape_points(o, skip_ground=False)
-    right, up = B.cam_axes(0.0, TILT)
-    us = [p.dot(right) for p in pts]
-    vs = [p.dot(up) for p in pts]
-    u0, u1 = min(us) - 70.0, max(us) + 70.0
-    v0, v1 = min(vs) - 40.0, max(vs) + 80.0
-    w, h = (u1 - u0), (v1 - v0)
-    cu, cv = (u0 + u1) / 2.0, (v0 + v1) / 2.0
-    anchor = right * cu + up * cv
-    fwd = -(right.cross(up))
-    cam.location = tuple(anchor - fwd * 20000.0)
-    cam.rotation_euler = (math.radians(90.0 - TILT), 0.0, 0.0)
-    cam.data.ortho_scale = max(w, h)
-    sc = bpy.context.scene
-    sc.render.resolution_x = max(64, int(round(w * 1.10)))
-    sc.render.resolution_y = max(64, int(round(h * 1.10)))
-    P4.render_to(os.path.join(OUT_DIR, "pbr_mat5_nature.png"))
-    print("[nature] %d 件：%s" % (len(placed), ", ".join(p[0] for p in placed)))
-
-
-# ------------------------------------------------------------------ 段 5：回归底片
+# ------------------------------------------------------------------ 段 4：回归底片
 def section_regress():
     print("=== 段 5：回归底片（%d 个未改动的既有 key）===" % len(REGRESS_KEYS))
     P2.build(REGRESS_KEYS, 1.0)
@@ -275,8 +201,6 @@ def main():
         section_true25()
     if not only or "glass" in only:
         section_glass()
-    if not only or "nature" in only:
-        section_nature()
     if not only or "regress" in only:
         section_regress()
 

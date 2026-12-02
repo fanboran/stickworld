@@ -11,7 +11,7 @@
 - L1：只带上述地区下的核心地块包；清单以同脚本的 `L1_PACKS` 数组为准。出生 L1 仍在
   根目录单份数据里，不占 `l1_packs`。
 - 可点击的地区由 `map_web_demo.gd` 的 `SUPPORTED_REGIONS` 与 `L3MapController.supported_regions`
-  控制；它必须与导出脚本的 `L2_PACKS` 保持一致，否则会出现「描边说能点、包却没带」或反之。
+  控制；它必须与导出脚本的 `L2_PACKS` 保持一致，否则会出现「能点进却没带包」或反之。
 
 ## LOD：不导全局 4096 底图
 
@@ -47,6 +47,8 @@ Web 构建用 `variant/thread_support=false`，以下路径必须绕开 `Thread`
 - `l3_map_renderer.gd`：`_ensure_l1_index` / `_ensure_city_preview` / `_ensure_political`
   在 Web 上直接返回，不启动 `Thread`；L3 地形底图由装配场景经 `ResourceLoader` 预载。
 - `map_web_demo.gd`：启动时把默认 clear color 设为海洋色，作为全屏海洋底之外的兜底。
+- `config_manager.gd`：Web 上跳过桌面窗口尺寸/UI 缩放/分辨率的恢复。桌面存档里的
+  1280×720 会把引擎窗口缩到画布左下角，内容与输入坐标一起错位，HUD 按钮点不动。
 
 导出包不含全局 `WorldStyle` 底图时，`WorldStyle.ensure()` 必须把「资源缺失」当一次失败
 回调派发出去，渲染器才会回头补走本包 `l1_terrain` 的旧底图路径。漏派发这个回调，L1
@@ -66,8 +68,9 @@ Web 构建用 `variant/thread_support=false`，以下路径必须绕开 `Thread`
 - **切掉无主流动描边**：L3 渲染器默认 `player_region_label = 13`，切片没有玩家位置，
   会把整张图每帧重绘。装配时 `set_player_region(0)` 清空，idle 不再逐帧重绘。
 
-默认地形视图的实测帧率（headless Chrome 软件 GL，仅供回归对照，绝对值随机器变化）：
-L3 约 30fps、L2 60fps、L1 约 55fps；政治视图因 210k 顶点填充更重，桌面 GPU 下正常。
+实测帧率（headless Chrome 软件 GL，仅供回归对照，绝对值随机器变化）：
+地形视图 L3 约 30fps、L2 60fps、L1 约 55fps；默认政治视图因 210k 顶点填充更重，
+软件 GL 下低于上表，桌面 GPU 下正常。
 
 ## 构建
 
@@ -82,8 +85,9 @@ bash tools/dev/export_map_web.sh
 ```
 
 脚本会临时把 L1/L2 包收窄到核心地块（只留 `.bin`、贴图与 `.import`，去掉源 JSON 和
-`l1_travel`），导出 Web 构建到 `stick-world/build/web-map/`，结束后无条件还原。产物大小与
-gzip 后大小由脚本末行打印；pck 不内压，正式托管需要服务器开 gzip/Brotli。
+`l1_travel`），导出 Web 构建到 `stick-world/build/web-map/`，结束后无条件还原。导出后自动
+注入启动页并把 gzip 实测传输大小写进页面；产物大小由脚本末行打印。pck 不内压，正式托管需要
+服务器开 gzip/Brotli。
 
 本机验收：
 
@@ -98,10 +102,10 @@ python tools/dev/serve_web_gzip.py
 
 - `?drill=region_006`：就绪后自动进 L2；
 - `?drill=region_006&l1=27`：再进 L1；
-- `?political=1`：直接进政治视图（默认地形视图）；
+- `?terrain=1`：切地形视图（默认政治视图）；
 - `?debug=1`：加载页显示逐阶段耗时（默认只显示阶段词）。
 
-1. L3 打开后是地形视图；可下钻地区不额外描边，点击有效地区进入 L2；
+1. L3 打开后是政治视图；可下钻地区不额外描边，点击有效地区进入 L2；
 2. 点 `region_006` → L2「地区 6」；
 3. 点地块 27 → L1「地块 #27」；
 4. ESC 返回 L2，再 ESC 返回 L3；返回后四周仍是海洋色，不出现引擎灰底；
@@ -114,7 +118,21 @@ MAP_WEB_DRILL=region_006 MAP_WEB_L1=27 \
   godot --headless --path stick-world res://modules/world_map/scenes/map_web_demo.tscn
 ```
 
-`MAP_WEB_SHOT=<绝对 png 路径>` 可经 `tools/dev/shot.sh` 在不可见桌面上抓一张图，供验收。
+`MAP_WEB_SHOT=<绝对 png 路径>` 可经 `tools/dev/shot.sh` 在不可见桌面上抓一张图，供验收；
+`MAP_WEB_SHOT_CLEAN=1` 连同操作类 UI 一起藏掉，只留地图本体（启动页海报用）。
+
+## 启动页（下载门）
+
+入口不自动起引擎：`inject_web_landing.py` 在 Godot 导出的 `index.html` 上注入全屏启动页
+（地图海报 + 实际传输大小 + 「下载并开始」大按钮），把默认的 `engine.startGame(...)` 包成
+`window.__stickStartGame`。点击前只有 HTML/启动页资源，wasm 与 pck 一个字节都不拉；点击后
+才开始传输，进度回填按钮与进度条，引擎就绪后启动页淡出。
+
+大小取 pck/wasm 的 gzip 实测值，由导出脚本作为参数写进页面，避免和包体漂移。注入器对导出壳
+做显式标记替换，标记缺失直接报错，防止 Godot 升级改壳后静默产出没有门控的页面。
+
+无头验收用 `probe_web_map.mjs --start`：点击前 `pckBefore` 必须为空，点击后才出现
+`index.wasm` / `index.pck`，随后 `__stickMapReadyMs` 才有值。
 
 ## 无头浏览器验收
 
@@ -150,3 +168,4 @@ stickworld-作品集网页/
 ```
 
 `serve_web_gzip.py` 可直接以该目录为根起服务，子目录里的 `.pck` / `.wasm` 同样走 gzip。
+页面打开时 iframe 只出启动页，点「下载并开始」才拉包，首屏不抢带宽。

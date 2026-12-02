@@ -463,10 +463,11 @@ func _solve(t: Dictionary) -> Array:
 		var bend_scale: float = lerpf(0.25, 0.78, lift)
 		var knee: Vector2 = _knee_absolute(hip, ankle,
 				LEG_UPPER.length(), LEG_LOWER.length(), bend_scale)
-		# 臂：两骨 IK。旧实现只有 8px 微弯，挥击手越过肩线时肘会翻到
-		# 反侧＝反曲。这里用与腿同一套绝对弯曲方向求解，肘恒弯向前下方。
+		# 臂：两骨 IK，弯曲方向必须与腿**相反**。旧 rig 的手臂 IK 配了
+		# flip_bend_direction=true，肘始终落在肩→腕连线的后侧；之前照搬腿的
+		# +X 弯曲让肘跑到了手前面，就是创始人指出的「胳膊反曲」。
 		var elbow: Vector2 = _knee_absolute(shoulder, wrist,
-				ARM_UPPER_LEN, ARM_LOWER_LEN, 0.55)
+				ARM_UPPER_LEN, ARM_LOWER_LEN, 0.55, Vector2.LEFT)
 		j["thigh_" + side] = hip
 		j["shin_" + side] = knee
 		j["foot_" + side] = ankle
@@ -490,27 +491,26 @@ func _solve(t: Dictionary) -> Array:
 
 
 ## 绝对弯曲方向的两骨 IK：余弦定理沿用 CharacterTwoBoneIK.cos_from_sides，
-## 但「哪一侧弯」由固定的行进方向决定，而非相对髋→踝向量。
-## 这样左右脚交替前后时膝不会翻转，两腿不会绞成菱形。
-static func _knee_absolute(hip: Vector2, ankle: Vector2,
-		len_a: float, len_b: float, bend_scale: float) -> Vector2:
-	var raw: Vector2 = ankle - hip
+## 但「哪一侧弯」由传入的世界方向决定，而非相对根→末端向量。
+## 腿传 +X（膝朝行进侧），臂传 -X（肘朝身后）；左右末端交替前后时不会翻侧。
+static func _knee_absolute(root: Vector2, end: Vector2,
+		len_a: float, len_b: float, bend_scale: float,
+		bend: Vector2 = Vector2.RIGHT) -> Vector2:
+	var raw: Vector2 = end - root
 	var dist: float = raw.length()
 	if dist < 0.001:
-		return hip + Vector2(0.0, len_a)
+		return root + Vector2(0.0, len_a)
 	var dir: Vector2 = raw / dist
 	var d: float = clampf(dist, absf(len_a - len_b) + 0.001,
 			len_a + len_b - 0.001)
 	var along: float = len_a * clampf(
 			IK.cos_from_sides(len_a, d, len_b), -1.0, 1.0)
 	var h: float = sqrt(maxf(len_a * len_a - along * along, 0.0))
-	var bend: Vector2 = Vector2(1.0, 0.0)
 	var perp: Vector2 = bend - dir * bend.dot(dir)
 	if perp.length_squared() < 0.0001:
 		perp = Vector2(0.0, -1.0)
-	# 火柴人侧视：支撑腿近直、摆动腿收膝。bend_scale 由脚离地高度驱动，
-	# h 全量会把两腿撑成菱形框；0 则退化成两根棍子开合。
-	return hip + dir * along + perp.normalized() * (h * bend_scale)
+	# 支撑腿近直、摆动腿收膝；h 全量会把腿撑成菱形框，0 则退化成棍子开合。
+	return root + dir * along + perp.normalized() * (h * bend_scale)
 
 
 static func _ease(u: float) -> float:

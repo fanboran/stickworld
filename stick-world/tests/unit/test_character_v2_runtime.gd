@@ -30,6 +30,7 @@ func _ready() -> void:
 	_runner.add_test("姿态表: 无 NaN、通道数一致", _test_finite)
 	_runner.add_test("姿态表: 循环动作首尾闭合", _test_loop_closure)
 	_runner.add_test("运动学: 支撑脚掌水平贴地", _test_foot_flat)
+	_runner.add_test("运动学: 膝向前弯、肘向后弯，不得反曲", _test_bend_direction)
 	_runner.add_test("SoA: 1024 单位连续内存、intent 可写", _test_soa)
 	_runner.add_test("内核: 固定步确定性可复现", _test_determinism)
 	_runner.add_test("内核: 命中事件绝对时刻不漂移且不重不漏", _test_events)
@@ -104,6 +105,44 @@ func _test_foot_flat() -> void:
 					"脚掌须有长度，不能退化成点")
 			checked += 1
 	_runner.assert_gt(checked, 5, "应检到多个支撑帧")
+
+
+func _test_bend_direction() -> void:
+	var j: Array = _table.joints
+	var ia_s: int = j.find("upper_arm_outer")
+	var ia_e: int = j.find("forearm_outer")
+	var ia_w: int = j.find("hand_outer")
+	var i_h: int = j.find("hip")
+	var i_k: int = j.find("shin_outer")
+	var i_a: int = j.find("foot_outer")
+	for action in ["walk", "attack", "work_hammer"]:
+		var frames: Array = (_table._actions[action] as Dictionary)["frames"] as Array
+		var arms: int = 0
+		var legs: int = 0
+		for fr in frames:
+			var p: PackedFloat32Array = fr as PackedFloat32Array
+			var shoulder := Vector2(p[ia_s * 2], p[ia_s * 2 + 1])
+			var wrist := Vector2(p[ia_w * 2], p[ia_w * 2 + 1])
+			var elbow := Vector2(p[ia_e * 2], p[ia_e * 2 + 1])
+			var arm: Vector2 = wrist - shoulder
+			if arm.y > 5.0:
+				var ae: Vector2 = elbow - shoulder
+				var arm_side: float = arm.x * ae.y - arm.y * ae.x
+				_runner.assert_gt(arm_side, 1.0,
+						"%s 肘须落在肩→腕连线后侧（不得反曲）" % action)
+				arms += 1
+			var hip := Vector2(p[i_h * 2], p[i_h * 2 + 1])
+			var ankle := Vector2(p[i_a * 2], p[i_a * 2 + 1])
+			var knee := Vector2(p[i_k * 2], p[i_k * 2 + 1])
+			var leg: Vector2 = ankle - hip
+			if leg.y > 5.0:
+				var hk: Vector2 = knee - hip
+				var leg_side: float = leg.x * hk.y - leg.y * hk.x
+				_runner.assert_lt(leg_side, -1.0,
+						"%s 膝须落在髋→踝连线前侧（正曲）" % action)
+				legs += 1
+		_runner.assert_gt(arms, 5, "%s 应检到多个上肢帧" % action)
+		_runner.assert_gt(legs, 5, "%s 应检到多个下肢帧" % action)
 
 
 func _test_soa() -> void:

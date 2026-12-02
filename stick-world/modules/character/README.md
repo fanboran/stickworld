@@ -100,7 +100,7 @@ V2 必须画成和旧 `stick_rig` 同一个火柴人，不是细线骨架图。�
 - 头半径 19px（`SKELETON_DATA[10].length/2`）→ `HEAD_R`；
 - 身体 / 武器 / 护手色取 `DEFAULT_BODY / DEFAULT_WEAPON / DEFAULT_GUARD`；
 - 小腿末端即圆头，**不画独立脚掌横线**；toe 通道只做脚掌贴平自检；
-- 膝弯方向必须是绝对世界方向（朝行进侧），不能用相对髋→踝的 bend——脚一前一后会把两腿绞成菱形；
+- 膝弯方向必须是绝对世界方向（朝行进侧，+X），不能用相对髋→踝的 bend——脚一前一后会把两腿绞成菱形；肘弯方向与之相反（朝身后，-X），照旧 rig 的手臂 `flip_bend_direction=true`，否则胳膊反曲；
 - 支撑腿近直、摆动腿按离地高度收膝，否则步态只是两根棍子开合；
 - 街景 rig px → 屏幕 px 统一乘 `character_v2_layer.RIG_TO_SCREEN`（`char_rig_3d.RIG_SCALE` 同源），线宽同比缩放，不能把 rig px 直接当屏幕 px。
 
@@ -108,8 +108,8 @@ V2 必须画成和旧 `stick_rig` 同一个火柴人，不是细线骨架图。�
 
 ## 验收口径
 
-`tests/unit/test_character_v2_runtime.gd`（11 用例 / 1315 断言）锁定：姿态表全部来自
-程序化基元、无 NaN、循环动作首尾闭合、支撑脚掌水平、SoA 容量与 intent、
+`tests/unit/test_character_v2_runtime.gd`（12 用例 / 1567 断言）锁定：姿态表全部来自
+程序化基元、无 NaN、循环动作首尾闭合、支撑脚掌水平、膝正曲/肘后弯、SoA 容量与 intent、
 固定步确定性、命中事件绝对时刻不漂移且不重不漏、步频与速度匹配、
 单次动作回落基础态、全单位共用单一 CanvasItem。
 

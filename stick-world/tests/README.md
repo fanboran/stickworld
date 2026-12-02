@@ -121,7 +121,7 @@ godot --headless --path <项目根> res://tests/smoke/test_xxx.tscn -- --fresh-s
 
 ### 悬置套件（.tscn.suspended）
 
-6 个 integration 套件的场景文件已改名为 `.tscn.suspended` 悬置（`test_construction_cycle` / `test_village_map` / `test_save_roundtrip` / `test_recruit_flow` / `test_town_life_harvest` / `test_town_life_worksite`）：
+5 个 integration 套件的场景文件已改名为 `.tscn.suspended` 悬置（`test_construction_cycle` / `test_village_map` / `test_save_roundtrip` / `test_recruit_flow` / `test_town_life_worksite`）：
 
 - **原因**：均为依赖旧 2D 村落/世界设施（village_a 系地图、旧世界链路）的**设施类套件**，随旧世界清退悬置，待 HD-2D 重建后恢复
 - **登记**：仍保留在 `run_all.sh` 的 `INTEGRATION_SUITES` 清单中（挂起状态可见）

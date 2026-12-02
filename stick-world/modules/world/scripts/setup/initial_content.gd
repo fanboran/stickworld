@@ -44,8 +44,8 @@ func spawn_npcs(map: Node2D, spawn_y: float, on_progress: Callable = Callable())
 	# NPC 生成在东侧民居右缘之外，避开民居 PassageBarrier（cell 17~33, X 544~1088，
 	# 建筑与美术升级线批次 6 布局）；右簇起点 1100 与两簇设计对齐（铁匠工位 X=1120）
 	var npc_start_x: float = 1100.0
-	# HD-2D 街（2026-09-14）：地图可声明按语义预排的落脚点（铁砧旁/森林带资源点旁
-	# /街市），取代 2D 村图的两簇硬编码坐标
+	# HD-2D 街：地图可声明按语义预排的落脚点（铁砧旁/街市），取代 2D 村图的
+	# 两簇硬编码坐标
 	var spawn_points: Array = []
 	if map.has_method("get_npc_spawn_points"):
 		spawn_points = map.get_npc_spawn_points()

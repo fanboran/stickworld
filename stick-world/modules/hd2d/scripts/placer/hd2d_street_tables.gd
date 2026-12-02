@@ -3,8 +3,7 @@ extends RefCounted
 ##
 ## 从 hd2d_street_placer.gd 拆出（行数棘轮：摆街组件只留求解/摆放逻辑，
 ## 纯数据表随本文件；引用面经 placer 的 const 别名保持不变）：
-##   PROPS / NATURE_SPOTS     —— 手摆主街的街具与纯景自然物
-##   BF_PROPS / BF_NATURE_SPOTS —— 战场战痕表（当前为空：战场=开阔可列阵）
+##   PROPS / BF_PROPS         —— 手摆主街街具 / 战场战痕表（战场为空=开阔可列阵）
 ##   FRONT_ROW                —— 手摆前排摆位意图表（card/x/z/door）
 ##
 ## 摆位口径（x=街格、z=纵深格、plat=台面）见 hd2d_street_placer 类头。
@@ -48,26 +47,10 @@ const PROPS: Array = [
 	{"card": "wheelbarrow", "x": 90.5, "z": 5.4, "plat": false},
 ]
 
-## 自然物（旧树/蘑菇/灌木生成已整体删除，只留地被/岩石/矿脉卡）——手摆**纯景**散布。
-## 资源点不在此表：野外资源分布走 resource_gen 程序化算法（群落散布+林区
-## 梯度，创始人：算法就在那），宿主生成 ResourceNode 后经 spawn_nature_card_at
-## 让卡随点落。`z` ≥ 5 前景带。
-const NATURE_SPOTS: Array = [
-	# 西墙外开阔带纯景（旧树/灌木卡已整体删除；新树资产生成前只留草簇）
-	{"card": "grass_clump", "x": -108.0, "z": 5.0},
-]
-
 ## 战场遗物（battlefield 模式手摆）：旧 12V12 战场旧址的残营读法——残旗/破车/
-## 桶箱散在开阔地，全落地面（无台面）。活树/矿不在此表：野地资源走 resource_gen
-## 算法全域撒布（宿主 Hd2dBattlefieldMap 消费），战场只做战痕。
-## 战场摆件表：创始人 2026-09-15 反馈"还有一堆杂物"——清空，战场=开阔可列阵
-## （资源点走 resource_gen 算法的树，玩法保留）
+## 桶箱散在开阔地，全落地面（无台面）。战场摆件表：创始人 2026-09-15 反馈
+## "还有一堆杂物"——清空，战场=开阔可列阵。
 const BF_PROPS: Array = []
-
-## 战场野地纯景（battlefield 模式手摆）：枯木/断桩/碎石堆 = 战痕，草丛灌木 =
-## 荒野回生。`z` ≥ 5 前景带，x 铺满 ±94 格战场全域（中心留稀疏便于列阵读法）。
-## 战痕自然物散布：同上清空（杂物反馈）
-const BF_NATURE_SPOTS: Array = []
 
 ## 前排**摆位意图表**：人只声明 card + 语义锚点 x + 纵深（"大概在哪"），
 ## 实际 x 由 _resolve_front_row 按**画面宽**（cards.json units 数据包围盒）

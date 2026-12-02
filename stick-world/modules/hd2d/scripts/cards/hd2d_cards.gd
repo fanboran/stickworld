@@ -1,22 +1,19 @@
 extends RefCounted
 ## hd2d_cards.gd —— HD-2D 卡呈现域组件（hd2d_world 职责拆分）。
 ##
-## 职责：卡（建筑/道具/自然物通用底层）的呈现——quad 装配与卡底贴地落位数学
+## 职责：卡（建筑/道具通用底层）的呈现——quad 装配与卡底贴地落位数学
 ## （base_cut / bottom_pad 透明留白扫描）、卡材质生成（日/夜/glow/伪法线参数）、
 ## 前排接地影 blob、画面宽查询（_cw）、建筑卡清单的两份合并与缺档提示（load_card_meta）。
-## 卡库元数据字典（_cards/_props/_nature）与贴图解析（_tex_abs 系）留在门面（多组件共享的词汇与加载出口）。
+## 卡库元数据字典（_cards/_props）与贴图解析（_tex_abs 系）留在门面（多组件共享的词汇与加载出口）。
 ##
 ## 约定：w = 宿主门面（hd2d_world）回引，_ready 时注入；组件间经 w 互访成员属
 ## 模块内部自由域，模块对外契约仍只有 modules/hd2d/api.gd 的 duck 面。
 
 const BUILDING_SHADOW_SHADER := preload("res://modules/hd2d/shaders/building_shadow.gdshader")
-const Hd2dDecorCards := preload("res://modules/hd2d/scripts/cards/hd2d_decor_cards.gd")
 
 ## 宿主门面（hd2d_world）回引：门面 _ready 时注入。禁循环 preload（门面 preload 本文件），
 ## 故不标类型——拆分前所有函数都在门面类内，成员经 w 直访。
 var w: Node3D = null
-## 纯视觉装饰卡子域（路缘草缝/野外树线/近景草簇）
-var decor := Hd2dDecorCards.new()
 
 ## 门面 _apply_light 按昼夜档遍历写 glow/night 参数（前排放全档、后景按折减档）
 var _card_mats: Array[ShaderMaterial] = []
@@ -98,13 +95,6 @@ func _spawn_card(card: String, x: float, z_off: float, skyline: bool = false,
 			(m as ShaderMaterial).set_shader_parameter("window_reveal", 1.0)
 		w.interiors.register_front_card(card, x, z_off, ground, mi)
 	return mi
-
-
-## 纯视觉装饰卡（实现归子域 hd2d_decor_cards；无碰撞/不登记内景）
-func spawn_decor_card(card: String, x: float, z: float, ground: float = 0.0,
-		scale: float = 1.0, stage: String = "", parent: Node3D = null) -> MeshInstance3D:
-	decor.w = w
-	return decor.spawn_decor_card(card, x, z, ground, scale, stage, parent)
 
 
 ## 建筑卡接地影：贴在路肩带**之上**（y=0.07，高过所有分带面）的程序化软影。
@@ -331,8 +321,8 @@ func _cw(card: String) -> float:
 # ─────────────────────────────── 外部落卡（攻城/工装 duck 面）────────────────────────────────
 
 ## 2D 画布坐标落卡（Hd2dAPI duck 契约 spawn_card_at 的本体）：卡名在建筑/
-## 道具/自然物三库联合检索，建筑卡带接地影。坐标换算与
-## spawn_nature_card_at 同口径（x/24 格、y−516 纵深格；战场/野地地面标高 0）。
+## 道具两库检索，建筑卡带接地影。坐标换算走 Hd2dPlacement（x/24 格、
+## y−516 纵深格；战场/野地地面标高 0）。
 ## opts：{ skyline: bool }（远景剪影档）。返回卡 MeshInstance3D（null = 无此卡/
 ## 贴图缺失）——调用方持有引用自行管理损毁表现（visible/free）。
 func spawn_card_at(card: String, x_px: float, y_px: float, opts: Dictionary = {}) -> Node3D:
@@ -346,7 +336,5 @@ func spawn_card_at(card: String, x_px: float, y_px: float, opts: Dictionary = {}
 		return mi
 	if w._props.has(card):
 		return w.placer._spawn_prop(card, x, z, false)
-	if w._nature.has(card):
-		return w.placer._spawn_nature_card(card, x, z)
-	push_warning("[hd2d] 三库均无此卡: " + card)
+	push_warning("[hd2d] 两库均无此卡: " + card)
 	return null

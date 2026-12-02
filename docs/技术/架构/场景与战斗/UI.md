@@ -305,8 +305,8 @@ modules/debug/                        ← 新建
 | 建筑边界框 | 白色边框 | `BuildingHost` 子节点 | 每个建筑的 Footprint 矩形 |
 | 建筑名称 | 黄色文字 | `BuildingHost` + `buildings.tres` | 建筑上方显示中文名 + def_id |
 | Chunk 触发器范围 | 紫色矩形边框 | `MapInstance.ChunkTriggers` | 流式加载触发区域 |
-| 垂直地形网格 | 橙色细线 | `MapInstance` ground_y~ground_bottom | 32px 分行，资源点定位用 |
-| 资源点标记 | 彩色方块 + 储量 | `resource_node` group | 木=绿/石=灰/铁=棕，F3 控制 |
+| 垂直地形网格 | 橙色细线 | `MapInstance` ground_y~ground_bottom | 32px 分行，地形参考用 |
+| 资源点标记 | 彩色方块 + 储量 | `resource_node` group | 旧资源点已撤除，组为空；抽屉保留待新系统 |
 | 世界坐标标尺 | 灰色刻度 | `MapInstance.ground_y` 线上 | 每 10 格标 cell 编号，世界原点★标记 |
 | 火柴人状态文字 | 白色文字 | `EntityHost` 下 StickmanEntity | 速度/动画/朝向/坐标 |
 | 火柴人碰撞箱 | 白色边框 | `StickmanEntity.Collider` | 脚部碰撞箱 |
@@ -349,10 +349,9 @@ hide_legend()
 | `buildings` | building_drawer / building_names | 建筑增减时 |
 | `units` | entity_state_drawer / entity_collider_drawer / entity_info | 单位生成时 |
 
-#### 10.5.8 ResourceNode 调试标签
+#### 10.5.8 资源点调试标签（旧系统已撤除）
 
-- `ResourceNode` 的调试标签（资源类型中文名）由 `DebugApi.visibility_changed` 信号驱动，不再每帧 `_process` 检查
-- F3 关闭调试时标签隐藏，开启时显示
+- 旧 `ResourceNode` 类与其实例已整体删除，资源类型调试标签不再存在；F3 的 `resource_nodes` 抽屉保留为空，待新资源系统重接。
 
 #### 10.5.9 AI 决策观察窗（AiVizWindow）
 

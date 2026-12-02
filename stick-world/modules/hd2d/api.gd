@@ -160,12 +160,10 @@ static func tex_from_file(p: String) -> Texture2D:
 ## - get_gates() -> Array          城门洞表 [{x, y0, y1}]；空 = 无墙无门（战场）
 ## - get_wall_x() -> float         墙线（格）
 ## 摆放与查询
-## - spawn_nature_card_at(card: String, x_px: float, y_px: float)  资源点 → PBR 卡随点落
 ## - spawn_card_at(card: String, x_px: float, y_px: float, opts: Dictionary = {}) -> Node3D
-##   通用落卡（攻城/工装）：卡名在建筑/道具/自然物三库联合检索（cards.json /
-##   props.json / nature.json），建筑卡带接地影；坐标换算同 spawn_nature_card_at
-##   （x/24 格、y−516 纵深格、地面标高 0）。opts：{ skyline: bool }。返回卡
-##   MeshInstance3D（null = 无此卡/贴图缺失）——调用方持有引用自行管理损毁表现。
+##   通用落卡（攻城/工装）：卡名在建筑/道具两库联合检索（cards.json / props.json），
+##   建筑卡带接地影；坐标换算 x/24 格、y−516 纵深格、地面标高 0。opts：{ skyline: bool }。
+##   返回卡 MeshInstance3D（null = 无此卡/贴图缺失）——调用方持有引用自行管理损毁表现。
 ## - spawn_wall_run(x_px: float, z0_px: float, z1_px: float, tier: int) -> Node3D
 ##   攻城城墙段：生产城墙同款石盒+垛口，沿纵深（z）走向；tier 1/2/3 选档
 ##   （夯土矮墙/标准石墙/大型石墙）。返回段根 Node3D（调用方管理损毁 visible）。
@@ -173,11 +171,8 @@ static func tex_from_file(p: String) -> Texture2D:
 ## - get_layout_width() -> float     布局街宽（格；布局驱动模式）
 ## - relayout(plan: Dictionary)      运行期重建：清掉上一次按布局搭出来的一切（楼卡 / 背景排 /
 ##   街具 / 城墙 / 地面件 / 内景层），按新 plan 重搭；环境 / 灯光 / 相机 / 角色不动。
-##   清场范围只含本布局立的节点与材质，宿主落的自然物卡、spawn_card_at 落的卡不碰
+##   清场范围只含本布局立的节点与材质，宿主经 spawn_card_at 落的卡不碰
 ##   （划法见 placer/hd2d_layout_scene.gd 文件头）。重建后发 minimap_base_dirty。
-## - free_nature_cards_inside(wall_px: float) -> int
-##   清掉墙线以内（画布 px）宿主落的自然物卡，返回张数——主街生长、墙外移后原野
-##   并进城内时用（布局自带的卡归 relayout 管）
 ## 内景（interiors 域组件，前墙化开/剖视内景接线，规格《建筑室内结构》）
 ## - interiors.has_interior_for_card(card: String) -> bool   卡是否有可接内景（34 def 目录 + 资产在盘）
 ## - interiors.get_states() -> Array                         条目快照 [{card,def,x_px,inside,alpha}]（工装/调试消费）

@@ -275,39 +275,26 @@ func _on_map_loaded(map_id: String, map_type: int) -> void:
 		# 进入即对准玩家（水平居中；1/4 跟随机制下不 snap 会在触发线偏移）
 		if _host.camera_rig != null and _host.camera_rig.has_method("snap_to_follow_target"):
 			_host.camera_rig.snap_to_follow_target()
-		# 仅初始加载时 spawn 聚落仓库、土路资源与 NPC（出生村专属）。
+		# 仅初始加载时 spawn 聚落仓库与 NPC（出生村专属）。
 		# 地图可通过 supports_village_facilities()=false 声明无 2D 聚落设施
-		# （HD-2D 主街：树/矿走自然物卡+资源点，无运营仓库/工位，NPC 暂不开）。
+		# （HD-2D 主街无运营仓库/工位；旧野外资源点已整体撤除）。
 		var has_facilities: bool = (not map.has_method("supports_village_facilities")) \
 				or map.supports_village_facilities()
 		if not _host._initial_map_loaded:
 			_host._initial_map_loaded = true
-			# 村民 NPC 与 2D 建筑设施分开门控：HD-2D 主街无 2D 设施
-			# （仓库/程序化资源点跳过）但要有人劳作（伐木/采矿/铁匠铁砧）
+			# 村民 NPC 与 2D 建筑设施分开门控：HD-2D 主街无 2D 设施，
+			# 但要有人活动（铁匠铁砧；旧伐木/采矿资源点已撤除）
 			var wants_npcs: bool = has_facilities \
 					or (map.has_method("wants_villager_npcs") and map.wants_villager_npcs())
 			if has_facilities:
 				await _host._world_sub_phase("聚落设施")
 				# 预置聚落仓库（搬运系统取货点，放在出生点右侧土路区）
 				_host._worldgen.spawn_initial_warehouse()
-				# 阶段 F：聚落土路区（出生点±40格）+ 程序化生成自然资源点（土路外，含负坐标侧）
+				# 聚落土路区（出生点±40格）；旧程序化资源点已整体撤除
 				var spawn_cell: int = int(_host.PLAYER_SPAWN_X / 24.0)  # 24px 换轨
 				var safe_radius: int = 40  # 出生点±40格内为聚落土路区
 				if map.has_method("set_dirt_road_range"):
 					map.set_dirt_road_range(spawn_cell - safe_radius, spawn_cell + safe_radius)
-				if map.has_method("generate_resource_nodes_chunked"):
-					var map_left_cell: int = int(float(map.get("map_left")) / 32.0) if "map_left" in map else 0
-					var map_right_cell: int = int(float(map.get("map_right")) / 32.0) if "map_right" in map else 256
-					# 全地图生成，生成器内部会跳过土路 cell，保证硬化路面不长资源。
-					# 分块版：每积满时间预算让一帧——~154 个资源点的实例化与首绘因此
-					# 摊到多帧，加载屏不再在该子阶段有一段数秒的整屏定格；副条随
-					# 放置进度推进（「布置资源点 n/m」）。
-					await map.generate_resource_nodes_chunked(
-							map_left_cell, map_right_cell, 0.65, _host._world_sub_phase_resources)
-				elif map.has_method("generate_resource_nodes"):
-					var fb_left_cell: int = int(float(map.get("map_left")) / 32.0) if "map_left" in map else 0
-					var fb_right_cell: int = int(float(map.get("map_right")) / 32.0) if "map_right" in map else 256
-					map.generate_resource_nodes(fb_left_cell, fb_right_cell, 0.65)
 			if wants_npcs:
 				await _host._world_sub_phase("村民")
 				await _host._worldgen.spawn_npcs(map, spawn_y, _host._world_sub_progress)

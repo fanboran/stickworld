@@ -25,9 +25,7 @@ var _backdrop_inst = null
 ## 本文件只留求解/摆放逻辑；别名保持既有引用名不变）
 const Tables := preload("res://modules/hd2d/scripts/placer/hd2d_street_tables.gd")
 const PROPS: Array = Tables.PROPS
-const NATURE_SPOTS: Array = Tables.NATURE_SPOTS
 const BF_PROPS: Array = Tables.BF_PROPS
-const BF_NATURE_SPOTS: Array = Tables.BF_NATURE_SPOTS
 const FRONT_ROW: Array = Tables.FRONT_ROW
 
 
@@ -152,25 +150,6 @@ func _place_props() -> void:
 		_spawn_prop(str(e["card"]), float(e["x"]), float(e["z"]), bool(e.get("plat", true)))
 
 
-## 自然物卡摆放（手摆纯景 / 布局 trees / 战场战痕三分支）
-func _place_nature() -> void:
-	if w.battlefield and not w.resource_field:
-		for e in BF_NATURE_SPOTS:
-			_spawn_nature_card(str(e["card"]), float(e["x"]), float(e["z"]))
-		return
-	if not w._layout.is_empty():
-		for e: Variant in w._layout.get("trees", []):
-			_spawn_nature_card(str(e["card"]), float(e["x"]), float(e.get("z", 5.5)))
-		return
-	for e in NATURE_SPOTS:
-		_spawn_nature_card(str(e["card"]), float(e["x"]), float(e["z"]))
-
-
-## 宿主按资源分布算法落卡（ResourceNode 点位 → 匹配自然物 PBR 卡，卡随点落）
-func spawn_nature_card_at(card: String, x_px: float, y_px: float) -> void:
-	_spawn_nature_card(card, x_px / 24.0, Hd2dPlacement.ground_z(y_px))
-
-
 ## 道具卡：与建筑卡同一套 anchor 落位（基座落 z_off 平面；plat 版再加台面高）。
 func _spawn_prop(card: String, x: float, z_off: float, plat: bool) -> MeshInstance3D:
 	var meta: Dictionary = w._props.get(card, {})
@@ -228,56 +207,8 @@ func _spawn_prop(card: String, x: float, z_off: float, plat: bool) -> MeshInstan
 	return mi
 
 
-## 自然物卡落位（卡底贴地，同 _spawn_prop 公式；目录/元数据走 nature 侧）。
-func _spawn_nature_card(card: String, x: float, z_off: float) -> MeshInstance3D:
-	var meta: Dictionary = w._nature.get(card, {})
-	if meta.is_empty():
-		push_warning("[hd2d] 无此自然物卡: " + card)
-		return null
-	var units: Array = meta["units"]
-	var q := QuadMesh.new()
-	q.size = Vector2(float(units[0]) * w.S, float(units[1]) * w.S)
-	var mi := MeshInstance3D.new()
-	mi.mesh = q
-	var half: float = float(units[1]) * w.S * 0.5
-	var t: float = deg_to_rad(w.TILT_DEG)
-	# 卡底留白下沉（与道具卡同公式）：自然物卡底部同样有透明留白行，
-	# 不下沉则树/石全体悬空一线
-	mi.position = Vector3(x, cos(t) * half
-			- w.cards._card_bottom_pad(card, w._nature, w.NATURE_DIR),
-			z_off - sin(t) * half)
-	mi.basis = w.cards._cam_basis()
-	var m := ShaderMaterial.new()
-	m.shader = w.CARD_SHADER
-	m.set_shader_parameter("albedo_tex", w._tex_abs(w._temp + w.NATURE_DIR + card + ".png"))
-	# 夜版自然物卡缺失回退日版（树/矿/水晶夜里的月光来自 Blender 烘的夜版贴图）
-	var nature_night: Texture2D = w._tex_abs_soft(w._temp + w.NATURE_DIR + card + "_night.png")
-	if nature_night == null:
-		nature_night = w._tex_abs(w._temp + w.NATURE_DIR + card + ".png")
-	m.set_shader_parameter("albedo_night_tex", nature_night)
-	m.set_shader_parameter("glow_tex", w._tex_abs(w._temp + w.NATURE_DIR + card + "_glow.png"))
-	var px: Array = meta.get("px", [128, 128])
-	m.set_shader_parameter("tex_px", Vector2(float(px[0]), float(px[1])))
-	m.set_shader_parameter("relief", 4.5)
-	m.set_shader_parameter("alpha_cut", 0.4)
-	m.set_shader_parameter("glow_energy", 0.0)
-	m.set_shader_parameter("tint", Color(1, 1, 1))
-	w.cards._card_mats.append(m)
-	mi.material_override = m
-	mi.name = "Nature_" + card
-	w._prop_root.add_child(mi)
-	# 自然物有建模体积（创始人 2026-09-15）：恢复实体——但碰撞收窄成
-	# "树干/岩心"窄条（±0.4 格，非整卡宽）：挡得住穿体，村民又能走到
-	# 资源点 24px 阈值内（此前整卡宽碰撞把采集 AI 卡死在卡边的教训）
-	if bool(meta.get("solid", false)):
-		var half_w: float = 0.4
-		var y_c: float = Hd2dPlacement.ground_y(z_off)
-		w._prop_solids.append([x - half_w, x + half_w, y_c - 26.0, y_c + 26.0])
-	return mi
-
-
 ## 露天工位点（宿主转发给 TownLife 露天工位 duck）：台面上的铁砧=铁匠工位。
-## 返回 2D 行走带坐标（z → y 近似映射同 _place_nature）。
+## 返回 2D 行走带坐标（z → y 近似映射同摆街落位）。
 func get_open_work_sites() -> Array:
 	var out: Array = []
 	for e in PROPS:

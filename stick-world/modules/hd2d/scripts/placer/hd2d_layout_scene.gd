@@ -45,7 +45,6 @@ func build() -> void:
 	if not w.battlefield:
 		w.placer._place_rows()   # 前排吸附整格 + 两排背景留缝、后层插前层缝
 	w.placer._place_props()  # 街面小零件（摊/桶/车/井…）；战场模式 = 战场遗物（BF_PROPS）
-	w.placer._place_nature() # 野外树木/矿物卡（西森林带+东段城外）；战场模式 = 战痕散布
 	_ground()
 	wild.w = w
 	wild.build()             # 野外多层背景（仅战场/资源图；城市内部空转）

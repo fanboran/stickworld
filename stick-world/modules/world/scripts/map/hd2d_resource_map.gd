@@ -1,14 +1,13 @@
 extends Hd2dStreetMap
 class_name Hd2dResourceMap
-## HD-2D 城外资源图 —— 城门传送目的地（西郊/东郊各一张，创始人 2026-09-15：
-## 左右城墙各自传送到一个城外资源点地图）。
+## HD-2D 城外资源图 —— 城门传送目的地（西郊/东郊各一张）。
 ##
 ## 3D 层走 proto 的战场式开阔模式（battlefield=true：无城墙/街灯/楼群）+
-## resource_field=true（无战争遗物、无解包天空剪影）；资源点走 resource_gen
-## 算法全域密布（密度 0.35——主街墙外带只露两三个，真正的采集在这里）。
+## resource_field=true（无战争遗物、无解包天空剪影）。旧野外资源点已整体撤除，
+## 本图当前是开阔野地场景；新资源系统落地前不生成 ResourceNode/采集卡。
 ## 出口：内缘一道触发器回主街（从对应城门侧落，出城门就是回城口）。
 ##
-## 村民不出图（采集经济在主街墙外带），本图无 NPC 出生、无工位。
+## 村民不出图，本图无 NPC 出生、无工位。
 
 @export var resource_side: int = -1   # -1 = 西郊（主街西门出），+1 = 东郊
 
@@ -38,9 +37,6 @@ func _configure_hd(hd: Node3D) -> void:
 
 func _ready() -> void:
 	_apply_side_from_map_id()
-	resource_density = 0.35
-	forest_clear_cells = 2
-	forest_ramp_cells = 8
 	super()
 
 

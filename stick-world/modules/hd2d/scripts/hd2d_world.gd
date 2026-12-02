@@ -69,8 +69,6 @@ const CARDS_JSON := "proto25d/cards.json"
 const CARD_DIR := "proto25d/cards/"
 const PROPS_JSON := "proto_hd2d/props.json"
 const PROP_DIR := "proto_hd2d/props/"
-const NATURE_JSON := "proto_hd2d/nature.json"
-const NATURE_DIR := "proto_hd2d/nature/"
 const LAYOUT_DIR := "proto_hd2d/hd2d_layouts/"   # city_layout 导出的布局 JSON（算法驱动模式）
 const GROUND_DIR := "ground_tiles/"
 
@@ -141,7 +139,7 @@ const SKY_NIGHT := Hd2dAtmosphere.NIGHT_SKY
 ## 城镇扩到 ±95——"没走多久就城门"；墙高升 10 格 town 档——"城墙这么矮"）。
 ## 墙板沿纵深方向立在 ±WALL_X，正交视角下呈"窄竖条 + 墙顶垛口"的转角收边
 ## 读法；墙体碰撞整带封死，过墙唯一方式=城门传送带（宿主 Area2D，get_gates
-## 供全带范围），城内资源点归零（resource_gen 算法只落墙外）。
+## 供全带范围）。
 const WALL_X := 95.0          # 城墙线（格，±）；地图边界 ±123 格
 const WALL_T := 1.2           # 墙厚（格）
 const WALL_H := 10.0          # 墙高（格，管线 v3 §4.1 town 档 320px）
@@ -155,11 +153,10 @@ const BSHADOW_DEPTH := 2.6
 
 var _root := ""
 var _temp := ""
-## 卡库元数据字典（cards/props/nature.json 装载产物）：多组件共享的词汇，
+## 卡库元数据字典（cards/props.json 装载产物）：多组件共享的词汇，
 ## 留在门面（组件经 w 只读消费；装载出口 _load_cards 亦在门面）
 var _cards: Dictionary = {}
 var _props: Dictionary = {}
-var _nature: Dictionary = {}
 var _layout: Dictionary = {}      # 布局驱动模式的数据（空 = 手摆主街模式）
 ## 运行时生成的布局（宿主"首次进入生成"注入，创始人 2026-09-15）——
 ## 优先于 JSON 文件；非空时 _ready 直接吃它。
@@ -363,13 +360,10 @@ func _load_cards() -> void:
 		_cards[str(c["card"])] = c
 	for c: Variant in _load_meta_json(PROPS_JSON):
 		_props[str(c["card"])] = c
-	for c: Variant in _load_meta_json(NATURE_JSON):
-		_nature[str(c["card"])] = c
 	# 卡库规模属运行期诊断信息——verbose 门控（生产路径零无条件 print）
 	if _verbose():
 		print("[hd2d] 烘焙卡 %d 张" % _cards.size())
 		print("[hd2d] 道具卡 %d 张" % _props.size())
-		print("[hd2d] 自然物卡 %d 张" % _nature.size())
 
 
 ## 读 JSON（Object）：检索链同 _load_meta_json（temp 优先 → 随包镜像兜底）。
@@ -527,12 +521,7 @@ func get_wall_x() -> float:
 ## 摆街域（cards/placer 组件）——本面只留 duck 委托与数据消费口。
 
 
-## 宿主按资源分布算法落卡（ResourceNode 点位 → 匹配自然物 PBR 卡，卡随点落）
-func spawn_nature_card_at(card: String, x_px: float, y_px: float) -> void:
-	placer.spawn_nature_card_at(card, x_px, y_px)
-
-
-## 落卡（攻城/工装 duck，Hd2dAPI 登记）：三库联合检索，本体在 cards 域。
+## 落卡（攻城/工装 duck，Hd2dAPI 登记）：建筑/道具两库检索，本体在 cards 域。
 func spawn_card_at(card: String, x_px: float, y_px: float, opts: Dictionary = {}) -> Node3D:
 	return cards.spawn_card_at(card, x_px, y_px, opts)
 
@@ -541,7 +530,7 @@ func spawn_wall_run(x_px: float, z0_px: float, z1_px: float, tier: int) -> Node3
 	return walls.spawn_wall_run(x_px, z0_px, z1_px, tier)
 
 
-## 露天工位点（TownLife duck）：台面铁砧；返回 2D 行走带坐标（同 _place_nature）。
+## 露天工位点（TownLife duck）：台面铁砧；返回 2D 行走带坐标。
 func get_open_work_sites() -> Array:
 	return placer.get_open_work_sites()
 
@@ -870,18 +859,6 @@ func relayout(plan: Dictionary) -> void:
 	light._apply_light(_last_light_mode)
 	_minimap_layout_cache = {}
 	minimap_base_dirty.emit()
-
-
-## 清掉墙线以内（|x| < wall_px，画布 px）的自然物卡——主街生长、墙外移后原野并进城内，
-## 树 / 矿卡不能留在新城里。只清宿主落的（布局自带的卡归布局场景域管）。返回清掉的张数。
-func free_nature_cards_inside(wall_px: float) -> int:
-	var n := 0
-	for c: Node in _prop_root.get_children():
-		if str(c.name).begins_with("Nature_") and not layout_scene.owns(c) \
-				and absf((c as Node3D).position.x * 24.0) < wall_px:
-			c.free()
-			n += 1
-	return n
 
 
 ## 游戏接入：生成一个独立角色实例（各自 rig/动画），由宿主逐帧驱动。

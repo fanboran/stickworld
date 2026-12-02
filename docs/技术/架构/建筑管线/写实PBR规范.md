@@ -431,11 +431,11 @@ rose 褪色粉橘 / terracotta 陶土红 / sand 暖米白），由块 spec 的 `
 - **分层契约**：back 层（后墙/地板/楼板/家具/暖光）+ front 层（复用装配器成品 `crop_back_half` 切掉后半栋、窗玻璃换 `thin_glass(alpha=0.07)` 真透明）——对接游戏"前墙 interact 时 `modulate.a → 0.3`"机制；逐 def 清单与坐标契约见《建筑室内结构》。
 - **被消费**：`probe_interiors`、`bake_export`（四件套中的 `back.png` / `front.png`）。
 
-#### ⑥ 野外 —— `nature.json` 现存卡与重建口径
+#### ⑥ 野外 —— 零现役卡，全部按参考重建
 
-- **现役卡**：`reeds` / `grass_clump` / `boulder` / `rubble` / `iron_outcrop` / `copper_vein` / `gold_vein` / `crystal_cluster`——地被、岩石与矿脉，随包镜像 `modules/hd2d/assets/tex/proto_hd2d/nature/`；`nature.json` 只保留这 8 条 meta。
-- **树线/林地**：按 [`docs/设计/参考/野外与街景/01_森林_雨.png`](../../../../设计/参考/野外与街景/README.md) 的整幅绘制语言重建为分层 matte（多层树干/树冠、林下花海、远雾与视差），不再用自然物卡拼树线，也不复用已删除的旧树/蘑菇/灌木/树桩资产。
-- **资源点**：位置仍由 `resource_gen` 算法给点，宿主 `spawn_nature_card_at` 落现役卡；木材点暂以倒木/木堆卡占位，树资产重建后替换。旧 `nature.py` 建模库、`field_dist.py` 分布场与对应探针已整体删除，不再作为施工依据。
+- **现役卡：0**。树/蘑菇/灌木/树桩、地被/岩石/矿脉卡以及 `nature.json` 条目、烘卡/建模/分布脚本全部删除；`proto_hd2d/nature/` 清空，`nature.json` 为空数组。
+- **树线/林地/地被**：按 [`docs/设计/参考/野外与街景/01_森林_雨.png`](../../../../设计/参考/野外与街景/README.md) 的整幅绘制语言从零重做分层 matte（多层树干/树冠、林下花海、远雾与视差），不用自然物卡拼树线，不复用旧资产。
+- **资源点**：旧 `ResourceNode`、`resource_gen` 分布、宿主落卡/采集演示一并撤除，当前野外不生成资源点；新资源系统另起，不以旧实现为底稿。
 
 #### ⑦ 地面 —— `ground_tiles.py` / `ground_transitions.py`
 

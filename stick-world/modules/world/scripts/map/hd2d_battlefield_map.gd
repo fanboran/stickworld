@@ -3,10 +3,9 @@ class_name Hd2dBattlefieldMap
 ## HD-2D 战场图 —— 主街东门外的城郊战场（旧 12V12 战场图的 HD-2D 重建）。
 ##
 ## 3D 层走 Hd2dWorld 战场模式（battlefield=true）：无城墙/门洞/街灯/楼群，
-## 开阔野地 + 战痕散布（proto 侧 BF_PROPS/BF_NATURE_SPOTS）；资源点仍走
-## resource_gen 算法全域撒布（调稀——野地要开阔可列阵，东缘渐入林带）。
-## 2D 宿主逻辑（碰撞映射/昼夜/相机镜像/角色进 3D/城门引导）与主街同一套，
-## 只换旅行链、资源密度与出生点语义。
+## 开阔野地 + 战痕散布（proto 侧 BF_PROPS）。旧野外资源点已整体撤除，
+## 战场不生成 ResourceNode/采集卡。2D 宿主逻辑（碰撞映射/昼夜/相机镜像/
+## 角色进 3D/城门引导）与主街同一套，只换旅行链与出生点语义。
 ##
 ## 旅行链：左出回主街（从其东缘落，走东路野地穿东门洞进城）。右缘步行
 ## 出口随森林图清退关闭——森林/野外玩法由城外资源图承担。进图不自动刷敌
@@ -41,8 +40,6 @@ func _front_band_y() -> float:
 
 
 func _ready() -> void:
-	# 大乱斗战场不产资源（树丛=杂物；资源采集在主街墙外带）
-	resource_density = 0.0
 	super()
 	ground_bottom = walk_front_y + FRONT_MARGIN_Y
 	# 带前缘推入 3D 取景兜底锚（set_cam_zoom 战场分支）：行走带 85 格 + 前缘
@@ -58,12 +55,6 @@ func _exit_specs() -> Array:
 		{"name": "ExitLeft", "x": map_left + 48.0, "target": "hd2d_street",
 		 "entry": WorldAPI.EntrySide.RIGHT},
 	]
-
-
-## 地形硬化分布：cx < 8（西半含两缘入口带）= 硬化开阔地（算法净空区不长
-## 树）；东半野外——距硬化带 6 格净空、再 30 格渐密，林线只出现在战场东缘
-func get_terrain_type_at_cell(cx: int) -> int:
-	return TERRAIN_DIRT_ROAD if cx < 8 else 0
 
 
 ## 战场无"街中心"语义：按进入方向落在对应边缘入口（来自主街=西缘、

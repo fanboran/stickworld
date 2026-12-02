@@ -53,7 +53,7 @@ const _LAYOUT_MAP_SHELL_SCENE: PackedScene = preload("res://modules/world/scenes
 ## 特化子类脚本覆写可行走带/阵型参数，保留专属 tscn 不并入壳）
 const _BATTLEFIELD_MAP_SCENE: PackedScene = preload("res://modules/world/scenes/maps/hd2d_battlefield.tscn")
 ## 城外资源图通用壳（东西郊共用，resource_side 由 map_id 解析；战场式开阔
-## 野地变体，resource_gen 全域密布；城门选项框直达，内缘触发器回城）
+## 野地变体；旧野外资源点已撤除，城门选项框直达，内缘触发器回城）
 const _RESOURCE_MAP_SHELL_SCENE: PackedScene = preload("res://modules/world/scenes/maps/hd2d_resource.tscn")
 ## L1 城邦聚落数量（l1_world.json 聚落全集；map_id 与 settlement.map_id
 ## 一一对应，壳参数按 l1_settlement_XX 模式解析，不逐城建场景）
@@ -338,7 +338,7 @@ func _world_sub_phase(label: String) -> void:
 	await _yield_frame()
 
 
-## 世界生成子阶段内部细分进度（逐个建筑/逐个村民/逐个资源点等）：副条在当前子阶段
+## 世界生成子阶段内部细分进度（逐个建筑/逐个村民等）：副条在当前子阶段
 ## 切片内推进。`detail` 非空时在阶段文字后补「· detail」（同一套下条，不新造 UI）。
 func _world_sub_progress(done: int, total: int, detail: String = "") -> void:
 	if not _boot_world_phase or total <= 0:
@@ -349,11 +349,6 @@ func _world_sub_progress(done: int, total: int, detail: String = "") -> void:
 	if not detail.is_empty():
 		msg += " · " + detail
 	_show_loading(msg, float(BOOT_STAGES - 1) / float(BOOT_STAGES), sub)
-
-
-## 「聚落设施」子阶段：资源点放置逐项进度（下条文字「布置资源点 n/m」）。
-func _world_sub_phase_resources(placed: int, target: int) -> void:
-	_world_sub_progress(placed, target, "布置资源点 %d/%d" % [placed, target])
 
 
 ## 子模块挂载步骤表（阶段 1 下条细分）：每项 = [子标签, 可调用]。

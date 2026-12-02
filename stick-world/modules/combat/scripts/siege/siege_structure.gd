@@ -279,11 +279,10 @@ func _on_died() -> void:
 	structure_destroyed.emit(self)
 	# 损毁表现（就地 dressing，不整屏染色）：
 	# 城门 = 门楼石壳保留（烘卡不藏）+ 破门洞 + 碎块；其余 = 藏 3D 实体 +
-	# 碎块 + 就地瓦砾卡（rubble 烘卡）；器械 = 木料散落 + 脱落轮
+	# 碎块；器械 = 木料散落 + 脱落轮。旧自然物瓦砾卡已整体删除，残迹只走 dressing/FX。
 	if _vis3d != null and kind != KIND_GATE:
 		_vis3d.visible = false
 	_spawn_dressing("full")
-	_spawn_rubble_card()
 	_dust_burst()
 
 
@@ -313,18 +312,6 @@ func _spawn_dressing(level: String) -> void:
 ## 结构逻辑锚点（画布 px；dressing/落卡共用）
 func _ground_px() -> Vector2:
 	return global_position
-
-
-## 瓦砾烘卡（wall/house/gate 毁后：rubble 自然物卡散落 2 张——3D 侧残迹）
-func _spawn_rubble_card() -> void:
-	if kind in [KIND_RAM, KIND_CATAPULT, KIND_LADDER, KIND_TOWER]:
-		return
-	var hd: Node = _map_hd()
-	if hd == null:
-		return
-	var pos := global_position
-	hd.spawn_card_at("rubble", pos.x - half_w * 0.4, pos.y, {})
-	hd.spawn_card_at("rubble", pos.x + half_w * 0.5, pos.y + 26.0, {})
 
 
 ## 破碎尘土（一次性爆发 ×2 错峰；FxLibrary 池化节流兜底）

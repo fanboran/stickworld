@@ -3,7 +3,7 @@ class_name Hd2dStreetMap
 ## HD-2D 城邦布局图 —— 主街（手摆/算法布局）、村B、L1 聚落壳的宿主。
 ##
 ## HD-2D 公共机制（3D 世界挂载/相机镜像/角色 billboard 同步/昼夜/行走带/
-## 深度视觉/碰撞墙/城门传送/资源点生成/旅行出口）全部在 Hd2dMapBase；
+## 深度视觉/碰撞墙/城门传送/旅行出口）全部在 Hd2dMapBase；
 ## 本类只做**布局图特化**：
 ##   - 共享参数壳：布局驱动图共用 hd2d_layout_map.tscn，实例差异只剩参数，
 ##     _apply_map_params 钩子按 SceneLoader 注入的 map_id 推导

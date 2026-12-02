@@ -1,6 +1,0 @@
-[gd_scene load_steps=2 format=3 uid="uid://dih0yaduo4y7n"]
-
-[ext_resource type="Script" path="res://tests/dev/snapshot_rhythm.gd" id="1_rhythm"]
-
-[node name="SnapshotRhythm" type="Node"]
-script = ExtResource("1_rhythm")

@@ -3,8 +3,8 @@ extends Node
 ##
 ## 职责：
 ## - 订阅 EventBus.game_saving / game_loaded
-## - 保存地图 / 建筑 / 实体 / 资源点到 SQLite DB
-## - 从 DB 恢复场景（地图 / 建筑 / 实体 / 资源点）
+## - 保存地图 / 建筑 / 实体到 SQLite DB
+## - 从 DB 恢复场景（地图 / 建筑 / 实体）
 ## - SavePanel 实例化与显隐、快速存档/读档
 ##
 ## 由 GameRoot._ready 挂载为 SaveHandler 子节点并调用 setup(root)。
@@ -100,10 +100,7 @@ func _on_game_saving(_slot_index: int) -> void:
 		_root._construction_api.save_to_db(db, slot_id, map_id)
 	# 3. 实体（玩家+NPC）-> entities 表（返回 iid→entity_id 映射，编队导出用）
 	var iid_to_ent: Dictionary = _save_entities(db, slot_id, map_id, map)
-	# 4. 资源点 -> resource_nodes 表
-	if map != null and map.has_method("save_resource_nodes_to_db"):
-		map.save_resource_nodes_to_db(db, slot_id, map_id)
-	# 5. 编队/编制 -> world_state 表 module_name='formation'（经 CombatAPI 契约；
+	# 4. 编队/编制 -> world_state 表 module_name='formation'（经 CombatAPI 契约；
 	#    成员/排长以 entities 表的 entity_id 为稳定键落档）
 	_save_formation(db, slot_id, iid_to_ent)
 	# 6. 更新 save_meta.current_map_id
@@ -339,10 +336,7 @@ func _restore_from_save(map: Node2D, map_id: String) -> void:
 	var ent_map: Dictionary = _restore_entities(db, slot_id, map_id, map)
 	# 5. 恢复编队/编制（world_state 表 module_name='formation'；旧档无此行 = 空编队）
 	_restore_formation(db, slot_id, ent_map)
-	# 6. 恢复资源点
-	if map.has_method("load_resource_nodes_from_db"):
-		map.load_resource_nodes_from_db(db, slot_id, map_id)
-	# 7. 恢复城墙地形遮罩（经 ConstructionAPI 契约）
+	# 6. 恢复城墙地形遮罩（经 ConstructionAPI 契约）
 	if _root._construction_api != null and _root._construction_api.has_method("refresh_city_terrain_mask"):
 		_root._construction_api.refresh_city_terrain_mask()
 	# 8. 重新设置相机/小地图边界

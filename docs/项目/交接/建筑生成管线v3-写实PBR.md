@@ -5,7 +5,7 @@
 > 参考图：`stick-world/assets/_raw/建筑/smithy.png`（铁匠铺 Lv1~4，创始人给的风格与造型目标）
 > **main 单仓推进**（原 worktree `.temp/building-pipeline-v2` 已收线，现行工作区 = 主仓 main 单仓）。
 > **未完成任务清单不在本档**：建筑系统（运行时/资产/玩法/主线交织）的待办统一在 [`待办/建筑系统总账.md`](../待办/建筑系统总账.md)（编号 `ROOT`/`INT`/`DYN`/`FUN`/`AST`/`SPN`）。本档只记进度、决策与踩坑；下面各节出现的"下一步/待办"为当时快照，取最新状态看总账。
-> **野外自然物现状**：旧树/蘑菇/灌木/树桩的建模、烘卡与分布脚本已整体删除；野外树线/林地按 [`docs/设计/参考/野外与街景/01_森林_雨.png`](../../设计/参考/野外与街景/README.md) 重建为分层 matte，不复用旧卡。本文涉及它们的段落是历史记录，不再作为施工依据。
+> **野外自然物现状**：树/蘑菇/灌木/树桩以及地被/岩石/矿脉卡、`nature.json` 条目、建模/烘卡/分布脚本、旧野外资源点（`ResourceNode`/`resource_gen`/落卡/采集演示）已全部删除；野外树线/林地/地被/资源点按 [`docs/设计/参考/野外与街景/01_森林_雨.png`](../../设计/参考/野外与街景/README.md) 从零重做，不复用旧资产。本文涉及它们的段落是历史记录，不再作为施工依据。
 
 ---
 
@@ -219,7 +219,7 @@
 | 建筑几何库 | `buildings.py` | **27 种装配器**（19 + 第三轮 8：mage_tower/alchemy/library/barracks/warehouse/stable/shelter 独立化 + hayloft；barn 黑盒子已消）。屋顶二轮（檐口断面/檐下 AO/檩条/草束）+ 立面修正（WINDOW_SPEC 窗表/二层补墙/烟囱落地泛水）。**比例审计已校正**：mage_tower 塔身 1×4.6m→2×3.66m、锥顶比 0.85→0.72；stable/hayloft 底层抬到 2.07/2.12m；带门层统一 2.62m（门占 75%）；`STOREY_H_BAND` 196~212；townhouse16 由 FAIL 转 PASS |
 | 道具层 | `props.py` | **94 件**（60 + 34 玻璃/魔法/宗教/军政：彩窗板/蒸馏器/符文碑/祭坛/兵器架/蜂箱…）+ 14 套 DRESS 配方（含 alchemy/chapel/library）；挂墙件贴**真实前墙面**（`wall_y/wall_depth/reserved`，cathedral 彩窗板悬空已修）；`MOUNT_SCALE` 小件补偿；炼金坊前场避让 |
 | **内景层** | `interiors.py` | **34 def 全覆盖**（7+19+3 别名+行政 5），每套后墙+地板+楼板+功能家具+暖光；`_back/_front` 两层带 alpha 交付并入库 `tex/proto25d/interiors/`，**像素对齐 34/34 ≤0.5px**（复现游戏 `WallFront.modulate.a=0.3` 机制）；`clip_to_walls()` 修 GAME_SCALE 越界。cottage/shelter 判定需 12 格档；gatehouse=门洞通道 |
-| **自然物** | 随包 `nature.json` + `tex/proto_hd2d/nature/` | 旧树/蘑菇/灌木/树桩建模与分布脚本已整体删除；现役只余地被/岩石/矿脉 8 卡（reeds/grass_clump/boulder/rubble/iron_outcrop/copper_vein/gold_vein/crystal_cluster）。野外树线/林地按参考图重建为分层 matte |
+| **自然物** | 无现役卡（`nature.json` 空数组） | 全部自然物卡与旧野外资源点已删除；树线/林地/地被/资源点按参考图从零重做分层 matte，不复用旧卡 |
 | **地面体系** | `ground_tiles.py` | **分段链**：3 带（肩/缘/道）× 3 区带（center 石板大理石/mid 旧砖碎石/edge 夯土砾石）× 5 变体，可链式拼接；**规模包含映射**（村=[edge] 子集、镇=mid+edge、城=全档，`_manifest.json`）；**动态建造件**（落地环/门前径/位掩码过渡边角件，跟 PlacementGrid）；decal 8 种带撒布参数；新旧过渡段 3；多尺度补丁（0.4/0.8/1.6m）+ 去竖纹返工。硬指标：周期残差 ~e-13、光照中性 0/57 违规、夜晚调制 -44% |
 | **昼夜分层** | `daynight.py` | 发光白名单（按节点 Emission 真值：flat_fire/flat_ember/stained_glass/glass_lead/rune_glow/crystal）；glow 层干净分离（非黑像素 1.72% 全为发光件）；**合成公式已标定：夜 = albedo×tint(0.038,0.049,0.092) + glow×1.0，MAE 0.011**；窗户引擎侧抽 42% 随机亮 |
 | **HD-2D 原型** | `stick-world/tests/dev/proto_25d/`、`proto_hd2d/` | **八方旅人式验证通过**：2D 火柴人（真 StickmanRig）经 SubViewport(2x+MSAA4x) 贴相机对齐 billboard；建筑不透明通道写深度/角色透明通道测深度=零成本遮挡；性能唯一成本=后处理 ≈3.3ms；阳光高调（雾零，mean 0.440 无死黑无过曝）。**场景重排进行中**（地面语义/间距/非线性模糊/稀疏封底） |
@@ -402,12 +402,12 @@ python probe_city_plan.py                                  # 城市平面图（�
 2. **main 合并 ✔**：本地 main 领先 96 提交（音频线/UI 顶栏/交接文档）零冲突并入（`2a44f77f`）。
 3. **语义翻译调研 ✔**（Explore 子代理）：关键发现——①recruit/conquest 两处 `HOME_MAP_ID="village_a"` 硬编码（招兵再生/败仗回村会送回旧图）；②昼夜真钟是 EnvironmentSystem 走 CanvasModulate（2D only），`WorldState.game_time` 单位即小时（0~24）；③HD-2D 图上跑 `spawn_npcs` 会全员待业（无工位/资源点）、`spawn_initial_warehouse` 静默失败（无 PlacementGrid）。
 4. **手工摆主场景 ✔**：FRONT_ROW 随机轮转改 9 栋语义清单（西村口民居@-51→石造仓库@-34→铁匠铺@-17→宅邸@+1（guildhall 代 manor，v3 无此装配器）→东民居@+17→谷仓@+33→酒馆@+48→城门塔@+59，两端 cottage/树补景）；道具改绝对坐标随楼；补烘 house_w16/warehouse_w16（修 library 档位 KeyError、剔 chapel 死引用，重烘 20 卡）。
-5. **树矿实装（旧方案已整体拆除）**：旧树/蘑菇/灌木/树桩卡与 `bake_nature.py` 已删除；现役资源点由 `resource_gen` 算法撒点，木材点以倒木/木堆卡占位，树线/林地按参考图重建为分层 matte。
+5. **树矿实装（旧方案已整体拆除）**：全部自然物卡、`bake_nature.py`、旧野外资源点（`ResourceNode`/`resource_gen`/落卡/采集演示）已删除；树线/林地/地被/资源点按参考图从零重做。
 6. **启动直连 ✔**：`START_MAP_ID=hd2d_street`；旅行链全部改挂（村A退役为调试图仍注册）；`supports_village_facilities()=false` 门控跳过仓库/NPC/资源生成；`boot_map_id_override` 供测试声明初始图；家图硬编码两处改 hd2d_street（recruit 的再生家图改实例字段供测试覆盖）；报幕「起始之地」登记。
 7. **覆盖率 ✔**：Hd2dStreetMap 补 `town_center_world_x`/`foreground_layer`、地图边界 ±2160（村A城墙语义）、东西村口 ChunkTrigger 出口、昼夜挂钩（game_time→day/night，6:00/19:00 换档）、相机横移；**横移露边穿帮**（相机到村口视窗 ±104 > 旧铺设 ±70）——背景三层/台面夯土/kerb/天幕平铺/灯笼全部扩幅。
 8. **验证 ✔**：全量测试 49/49（10 个失败全部修复：2 个断言同步新主街链、7 套集成测试声明 boot 回村A、1 个再生家图覆盖）；报错自检干净；实机探针 6 断言全绿（初始图即主街/玩家/13 资源点/2 出口/44 碰撞墙）；昼夜单位 bug（秒/小时）实测抓出已修。
 
-**遗留/豁免（显式登记）**：①村民 NPC 在主街暂不开（无工作场所，待 HD-2D 化立工位卡后开）；②ResourceNode 枯竭隐藏时 PBR 卡不跟着藏（视觉与数据二态不同步，小事）；③矿露头矿色偏淡（v3 已知落差）；④`proto_hd2d_ground.tscn`（探索产物 9.9MB）仍未入库。
+**遗留/豁免（显式登记）**：①村民 NPC 在主街暂不开（无工作场所，待 HD-2D 化立工位卡后开）；②旧资源点/自然物卡已整体删除，采集与资源视觉等新系统；③`proto_hd2d_ground.tscn`（探索产物 9.9MB）仍未入库。
 
 **验收产物**（白天四机位巡览 + 实机直连开局 + 夜档）：
 `F:\VSCode\stickworld\.temp\building-pipeline-v2\stick-world\temp\proto_hd2d\` 下

@@ -28,9 +28,9 @@ extends RefCounted
 ## 只作用于背景/前景视觉层，碰撞、角色、建筑与地面逻辑一律按 factor 1.0 走。
 ## 近景可 >1.0（移动得比相机快），背景严格 <1.0 且按深度序递减。
 ##
-## 本文件是 P0 契约的代码化；P1 只接线不改变现有渲染。当前消费方：parallax 由
-## 野外多层背景（hd2d_wild_backdrop）消费，atmos_mix 由背景层装饰卡（hd2d_decor_cards）
-## 消费；scale/fog 仍作为契约参数等待城市后景批与 P2/P3 接入。
+## 本文件是 P0 契约的代码化；P1 只接线不改变现有渲染。parallax 由野外多层背景
+## （hd2d_wild_backdrop）消费；atmos_mix 供重建后的背景 matte 层使用；
+## scale/fog 仍作为契约参数等待城市后景批与 P2/P3 接入。
 
 ## Stage 词汇表（设计口径顺序；深度序见 DEPTH_ORDER）
 const STAGES: Array[String] = [

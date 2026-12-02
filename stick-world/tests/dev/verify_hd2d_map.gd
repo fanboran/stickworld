@@ -2,7 +2,7 @@ extends Node
 ## 验证探针：启动直连 HD-2D 主街（GameRoot 完整装配链）。
 ##   godot --path stick-world res://tests/dev/verify_hd2d_map.tscn
 ## 流程：实例化 GameRoot → 初始图应直接是 hd2d_street（2026-09-14 启动直连，
-## 不再先进村A再切换）→ 等玩家生成 → 断言资源点/出口触发器/碰撞 → 截图 → 退出。
+## 不再先进村A再切换）→ 等玩家生成 → 断言无资源点/出口触发器/碰撞 → 截图 → 退出。
 
 const GameRootScene := preload("res://modules/world/scenes/game_root.tscn")
 
@@ -30,9 +30,9 @@ func _ready() -> void:
 	# 玩家生成（接管实体）
 	var player: Node2D = map.get_user_controlled_entity()
 	_check(player != null, "玩家接管实体已生成")
-	# 资源点（树/矿采集交互）：resource_node 组
+	# 旧野外资源点已整体撤除：resource_node 组应为空
 	var nodes := get_tree().get_nodes_in_group("resource_node")
-	_check(nodes.size() >= 10, "采集资源点已布置（实得 %d）" % nodes.size())
+	_check(nodes.is_empty(), "野外资源点已撤除（实得 %d）" % nodes.size())
 	# 出口触发器（东西村口）
 	var triggers: Node2D = map.get_node_or_null("ChunkTriggers")
 	_check(triggers != null and triggers.get_child_count() >= 2,

@@ -38,7 +38,6 @@ func apply() -> void:
 	_swap("ChunkTriggers", func() -> void: _map._build_exit_triggers())
 	_refresh_entity_bounds()
 	_reblock_built_up()
-	_clear_wilderness(hd)
 	_map._derive_building_baseline()
 
 
@@ -102,19 +101,3 @@ func _reblock_built_up() -> void:
 	for c: int in range(left_cell, right_cell + 1):
 		if grid.is_blocked(c) and not bool(before[c]):
 			_blocked_cells.append(c)
-
-
-## 并进城内的野地清场：新墙线以内的资源点连同其自然物卡一并清掉（城内不留可采的
-## 树 / 矿，也不让树立在新楼里）。采集 AI 对目标中途失效已有重寻位（behavior_harvest）
-func _clear_wilderness(hd: Node3D) -> void:
-	var wall_px: float = _map.get_wall_px()
-	if wall_px <= 0.0:
-		return
-	if hd.has_method("free_nature_cards_inside"):
-		hd.call("free_nature_cards_inside", wall_px)
-	var layer: Node2D = _map.decoration_layer
-	if layer == null or not is_instance_valid(layer):
-		return
-	for n: Node in layer.get_children():
-		if n is Node2D and absf((n as Node2D).position.x) < wall_px:
-			n.free()

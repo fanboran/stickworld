@@ -6,14 +6,11 @@ extends Node
 ##   - 资源点模式：寻最近匹配资源点 → 到位 → cycle 拍结算 harvest+produce
 ##   - 工位模式（铁匠）：占位定点 → consume 矿 → produce 锭；原料不足空拍
 ##   - 无工位配置 finish；资源点采空转寻位失败 finish
-##   - ResourceNode 枯竭+重生（_enter_depleted/_regrow 状态翻转）
 ##
-## batch 准入：资源点/实体全用鸭子协议桩；唯一真 ResourceNode 只验状态机
-## （进局部树触发 _ready，程序化视觉一次性开销可接受）。
+## batch 准入：资源点/实体全用鸭子协议桩（旧 ResourceNode 类已随野外资源点重置删除）。
 
 @warning_ignore("shadowed_global_identifier")
 const TestRunner := preload("res://tests/core/test_runner.gd")
-const ScriptResourceNode := preload("res://modules/world/scripts/map/resource_node.gd")
 const ScriptBehaviorHarvest := preload("res://modules/units/scripts/ai/behavior_harvest.gd")
 
 signal test_done(code: int)
@@ -105,7 +102,6 @@ func _ready() -> void:
 	_runner.add_test("工位模式: consume 矿→produce 锭", _test_worksite_conversion)
 	_runner.add_test("工位模式: 原料不足空拍不产出", _test_worksite_no_material)
 	_runner.add_test("无工位配置: enter 即 finish", _test_unknown_worksite_finish)
-	_runner.add_test("ResourceNode: 枯竭+重生状态翻转", _test_resource_node_regen)
 	_runner.run()
 	print(_runner.summary())
 	_cleanup()
@@ -299,29 +295,3 @@ func _test_unknown_worksite_finish() -> void:
 	var b: Node = fx["behavior"]
 	b.enter("", {"profession": _prof({"work_site_def": "no_such_shop"})})
 	_runner.assert_true(b.is_finished(), "占位表未覆盖的工位 finish（批次 3 WorkSlots 接管）")
-
-
-func _test_resource_node_regen() -> void:
-	_new_case()
-	var rn: ResourceNode = ScriptResourceNode.new()
-	rn.resource_type = ScriptResourceNode.ResourceType.METAL
-	rn.amount = 3
-	rn.position = Vector2(9999, 9999)  # 远离原点，避免与真实场景资源点混淆
-	_spawn(rn)
-	_runner.assert_false(rn.is_depleted(), "初始非枯竭")
-	var gained: int = rn.harvest(5)
-	_runner.assert_equal(gained, 3, "超量采集得余量 3")
-	_runner.assert_true(rn.is_depleted(), "采空转枯竭")
-	_runner.assert_false(rn.visible, "枯竭隐藏")
-	_runner.assert_true(rn._regen_timer != null, "枯竭应挂重生倒计时")
-	_runner.assert_approx(rn._regen_timer.wait_time, ScriptResourceNode.REGEN_TIME, 0.001,
-			"重生节拍 = REGEN_TIME 常量")
-	_runner.assert_equal(rn.harvest(1), 0, "枯竭态不可采")
-	# 手动触发重生（不真等 90s）：状态翻转回满
-	rn._regrow()
-	_runner.assert_false(rn.is_depleted(), "重生解除枯竭")
-	_runner.assert_true(rn.visible, "重生恢复可见")
-	_runner.assert_equal(rn.amount, 3, "重生存量回满")
-	# harvest 带 12% 暴击（随机 ×2），断言放宽到 [1,2]
-	var regained: int = rn.harvest(1)
-	_runner.assert_true(regained >= 1 and regained <= 2, "重生后可再采（暴击 ×2 波动），实得 %d" % regained)

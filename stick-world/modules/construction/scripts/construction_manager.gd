@@ -346,8 +346,6 @@ func start_construction_at(region_id: String, building_type: String, cell_x: int
 		var cost_result := _costs.check_and_consume(def, region_id, "建造:%s" % building_type)
 		if not cost_result.ok:
 			return {"ok": false, "error": "资源不足: %s" % cost_result.reason}
-	# 阶段 F：建造自动清场（砍树给木材）
-	_clear_resource_nodes_in_area(cell_x, width, region_id)
 	# 创建项目
 	var project_id := "proj_%04d" % _next_project_id
 	_next_project_id += 1
@@ -424,32 +422,6 @@ func _update_city_terrain_mask() -> void:
 			if typed.state == Building.State.OPERATIONAL or typed.state == Building.State.DAMAGED:
 				walls.append({"cell_x": typed.cell_x, "width": typed.width})
 	_map.update_terrain_mask_from_walls(walls)
-
-
-# ─────────────────────────────── 建造自动清场（阶段 F §5.7.4.5）──────────────────────────────────
-
-## 清理选址范围内的 ResourceNode，回收资源。
-func _clear_resource_nodes_in_area(cell_x: int, width: int, region_id: String) -> void:
-	if _map == null:
-		return
-	var cell_start_x: float = cell_x * CELL_PX
-	var cell_end_x: float = (cell_x + width) * CELL_PX
-	# 经地图查询接口取资源点（替代全局 group 扫描，2026-08 收敛）
-	var nodes: Array = _map.get_resource_nodes() if _map.has_method("get_resource_nodes") else []
-	for node in nodes:
-		if not node is Node2D or not is_instance_valid(node):
-			continue
-		var nx: float = (node as Node2D).global_position.x
-		if nx >= cell_start_x - 16.0 and nx <= cell_end_x + 16.0:
-			var res_id: String = ""
-			var qty: int = 0
-			if node.has_method("get_resource_id"):
-				res_id = node.get_resource_id()
-			if "amount" in node:
-				qty = int(node.amount)
-			if not res_id.is_empty() and qty > 0 and _resources_api != null:
-				_resources_api.produce(res_id, qty, region_id, "建造清场")
-			node.queue_free()
 
 
 # ─────────────────────────────── 查询 ────────────────────────────────
@@ -599,9 +571,6 @@ func spawn_operational_building(def_id: String, cell_x: int, width: int = -1, ba
 	# 放置校验：选址范围内有实体（玩家/NPC）则拒绝，防止放置后玩家被罩在建筑内
 	if _entity_blocking(cell_x, width, baseline_y):
 		return {"ok": false, "error": "选址范围内有单位，无法放置"}
-
-	# 阶段 F：建造自动清场（砍树给木材）
-	_clear_resource_nodes_in_area(cell_x, width, "")
 
 	# 实例化建筑场景
 	var building: Node = scene.instantiate()

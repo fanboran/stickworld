@@ -13,7 +13,6 @@ extends MapBase
 ##     screen_y_to_ground_y（数学核 Hd2dProjection）、BILLBOARD_BODY_H_PX
 ##   - 3D 实心区间 → 2D 碰撞墙（_build_solid_bodies）、旅行出口触发器（_exit_specs）
 ##   - 城门引导/传送域：薄壳转发 hd2d_gate_portals.gd（域组件持本图回引）
-##   - resource_gen 野外资源点生成（forest_*/resource_* 参数由子类调档）
 ##   - 聚落设施/村民布点覆盖点（supports_village_facilities 等，默认按主街语义）
 ##
 ## 布局扩展点（基类默认空实现，布局图覆写，见 Hd2dStreetMap）：
@@ -31,8 +30,6 @@ const _HD2D_WORLD_SCENE: PackedScene = preload("res://modules/hd2d/api.gd").WORL
 const _GatePromptScript := preload("res://modules/world/scripts/map/hd2d_gate_prompt.gd")
 ## 城门引导/传送域组件（RefCounted 持本图回引；_ready 开头建，见该文件头）
 const _GatePortalsScript := preload("res://modules/world/scripts/map/hd2d_gate_portals.gd")
-## 野外资源分布算法（world 模块内，群落散布+林区梯度）
-const _ResourceGenScript := preload("res://modules/world/scripts/map/resource_gen.gd")
 
 ## 街面行走带的 2D y 范围（建筑墙挡住的后段 + 前景可横穿段）。
 ## 前端 = 3D 街面的可见近沿（z_near = 天际线基线 + 视高/3/sin26° = 18.94 格，
@@ -61,24 +58,6 @@ var _hd: Node3D = null
 var _minimap_base: Dictionary = {}
 ## 当前光照档（避免每帧重复切换）
 var _light_mode := ""
-
-## resource_gen 算法对接（野外资源分布）：算法只认"硬化地面不长资源"，
-## 这里把 ±墙线内算硬化（城内无资源点），墙外算野外——林区梯度（近墙净空
-## → 渐密 → 满密度）由此免费获得，兼作城中心→边缘的密度渐变。
-const TERRAIN_DIRT_ROAD := 1
-## 算法宿主图层（generate_resource_nodes 的入口守卫与节点父级）
-var decoration_layer: Node2D = null
-## 采集储量中值已随算法内置（resource_gen 按类型区间掷储量），不再手填
-## 林线稀疏口径（创始人 2026-09-15：野外树/石稀疏、城门前尤甚——
-## 净空 14 格起步，群落"一段一段"的聚簇感由 resource_gen 群落散布承担）
-var forest_clear_cells := 14
-var forest_ramp_cells := 10
-## 资源间距（px）：树冠卡画面宽 2~3 格，64px 会互相穿模（创始人 2026-09-15）
-var resource_min_spacing := 96.0
-## 创始人 2026-09-15：视野内两三个露头即可（别写死数量，算法按带幅推），
-## 大宗采集在城门传送的资源图（Hd2dResourceMap，密度另调）；
-## 子类可调（战场图调稀——野地要开阔可列阵）
-var resource_density := 0.03
 
 ## 城门引导/传送域组件（RefCounted 持本图回引）：机制与传送冷却状态随域组件
 ## （hd2d_gate_portals.gd），本类经同名薄壳转发，外部 duck 调用面不变
@@ -169,7 +148,6 @@ func _ready() -> void:
 	# 角色（玩家/NPC）渲染进 3D 场景：逻辑仍在 2D（物理/输入/AI 不动），
 	# 视觉走关节烘焙通道（spawn_character 按需装配）——写深度、可被前景遮挡、自带接地影
 	_build_solid_bodies(_hd)
-	_spawn_resource_nodes()
 	_build_gate_portals()
 	_build_exit_triggers()
 	# 城门选项框（玩家走近 ±城门弹"出城/收起"，2D 村图同款；村民走静默带）
@@ -487,14 +465,13 @@ func screen_y_to_ground_y(screen_y: float, effective_zoom: float) -> float:
 
 # ─────────────────────────────── 设施/村民覆盖点 ────────────────────────────────
 
-## 出生村专属的 2D 建筑设施（运营仓库/2D 资源点生成）是否适用本图。
-## HD-2D 街无 2D 建筑宿主——仓库/程序化资源点跳过（树/矿走自然物卡）。
-## 村民 NPC 单独由 wants_villager_npcs() 门控（主街要有人干活）。
+## 出生村专属的 2D 建筑设施是否适用本图。HD-2D 街无 2D 建筑宿主，跳过。
+## 村民 NPC 单独由 wants_villager_npcs() 门控（主街要有人活动）。
 func supports_village_facilities() -> bool:
 	return false
 
 
-## 是否生成村民 NPC（主街要有人劳作：伐木/采矿在资源点、铁匠在露天铁砧）
+## 是否生成村民 NPC（主街要有人活动：铁匠在露天铁砧，其余待新资源/岗位系统）
 func wants_villager_npcs() -> bool:
 	return true
 
@@ -844,63 +821,6 @@ func _build_gate_portals() -> void:
 ## 墙线 px（弹窗组件触发带用）
 func get_wall_px() -> float:
 	return _gate_portals.get_wall_px()
-
-
-# ─────────────────────────────── 野外资源点生成 ────────────────────────────────
-
-## 野外资源点：走 resource_gen 程序化分布算法（创始人：算法就在那——群落
-## 散布 + 林区梯度直接复用，不手摆）。点检经 spawn_nature_card_at 让 PBR 卡
-## 随点落；ResourceNode 自身已无 2D 视觉（笔触树根除），无需隐藏。
-func _spawn_resource_nodes() -> void:
-	if _hd == null or not _hd.has_method("spawn_nature_card_at"):
-		return
-	# 算法入口守卫：无 decoration_layer 直接返回空——主街是 2D 静态布景图，
-	# 没有该图层属性，这里补上（作 ResourceNode 的宿主）
-	decoration_layer = Node2D.new()
-	decoration_layer.name = "DecorationLayer"
-	add_child(decoration_layer)
-	var gen := Node.new()
-	gen.set_script(_ResourceGenScript)
-	gen.name = "ResourceGen"
-	add_child(gen)
-	# 墙外带只有 28 格，算法默认净空 30 格会把整带清空——压缩梯度档：
-	# 近墙 3 格净空 → 12 格渐密 → 满密度（渐变读法保留，城门口即有活干）
-	gen.set("FOREST_CLEAR_CELLS", forest_clear_cells)
-	gen.set("FOREST_RAMP_CELLS", forest_ramp_cells)
-	gen.set("MIN_SPACING", resource_min_spacing)
-	if gen.has_method("setup"):
-		gen.setup(self)
-	var a: int = int(map_left / CELL_PX) + 2
-	var b: int = int(map_right / CELL_PX) - 2
-	var nodes: Array = gen.call("generate_resource_nodes", a, b, resource_density)
-	# 类型 → 自然物卡池（多株轮转防同卡连排）
-	# 旧树木卡已整体删除；新树资产生成前，木材资源点用倒木卡占位。
-	var card_pools := {
-		ResourceNode.ResourceType.WOOD: ["log_pile"],
-		ResourceNode.ResourceType.STONE: ["boulder"],
-		ResourceNode.ResourceType.METAL: ["iron_outcrop", "copper_vein"],
-		ResourceNode.ResourceType.DIAMOND: ["crystal_cluster"],
-		ResourceNode.ResourceType.GOLD: ["gold_vein"],
-	}
-	var cursors := {}
-	for n: Node2D in nodes:
-		var rtype: int = int(n.resource_type)
-		var pool: Array = card_pools.get(rtype, ["boulder"])
-		var ci: int = int(cursors.get(rtype, 0))
-		cursors[rtype] = ci + 1
-		var card: String = str(pool[ci % pool.size()])
-		if rtype == ResourceNode.ResourceType.WOOD:
-			_hd.spawn_card_at(card, n.position.x, n.position.y)
-		else:
-			_hd.spawn_nature_card_at(card, n.position.x, n.position.y)
-	print_debug("[hd2d] 野外资源点 %d 处（resource_gen 算法分布，墙外带）" % nodes.size())
-
-
-## 地形硬化分布（resource_gen 消费）：默认 ±墙线内算硬化（城内不长资源）。
-## 战场图覆写为固定西带口径（无城墙语义）。
-func get_terrain_type_at_cell(cx: int) -> int:
-	var wall_x: float = _hd.get_wall_x() if _hd != null and _hd.has_method("get_wall_x") else 95.0
-	return TERRAIN_DIRT_ROAD if absi(cx) <= int(wall_x) else 0
 
 
 # ─────────────────────────────── 旅行链 ────────────────────────────────

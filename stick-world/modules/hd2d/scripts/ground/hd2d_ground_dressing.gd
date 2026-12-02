@@ -1,48 +1,23 @@
 extends RefCounted
 ## hd2d_ground_dressing.gd —— 城市街沿"接地收边"子域（hd2d_ground 子域助手）。
 ##
-## 职责：台肩镶边（路缘）的接地处理——路缘脚草缝/碎石/泥垢、门口路缘开口两端
-## 的碎砖堆、路缘脚下接触阴影、街面局部湿痕。原则是"有沉积物与磨损，但不把
-## 所有缝都糊死"：密度克制，只打断台面—路缘—路面那条硬直分界，留出街道呼吸感。
-## 台面/石坎本体、地面分带与贴地几何仍在 hd2d_ground。
+## 职责：台肩镶边（路缘）的接地处理——路缘脚碎石/泥垢、路缘脚下接触阴影、
+## 街面局部湿痕。原则是"有沉积物与磨损，但不把所有缝都糊死"：密度克制，
+## 只打断台面—路缘—路面那条硬直分界，留出街道呼吸感。旧草缝/碎石装饰卡
+## 已随自然物卡整体撤除，只保留程序化贴花。台面/石坎本体、地面分带与贴地
+## 几何仍在 hd2d_ground。
 ##
-## 约定：w = 宿主门面（hd2d_world）回引；装饰卡走 w.cards.spawn_decor_card
-## （无碰撞、不登记内景），贴花落 w._ground_root。
+## 约定：w = 宿主门面（hd2d_world）回引；贴花落 w._ground_root。
 
 const KERB_CONTACT_SHADER := preload("res://modules/hd2d/shaders/kerb_contact.gdshader")
 
 var w: Node3D = null
 
-## 台肩镶边的"接地收边"：路缘不是一条干净的直线，而是沿脚有草缝/碎石/泥痕，
-## 门口路缘开口两侧堆碎砖。只做近景装饰卡（无碰撞），密度克制——街道要留
-## 呼吸感，不是把所有缝都糊死。
+## 台肩镶边的"接地收边"：路缘不是一条干净的直线，而是沿脚有碎石/泥痕。
+## 只做程序化贴花，密度克制——街道要留呼吸感，不是把所有缝都糊死。
 func add_kerb_dressing(wx: float, cuts: Array) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261202
-	var cards: Array[String] = ["grass_clump", "rubble"]
-	var x: float = -wx + 2.0
-	while x < wx - 2.0:
-		var in_cut := false
-		for c: Array in cuts:
-			if x > float(c[0]) - 2.0 and x < float(c[1]) + 2.0:
-				in_cut = true
-				break
-		if not in_cut:
-			# 草缝/碎石骑在路缘外缘（路面一侧），一半压进路肩石
-			var card: String = cards[rng.randi_range(0, cards.size() - 1)]
-			var z: float = w.BAND_SIDEWALK.y + rng.randf_range(0.15, 1.5)
-			var sc: float = rng.randf_range(0.45, 0.78)
-			w.cards.spawn_decor_card(card, x, z, 0.0, sc, "")
-		x += rng.randf_range(6.0, 13.0)
-	# 门口路缘开口两端：碎砖/碎石堆（落坡石的边角料）
-	for c: Array in cuts:
-		for side: float in [-1.0, 1.0]:
-			for k in 2:
-				var card2: String = ["rubble", "rubble", "grass_clump"][rng.randi_range(0, 2)]
-				var cx: float = (float(c[0]) if side < 0.0 else float(c[1])) \
-						+ side * rng.randf_range(0.2, 1.4) + rng.randf_range(-0.4, 0.4)
-				var cz: float = w.BAND_SIDEWALK.y + rng.randf_range(0.2, 1.2) + float(k) * 0.5
-				w.cards.spawn_decor_card(card2, cx, cz, 0.0, rng.randf_range(0.5, 0.8), "")
 	_add_kerb_gutter(wx, cuts, rng)
 	_add_kerb_contact(wx)
 

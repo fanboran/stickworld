@@ -109,6 +109,8 @@ func _apply_light(mode: String) -> void:
 	_set_post(p["post"])
 	# 野外多层背景：树线/远林/山脊/雾带的时段色与空气透视（城市空转）
 	w.layout_scene.apply_wild_light(mode)
+	# 城墙子域：墙后远郊剪影/墙根杂草是极简无光材质，需随昼夜换 tint
+	w.walls.apply_light(mode)
 	# 光照档是生产路径运行期状态（昼夜换档即打）——收进 STICK_HD2D_VERBOSE 门控
 	if OS.get_environment("STICK_HD2D_VERBOSE") != "":
 		print("[hd2d] 光照档=%s glow=%.2f lamp=%.2f night_mix=%.1f comp=%.2f" % [mode, glow, lamp, night_mix, night_comp])

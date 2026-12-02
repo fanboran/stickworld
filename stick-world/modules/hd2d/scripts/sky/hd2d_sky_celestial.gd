@@ -15,6 +15,9 @@ var w: Node3D = null   # 门面回引（_ready 注入；禁循环 preload 故不
 
 ## 漂移云牌组件（_place_clouds 装配；节点即 Clouds 容器）
 const Hd2dClouds := preload("res://modules/hd2d/scripts/clouds/hd2d_clouds.gd")
+## 野外雾幕：直接当天幕材质用——相机子 quad 天然覆盖全缩放档全屏，
+## 不会像独立雾幕 quad 那样在地平线上方漏出一条天幕蓝缝。
+const WILD_HAZE_SHADER := preload("res://modules/hd2d/shaders/wild_haze.gdshader")
 
 ## 月亮半径（格）：2D SkyStars 月亮 r=26px ÷ 32px/格（2D 月亮本就是实心白盘）
 const MOON_DISC_R: float = 26.0 / 32.0
@@ -32,6 +35,8 @@ const MOON_HOUR_END: float = 29.0   # 跨午夜 = 次日 5 时（SkyStars 同窗
 ## 天幕与天体的私有节点/材质（门面与其他组件不消费）
 var _sky_quad: MeshInstance3D      # 贴图天幕（相机子 quad，见 _build_sky）
 var _sky_quad_mat: StandardMaterial3D
+## 野外天幕材质（战场/资源图时替换 StandardMaterial；城市场景为 null）
+var _wild_haze_mat: ShaderMaterial = null
 var _moon_disc: MeshInstance3D     # 月亮小盘（2D 同款实心白盘，弧线运行）
 var _moon_disc_mat: StandardMaterial3D
 
@@ -47,12 +52,18 @@ func _build_sky() -> void:
 	var qm := QuadMesh.new()
 	qm.size = Vector2(340.0, 220.0)
 	_sky_quad.mesh = qm
-	_sky_quad_mat = StandardMaterial3D.new()
-	_sky_quad_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_sky_quad_mat.albedo_color = w.SKY_BLUE
-	# 天幕在雾程之外，不吃雾（否则 build 期默认雾档会把天幕整个洗成雾色）
-	_sky_quad_mat.disable_fog = true
-	_sky_quad.material_override = _sky_quad_mat
+	if w.battlefield:
+		# 野外密林：天幕就是暖色雾墙（参考图里没有蓝天空）
+		_wild_haze_mat = ShaderMaterial.new()
+		_wild_haze_mat.shader = WILD_HAZE_SHADER
+		_sky_quad.material_override = _wild_haze_mat
+	else:
+		_sky_quad_mat = StandardMaterial3D.new()
+		_sky_quad_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_sky_quad_mat.albedo_color = w.SKY_BLUE
+		# 天幕在雾程之外，不吃雾（否则 build 期默认雾档会把天幕整个洗成雾色）
+		_sky_quad_mat.disable_fog = true
+		_sky_quad.material_override = _sky_quad_mat
 	_sky_quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_sky_quad.name = "SkyBackdrop"
 	_sky_quad.position = Vector3(0.0, 0.0, -120.0)
@@ -87,6 +98,12 @@ func _build_sky() -> void:
 ## 夜间月盘接管天体读法
 func _update_celestial() -> void:
 	if w._cam == null:
+		return
+	# 野外密林：参考图的光是漫射天光，没有太阳盘/炫光；雾幕已盖住天幕，
+	# 日月贴片也不该露。把屏幕炫光推到画面外，避免正午大光斑洗白树线。
+	if w.battlefield:
+		_moon_disc.visible = false
+		_publish_sun_uv(Vector2(-8.0, -8.0))
 		return
 	var hour: float = 12.0
 	if WorldState != null and WorldState.game_time > 0.0:
@@ -158,10 +175,26 @@ func _set_sky_look(c: Color) -> void:
 	w._env.background_color = c
 
 
+## 野外雾幕色（hd2d_wild_backdrop.apply_light 调；城市场景静默跳过）
+func apply_wild_haze(wild: Dictionary, night: float) -> void:
+	if _wild_haze_mat == null:
+		return
+	_wild_haze_mat.set_shader_parameter("top_color", wild.get("haze_top", Color(0.40, 0.32, 0.27)))
+	_wild_haze_mat.set_shader_parameter("mid_color", wild.get("haze_mid", Color(0.68, 0.54, 0.42)))
+	_wild_haze_mat.set_shader_parameter("low_color", wild.get("haze_low", Color(0.82, 0.68, 0.54)))
+	_wild_haze_mat.set_shader_parameter("night_top", wild.get("night_haze_top", Color(0.04, 0.07, 0.13)))
+	_wild_haze_mat.set_shader_parameter("night_mid", wild.get("night_haze_mid", Color(0.09, 0.14, 0.23)))
+	_wild_haze_mat.set_shader_parameter("night_low", wild.get("night_haze_low", Color(0.17, 0.20, 0.28)))
+	_wild_haze_mat.set_shader_parameter("night_mix", night)
+
+
 ## 漂移云牌：装配与漂移随云组件（hd2d_clouds.gd，节点即 Clouds 容器——
 ## 小地图烘焙按容器整体归排除层）。首次调用创建组件并触发云池异步烘焙
 ##（headless 下 frame_post_draw 永不发射，协程悬置于首朵——与拆分前同口径）。
 func _place_clouds() -> void:
+	# 野外密林：天幕是雾墙，云会浮在树冠后面成一块亮斑；野外不装云
+	if w.battlefield:
+		return
 	if w._cloud_root == null or not is_instance_valid(w._cloud_root):
 		w._cloud_root = Hd2dClouds.new()
 		w._cloud_root.name = w.CLOUD_ROOT_NAME

@@ -61,8 +61,16 @@ func set_weather_factor(f: float) -> void:
 	_weather_factor = clampf(f, 0.0, 1.0)
 
 
+## 野外档开关（战场/资源图）：关掉太阳炫光与暖调顶光，暖色 tint 归中性；
+## 城市场景关闭后回到原昼夜联动。
+func set_wild_tone(on: bool) -> void:
+	_wild_tone = on
+
+
 ## 炫光淡入淡出系数（暂停淡出/恢复淡入——全屏光斑压在 ESC 菜单面板周围很扎眼）
 var _flare_fade: float = 1.0
+## 野外档（战场/资源图）：漫射林光，不要太阳炫光/暖调顶光；由 hd2d 野外背景层写
+var _wild_tone: bool = false
 
 
 func _process(delta: float) -> void:
@@ -77,6 +85,7 @@ func _process(delta: float) -> void:
 		# 无环境绑定（独立渲染/工装）：天气因子仍然生效（雨天炫光照压、饱和照降）
 		_mat.set_shader_parameter("flare_intensity", (1.0 - 0.85 * _weather_factor) * _flare_fade)
 		_mat.set_shader_parameter("saturation", 1.08 - 0.30 * _weather_factor)
+		_apply_wild_tone()
 		return
 	# 环境亮度（CanvasModulate luminance）：白天≈1，夜晚被压暗
 	var lum: float = _env_system.get_current_light_color().get_luminance()
@@ -94,3 +103,13 @@ func _process(delta: float) -> void:
 	# 胶片颗粒已移除（2026-09-06 用户指示：白色噪点观感差；参数保留兼容，
 	# 恒 0 强度——shader 与录屏 override 接口不再动）
 	_mat.set_shader_parameter("grain_strength", 0.0)
+	_apply_wild_tone()
+
+
+## 野外档覆盖（放在昼夜/天气写入之后）：无太阳盘、无暖顶光、tint 归中性
+func _apply_wild_tone() -> void:
+	if not _wild_tone:
+		return
+	_mat.set_shader_parameter("flare_intensity", 0.0)
+	_mat.set_shader_parameter("top_light", 0.0)
+	_mat.set_shader_parameter("warm_tint", Vector3(1.0, 1.0, 1.0))

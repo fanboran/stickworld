@@ -124,6 +124,18 @@ func run(which: String) -> void:
 					w.set_cam_x(cam_x)
 					await h._settle(0.9)
 					await h._shot("hd2d_w_day_x%d" % int(cam_x), out_w)
+				# 拉远档：验证高冠/远林/山脊在最小缩放附近仍分层，且上方不露蓝条
+				w.set_cam_zoom(0.5)
+				w.set_cam_x(0.0)
+				await h._settle(1.0)
+				await h._shot("hd2d_w_day_zoomout", out_w)
+				w.set_cam_zoom(0.75)
+				# 雨天档：一眼看出在下雨（雨层 + 雾幕压光）
+				w.rain.set_weather("rain", "heavy")
+				await h._settle(1.6)
+				await h._shot("hd2d_w_day_rain", out_w)
+				w.rain.set_weather("clear")
+				await h._settle(1.0)
 				w.light._apply_light("night")
 				w.light._apply_stage("e")
 				w.set_cam_x(-40.0)

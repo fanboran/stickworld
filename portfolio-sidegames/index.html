@@ -276,7 +276,82 @@
     cursor: pointer;
   }
 
+  .game { scroll-margin-top: 84px; }
+  .game-switcher {
+    position: fixed;
+    right: 18px;
+    top: 62%;
+    transform: translateY(-50%);
+    z-index: 40;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(20, 22, 26, .82);
+    backdrop-filter: blur(14px);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
+  }
+  .gs-toggle { display: none; }
+  .gs-list { display: flex; flex-direction: column; gap: 8px; }
+  .gs-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background .15s ease, color .15s ease;
+  }
+  .gs-item:hover { color: var(--text); background: rgba(255, 255, 255, .06); }
+  .gs-item.is-active { color: var(--text); background: var(--panel); }
+  .gs-no { font-size: 10px; letter-spacing: .1em; color: var(--muted); }
+  .gs-item[data-game="stick"].is-active .gs-no { color: var(--stick); }
+  .gs-item[data-game="mini"].is-active .gs-no { color: var(--mini); }
+
   @media (max-width: 900px) {
+    .game-switcher {
+      right: 14px;
+      top: auto;
+      bottom: 16px;
+      transform: none;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+    }
+    .gs-toggle {
+      display: grid;
+      place-items: center;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      border: 1px solid var(--line);
+      background: rgba(20, 22, 26, .92);
+      color: var(--text);
+      font: 800 12px/1 "Segoe UI", system-ui, sans-serif;
+      letter-spacing: .06em;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+      cursor: pointer;
+    }
+    .gs-list {
+      display: none;
+      position: absolute;
+      right: 0;
+      bottom: 58px;
+      padding: 8px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: rgba(20, 22, 26, .95);
+      backdrop-filter: blur(14px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+    }
+    .game-switcher.open .gs-list { display: flex; }
+  }
+
     .wrap { width: min(100% - 32px, 1380px); }
     .game-head { grid-template-columns: 1fr; gap: 24px; }
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -310,7 +385,7 @@
 
 <main class="wrap">
 
-  <section class="game game--stick">
+  <section class="game game--stick" id="stick">
     <div class="game-head">
       <div>
         <p class="eyebrow">SIDE GAME 01 / MAP SLICE / GODOT 4 / WEBGL</p>
@@ -410,7 +485,7 @@
     <p class="note">WebGL 只导出地图：L3 大陆 → L2 地区 → L1 地块；地形 / 政治 / 文化三层切换，不导出整包。</p>
   </section>
 
-  <section class="game game--mini">
+  <section class="game game--mini" id="mini">
     <div class="game-head">
       <div>
         <p class="eyebrow">SIDE GAME 02 / 0.5 SLICE / TYPESCRIPT / WECHAT MINI GAME</p>
@@ -481,6 +556,58 @@
   document.getElementById('close').addEventListener('click', close);
   lightbox.addEventListener('click', (e) => { if (e.target === lightbox) close(); });
   window.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+</script>
+
+<nav class="game-switcher" id="gameSwitcher" aria-label="快速切换游戏">
+  <button class="gs-toggle" id="gsToggle" type="button" aria-label="切换游戏" aria-expanded="false">SG</button>
+  <div class="gs-list">
+    <a class="gs-item is-active" href="#stick" data-game="stick">
+      <span class="gs-no">01</span><span class="gs-name">Stick World</span>
+    </a>
+    <a class="gs-item" href="#mini" data-game="mini">
+      <span class="gs-no">02</span><span class="gs-name">Stick Mini-game</span>
+    </a>
+  </div>
+</nav>
+
+<script>
+(function () {
+  const switcher = document.getElementById('gameSwitcher');
+  const toggle = document.getElementById('gsToggle');
+  const links = Array.from(document.querySelectorAll('.gs-item'));
+  const sections = links.map((a) => document.querySelector(a.getAttribute('href')));
+  toggle.addEventListener('click', function () {
+    const open = switcher.classList.toggle('open');
+    toggle.setAttribute('aria-expanded', String(open));
+  });
+  links.forEach(function (a) {
+    a.addEventListener('click', function () {
+      switcher.classList.remove('open');
+      toggle.setAttribute('aria-expanded', 'false');
+    });
+  });
+  let ticking = false;
+  function sync() {
+    ticking = false;
+    const y = window.scrollY + window.innerHeight * 0.35;
+    let idx = 0;
+    sections.forEach(function (sec, i) {
+      if (sec && sec.getBoundingClientRect().top + window.scrollY <= y) {
+        idx = i;
+      }
+    });
+    links.forEach(function (a, i) {
+      a.classList.toggle('is-active', i === idx);
+    });
+  }
+  window.addEventListener('scroll', function () {
+    if (!ticking) {
+      ticking = true;
+      requestAnimationFrame(sync);
+    }
+  }, { passive: true });
+  sync();
+}());
 </script>
 </body>
 </html>

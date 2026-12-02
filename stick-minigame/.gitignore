@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-*/
+temp/
+*.log
+# 从正片仓库拉来的字体与图标（node scripts/fetch-assets.mjs 重建）
+public/assets/
+# 本地小游戏 AppID（模板见 wx.config.example.json）
+wx.config.json
+project.private.config.json

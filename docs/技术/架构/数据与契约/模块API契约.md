@@ -624,7 +624,7 @@ static func check(org_id: String, function_name: String) -> Dictionary
 > 内部进度制（17 §二）：每（受训者, 目标）进度 0~100，速率=基础×修正（属性
 > 当前值越高越慢[公式占位待定]）；满 100 → 属性 +1（钳 0~10）或经 SkillAPI
 > 习得（TRAINING 来源，教学教官=槽上会该技能者）。隐形前提在此生效：职能运转
-> = 槽激活 × 对应建筑在场（provider 注入）——缺建筑停摆不报错、进度保留；
+> = 槽有占用者 × 对应建筑在场（provider 注入）——缺建筑停摆不报错、进度保留；
 > 先满者留批（散批条件待定）；任一方组织解散 → 安排取消。
 > 装配：组织系统装配步内常驻 GameRoot（`get_node_or_null("TrainingPost")` 取）；
 > 存档自订阅 world_state 模块行 'org_training'。数值模拟台（验收工装）：
@@ -650,7 +650,7 @@ signal arrangement_cancelled(arrangement_id, reason)
 
 ## 八C、组织槽位板 `modules/organization/scripts/slots/org_slot_system.gd`（01 §2.4 纯机制 + §2.5 明面前提接线）
 
-> 组织 = 功能槽位的集合；每槽至少一名人员激活（空槽 = 职能不运转）；槽位可放机构
+> 组织 = 功能槽位的集合；槽位占用者是人或组织（同一接口），有占用者才运转、空槽 = 职能不运转
 > （组织嵌套组织，嵌套成环拒绝）。职能名是自由字符串，不设预设枚举（职能清单属内容）。
 > 生产已接线：add_slot/assign_institution 先过明面前提（§五B，机构塞槽按机构自身
 > 在编人员校验）；api 层 disband/remove_tier 成功后调 on_org_removed（组织消失→
@@ -666,19 +666,19 @@ static func check_prereqs(org_id: String, function_name: String) -> Dictionary
 # [P] org_id/function_name 非空；add 不重复、remove 需存在
 #     add 先过明面前提（OrgPrereqs.check，表里没定义的职能无门槛）；
 #     check_prereqs 只查不拦（面板逐条 ✓/✗ 展示用）
-# [Q] 拆槽连同激活关系整体移除；拆运转中的槽发 slot_deactivated
+# [Q] 拆槽连同占用关系整体移除；拆运转中的槽发 slot_deactivated
 
-# 人员激活（一槽可多人；"至少一名人员激活"是运转条件）
+# 人员顶岗（一槽可多人；有占用者即槽在运转，人与机构同一口径）
 static func assign_person(org_id: String, function_name: String, holder_id: String) -> Dictionary
 static func unassign_person(org_id: String, function_name: String, holder_id: String) -> Dictionary
-# [Q] 首次激活发 slot_activated；最后一人撤走发 slot_deactivated
+# [Q] 首次占用发 slot_activated；最后一个占用者撤走发 slot_deactivated
 
-# 机构激活（组织嵌套：机构以组织形态运转该职能；一槽至多一机构）
+# 机构入驻（组织嵌套：机构以组织形态运转该职能，即父组织的成员本身；一槽至多一机构）
 static func assign_institution(org_id: String, function_name: String, institution_org_id: String) -> Dictionary
 # [P] institution ≠ 自身；嵌套不成环（全边搜索）
 static func unassign_institution(org_id: String, function_name: String) -> Dictionary
 
-# 查询（组织的强弱来自"哪些槽位被什么激活"，不看面板数字）
+# 查询（组织的强弱来自"哪些槽位被谁占用"，不看面板数字）
 static func is_slot_active(org_id: String, function_name: String) -> bool
 static func active_functions(org_id: String) -> Array   # 在运转的职能清单
 static func get_slots(org_id: String) -> Array          # [{function, persons, institution, active}]

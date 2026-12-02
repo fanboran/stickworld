@@ -37,7 +37,7 @@ const CATEGORIES: Array[Dictionary] = [
 		],
 	},
 	{
-		"id": "control", "title": "控制", "icon": &"按按钮小手",
+		"id": "control", "title": "控制", "icon": &"钥匙串",
 		"fields": [
 			{"key": "control/edge_scroll", "label": "屏幕边缘滚动镜头", "type": "toggle", "default": true},
 			{"key": "control/edge_scroll_speed", "label": "边缘滚动速度", "type": "slider", "min": 1, "max": 10, "step": 1, "default": 5},
@@ -46,7 +46,7 @@ const CATEGORIES: Array[Dictionary] = [
 		],
 	},
 	{
-		"id": "keys", "title": "按键", "icon": &"按按钮小手",
+		"id": "keys", "title": "按键", "icon": &"钥匙串",
 		"fields": [],
 	},
 	{

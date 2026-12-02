@@ -3,8 +3,12 @@
 
 import type { BuildingId } from '../core/catalog/buildings';
 import type { ItemId } from '../core/catalog/items';
+import type { Act, Focus } from '../core/guide/advisor';
+import type { Command, Result } from '../core/api/types';
+import type { HandOut } from '../core';
+import type { TabId } from '../core/org/queries';
 import type { BattleResult, BattleSpec } from '../core/battle';
-import type { BuildCard, BuildCrew, BuildSideInfo, BuildingSheet, HudModel, OfflineReport, OrgCard, PersonRow, RuleKind, RuleSheet, TownView, WarehouseRow, WireSheet } from '../view/contracts';
+import type { BuildCard, BuildCrew, BuildSideInfo, BuildingSheet, HudModel, OfflineReport, OrgCard, PersonRow, RuleKind, RuleSheet, SettingsData, TownView, WarehouseRow, WireSheet } from '../view/contracts';
 import type { ArmyView } from '../core/sim/army';
 import type { WorldView } from '../core/sim/world';
 import type { ArmyLast } from '../core/state/types';
@@ -61,6 +65,42 @@ export interface BattlePort {
   hud(): BattleHud | null;
   resize(w: number, h: number): void;
   dispose(): void;
+}
+
+/** 界面回调外壳的通道 */
+export interface Bridge {
+  act(act: Act, spare?: number): Result;
+  focus(f: Focus | null): void;
+  setSpeed(n: number): void;
+  tab(id: TabId): void;
+  closeSheet(): void;
+  toast(text: string, cls: 'good' | 'bad'): void;
+  /** 看一段激励视频换一段加速；正在加速时返回 false */
+  boost(): Promise<boolean>;
+  /** 直接下一条指令（补员、撤人、加层、装设备……）；成了轻震一下，没成把原因弹出来 */
+  command(cmd: Command): Result;
+  /** 搭把手：施工浮条上的按钮与街上工地都走这里；成了扬尘、轻震、敲一记，没成把原因弹出来 */
+  help(): HandOut & { key: string; vol: number };
+  /** 出征一处据点（缺省表头那处）：铺开真实战斗演完再回账；没打成弹原因 */
+  armyTrial(site?: string): Result;
+  /** 攻取一座城邦：铺开真实战斗演完再回账；没打成弹原因 */
+  worldAssault(city: string): Result;
+  /** 跳过正在演的战斗：同一场快进到底，照样回账 */
+  skipBattle(): void;
+  /** 打开建造菜单（不动镜头） */
+  buildMenu(): void;
+  /** 建造菜单换一翼：左街/右街/矿场侧，街面与运距跟着换 */
+  buildSide(side: 'left' | 'right' | 'sat'): void;
+  /** 规则编辑器：打开某株组织的某个规则位；kind 只是面板本地状态（停线/增产/配额），不下指令 */
+  openRule(org: number, index: number): void;
+  ruleKind(kind: 'stop' | 'boost' | 'quota'): void;
+  /** 供料接线：打开某株组织的接线抽屉（可带正在编辑的料）；wireItem 只切料，不下指令 */
+  openWire(org: number, item?: ItemId): void;
+  wireItem(item: ItemId): void;
+  /** 设置二级页的汇总数据（统计与图鉴）：由当前局面直接出数，界面不碰游戏状态 */
+  settingsData(): SettingsData;
+  /** 删档重开 */
+  reset(): void;
 }
 
 /** 抽屉或整页面板当前展示的内容 */

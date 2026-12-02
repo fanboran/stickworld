@@ -13,8 +13,9 @@ import { EPS } from '../util/math';
 import { attrMult, mineCap, onDuty, orgActive, orgEquip, orgsOfTpl, resOf } from './base';
 import { OUT_CAP, outFullOfOrg, outTotalOfOrg } from './outbox';
 import {
-  ALL_PILES, RULE_STOP, WIP_CAP, catRoom, freeOf, hasInputs, heldFor, itemCat, stepAtTarget, stepSlotId, wipOf,
+  ALL_PILES, RULE_STOP, WIP_CAP, catRoom, hasInputs, heldFor, itemCat, stepAtTarget, stepSlotId, wipOf,
 } from './queries';
+import { freeOf } from './wires';
 import { RULE_BOOST, ruleFx, ruleQuota, ruleStopped } from './rules';
 import { orgInteriorFactor } from '../interior/layout';
 

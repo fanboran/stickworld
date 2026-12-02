@@ -7,6 +7,7 @@ import { ITEMS, type ItemId } from '../catalog/items';
 import { ORGS } from '../catalog/orgs';
 import { TERRAIN } from '../catalog/terrain';
 import type { GameState, Org, OrgWire } from '../state/types';
+import { liveOrgs, resOf } from './base';
 
 /** 预留档：10／20／40／80 件 */
 export const WIRE_KEEPS: readonly number[] = [10, 20, 40, 80];
@@ -32,6 +33,24 @@ export function inputItemsOf(org: Org): ItemId[] {
 
 /** 这样料这株组织吃不吃 */
 export const eatsItem = (org: Org, item: ItemId): boolean => inputItemsOf(org).includes(item);
+
+/** 仓库里某种料，这个组织此刻动得了多少（扣掉施工与别家接线预留） */
+export const freeOf = (s: GameState, held: Partial<Record<ItemId, number>>, id: ItemId): number =>
+  Math.max(0, resOf(s, id) - (held[id] ?? 0));
+
+/** 别家供料接线订走、本株取料时要让出的量（按料合计）。供货方不在册的接线不算数；
+    收货方自己不受自己预留的限制（本函数只统计别家）。 */
+export function wireHeldOf(s: GameState, org: Org): Partial<Record<ItemId, number>> {
+  const held: Partial<Record<ItemId, number>> = {};
+  for (const other of liveOrgs(s)) {
+    if (other.id === org.id) continue;
+    for (const w of other.wires ?? []) {
+      if (!s.orgs[w.from] || !(w.keep > 0)) continue;
+      held[w.item] = (held[w.item] ?? 0) + w.keep;
+    }
+  }
+  return held;
+}
 
 /** 本株自己的产出（工序仓产出＋本株采集岗的地形产出），不含下辖——
     接线要签给真正干活的株，别把聚落/生产局这些沿子树汇总的上级列成供货方 */

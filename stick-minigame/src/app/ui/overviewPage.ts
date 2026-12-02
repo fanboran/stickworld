@@ -76,6 +76,33 @@ export function drawOverviewPage(ui: Ui, m: HudModel, br: Bridge, area: Rect): v
   ui.beginScroll('page.overview', body);
   const f = vflow({ x: 0, y: 6, w: body.w, h: 1e5 }, 8);
 
+  // 例外摆在最上面：这是机器自己冒出来的待办，比议事更急（不处理产线就停着）
+  section(ui, f, '例外', m.exceptions.length ? `${m.exceptions.length} 件` : '没有卡住的线', true);
+  if (!m.exceptions.length) {
+    const r = f.row(34);
+    ui.label(r, '产线都在转；卡住时会自己冒到这里', { size: 13, color: COLOR.textDim });
+  }
+  for (const ex of m.exceptions) {
+    const head = f.row(30);
+    ui.row(`ex.${ex.org}`, head, { title: ex.title, value: '卡住', tone: 'warn', static: true, hint: ex.text });
+    const text = f.row(34);
+    ui.label(text, ex.text, { size: 12, color: COLOR.textDim, maxLines: 2 });
+    for (const ch of ex.choices) {
+      const r = f.row(44);
+      const clicked = ui.row(`exf.${ex.org}.${ch.id}`, r, {
+        title: ch.label,
+        sub: ch.hint,
+        value: ch.cost,
+        tone: 'plain',
+        chevron: true,
+        hint: ch.hint,
+      });
+      if (clicked) br.command(ch.cmd);
+    }
+    f.space(4);
+  }
+  f.space(2);
+
   // 〇、议事厅——案上待决的事优先摆在最上面：这些是等玩家定方向的事，不是后台能办的活
   section(ui, f, '待决', m.court.cards.length ? `${m.court.cards.length} 件 · 已决 ${m.court.decided}` : `已决 ${m.court.decided}${m.court.ignored ? ` · 搁置 ${m.court.ignored}` : ''}`, true);
   if (!m.court.cards.length) {

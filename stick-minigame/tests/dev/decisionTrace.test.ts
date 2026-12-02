@@ -5,7 +5,7 @@
    可设 DECISION_HOURS、DECISION_SEED。×1 下 1 游戏时 = 1 真实秒，10 小时 = 36000 游戏时。 */
 
 import { describe, it } from 'vitest';
-import { advise, applyAct, decidePetition, newGame, tips, advance, type Act } from '@/core';
+import { advise, applyAct, decidePetition, dispatch, newGame, orgExceptions, tips, advance, type Act } from '@/core';
 
 const HOURS = Number(process.env.DECISION_HOURS ?? 10000);
 const SEED = Number(process.env.DECISION_SEED ?? 7);
@@ -65,6 +65,16 @@ describe('决策轨迹', () => {
       }
       decide(advise(s)?.act);
       for (const t of tips(s)) decide(t.act);
+      // 例外：按案上的第一个"真处置"选项办（先停线是退路，自动玩家不主动选）
+      for (const ex of orgExceptions(s)) {
+        for (const ch of ex.choices) {
+          if (ch.id.startsWith('stop:')) continue;
+          if (dispatch(s, ch.cmd).ok) {
+            hits.push({ at: s.hours, kind: 'orgFix', inst: `orgFix:${ex.org}:${ch.id}` });
+            break;
+          }
+        }
+      }
       for (let f = 0; f < 10; f++) advance(s, 0.1);
     }
 

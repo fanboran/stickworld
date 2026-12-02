@@ -13,6 +13,7 @@ import { ruleQuota, ruleStopped } from './rules';
 import {
   canPay, catRoom, itemCat, liveOrgs, mineCap, onDuty, orgEquip, orgsOfTpl, resOf,
 } from './base';
+import { freeOf, wireHeldOf } from './wires';
 
 export * from './base';
 
@@ -137,24 +138,6 @@ export function heldForConstruction(s: GameState, org: Org, st: StepDef): Partia
   if (st.outCity && Object.keys(st.outCity).some(id => lacking(id as ItemId))) return {};
   if (st.wip && (ORGS[org.tpl].steps ?? []).some(x => !!x.outCity && Object.keys(x.outCity).some(id => lacking(id as ItemId)))) return {};
   return reserved;
-}
-
-/** 仓库里某种料，这个组织此刻动得了多少 */
-export const freeOf = (s: GameState, held: Partial<Record<ItemId, number>>, id: ItemId): number =>
-  Math.max(0, resOf(s, id) - (held[id] ?? 0));
-
-/** 别家供料接线订走、本株取料时要让出的量（按料合计）。供货方不在册的接线不算数；
-    收货方自己不受自己预留的限制（本函数只统计别家）。 */
-export function wireHeldOf(s: GameState, org: Org): Partial<Record<ItemId, number>> {
-  const held: Partial<Record<ItemId, number>> = {};
-  for (const other of liveOrgs(s)) {
-    if (other.id === org.id) continue;
-    for (const w of other.wires ?? []) {
-      if (!s.orgs[w.from] || !(w.keep > 0)) continue;
-      held[w.item] = (held[w.item] ?? 0) + w.keep;
-    }
-  }
-  return held;
 }
 
 /** 工序取料前要扣掉的全部预留：施工队头那份 ＋ 别家接线订走的那份 */

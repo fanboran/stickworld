@@ -4,6 +4,8 @@
 import type { ItemId, WipId } from '../catalog/items';
 import type { BuildingId } from '../catalog/buildings';
 import type { OrgTplId } from '../catalog/orgs';
+import type { OrgRule, OrgWire } from './ruleTypes';
+export type { RuleWhen, RuleAct, OrgRule, OrgWire } from './ruleTypes';
 
 export type AttrKey = 'str' | 'int' | 'agi' | 'cft' | 'cmd';
 export const ATTR_KEYS: readonly AttrKey[] = ['str', 'int', 'agi', 'cft', 'cmd'];
@@ -43,19 +45,6 @@ export interface Slot {
   persons: number[];
   inst: number;
 }
-/* 规则条件：仓料低于／自家门口堆到／下游某组织某料低于／某岗缺员；'always'＝无条件。 */
-export type RuleWhen =
-  | { kind: 'stock'; item: ItemId; below: number }
-  | { kind: 'out'; above: number }
-  | { kind: 'lack'; org: number; item: ItemId; below: number }
-  | { kind: 'vacancy'; slot: string }
-  | 'always';
-export type RuleAct = { kind: 'stop'; step: string } | { kind: 'boost'; step: string } | { kind: 'quota'; step: string; n: number };
-export interface OrgRule { when: RuleWhen | null; act: RuleAct | null }
-
-/** 供料接线：收货方给某样料向供货方订的保底预留（件）。仓库全城共用，接线保证的是「这份先别动」。 */
-export interface OrgWire { item: ItemId; from: number; keep: number }
-
 export interface Org {
   id: number;
   tpl: OrgTplId;

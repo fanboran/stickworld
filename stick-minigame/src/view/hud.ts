@@ -9,6 +9,7 @@ import { planTotal, buildBlocked } from '../core/sim/plan';
 import { etaText, orderEta } from '../core/sim/eta';
 import { handStatus } from '../core/sim/construct';
 import { advise, tips, orgLink, pickSide, advisorSpare } from '../core/guide/advisor';
+import { orgExceptions } from '../core/guide/exceptions';
 import { catRoom, housingCap, leadSlotId, liveOrgs, orgsOfTpl, resOf, slotHolder } from '../core/org/base';
 import { idlePeople, personById } from '../core/org/people';
 import { orgSlotDef, slotOrder } from '../core/org/base';
@@ -97,6 +98,8 @@ export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
   const warnTips = tips(s).filter(t => t.cls === 'warn').length;
   const market = marketView(s);
   const court = courtView(s);
+  // 例外：只报有人上工却干不动的硬停摆；总览页把它们摆在最上面
+  const exceptions = orgExceptions(s);
   // 产线吞吐：开工的采制组织各出一条「进→出」，真卡住的排最前，其次歇线的，最后在转的
   const flows = liveOrgs(s).flatMap(o => {
     const tp = orgThroughput(s, o);
@@ -140,6 +143,7 @@ export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
     stamps: milestoneList(s),
     market,
     court,
+    exceptions,
     charter: {
       shift: s.charter?.shift === 'long' ? '长班（产 +12%，伤好得慢）' : s.charter?.shift === 'short' ? '短班（产 −10%，伤好得快）' : '常班',
       creed: s.charter?.creed === 'selective' ? '精选（人少一半，底子高一档）' : '广纳',

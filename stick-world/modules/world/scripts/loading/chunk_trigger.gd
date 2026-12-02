@@ -56,9 +56,9 @@ func _on_body_entered(body: Node) -> void:
 		if exit_info.is_empty():
 			push_warning("[ChunkTrigger] 无出口配置: map=%s side=%d" % [sl.current_map_id, exit_side])
 			return
-		game_root.request_map_travel(exit_info["target"], exit_info["entry"])
+		game_root.request_map_travel(exit_info["target"], exit_info["entry"], "gate")
 	else:
-		game_root.request_map_travel(target_map_id, target_entry_side)
+		game_root.request_map_travel(target_map_id, target_entry_side, "gate")
 
 
 ## 向上查找 GameRoot 节点

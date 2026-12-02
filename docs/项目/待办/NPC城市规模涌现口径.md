@@ -42,4 +42,4 @@
 ## 裁定后要改的
 
 - `TIERS.zones` 的写死栋数 → 显式规模规则表（人口带、每户人数、作坊配比、封顶值）。
-- 若选 A：排布域补多排纵深；`test_city_gen_tiers` 的前排栋数上限与 `INGAME_FRONT_CAP` 重新定标。
+- 若选 A：排布域补多排纵深；`INGAME_FRONT_CAP`（`city_gen_seq_tables.gd`，现为**需求上限**、不是长度目标）随封顶值上调，`test_city_gen_tiers` 的栋数上限随之改。

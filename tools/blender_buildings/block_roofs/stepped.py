@@ -228,4 +228,7 @@ def stepped_front(b, m, W, roof_depth, eave, yc, yf, yb, win_frame, closed=(),
         B.put_window(b, gw, 0.0, yf, frame_mat=win_frame)
     return {"ridge_z": top_z, "roof_ridge_z": ridge, "lift": lift, "gable_w": gw,
             "steps": n, "step_top": top, "step_lift": lift_frac,
-            "quoin_rhythm": rhythm, "cap_t": cap_t, "step_taper": taper}
+            "quoin_rhythm": rhythm, "cap_t": cap_t, "step_taper": taper,
+            # 逐级砖阶的可见竖带 [z0, z1]：块生成器按它做 V 向整数层拟合（级顶白石
+            # 压顶盖住级间相位重置）；只是实做事实的中间量，不进 cards.json
+            "step_bands": tuple(zs)}

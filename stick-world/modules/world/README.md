@@ -44,7 +44,10 @@ modules/world/
     │   ├── hd2d_battlefield_map.gd     #   Hd2dBattlefieldMap：HD-2D 城郊战场（battlefield 模式变体）
     │   ├── hd2d_resource_map.gd        #   Hd2dResourceMap：HD-2D 城外资源图（西郊/东郊，resource_field 模式）
     │   ├── hd2d_projection.gd          #   Hd2dProjection：俯角投影纯数学（画布域↔视觉域唯一出口，有单测锁死）
-    │   ├── hd2d_gate_prompt.gd         #   主街城门选项框（读出口表生成目的地 + 联动舆图；村民走静默传送带）
+    │   ├── hd2d_gate_prompt.gd         #   城门选项框（出口表 + 邻村 + 来路；选中交 travel/gate_travel_flow）
+    │   ├── hd2d_gate_prompt_sky.gd     #   选项框的城外舆图子域（悬浮图生命周期/跟随/高亮）
+    │   ├── hd2d_gate_destinations.gd   #   选项框目的地数据子域（战略图邻村/名字/来路/场景映射）
+    │   ├── hd2d_gate_portals.gd        #   城门引导/传送带 + 城门链落点 get_gate_spawn_point
     │   ├── hd2d_sky_region_map.gd      #   城外舆图（选项框弹出时悬于城外上空，纯展示组件）
     │   ├── city_gen.gd                 #   CityGen：算法村初始城市生成（八档链 / 确定性种子 / 建筑级别窗口）
     │   ├── resource_gen.gd             #   ResourceGen：资源点群落散布 + 林区梯度（HD-2D 图在用）
@@ -54,7 +57,10 @@ modules/world/
     │   ├── placement_grid.gd           #   PlacementGrid：32px 竖向条带占地网格（选址 / 登记 / 动态扩展）
     │   └── grid_cell.gd                #   GridCell：单条带占用记录
     └── travel/
-        └── map_boundary_detector.gd    #   MapBoundaryDetector：边界停留提示 + 请求打开战略图（Tab/M 入口之一）
+        ├── map_boundary_detector.gd    #   MapBoundaryDetector：边界停留提示 + 请求打开战略图（Tab/M 入口之一）
+        ├── travel_flow_state.gd        #   城门旅行状态机（出发/过渡/到达/返回/取消/失败；纯逻辑有单测）
+        ├── gate_travel_flow.gd         #   城门旅行编排（GameRoot 常驻：输入锁 / 淡出+路线卡 / 换图 / 淡入）
+        └── gate_spawn.gd               #   城门落点解析（spawn_hint="gate" → 目标图城门内侧）
 ```
 
 ---
@@ -75,7 +81,7 @@ modules/world/
 ### SceneLoader（本地信号 + EventBus 同名转发）
 
 - 信号：`map_loaded(map_id, map_type)`、`map_unloaded(map_id)`、`travel_started(from_id, to_id, mode)`、`travel_completed(to_id)`、`chunk_loaded/chunk_unloaded`（chunk 两项为预留接口，未实现）。
-- 方法：`register_map` / `register_map_exit`（同一方向可多条出口）/ `travel_to_map`（步行/快速旅行/传送统一入口）/ `load_map` / `get_current_map` / `get_registered_map_ids` / `get_map_exits`。
+- 方法：`register_map` / `register_map_exit`（同一方向可多条出口）/ `travel_to_map`（步行/快速旅行/传送统一入口；opts 可带 `spawn_hint="gate"` 与来路上下文）/ `load_map` / `get_current_map` / `get_registered_map_ids` / `get_map_exits`。
 
 ### GameRoot 公共方法（UI 与测试消费面）
 

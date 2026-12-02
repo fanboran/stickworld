@@ -99,12 +99,14 @@
 """
 
 import buildings as B
+import course_fit as CF
 import plaster_colors as PC
 import block_roofs as R
 import block_trim as T
 import layer_materials as LM
 from block_openings import (check_ground, ground_layout, ground_post, ground_pre,
                             stall_runs, window_row)
+from block_roofs.kit import CAM_TILT_TAN
 from recipes import ROOF_NAMES, ROOF_SHAPES
 
 CELL = B.CELL
@@ -112,18 +114,17 @@ CELL = B.CELL
 #: 石砌贴图按块宽分档（米；与 materials.MASONRY_WIDTH_CLASSES / hand_stone.py 同表）。
 #: 块端用最近档的贴图，UV 正好铺满块宽——两端都是石缝，块内没有周期性的通高竖缝。
 _MASONRY_WIDTH_CLASSES = (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 21)
-#: 参与换档的材质槽名（含别名；块只看得到槽名，不看 alias 后的 key）
-_MASONRY_UV_SLOTS = ("limestone", "bluestone", "limestone_trim")
 
 
 def _fit_masonry(b, W):
-    """石砌材质按块宽换档 + UV 铺满块宽（创始人 2026-12-01：截断落在石缝上）。
+    """石砌材质按块宽换档 + U 铺满块宽（创始人 2026-12-01：截断落在石缝上）。
 
     ① 槽名换成 `limestone_w<档>` / `bluestone_w<档>`（档 = 距块宽最近的 WIDTH_CLASSES，块宽 2.5~21 m
     都有一档）——每档贴图由 `hand_stone.py` 按该宽度排石，左右边界就是石缝；
     ② 前/后墙 U 重写成 0→1（盒式投影下法线朝 Y 的面 U = 世界 X），一张贴图正好铺满块宽。
-    V 不动——层高方向仍是世界坐标，腰线/墙面层线跨块连续。侧墙（法线朝 X）不重写：端墙在街景里
-    被邻块/边缘遮住，先不动。
+    V 不在这里动：乱石主墙的 V 由 `_fit_courses` 先按 49 cm 整数层拟合（墙顶 / 墙底 / 腰线底沿
+    落在层缝上），且 `_fit_courses` 必须排在本函数之前（本函数会把 limestone 槽改名）；侧墙
+    （法线朝 X）的 U 不重写——端墙在街景里被邻块/边缘遮住，V 拟合已按层带覆盖正 / 侧墙。
     """
     if W <= 0.0 or not b.mat_names:
         return
@@ -149,6 +150,87 @@ def _fit_masonry(b, W):
         for lp in f.loops:
             u_old = lp[b.uv].uv
             lp[b.uv].uv = (((lp.vert.co.x / W) + 0.5) * k, u_old.y)
+
+
+def _visible_top(roof, roof_row, eave, over):
+    """顶层墙面在街景里**露到哪一条线为止**（砌体 V 拟合的带顶）。
+
+    腰线 / 檐口压条盖住的部分不进可见带：压条底沿就是墙面的视觉截断线。
+    檐口朝街的屋顶还会被出檐遮掉 `(出檐 − 压条外扩) × tan26°` 一条——压条挂在遮挡线
+    之下（同 `block_trim.cornice`），所以带顶取「压条底沿」而不是墙顶。
+    """
+    cornice = roof_row.get("cornice")
+    if not cornice or roof not in ("eave", "gable", "stepped"):
+        return float(eave)
+    h = float(roof_row.get("cornice_h", 10.0))
+    if roof == "eave":
+        out = float(roof_row.get("belt_out", 5.0))
+        z_top = float(eave) - (max(0.0, float(over) - out) * CAM_TILT_TAN + 10.0)
+    else:
+        z_top = float(eave)
+    return z_top - h
+
+
+def _course_bands(m, layers, floors, zs, eave, over, roof, roof_row, roof_extra):
+    """按层 / 阶梯级切出砌体 V 拟合的可见墙带（`course_fit.fit_face` 的输入）。
+
+    一层一条：底 = 该层地面，顶 = 下一层地面 − 腰线厚（腰线盖住的那条带不可见）；
+    顶层顶 = 檐口压条底沿（没有压条就是墙顶）。阶梯山墙每一级单独一条（级顶压白石，
+    级间相位重置被压顶盖住）。只收 `course_fit.COURSE_M` 里的材质（砖 / 乱石主墙），
+    其余材质不进表。
+
+    烟囱**不进表**：它和山墙三角同料、z 范围又跨整栋，按材质分不开——给烟囱单开一条
+    会让山墙面误选到它（斜率不同，层线在檐口断开）。烟囱柱身跟着墙带斜率外推，
+    柱顶被白石压顶盖住，不单独立带。
+    """
+    out = {}
+
+    def add(mat, z0, z1):
+        if mat in CF.COURSE_M and float(z1) - float(z0) > 1.0:
+            out.setdefault(mat, []).append((float(z0), float(z1)))
+
+    rows = [layers["layer_rows"][i] if layers is not None else m for i in range(floors)]
+    for i in range(floors):
+        if i < floors - 1:
+            belt = layers["belt_row"](i + 1) if layers is not None else m
+            bh = float(belt.get("belt_h", 14.0)) if belt.get("belt") else 0.0
+            z1 = zs[i + 1] - bh
+        else:
+            z1 = _visible_top(roof, roof_row, eave, over)
+        add(rows[i]["walls"], zs[i], z1)
+    # 阶梯山墙：每一级砖阶自下而上单独拟合（级顶白石压顶盖住相位重置）
+    for (z0, z1) in roof_extra.get("step_bands", ()):
+        add(roof_row.get("walls_upper") or roof_row["walls"], z0, z1)
+    return out
+
+
+def _fit_courses(b, bands_by_mat):
+    """砌体墙面的 V 向整数层拟合（`course_fit`；只改 V，不改 U / 几何）。
+
+    目标材质由 `bands_by_mat` 点名（砖 / 乱石主墙），面按面心 z 选带；带外按同一斜率
+    外推（山墙三角、烟囱上段与墙带层线连续）。水平面（窗台顶、压顶顶）不动。
+    """
+    target = dict((mat, bd) for mat, bd in bands_by_mat.items()
+                  if mat in CF.COURSE_M and bd)
+    if not target:
+        return 0
+    b.bm.normal_update()
+    n = 0
+    for f in b.bm.faces:
+        if f.material_index >= len(b.mat_names):
+            continue
+        mat = b.mat_names[f.material_index]
+        if mat not in target:
+            continue
+        zs = [lp.vert.co.z for lp in f.loops]
+        vs = CF.fit_face(mat, f.normal.z, zs, target, CF.ALIGN)
+        if vs is None:
+            continue
+        for lp, v in zip(f.loops, vs):
+            uv = lp[b.uv].uv
+            lp[b.uv].uv = (uv.x, v)
+        n += 1
+    return n
 
 #: 上层布窗方式
 UPPER_MODES = ("per_bay", "alternate")
@@ -515,10 +597,10 @@ def build_block(spec, m, t, chimney=True):
             ch_top = eave + roof_row["rise"] - 4.0
             ch_roof = B.gable_roof_z(eave, roof_row["rise"], roof_depth / 2.0 + over,
                                      ch_y, y_ridge=yc)
-        B.chimney(b, ch_w, 28.0, ch_top,
-                  roof_row.get("chimney_mat") or (
-                      "brick" if material in ("wood", "stone", "brick") else "stone_dark"),
-                  ch_x, ch_y, foot=ch_foot, cap_mat=roof_row.get("chimney_cap") or "white_stone",
+        ch_mat = roof_row.get("chimney_mat") or (
+            "brick" if material in ("wood", "stone", "brick") else "stone_dark")
+        B.chimney(b, ch_w, 28.0, ch_top, ch_mat, ch_x, ch_y, foot=ch_foot,
+                  cap_mat=roof_row.get("chimney_cap") or "white_stone",
                   cap=12.0, roof=ch_roof)
 
     block_spec = {
@@ -554,5 +636,10 @@ def build_block(spec, m, t, chimney=True):
         block_spec["peeled"] = True
     if roof_shape:
         block_spec["roof_shape"] = roof_shape
+    # 砌体 V 向拟合（砖 / 乱石主墙）：墙顶、墙底、腰线底沿落在整数层缝上。只改 V，
+    # 且必须排在 `_fit_masonry` 之前——后者会把 limestone 槽换成 limestone_w<档>，
+    # 拟合表按装配名（brick / limestone）认材质。
+    _fit_courses(b, _course_bands(m, layers, floors, zs, eave, over, roof, roof_row,
+                                 roof_extra))
     _fit_masonry(b, W)
     return b.to_object(), block_spec

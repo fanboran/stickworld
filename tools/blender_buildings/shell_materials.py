@@ -11,7 +11,8 @@
 * wood 木板：深色石勒脚 + 底层横向木板；上层抹灰填充的露明木骨、前挑（jetty）、木瓦顶。
 * stone 石砖：厚墙（wt 28）+ 白石隅石/腰线、窄窗、石板顶；层数 2~4。方石料、错缝的**石砖砌体**，
   是与乱石琢石混排的点缀类型。
-* brick 砖：红砖墙 + 白石腰线/隅石、陶瓦顶（配方可按变体换筒瓦 `pantile`）；层数 2~5。
+* brick 砖：红砖墙 + 白石腰线/隅石/窗框/券石/窗台、陶瓦顶（配方可按变体换筒瓦 `pantile`）；层数 2~5。
+  窗与门框取白石（同 stone 族）：红砖墙上的同料砖券、深木框都读不出洞边。
 * rubble 乱石琢石：**城镇主流**（19 §5.7）。米黄近方形大石的主墙 + 蓝灰小石的腰线 / 勒脚 / 檐口压条，
   石板顶（配方可按变体换石片顶 `stone_slab`）；不出隅石；层数 1~4。墙与腰线是贴图材质（`materials.MASONRY_TEX`，
   贴图取自创始人给的砖石材质样例，手绘平涂风）。窗框用深木框、券石/窗台用蓝灰石（与腰线同料）——同料框在浅米墙上
@@ -84,7 +85,9 @@ SHELL_MATERIALS = {
     "brick": dict(
         max_floors=5, min_floors=2,
         walls="brick", roof="tile", frame=None,
-        win_frame="timber", win_layout="single",
+        # 窗框白石（与 stone 族同口径）：砖砌立面用白石框 + 白石券 / 窗台，与红砖墙拉开；
+        # 木框在红砖上读成一条深色贴边，门框也跟着换成白石（石造立面的门框取 win_frame）
+        win_frame="white_stone", win_layout="single",
         footing="stone_dark", footing_h=20.0, wt=24.0,
         storeys=(220.0, 205.0, 205.0, 205.0, 205.0), rise=118.0,
         win_ground="brick_arch", win_upper="brick_arch",

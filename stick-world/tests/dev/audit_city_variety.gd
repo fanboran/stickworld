@@ -126,7 +126,7 @@ func _audit(tier: String, seed_v: int, plan: Dictionary, meta: Dictionary) -> Di
 	var run_best := 0
 	var run := 0
 	var prev_w := NAN
-	var gaps := {"贴": 0, "窄巷": 0, "小院": 0, "开阔": 0}
+	var gaps := {"连续": 0, "断点": 0}
 	var step_ok := 0
 	var step_all := 0
 	var floors_known := 0
@@ -156,15 +156,6 @@ func _audit(tier: String, seed_v: int, plan: Dictionary, meta: Dictionary) -> Di
 			if p["card"] == b["card"]:
 				dup_pairs += 1
 				dups.append("%d:%s" % [i, str(b["card"])])
-			var gap: float = (float(b["x"]) - w * 0.5) - (float(p["x"]) + float(p["cells"]) * 0.5)
-			if gap <= 1.0:
-				gaps["贴"] += 1
-			elif gap <= 3.0:
-				gaps["窄巷"] += 1
-			elif gap <= 14.0:
-				gaps["小院"] += 1
-			else:
-				gaps["开阔"] += 1
 			if m.has("floors") and meta.get(str(p["card"]), {}).has("floors"):
 				step_all += 1
 				if absf(int(m["floors"]) - int(meta[str(p["card"])]["floors"])) <= 1:
@@ -172,6 +163,17 @@ func _audit(tier: String, seed_v: int, plan: Dictionary, meta: Dictionary) -> Di
 		run = run + 1 if is_equal_approx(prev_w, w) else 1
 		run_best = maxi(run_best, run)
 		prev_w = w
+	# 街墙连续：按**全部** row0（含城门 / 塔类）算相邻间隙，不被 UNRANGED 排除干扰
+	var row_all: Array = []
+	for b: Variant in plan.get("buildings", []):
+		if int(b.get("row", 0)) == 0:
+			row_all.append(b)
+	row_all.sort_custom(func(a: Dictionary, c: Dictionary) -> bool:
+		return float(a["x"]) < float(c["x"]))
+	for i: int in range(1, row_all.size()):
+		var gap: float = float(row_all[i]["x"]) - float(row_all[i - 1]["x"]) \
+				- (float(row_all[i]["cells"]) + float(row_all[i - 1]["cells"])) * 0.5
+		gaps["连续" if gap <= 0.75 else "断点"] += 1
 	var span: float = right - left
 	var top_card := ""
 	var top_n := 0
@@ -185,7 +187,7 @@ func _audit(tier: String, seed_v: int, plan: Dictionary, meta: Dictionary) -> Di
 	print("[CITY]   面宽分布（格→栋数）：%s" % _fmt_hist(hist))
 	print("[CITY]   类型 %d 种 | 最多重复 %s ×%d | 一屏内同卡最多 %d 次 | 最长同宽连续 %d 栋"
 			% [cards.size(), top_card, top_n, int(_screen_repeat(bs)[0]), run_best])
-	print("[CITY]   贴建率 %.0f%% | 间距：%s | 相邻雷同 %d 对 | 高度台阶合规 %.0f%%（层数可知 %d/%d）"
+	print("[CITY]   面宽占比 %.0f%% | 街墙：%s | 相邻雷同 %d 对 | 高度台阶合规 %.0f%%（层数可知 %d/%d）"
 			% [100.0 * sum_w / M_PER_CELL / maxf(span, 0.01), _fmt_gaps(gaps), dup_pairs,
 			100.0 * float(step_ok) / maxf(float(step_all), 1.0), floors_known, n])
 	print("[CITY]   体量级合规 %d/%d%s" % [civic_ok, civic_all,

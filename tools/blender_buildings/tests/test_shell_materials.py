@@ -4,10 +4,44 @@
 跑法：python -m unittest discover -s tools/blender_buildings/tests
 """
 
+import os
+import re
 import unittest
 
 import shell_materials
 import recipes
+
+PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BUILDINGS_PY = os.path.join(PIPE, "buildings.py")
+
+
+def _window_spec(name):
+    """从 buildings.py 的 `WINDOW_SPEC` 文本里抠一档窗的键（该文件 import bpy，不能直接 import）。
+
+    `dict(...)` 体内含 `grid=(2, 3)` 这类嵌套括号，不能用正则的非贪婪括号匹配，
+    这里按括号配平截出整段。
+    """
+    with open(BUILDINGS_PY, "r", encoding="utf-8") as f:
+        text = f.read()
+    start = text.find('"%s":' % name)
+    if start < 0:
+        raise AssertionError("WINDOW_SPEC 里没有 %r" % name)
+    i = text.index("dict(", start) + len("dict(")
+    depth, j = 1, i
+    while depth > 0:
+        c = text[j]
+        if c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+        j += 1
+    body = text[i:j - 1]
+    out = {}
+    for k in ("arch", "lintel", "trim_mat", "sill_mat", "lip_mat", "mat", "frame"):
+        mm = re.search(r'%s="([a-z_0-9]+)"' % k, body)
+        if mm:
+            out[k] = mm.group(1)
+    return out
 
 
 class MaterialTableTests(unittest.TestCase):
@@ -100,6 +134,64 @@ class RubbleRowTests(unittest.TestCase):
             self.assertEqual([k for k in optional if k in shell_materials.SHELL_MATERIALS[name]], [],
                              "%s 行不该带 rubble 的可选键" % name)
         self.assertEqual([k for k in optional if k not in self.m], [])
+
+
+class WindowMaterialTests(unittest.TestCase):
+    """窗部料的族间口径（创始人已确认）：rubble 深木框 + 蓝灰石券/窗台；wood 木框；
+    brick / stone 白石；greenhouse 铁。料在材质行（win_frame）与窗规格表（WINDOW_SPEC）
+    两处，这里两处都锁。"""
+
+    def test_brick_surround_is_white_stone(self):
+        """砖：窗框 / 券石 / 窗台 / 压边 / 薄唇全白石（红砖墙上的同料砖券读不出拱圈）。"""
+        m = shell_materials.SHELL_MATERIALS["brick"]
+        self.assertEqual(m["win_frame"], "white_stone")
+        w = _window_spec("brick_arch")
+        self.assertEqual(w.get("lintel"), "white_stone")
+        self.assertEqual(w.get("sill_mat"), "white_stone")
+        self.assertEqual(w.get("trim_mat"), "white_stone")
+        self.assertEqual(w.get("arch"), "segmental")
+
+    def test_stone_arch_is_white_stone(self):
+        """石砖：圆拱券石与窗框 / 窗台同白石细料（米黄石砖墙上的同料券石读不出拱圈）。"""
+        m = shell_materials.SHELL_MATERIALS["stone"]
+        self.assertEqual(m["win_frame"], "white_stone")
+        w = _window_spec("stone_arch")
+        self.assertEqual(w.get("lintel"), "white_stone")
+        self.assertEqual(w.get("sill_mat"), "white_stone")
+        self.assertEqual(w.get("trim_mat"), "white_stone")
+        self.assertEqual(w.get("arch"), "round")
+
+    def test_rubble_dark_frame_and_bluestone_surround(self):
+        """乱石：深木框 + 蓝灰石券 / 窗台 / 压边 / 薄唇（与腰线同料）。"""
+        m = shell_materials.SHELL_MATERIALS["rubble"]
+        self.assertEqual(m["win_frame"], "timber")
+        for key in ("win_lintel", "win_trim", "win_sill", "win_lip"):
+            self.assertEqual(m[key], "bluestone", key)
+
+    def test_wood_and_thatch_frames_are_timber(self):
+        """木 / 茅草：木框（窗台走窗规格表的石料，不是同料木台）。"""
+        for fam in ("wood", "thatch"):
+            self.assertEqual(shell_materials.SHELL_MATERIALS[fam]["win_frame"], "timber", fam)
+            w = _window_spec("town_cross" if fam == "wood" else "cottage_square")
+            self.assertEqual(w.get("lintel"), "timber", fam)
+            self.assertEqual(w.get("trim_mat"), "wood_light", fam)
+
+    def test_greenhouse_is_iron_end_to_end(self):
+        """玻璃花房：窗框 / 券（平楣）/ 压边 / 窗台 / 薄唇全是铁——窗台不能落一块白石唇。"""
+        m = shell_materials.SHELL_MATERIALS["greenhouse"]
+        self.assertEqual(m["win_frame"], "iron")
+        w = _window_spec("greenhouse")
+        self.assertEqual(w.get("lintel"), "iron")
+        self.assertEqual(w.get("trim_mat"), "iron")
+        self.assertEqual(w.get("sill_mat"), "iron")
+        self.assertEqual(w.get("lip_mat"), "iron")
+
+    def test_stone_front_doors_share_window_frame(self):
+        """石造立面的门框取 `win_frame`（门框与窗框同料）：源码锁住这条接线。"""
+        with open(os.path.join(PIPE, "block_openings.py"), "r", encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn('frame_mat=m["win_frame"] if stone else m["frame"]', src)
+        self.assertIn('_STONE_FRONTS = ("stone", "brick", "rubble")', src)
 
 
 if __name__ == "__main__":

@@ -47,6 +47,7 @@
 import json
 import math
 import os
+import re
 import sys
 
 import bpy
@@ -75,7 +76,11 @@ import pick_composed_cards as PC  # noqa: E402  组合卡择优器（纯 Python�
 # 引擎侧 base_cut 裁剪随之退役。2D bake_export 管线不置此值，不受影响。
 B.PLINTH_ENABLED = False
 
-OUT_DIR = os.path.join(REPO, "stick-world", "temp", "proto25d")
+# 输出根：缺省是工位里的烘焙工作区；`BAKE_OUT_DIR` 可指到独立目录——多进程并行烘
+# （壳体 / 各配方分头跑）时各写各的 cards.json，不抢同一个清单，收尾用
+# `tools/dev/merge_bake_dirs.py` 合回工作区。
+OUT_DIR = os.path.abspath(os.environ.get("BAKE_OUT_DIR", "").strip()
+                          or os.path.join(REPO, "stick-world", "temp", "proto25d"))
 CARD_DIR = os.path.join(OUT_DIR, "cards")
 GLB_PATH = os.path.join(OUT_DIR, "proto25d_buildings.glb")
 
@@ -233,6 +238,9 @@ BAKE_COMPOSED = os.environ.get("BAKE_COMPOSED", "") not in ("", "0", "false")
 COMPOSED_RECIPES = [s.strip() for s in os.environ.get("RECIPE", "").split(",") if s.strip()]
 COMPOSED_PER_RECIPE = max(1, int(os.environ.get("PER_RECIPE", "3")))
 COMPOSED_SPREAD = max(0, int(os.environ.get("SPREAD", "0") or 0))
+#: 点名组合卡（逗号分隔的**卡名**）：按卡名反解配方 / 变体号，只重烘这几张——
+#: 重烘已入库的乱石 / 砖 / 石族卡时不必按配方扫全变体（`shell_<材质>_c_<配方>_v<号>_w<格>_<开口>`）
+COMPOSED_ONLY = [s.strip() for s in os.environ.get("COMPOSED_ONLY", "").split(",") if s.strip()]
 
 
 def _parse_variants(text, lo=0, hi=19):
@@ -610,71 +618,108 @@ def layout_shells():
     return built
 
 
+def _composed_card_job(card):
+    """组合卡名 → (配方名, 变体号)：`shell_<材质>_c_<配方>_v<号>_w<格>_<开口>`。
+
+    配方名本身带下划线（如 `brick_guildhall_stepped`），所以从**后缀** `_v<号>_w<格>_`
+    反解：`_c_` 之后到 `_v<号>_w` 之前整段就是配方名。材质段不参与（配方自己决定）。
+    """
+    i = card.find("_c_")
+    if i < 0:
+        raise ValueError("不是组合卡名")
+    rest = card[i + 3:]
+    m = re.search(r"_v(\d+)_w\d+_[a-z_]+$", rest)
+    if not m:
+        raise ValueError("卡名缺 `_v<号>_w<格>_<开口>` 后缀")
+    return rest[:m.start()], int(m.group(1))
+
+
 def layout_composed():
     """组合卡：配方 × 变体号 → compose → build_composition，沿 X 摆开。
 
     SPREAD=<n> 时先选后烘：每配方只烘择优器（pick_composed_cards.pick）选中的 n 个变体，
-    并打一行 `[pick] <配方> v<号>,…`；其余情况按变体号从小到大取前 COMPOSED_PER_RECIPE 个
+    并打一行 `[pick] <配方> v<号>,…`；COMPOSED_ONLY=<卡名,…> 时只烘点名卡（按卡名反解
+    配方 / 变体号，重烘已入库卡用）；其余情况按变体号从小到大取前 COMPOSED_PER_RECIPE 个
     合法变体。compose 抛 CompositionError 的变体跳过并打印原因（「违反××」），施工抛错的
     （宿主缺失 / 单坡线压开口等）同样跳过。后半段（去阴影面、落地、量尺寸、沿 X 摆开）同
     layout_shells。"""
-    keys = COMPOSED_RECIPES or list(RC.RECIPES.keys())
+    jobs = []                                   # [(配方名, 变体号)]
+    if COMPOSED_ONLY:
+        for card in COMPOSED_ONLY:
+            try:
+                key, v = _composed_card_job(card)
+            except ValueError as exc:
+                print("[SKIP] %s：%s" % (card, exc))
+                continue
+            if key not in RC.RECIPES:
+                print("[SKIP] %s：未知配方 %s" % (card, key))
+                continue
+            jobs.append((key, v))
+    else:
+        keys = COMPOSED_RECIPES or list(RC.RECIPES.keys())
+        for key in keys:
+            if key not in RC.RECIPES:
+                print("[SKIP] 未知配方: %s" % key)
+                continue
+            recipe = RC.RECIPES[key]
+            if COMPOSED_SPREAD >= 1:
+                # 先选后烘：只烘择优器选中的变体号（面宽铺开），忽略 VARIANTS / PER_RECIPE
+                variants = PC.pick(recipe, COMPOSED_SPREAD)
+                print("[pick] %s v%s" % (key, ",".join(str(v) for v in variants)))
+            else:
+                variants = COMPOSED_VARIANTS
+            taken = 0
+            for v in variants:
+                if COMPOSED_SPREAD < 1 and taken >= COMPOSED_PER_RECIPE:
+                    break
+                jobs.append((key, v))
+                taken += 1
+
     built = []
     cursor = 0.0
-    for key in keys:
-        if key not in RC.RECIPES:
-            print("[SKIP] 未知配方: %s" % key)
+    done = {}
+    for key, v in jobs:
+        try:
+            comp = C.compose(RC.RECIPES[key], v)
+        except C.CompositionError as exc:
+            print("[compose] %s v%d 跳过：%s" % (key, v, exc))
             continue
-        recipe, taken = RC.RECIPES[key], 0
-        if COMPOSED_SPREAD >= 1:
-            # 先选后烘：只烘择优器选中的变体号（面宽铺开），忽略 VARIANTS / PER_RECIPE
-            variants = PC.pick(recipe, COMPOSED_SPREAD)
-            print("[pick] %s v%s" % (key, ",".join(str(v) for v in variants)))
-        else:
-            variants = COMPOSED_VARIANTS
-        for v in variants:
-            if COMPOSED_SPREAD < 1 and taken >= COMPOSED_PER_RECIPE:
-                break
-            try:
-                comp = C.compose(recipe, v)
-            except C.CompositionError as exc:
-                print("[compose] %s v%d 跳过：%s" % (key, v, exc))
-                continue
-            try:
-                ob, spec = CP.build_composition(comp, recipe=recipe, variant=v)
-            except (NotImplementedError, ValueError) as exc:
-                print("[SKIP] %s v%d：%s" % (key, v, exc))
-                continue
-            taken += 1
-            _strip_shadow_faces(ob)
-            _ground_shift(ob)
-            bpy.context.view_layer.update()
-            m = B.measure(ob)
-            width = m["x"][1] - m["x"][0]
-            bx = cursor + width / 2.0
-            ob.location.x = bx - (m["x"][0] + m["x"][1]) / 2.0
-            bpy.context.view_layer.update()
-            built.append({
-                "def": spec["def"], "cells": spec["width"], "obj": ob, "spec": spec,
-                "card": spec["card"],
-                "meta_extra": {
-                    "material": spec["material"],
-                    "floors": spec["floors"],
-                    "width": spec["width"],
-                    "openings": spec["openings"],
-                    "build_materials": spec["build_materials"],
-                    "max_floors": spec["max_floors"],
-                    "joint": spec["joint"],
-                    # 组合卡多带的（装配器设计 §五）：配方 / 变体号 / 逐块摆放 / 部件实做表
-                    "recipe": spec["recipe"],
-                    "variant": spec["variant"],
-                    "blocks": spec["blocks"],
-                    "parts": spec["parts"],
-                },
-                "origin": Vector((bx, 0.0, 0.0)),
-            })
-            cursor = bx + width / 2.0 + 4.0
-        print("[compose] %s 取 %d 个合法变体" % (key, taken))
+        try:
+            ob, spec = CP.build_composition(comp, recipe=RC.RECIPES[key], variant=v)
+        except (NotImplementedError, ValueError) as exc:
+            print("[SKIP] %s v%d：%s" % (key, v, exc))
+            continue
+        done[key] = done.get(key, 0) + 1
+        _strip_shadow_faces(ob)
+        _ground_shift(ob)
+        bpy.context.view_layer.update()
+        m = B.measure(ob)
+        width = m["x"][1] - m["x"][0]
+        bx = cursor + width / 2.0
+        ob.location.x = bx - (m["x"][0] + m["x"][1]) / 2.0
+        bpy.context.view_layer.update()
+        built.append({
+            "def": spec["def"], "cells": spec["width"], "obj": ob, "spec": spec,
+            "card": spec["card"],
+            "meta_extra": {
+                "material": spec["material"],
+                "floors": spec["floors"],
+                "width": spec["width"],
+                "openings": spec["openings"],
+                "build_materials": spec["build_materials"],
+                "max_floors": spec["max_floors"],
+                "joint": spec["joint"],
+                # 组合卡多带的（装配器设计 §五）：配方 / 变体号 / 逐块摆放 / 部件实做表
+                "recipe": spec["recipe"],
+                "variant": spec["variant"],
+                "blocks": spec["blocks"],
+                "parts": spec["parts"],
+            },
+            "origin": Vector((bx, 0.0, 0.0)),
+        })
+        cursor = bx + width / 2.0 + 4.0
+    for key, n in done.items():
+        print("[compose] %s 取 %d 个合法变体" % (key, n))
     return built
 
 

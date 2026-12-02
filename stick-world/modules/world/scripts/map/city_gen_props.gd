@@ -17,7 +17,7 @@ const StreetSlots := preload("res://modules/world/scripts/map/city_gen_slots.gd"
 const FURNITURE_LAMP_EVERY := Vector2(8.0, 12.0)
 ## 灯卡轮换（石柱 / 铁柱 / 灯笼兜底）
 const FURNITURE_LAMPS := ["lamp_post_stone", "lamp_post_iron", "lantern"]
-## 楼脚杂物（仓储 / 生产两带每栋楼脚一件；名单与档位街杂物占格段同源）
+## 楼脚杂物（仓储 / 生产两带每栋楼脚一件；主街与档位街都只走楼脚插槽）
 const PLAT_CLUTTER := {
 	"storage": ["crate", "barrel", "sack_stack"],
 	"production": ["haystack", "log_pile", "trough"],
@@ -27,12 +27,12 @@ const PROP_MIN_GAP := 0.15
 
 
 ## 街具落位入口。buildings = city_gen_dress._front_buildings 归一化楼条目；
-## clutter_at = 主街楼脚杂物清单；obstacles = 序列杂物占格 AABB（先入账，后放者避让）；
+## clutter_at = 主街楼脚杂物清单；
 ## cfg = {clutter, lamps, lamp_every}（口径常量由 dress 属主传入，避免两域互相引用）。
 ## 返回 props 数组：{card, x, z, plat, slot}（slot = 插槽 id，测试据此验容量）。
 static func place(tier: String, pools: Dictionary, prop_fp: Dictionary,
 		prop_set: Dictionary, buildings: Array, rng: RandomNumberGenerator,
-		clutter_at: Array, obstacles: Array, cfg: Dictionary) -> Array:
+		clutter_at: Array, cfg: Dictionary) -> Array:
 	var model := StreetSlots.build(buildings)
 	var ctx := {
 		"buildings": buildings,
@@ -42,7 +42,6 @@ static func place(tier: String, pools: Dictionary, prop_fp: Dictionary,
 		"aabbs": [],
 		"used": {},
 		"counts": {},
-		"obstacles": obstacles,
 		"fp": prop_fp,
 		"set": prop_set,
 	}
@@ -128,19 +127,15 @@ static func _try_slot(ctx: Dictionary, card: String, slot: Dictionary,
 	for b_v: Variant in ctx["buildings"]:
 		if StreetSlots.facade_hit(px, pz, half.x, b_v):
 			return false
-	# ③ 台面槽限本楼面宽（楼脚件可稍探墙边，不能跑到邻楼脚下去）；院角槽不限
-	if bool(slot.get("plat", false)) and str(slot.get("type", "")) != "yard":
+	# ③ 台面槽限本楼面宽（楼脚件可稍探墙边，不能跑到邻楼脚下去）
+	if bool(slot.get("plat", false)):
 		var oc := float(slot.get("owner_cells", 0.0))
 		if oc > 0.0 and absf(px - float(slot.get("owner_x", 0.0))) + half.x \
 				> oc * 0.5 + StreetSlots.FRONTAGE_EXTRA:
 			return false
-	# ④ 已放道具 / 序列杂物占格：AABB 不重叠且留最小间距
+	# ④ 已放道具：AABB 不重叠且留最小间距
 	for a_v: Variant in ctx["aabbs"]:
 		if StreetSlots.overlap(a, a_v, PROP_MIN_GAP):
-			return false
-	for o_v: Variant in ctx["obstacles"]:
-		var oa: Variant = (o_v as Dictionary).get("aabb", [])
-		if oa is Array and (oa as Array).size() == 4 				and StreetSlots.overlap(a, oa, PROP_MIN_GAP):
 			return false
 	ctx["props"].append({"card": card, "x": px, "z": pz,
 		"plat": bool(slot.get("plat", false)), "slot": sid})

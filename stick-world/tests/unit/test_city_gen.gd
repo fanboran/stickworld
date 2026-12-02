@@ -5,9 +5,12 @@ signal test_done(code: int)
 ## 管线已按域拆为纯函数步骤（city_gen_seq / city_gen_layout / city_gen_dress），
 ## 本套件两层验证：
 ## 1. 确定性契约：同 seed 同参 → plan 逐字段一致；换 seed 布局改变
-## 2. 各 _step 域关键不变量（直调纯函数，AAA）：
-##    序列规划（侧位合法/队列已烘/拼接不丢/杂物限额/2 层配额）、
-##    街道排布（整格吸附/零重叠保距/行政居中唯一/城门居端/宽度口径）、
+## 2. 涌现契约（创始人 #1/#2）：需求 → 前排首尾相接、街长 = Σ需求宽 + 必要间距；
+##    10 栋需求恰好 10 栋、相邻间距全为 MIN_GAP；需求 6/20/40 街宽单调增长；
+##    无空档槽 / 无杂物占格 / 无装饰性开间
+## 3. 各 _step 域关键不变量（直调纯函数，AAA）：
+##    需求规划（档位默认需求已烘/含行政厅/不超上限）、
+##    街道排布（首尾相接/城门居端/宽度口径/地块座号）、
 ##    背景两层（数量守恒/跨度契约/已烘卡）、街具组装（吸附/插槽容量/AABB 零穿模/
 ##    门廊走廊为空/契约键/各行零重叠/建筑已烘）、地块（进深档/退线 z/侧院/路缘开口）
 
@@ -29,9 +32,12 @@ func _ready() -> void:
 	_runner = TestRunner.new()
 	_runner.add_test("确定性契约: 同 seed 同参 plan 逐字段一致", _test_determinism_same_seed)
 	_runner.add_test("确定性契约: 换 seed 布局改变", _test_seed_changes_layout)
+	_runner.add_test("需求: 档位默认需求 = 功能建筑，不补装饰/空档", _test_demand_for_tier)
 	_runner.add_test("序列规划: 分区侧位与区队列不变量", _test_step_zone_queues)
-	_runner.add_test("序列规划: 拼接/杂物/2 层配额不变量", _test_step_build_sequences)
-	_runner.add_test("街道排布: 整格/零重叠/行政居中/城门/宽度", _test_step_layout_front_row)
+	_runner.add_test("涌现: 10 张 demand → 10 栋首尾相接", _test_front_continuous_10)
+	_runner.add_test("涌现: demand 6/20/40 街宽单调增长、无空档", _test_front_length_emergent)
+	_runner.add_test("街道排布: 城门/行政/宽度口径/地块座号", _test_step_layout_front_row)
+	_runner.add_test("广场: 中心广场段楼后退、x 仍首尾相接", _test_center_plaza)
 	_runner.add_test("街道排布: 背景两层数量守恒与跨度契约", _test_step_background_rows)
 	_runner.add_test("档位解析: 未知档回退 townlet", _test_resolve_profile_fallback)
 	_runner.add_test("街具组装: 契约键 + 各行零重叠 + 建筑已烘", _test_step_assemble)
@@ -47,15 +53,22 @@ func _widths() -> Dictionary:
 	return CityGen.card_widths()
 
 
-func _seq_out(tier: String, widths: Dictionary) -> Dictionary:
-	# 走真实前序步骤拿 sides/queues，再进被测步骤（AAA 的 Arrange 用真管线）
-	var conf: Dictionary = SeqPlan.resolve_profile(tier)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 42
-	var meta: Dictionary = CityGen.card_meta()
-	var zq: Dictionary = SeqPlan._step_zone_queues(conf["prof"], conf["pools"], widths, rng, meta)
-	return SeqPlan._step_build_sequences(tier, conf["pools"], widths, {},
-			zq["sides"], zq["queues"], rng, meta)
+## 前排落位（直调排布域）：需求 = 默认档位需求或显式卡名表
+func _front_of(demand: Array, widths: Dictionary) -> Dictionary:
+	return StreetLayout._step_layout_front_row(demand, widths,
+			SeqPlan.FLOAT_DEFS.get("townlet", []))
+
+
+## 前排 row0 相邻间距（排序后；含城门）——[i] = 第 i 栋与第 i-1 栋之间的画面间隙
+static func _row_gaps(placements: Array) -> Array:
+	var bs: Array = placements.duplicate()
+	bs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["x"]) < float(b["x"]))
+	var out: Array = []
+	for i in range(1, bs.size()):
+		out.append(float(bs[i]["x"]) - float(bs[i - 1]["x"]) \
+				- (float(bs[i]["w"]) + float(bs[i - 1]["w"])) * 0.5)
+	return out
 
 
 func _test_determinism_same_seed() -> void:
@@ -106,47 +119,86 @@ func _test_step_zone_queues() -> void:
 						"%s/%s 同名卡 ≤ 去重上限: %s×%d" % [tier, z, d, seen[d]])
 
 
-func _test_step_build_sequences() -> void:
+## 默认需求（档位池 → 功能建筑）：已烘、无空档/装饰占位、含当级行政厅、不超需求上限。
+## 这是「建筑数量由需求决定」的入口——需求里出现一个非建筑项，街长就被凑了。
+func _test_demand_for_tier() -> void:
 	var widths: Dictionary = _widths()
-	for tier: String in ["village", "city"]:
-		var conf: Dictionary = SeqPlan.resolve_profile(tier)
-		var out: Dictionary = _seq_out(tier, widths)
-		var seq: Dictionary = out["seq"]
-		var clutter: Dictionary = out["clutter"]
-		# 拼接不丢：两侧 seq 合计多重集 ⊇ 各区队列合计多重集（浮动/杂物/空档只增不减）
-		var seq_count: Dictionary = {}
-		for s: int in [-1, 1]:
-			for d: String in seq[s]:
-				seq_count[d] = int(seq_count.get(d, 0)) + 1
-		var zq: Dictionary = SeqPlan._step_zone_queues(conf["prof"], conf["pools"], widths,
-				_rng_at(42), CityGen.card_meta())
-		var queue_count: Dictionary = {}
-		for z: String in zq["queues"]:
-			for d: String in zq["queues"][z]:
-				queue_count[d] = int(queue_count.get(d, 0)) + 1
-		for d: String in queue_count:
-			_runner.assert_true(int(seq_count.get(d, 0)) >= int(queue_count[d]),
-					"%s 队列卡 %s 全数入序列（%d≥%d）" % [tier, d, seq_count.get(d, 0), queue_count[d]])
-		# 无未烘卡漏网：seq 每项要么已烘卡、要么空档槽、要么杂物
-		for s: int in [-1, 1]:
-			for d: String in seq[s]:
-				_runner.assert_true(widths.has(d) or clutter.has(d) \
-						or d == SeqPlan.GAP_SLOT or d == SeqPlan.GAP_SLOT_WIDE,
-						"%s seq 项合法: %s" % [tier, d])
-		# 杂物限额：每域 ≤ clutter_per_zone（村档 1 / 其余 2），仅仓储/生产两域 6 种
-		var per_zone: int = 1 if tier in ["hamlet", "village", "townlet"] else 2
-		_runner.assert_true(clutter.size() <= 2 * per_zone,
-				"%s 杂物件数 ≤ 2域×%d（实得 %d）" % [tier, per_zone, clutter.size()])
-		# 2 层配额补足：有配额档位（city=9）补位后 seq 内 2 层卡数 ≥ 配额
-		var quota: int = int(SeqPlan.TALL2_QUOTA.get(tier, 0))
-		if quota > 0:
-			var n_tall := 0
-			for s: int in [-1, 1]:
-				for d: String in seq[s]:
-					if SeqPlan.is_tall2(str(d), CityGen.card_meta()):
-						n_tall += 1
-			_runner.assert_true(n_tall >= quota,
-					"%s 前排 2 层卡 %d ≥ 配额 %d" % [tier, n_tall, quota])
+	for tier: String in ["townlet", "town", "city", "metropolis"]:
+		var demand: Array = CityGen.demand_for_tier(tier, 42)
+		_runner.assert_gt(demand.size(), 4, "%s 默认需求非退化（%d 栋）" % [tier, demand.size()])
+		var admin := ""
+		for d: String in SeqPlan.TIERS[tier]["admin"]:
+			if widths.has(d):
+				admin = d
+				break
+		_runner.assert_true(demand.has(admin), "%s 默认需求含当级行政厅 %s" % [tier, admin])
+		var copies: Dictionary = {}
+		for d: String in demand:
+			_runner.assert_true(widths.has(d), "%s 需求卡已烘: %s" % [tier, d])
+			_runner.assert_false(d == SeqPlan.PASSAGE_SLOT or d.begins_with("_gap"),
+					"%s 需求不含空档/通道占位: %s" % [tier, d])
+			copies[d] = int(copies.get(d, 0)) + 1
+		for d: String in copies:
+			_runner.assert_true(int(copies[d]) <= 2,
+					"%s 同卡 ≤ 2 张（%s×%d）" % [tier, d, copies[d]])
+		var cap := int(SeqPlan.INGAME_FRONT_CAP.get(tier, 0))
+		if cap > 0:
+			_runner.assert_true(demand.size() <= cap,
+					"%s 需求 %d 栋 ≤ 上限 %d（上限是约束不是目标）" % [tier, demand.size(), cap])
+
+
+## 涌现契约（创始人不变量 #1）：10 张卡的显式 demand → 恰好 10 栋前排楼，
+## 相邻间距全部等于 MIN_GAP（没有装饰间距 / 空档槽掺进去）。
+func _test_front_continuous_10() -> void:
+	var widths: Dictionary = _widths()
+	var demand: Array = []
+	for i in 10:
+		demand.append("house_w8")
+	var front: Dictionary = _front_of(demand, widths)
+	var placements: Array = front["placements"]
+	var blds: Array = placements.filter(func(p: Dictionary) -> bool:
+		return str(p["zone"]) != "gate")
+	_runner.assert_equal(blds.size(), 10, "10 张 demand = 10 栋前排楼（不多不少）")
+	var gaps: Array = _row_gaps(placements)
+	_runner.assert_equal(gaps.size(), 11, "10 栋 + 2 城门 = 12 件 → 11 处相邻")
+	for g: float in gaps:
+		_runner.assert_approx(g, StreetLayout.MIN_GAP, 0.001,
+				"相邻间隙 = MIN_GAP（实 %.4f）" % g)
+	# 街宽 = 前排跨度 + 两侧墙留边
+	var lo: float = INF
+	var hi: float = -INF
+	for p: Dictionary in placements:
+		lo = minf(lo, float(p["x"]) - float(p["w"]) * 0.5)
+		hi = maxf(hi, float(p["x"]) + float(p["w"]) * 0.5)
+	_runner.assert_approx(float(front["width_cells"]),
+			hi - lo + StreetLayout.WALL_MARGIN * 2.0, 0.5, "街宽 = 前排跨度 + 墙留边")
+
+
+## 长度涌现（创始人不变量 #1）：需求 6 / 20 / 40 栋，街宽随 Σ宽 单调增长；
+## 每一处相邻间隙都是 MIN_GAP——不存在「无 passage 的空白段」。
+func _test_front_length_emergent() -> void:
+	var widths: Dictionary = _widths()
+	var last_w := 0.0
+	var last_sum := 0.0
+	for n: int in [6, 20, 40]:
+		var demand: Array = []
+		for i in n:
+			demand.append("house_w8")
+		var front: Dictionary = _front_of(demand, widths)
+		var placements: Array = front["placements"]
+		var sum: float = 0.0
+		for p: Dictionary in placements:
+			if str(p["zone"]) != "gate":
+				sum += float(p["w"])
+		var width := float(front["width_cells"])
+		_runner.assert_gt(width, last_w, "%d 栋街宽 %.1f > %d 栋 %.1f" % [n, width, n, last_w])
+		_runner.assert_gt(sum, last_sum, "%d 栋 Σ宽 %.1f > 前档" % [n, sum])
+		var gaps: Array = _row_gaps(placements)
+		for g: float in gaps:
+			_runner.assert_approx(g, StreetLayout.MIN_GAP, 0.001,
+					"%d 栋：无空白段（间隙 %.4f）" % [n, g])
+		last_w = width
+		last_sum = sum
 
 
 ## 重放同一 seed 的步骤 1（配平+队列），供拼接不变量比对队列多重集
@@ -158,26 +210,17 @@ func _rng_at(seed_v: int) -> RandomNumberGenerator:
 
 func _test_step_layout_front_row() -> void:
 	var widths: Dictionary = _widths()
-	var prop_fp: Dictionary = CityGen.prop_footprints()
 	for tier: String in ["hamlet", "burgh"]:
-		var conf: Dictionary = SeqPlan.resolve_profile(tier)
-		var out: Dictionary = _seq_out(tier, widths)
-		var front: Dictionary = StreetLayout._step_layout_front_row(conf["prof"],
-				_step_queues(tier, widths), widths, prop_fp, {},
-				out["seq"], out["clutter"])
+		var demand: Array = CityGen.demand_for_tier(tier, 42)
+		var front: Dictionary = StreetLayout._step_layout_front_row(demand, widths,
+				SeqPlan.FLOAT_DEFS.get(tier, []))
 		var placements: Array = front["placements"]
-		# 整格吸附：每个落位 x 均为整数（创始人：建筑必须整格摆放）
-		for p: Dictionary in placements:
-			_runner.assert_true(is_equal_approx(float(p["x"]), roundf(float(p["x"]))),
-					"%s 落位整格: %s@%s" % [tier, p["def"], p["x"]])
-		# 零重叠保距：排序后相邻间距 ≥ 半宽和 + MIN_GAP（推挤保底承诺）
 		var sorted_placements: Array = placements.duplicate()
 		sorted_placements.sort_custom(func(a, b): return float(a["x"]) < float(b["x"]))
-		for i: int in range(1, sorted_placements.size()):
-			var gap: float = float(sorted_placements[i]["x"]) - float(sorted_placements[i - 1]["x"]) \
-					- (float(sorted_placements[i]["w"]) + float(sorted_placements[i - 1]["w"])) * 0.5
-			_runner.assert_true(gap >= StreetLayout.MIN_GAP - 0.001,
-					"%s 相邻间距 %.3f ≥ MIN_GAP" % [tier, gap])
+		# 首尾相接：全部相邻间隙（含城门）恰为 MIN_GAP
+		for g: float in _row_gaps(placements):
+			_runner.assert_approx(g, StreetLayout.MIN_GAP, 0.001,
+					"%s 相邻间距 = MIN_GAP（实 %.4f）" % [tier, g])
 		# 行政居中唯一 + 城门恰两座分居两端（door=true）
 		var cores := 0
 		var gates: Array = []
@@ -202,31 +245,41 @@ func _test_step_layout_front_row() -> void:
 				+ float(sorted_placements[sorted_placements.size() - 1]["w"]) * 0.5
 		_runner.assert_equal(int(front["width_cells"]), int(round(hi - lo + StreetLayout.WALL_MARGIN * 2.0)),
 				"%s width_cells = 跨度 + 墙留边" % tier)
-
-
-## 重放步骤 1 取队列（与 _seq_out 同 seed 同参 → 与序列步骤入参一致）
-func _step_queues(tier: String, widths: Dictionary) -> Dictionary:
-	var conf: Dictionary = SeqPlan.resolve_profile(tier)
-	return SeqPlan._step_zone_queues(conf["prof"], conf["pools"], widths, _rng_at(42))["queues"]
+		# 地块座号：街心那栋 rank=-1 / side=0；两侧由街心向外 0..n-1 连续无洞
+		var ranks := {-1: [], 1: []}
+		var centers := 0
+		for p: Dictionary in placements:
+			if str(p["zone"]) == "gate":
+				continue
+			var rank := int(p.get("plot_rank", -2))
+			if rank < 0:
+				centers += 1
+			else:
+				(ranks[int(p.get("plot_side", 0))] as Array).append(rank)
+		_runner.assert_equal(centers, 1, "%s 街心地块恰 1 块" % tier)
+		for sd: int in [-1, 1]:
+			var rs: Array = ranks[sd]
+			rs.sort()
+			for i in rs.size():
+				_runner.assert_equal(int(rs[i]), i, "%s 侧 %d 地块座号连续" % [tier, sd])
 
 
 func _test_step_background_rows() -> void:
 	var widths: Dictionary = _widths()
 	for tier: String in ["hamlet", "village", "city", "metropolis"]:
 		var conf: Dictionary = SeqPlan.resolve_profile(tier)
-		var out: Dictionary = _seq_out(tier, widths)
-		var front: Dictionary = StreetLayout._step_layout_front_row(conf["prof"],
-				_step_queues(tier, widths), widths, CityGen.prop_footprints(), {},
-				out["seq"], out["clutter"])
+		var demand: Array = CityGen.demand_for_tier(tier, 42)
+		var front: Dictionary = StreetLayout._step_layout_front_row(demand, widths,
+				SeqPlan.FLOAT_DEFS.get(tier, []))
 		var placements: Array = front["placements"]
 		var bg: Dictionary = StreetLayout._step_background_rows(conf["pools"], widths,
 				placements, _rng_at(7))
 		var rows: Dictionary = bg["rows"]
-		# 数量：背景 ≤ 2×前排分区建筑数（core/gate/clutter/gap 不产生背景）。
+		# 数量：背景 ≤ 2×前排分区建筑数（core/gate 不产生背景）。
 		# 适配装填在跨度过紧时预丢弃（先丢最宽非浮动卡），所以是 ≤ 不是 =
 		var zone_count := 0
 		for p: Dictionary in placements:
-			if not ["core", "gate", "clutter", "gap"].has(str(p["zone"])):
+			if not ["core", "gate"].has(str(p["zone"])):
 				zone_count += 1
 		var n_bg: int = int(rows[1].size()) + int(rows[2].size())
 		_runner.assert_true(n_bg <= 2 * zone_count,
@@ -255,6 +308,55 @@ func _test_step_background_rows() -> void:
 						- (float(bs[i]["w"]) + float(bs[i - 1]["w"])) * 0.5
 				_runner.assert_true(gap >= StreetLayout.MIN_GAP - 0.01,
 						"%s 第 %d 排相邻间隙 %.3f ≥ MIN_GAP" % [tier, row, gap])
+
+
+## 中心广场（创始人 #2）：唯一允许的楼前大铺装。断言三件事——
+##   ① 街心段有广场范围（x0 < x1，front_z 伸进路面带）；
+##   ② 该段楼后退（plaza 标记 + setback 比常规上限多 PLAZA_SETBACK）；
+##   ③ 广场不是 x 空档：前排相邻间隙仍全部 = MIN_GAP。
+func _test_center_plaza() -> void:
+	var props: Dictionary = CityGen.prop_names()
+	for tier: String in ["townlet", "town", "city"]:
+		var plan: Dictionary = CityGen.generate(tier, 42, props)
+		var plaza: Dictionary = plan.get("plaza", {})
+		_runner.assert_false(plaza.is_empty(), "%s 街心段有广场" % tier)
+		if plaza.is_empty():
+			continue
+		var x0 := float(plaza.get("x0", 0.0))
+		var x1 := float(plaza.get("x1", 0.0))
+		_runner.assert_lt(x0, x1, "%s 广场跨度非退化（%.1f~%.1f）" % [tier, x0, x1])
+		_runner.assert_gt(float(plaza.get("front_z", 0.0)), 1.95,
+			"%s 广场铺装伸进路面带（front_z %.1f）" % [tier, float(plaza.get("front_z", 0.0))])
+		var front: Array = []
+		for b: Variant in plan["buildings"]:
+			if int(b["row"]) == 0:
+				front.append(b)
+		front.sort_custom(func(a, b): return float(a["x"]) < float(b["x"]))
+		var lo: float = float(front[0]["x"]) - float(front[0]["cells"]) * 0.5
+		var hi: float = float(front[front.size() - 1]["x"]) + float(front[front.size() - 1]["cells"]) * 0.5
+		_runner.assert_true(x0 >= lo - 0.01 and x1 <= hi + 0.01,
+			"%s 广场落在前排跨度内（%.1f~%.1f ⊂ %.1f~%.1f）" % [tier, x0, x1, lo, hi])
+		# 该段楼后退：plaza 标记的楼在自身退线档上再加 PLAZA_SETBACK
+		var n_plaza := 0
+		for b: Dictionary in front:
+			if bool(b.get("plaza", false)):
+				n_plaza += 1
+				_runner.assert_approx(float(b.get("plaza_setback", 0.0)),
+						StreetLayout.PLAZA_SETBACK, 0.001,
+						"%s 广场段 %s 带后退量" % [tier, str(b["card"])])
+				_runner.assert_true(float(b.get("setback", 0.0)) \
+						>= StreetLayout.PLAZA_SETBACK - 0.01,
+						"%s 广场段 %s 后退（setback %.2f ≥ %.1f）" % [tier, str(b["card"]),
+							float(b.get("setback", 0.0)), StreetLayout.PLAZA_SETBACK])
+			if str(b["card"]).begins_with("_gap"):
+				_runner.assert_true(false, "%s 产物里不得有占格空档" % tier)
+		_runner.assert_gt(n_plaza, 0, "%s 广场段至少一栋楼" % tier)
+		# 广场不是 x 空档：相邻间隙仍全部 MIN_GAP（含城门与广场段）
+		for i in range(1, front.size()):
+			var gap: float = float(front[i]["x"]) - float(front[i - 1]["x"]) \
+					- (float(front[i]["cells"]) + float(front[i - 1]["cells"])) * 0.5
+			_runner.assert_approx(gap, StreetLayout.MIN_GAP, 0.03,
+				"%s 广场段两侧仍首尾相接（间隙 %.3f）" % [tier, gap])
 
 
 func _test_resolve_profile_fallback() -> void:
@@ -288,7 +390,8 @@ func _test_step_assemble() -> void:
 		for i: int in range(1, bs.size()):
 			var gap: float = float(bs[i]["x"]) - float(bs[i - 1]["x"]) \
 					- (float(bs[i]["cells"]) + float(bs[i - 1]["cells"])) * 0.5
-			_runner.assert_true(gap >= StreetLayout.MIN_GAP - 0.01,
+			# 产物 x/cells 各按 0.01 取整，标称 MIN_GAP 最多缩水 0.02~0.03 格
+			_runner.assert_true(gap >= StreetLayout.MIN_GAP - 0.03,
 					"第 %d 排相邻间距 %.3f ≥ MIN_GAP" % [row, gap])
 	for b: Dictionary in plan["buildings"]:
 		# 空档槽只占格不出卡（不出现在产物）；背景排取自未过滤分区池，卡可未烘
@@ -339,7 +442,7 @@ func _test_props_exclusion() -> void:
 			_runner.assert_true(int(slot_count[sid]) <= StreetSlots.slot_cap(
 				StreetSlots.slot_type(sid)),
 				"插槽不超容量: %s ×%d" % [sid, int(slot_count[sid])])
-		# ④ 道具↔道具实际 AABB 零重叠（含序列杂物占格件）
+		# ④ 道具↔道具实际 AABB 零重叠
 		for other: Variant in aabbs:
 			_runner.assert_false(StreetSlots.overlap(a, other, 0.0),
 				"道具 AABB 零重叠: %s@%.1f" % [card, x])
@@ -359,9 +462,10 @@ func _prop_aabb(pr: Dictionary, prop_fp: Dictionary) -> Array:
 	return StreetSlots.aabb(x, z, StreetProps.prop_half(str(pr["card"]), prop_fp, {}))
 
 
-## 地块参数（plot）：每栋前排楼有进深 / 退线 z / 侧院 / 门口路缘开口四件。
+## 地块参数（plot）：每栋前排楼有进深 / 退线 z / 门口路缘开口。
 ## 断言「同街不重样」的硬指标：z 至少 3 个不同值、同侧相邻 z 必不同（街面不一条线）、
 ## 进深至少 2 档、门口路缘开口存在且浅支路 ≥0.3 米、同 plot 组共享进深。
+## 中心广场段的楼后退一档（setback 上限放宽 PLAZA_SETBACK），其余楼仍 0~3 格。
 func _test_front_plots() -> void:
 	var props: Dictionary = CityGen.prop_names()
 	for tier: String in ["townlet", "town", "city"]:
@@ -391,13 +495,12 @@ func _test_front_plots() -> void:
 				dbuckets[int(roundf(float(b_v["depth_m"]) / 1.5))] = true
 				_runner.assert_gt(float(b_v["depth_m"]), 3.0, "%s/%d %s 进深为正" % [tier, seed_v, card])
 				_runner.assert_true(float(b_v["depth"]) > 0.0, "%s 进深格数 > 0" % card)
+				# 中心广场段的楼按设计后退 PLAZA_SETBACK（setback 上限相应放宽）
+				var plaza_extra: float = StreetLayout.PLAZA_SETBACK if bool(b_v.get("plaza", false)) else 0.0
 				_runner.assert_true(float(b_v["setback"]) >= 0.0 \
-						and float(b_v["setback"]) <= 3.0,
-						"%s 退线 0~3 格（实 %.2f）" % [card, float(b_v["setback"])])
-				_runner.assert_true(float(b_v["side_gap"]) >= 0.0 \
-						and float(b_v["side_gap"]) <= StreetPlot.SIDE_GAP_MAX,
-						"%s 侧院 0~%.1f 格（实 %.2f）" % [card, StreetPlot.SIDE_GAP_MAX,
-							float(b_v["side_gap"])])
+						and float(b_v["setback"]) <= 3.0 + plaza_extra + 0.001,
+						"%s 退线 0~%.1f 格（实 %.2f）" % [card, 3.0 + plaza_extra,
+							float(b_v["setback"])])
 				# z = CURB_Z − setback − 抖动（0~SETBACK_JITTER）
 				_runner.assert_true(float(b_v["z"]) <= StreetPlot.CURB_Z \
 						- float(b_v["setback"]) + 0.011,

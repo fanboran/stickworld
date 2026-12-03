@@ -29,19 +29,21 @@ func build(root: Node3D, wall_x: float, wall_far_z: float) -> void:
 
 # ─────────────────────────────── 墙脚 ────────────────────────────────
 
-## 墙脚材质带：城内石板镶边、城外夯土沿。墙体现在只到前排楼线（WALL_NEAR_Z）
-## 为止，墙脚带同止于该线；城内侧落在台面标高，城外侧落在草地地面。
+## 墙脚材质带：城内石板镶边、城外夯土沿。侧墙从后墙一直跑到画面前沿
+## （WALL_FRONT_Z）；城内段先沿台面（z≤前排楼线）再落到街面，两段各自贴地。
 func _add_base_strips(root: Node3D, x: float, wall_far_z: float, side: float) -> void:
 	var half_t: float = w.WALL_T * 0.5
 	var inner_face: float = x + side * half_t
 	var outer_face: float = x - side * half_t
 	var kerb := _stone_material("band_kerb_stone_128.png", Color(0.82, 0.82, 0.80), 4.0)
 	var verge := _stone_material("rammed_earth_128.png", Color(0.58, 0.55, 0.42), 3.0)
-	# 城内：墙根石板镶边（台面段）
-	_ground_strip(root, inner_face + side * 0.70, 1.4, wall_far_z, w.WALL_NEAR_Z,
-			w.PLAT_H + 0.024, kerb, "WallKerb")
-	# 城外：墙根夯土沿
-	_ground_strip(root, outer_face - side * 0.80, 1.6, wall_far_z, w.WALL_NEAR_Z,
+	# 城内：后段落在台面标高，前段（前排楼线→街沿）落到街面
+	_ground_strip(root, inner_face + side * 0.70, 1.4, wall_far_z, 0.4,
+			w.PLAT_H + 0.024, kerb, "WallKerbBack")
+	_ground_strip(root, inner_face + side * 0.70, 1.4, 0.4, w.WALL_FRONT_Z,
+			0.024, kerb, "WallKerbFront")
+	# 城外：墙根夯土沿（街面标高）
+	_ground_strip(root, outer_face - side * 0.80, 1.6, wall_far_z, w.WALL_FRONT_Z,
 			0.024, verge, "WallVerge")
 
 
@@ -50,10 +52,12 @@ func _add_contacts(root: Node3D, x: float, wall_far_z: float, side: float) -> vo
 	var half_t: float = w.WALL_T * 0.5
 	var inner_face: float = x + side * half_t
 	var outer_face: float = x - side * half_t
-	# 城内（宽 2.2）/ 城外（窄 1.4）
-	_contact_strip(root, inner_face + side * 1.10, 2.2, wall_far_z, w.WALL_NEAR_Z,
-			w.PLAT_H + 0.030, inner_face, side, 2.2, 0.20, "WallContactInner")
-	_contact_strip(root, outer_face - side * 0.70, 1.4, wall_far_z, w.WALL_NEAR_Z,
+	# 城内：台面段 + 街面段；城外一条
+	_contact_strip(root, inner_face + side * 1.10, 2.2, wall_far_z, 0.4,
+			w.PLAT_H + 0.030, inner_face, side, 2.2, 0.20, "WallContactInnerBack")
+	_contact_strip(root, inner_face + side * 1.10, 2.2, 0.4, w.WALL_FRONT_Z,
+			0.030, inner_face, side, 2.2, 0.20, "WallContactInnerFront")
+	_contact_strip(root, outer_face - side * 0.70, 1.4, wall_far_z, w.WALL_FRONT_Z,
 			0.030, outer_face, -side, 1.4, 0.16, "WallContactOuter")
 
 

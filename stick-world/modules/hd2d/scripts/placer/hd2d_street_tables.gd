@@ -49,6 +49,8 @@ const BF_PROPS: Array = []
 ## 风车与西端孤屋对调（2026-12-03）：风车的石塔在横墙灰石前会完全融进墙里，
 ## 只剩风叶/锥顶像路边杂物；挪到西墙外的开阔地（孤风车）后，石塔与草野
 ## 天空有对比，风叶也读得出来。东段墙前换木构茅顶的 cottage，与灰墙分层。
+## 门楼卡撤出前排（同日）：城门改由侧墙行走带门洞 + 门塔承担，前排最后一张
+## 换成普通 house_w8，不再用一张朝镜头的门楼卡冒充横跨街道的城门。
 const FRONT_ROW: Array = [
 	{"card": "windmill_w6", "x": -104.5, "z": 2.4, "door": false},
 	{"card": "tower_w6", "x": -87.0, "z": 0.9, "door": false},
@@ -61,5 +63,5 @@ const FRONT_ROW: Array = [
 	{"card": "house_w8", "x": 36.0, "z": 0.6, "door": true},
 	{"card": "barn_w12", "x": 51.5, "z": 2.4, "door": false},
 	{"card": "cottage_w6", "x": 67.0, "z": 0.8, "door": false},
-	{"card": "gatehouse_w8", "x": 86.0, "z": 0.4, "door": true},
+	{"card": "house_w8", "x": 86.0, "z": 0.6, "door": true},
 ]

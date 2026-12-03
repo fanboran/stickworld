@@ -137,9 +137,9 @@ const SKY_NIGHT := Hd2dAtmosphere.NIGHT_SKY
 ## 读法；墙体碰撞整带封死，过墙唯一方式=城门传送带（宿主 Area2D，get_gates
 ## 供全带范围）。
 const WALL_X := 95.0          # 城墙线（格，±）；地图边界 ±123 格
-const WALL_T := 2.8           # 墙厚（格）：正交侧视下墙端要有体量，1.2 读成纸片
-const WALL_H := 10.0          # 墙高（格，管线 v3 §4.1 town 档 320px）
-const WALL_NEAR_Z := 0.4      # 墙体近端（格）：只到前排楼线为止，不再伸进行走带
+const WALL_T := 2.8           # 侧墙厚（格）：正交侧视下墙端要有体量，1.2 读成纸片
+const WALL_H := 12.65         # 侧墙高（格）：自街面 y=0 起，墙顶与后墙（台面起 12）齐平
+const WALL_FRONT_Z := 18.0    # 侧墙前端（格）：半包围的墙从后墙一直跑到画面前沿
 const GATE_Z0 := 8.0          # 门洞纵深带起（格）
 const GATE_Z1 := 14.0         # 门洞纵深带止（格）
 const WALK_FRONT_PX := 970.5 # 行走带前端 px（宿主 WALK_FRONT_Y；= 516 + 18.94*24，旧 1294=688+18.93*32）

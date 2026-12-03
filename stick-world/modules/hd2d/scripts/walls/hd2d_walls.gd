@@ -51,6 +51,23 @@ const GATE_WALL_H := 7.2      # 连接墙高（低于门楼卡与角楼）
 const GATE_WALL_T := 1.6      # 连接墙厚（z）
 const GATE_WALL_FRONT_Z := 0.4
 
+## 横墙（沿街 x 走向，正对相机）：正交相机沿 -z 看，沿 z 的墙只能投影成一条
+## 竖带；要让"城墙"真正出现在画面里，必须有一段沿 x 的墙面。横墙落在前排楼排
+## 之后（z=-2）、背景楼群之前，从一侧城门连续到另一侧，墙顶从前排屋顶后露出，
+## 两端由门楼卡/角楼收住；两座凸出墙塔给天际线峰值。
+const CROSS_WALL_Z := -2.0        # 横墙中心 z（面朝相机）
+const CROSS_WALL_T := 1.4         # 横墙厚（z）
+## 墙高：必须低于门楼卡（gatehouse_w8 约 9 格）的顶，城门才读成"门楼"而不是
+## 墙上的小门洞；同时让 bg1/2/3 楼群从前排屋顶后露出，后景不被一面灰墙压死。
+const CROSS_WALL_H := 7.2
+const CROSS_BUTTRESS_STEP := 6.4
+## 墙塔：比墙高、比城门角楼（14+3）矮，天际线成"墙→墙塔→城门楼"三级峰值
+const CROSS_TOWER_XS: Array[float] = [-55.0, 55.0]
+const CROSS_TOWER_W := 4.4
+const CROSS_TOWER_D := 3.8
+const CROSS_TOWER_H := 10.6
+const CROSS_TOWER_ROOF_H := 2.4
+
 var _dressing := Hd2dWallsDressing.new()
 
 
@@ -70,8 +87,10 @@ func _build_walls() -> void:
 	for sx: float in [-1.0, 1.0]:
 		var x: float = sx * wx
 		_wall_run(root, x, wall_far_z, w.WALL_NEAR_Z, w.WALL_H, mat, dark, cap, true, true)
-		_end_tower(root, x, mat, dark, cap)
+		_tower(root, x, TOWER_FRONT_Z, TOWER_W, TOWER_D, TOWER_H, TOWER_ROOF_H,
+				0.0, mat, dark, cap)
 		_gate_wall(root, sx, mat, dark, cap)
+	_cross_wall(root, wx, mat, dark, cap)
 	_dressing.w = w
 	_dressing.build(root, wx, wall_far_z)
 
@@ -168,44 +187,90 @@ func _gate_wall_run(root: Node3D, cx: float, seg_len: float, mat: Material,
 		mx += 1.30
 
 
-## 墙端角楼：前脸正对相机，给墙端一个"到此为止"的体量；城门的拱脸仍是
-## 门楼卡，角楼只做墙端收口（不再重复建门洞/吊闸）。门楼卡在角楼左侧，
-## 两者之间留 ≥1.5 格空档，卡片互不压边。
-func _end_tower(root: Node3D, x: float, mat: Material, dark: Material,
+## 横墙：沿街 x 走向的连续城墙面（正对相机），从前排楼排之后露出，两端被
+## 门楼卡/角楼收住；勒脚/腰线/走道/垛口/扶壁 + 两座凸出墙塔。
+func _cross_wall(root: Node3D, wx: float, mat: Material, dark: Material,
 		cap: Material) -> void:
-	var tz: float = TOWER_FRONT_Z - TOWER_D * 0.5
+	var base: float = w.PLAT_H
+	var zc: float = CROSS_WALL_Z
+	var span: float = wx * 2.0
+	# 墙身 / 勒脚 / 腰线 / 走道
+	_box(root, mat, Vector3(span, CROSS_WALL_H, CROSS_WALL_T),
+			Vector3(0.0, base + CROSS_WALL_H * 0.5, zc))
+	_box(root, dark, Vector3(span, PLINTH_H, CROSS_WALL_T + 0.20),
+			Vector3(0.0, base + PLINTH_H * 0.5, zc))
+	_box(root, cap, Vector3(span, COURSE_H, CROSS_WALL_T + 0.20),
+			Vector3(0.0, base + CROSS_WALL_H * COURSE_Y, zc))
+	_box(root, cap, Vector3(span, WALK_H, CROSS_WALL_T + 0.28),
+			Vector3(0.0, base + CROSS_WALL_H + WALK_H * 0.5, zc))
+	# 垛口沿 x 排布（墙顶齿线是"这是一道墙"的第一读法）
+	var mx: float = -wx + 0.9
+	while mx < wx - 0.6:
+		_box(root, mat, Vector3(1.00, MERLON_H, CROSS_WALL_T),
+				Vector3(mx, base + CROSS_WALL_H + WALK_H + MERLON_H * 0.5, zc))
+		_box(root, cap, Vector3(1.08, MERLON_CAP_H, CROSS_WALL_T + 0.10),
+				Vector3(mx, base + CROSS_WALL_H + WALK_H + MERLON_H
+					+ MERLON_CAP_H * 0.5, zc))
+		mx += MERLON_STEP
+	# 扶壁：向相机侧凸出，读作墙面的竖向节奏；顶端压一块浅色帽
+	var bx: float = -wx + 2.6
+	while bx < wx - 1.0:
+		var bh: float = CROSS_WALL_H * 0.50
+		_box(root, dark, Vector3(0.90, bh, CROSS_WALL_T + 0.50),
+				Vector3(bx, base + bh * 0.5, zc + 0.15))
+		_box(root, cap, Vector3(0.98, 0.18, CROSS_WALL_T + 0.60),
+				Vector3(bx, base + bh + 0.09, zc + 0.15))
+		bx += CROSS_BUTTRESS_STEP
+	# 箭孔：扶壁之间的墙面上一条深色竖缝，给整面灰墙比例尺与细节
+	var ax: float = -wx + 2.6 + CROSS_BUTTRESS_STEP * 0.5
+	while ax < wx - 1.0:
+		_box(root, dark, Vector3(0.18, 1.30, 0.06),
+				Vector3(ax, base + CROSS_WALL_H * 0.60,
+					zc + CROSS_WALL_T * 0.5 + 0.03))
+		ax += CROSS_BUTTRESS_STEP
+	# 凸出墙塔：塔身比墙高、四坡顶，给横墙两个天际线峰值
+	var tower_front: float = CROSS_WALL_Z + CROSS_WALL_T * 0.5 + 0.25
+	for tx: float in CROSS_TOWER_XS:
+		_tower(root, tx, tower_front, CROSS_TOWER_W, CROSS_TOWER_D,
+				CROSS_TOWER_H, CROSS_TOWER_ROOF_H, base, mat, dark, cap)
+
+
+## 墙塔：塔基/塔身/腰线/壁柱/箭孔/叠涩/出檐/四坡尖顶。参数化后城门角楼
+## （base=0、前脸 z=0.4）与横墙塔（base=PLAT_H、前脸在墙面前）共用。
+func _tower(root: Node3D, x: float, front_z: float, tw: float, td: float,
+		th: float, roof_h: float, base_y: float, mat: Material, dark: Material,
+		cap: Material) -> void:
+	var tz: float = front_z - td * 0.5
 	# 塔基 + 塔身
-	_box(root, dark, Vector3(TOWER_W + 0.30, 0.88, TOWER_D + 0.30),
-			Vector3(x, 0.44, tz))
-	_box(root, mat, Vector3(TOWER_W, TOWER_H, TOWER_D), Vector3(x, TOWER_H * 0.5, tz))
+	_box(root, dark, Vector3(tw + 0.30, 0.88, td + 0.30),
+			Vector3(x, base_y + 0.44, tz))
+	_box(root, mat, Vector3(tw, th, td), Vector3(x, base_y + th * 0.5, tz))
 	# 腰线两道，塔身有横向分节
-	for cy: float in [TOWER_H * 0.42, TOWER_H * 0.72]:
-		_box(root, cap, Vector3(TOWER_W + 0.24, 0.22, TOWER_D + 0.24),
+	for cy: float in [base_y + th * 0.42, base_y + th * 0.72]:
+		_box(root, cap, Vector3(tw + 0.24, 0.22, td + 0.24),
 				Vector3(x, cy, tz))
 	# 正面壁柱：两道浅色竖带，破解整面平墙
-	for bx: float in [-TOWER_W * 0.5 + 0.45, TOWER_W * 0.5 - 0.45]:
-		_box(root, dark, Vector3(0.34, TOWER_H * 0.78, 0.10),
-				Vector3(x + bx, TOWER_H * 0.39, TOWER_FRONT_Z + 0.045))
+	for bx: float in [-tw * 0.5 + 0.45, tw * 0.5 - 0.45]:
+		_box(root, dark, Vector3(0.34, th * 0.78, 0.10),
+				Vector3(x + bx, base_y + th * 0.39, front_z + 0.045))
 	# 正面箭孔：两条深色竖缝
 	for ax: float in [-1.05, 1.05]:
 		_box(root, dark, Vector3(0.16, 1.30, 0.08),
-				Vector3(x + ax, TOWER_H * 0.56, TOWER_FRONT_Z + 0.05))
-	# 顶部叠涩 + 出檐 + 四坡尖顶：城楼读法。平顶方盒在正交侧视下会读成
-	# "石柱/纸盒"，加屋顶后与城里坡顶建筑同一建筑语言（创始人 2026-12-02：
-	# 墙端要有质量，不能是一根方柱）。
-	_box(root, dark, Vector3(TOWER_W + 0.34, 0.40, TOWER_D + 0.34),
-			Vector3(x, TOWER_H + 0.20, tz))
-	_box(root, cap, Vector3(TOWER_W + 0.86, 0.18, TOWER_D + 0.86),
-			Vector3(x, TOWER_H + 0.49, tz))
+				Vector3(x + ax, base_y + th * 0.56, front_z + 0.05))
+	# 顶部叠涩 + 出檐 + 四坡尖顶
+	_box(root, dark, Vector3(tw + 0.34, 0.40, td + 0.34),
+			Vector3(x, base_y + th + 0.20, tz))
+	_box(root, cap, Vector3(tw + 0.86, 0.18, td + 0.86),
+			Vector3(x, base_y + th + 0.49, tz))
 	var roof := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.0
-	cm.bottom_radius = (TOWER_W + 0.6) * 0.5 * sqrt(2.0)
-	cm.height = TOWER_ROOF_H
+	cm.bottom_radius = (tw + 0.6) * 0.5 * sqrt(2.0)
+	cm.height = roof_h
 	cm.radial_segments = 4
 	roof.mesh = cm
 	roof.rotation.y = PI * 0.25
-	roof.position = Vector3(x, TOWER_H + 0.58 + TOWER_ROOF_H * 0.5, tz)
+	roof.position = Vector3(x, base_y + th + 0.58 + roof_h * 0.5, tz)
 	roof.material_override = _roof_material()
 	roof.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(roof)
@@ -215,7 +280,7 @@ func _end_tower(root: Node3D, x: float, mat: Material, dark: Material,
 	sph.radius = 0.16
 	sph.height = 0.32
 	finial.mesh = sph
-	finial.position = Vector3(x, TOWER_H + 0.58 + TOWER_ROOF_H + 0.10, tz)
+	finial.position = Vector3(x, base_y + th + 0.58 + roof_h + 0.10, tz)
 	finial.material_override = cap
 	finial.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(finial)

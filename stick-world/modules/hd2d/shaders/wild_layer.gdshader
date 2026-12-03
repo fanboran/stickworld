@@ -18,6 +18,10 @@ uniform float uv_repeat : hint_range(1.0, 16.0) = 1.0;
 uniform float uv_offset : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float alpha_mul : hint_range(0.0, 1.0) = 1.0;
+// 左右边缘渐隐（UV 单位，0 = 关）：墙外树线是单侧铺的窄条，靠墙一侧
+// 需要淡出，避免在墙线上留一道垂直硬切。
+uniform float edge_fade_left : hint_range(0.0, 0.5) = 0.0;
+uniform float edge_fade_right : hint_range(0.0, 0.5) = 0.0;
 // 材质级空气透视（与 card.gdshader 同参数名/同顺序）
 uniform vec3 atmos_color : source_color = vec3(0.88, 0.73, 0.58);
 uniform float atmos_mix : hint_range(0.0, 1.0) = 0.0;
@@ -49,5 +53,13 @@ void fragment() {
 	col = mix(col, night_c, night_mix);
 	col += vec3(1.0, 0.72, 0.42) * warm * warm_glow * night_mix * 0.35;
 	ALBEDO = col * tint;
-	ALPHA = base.a * alpha_mul;
+	// edge_fade 为 0 时不能进 smoothstep（edge0==edge1 未定义），显式走 1
+	float edge = 1.0;
+	if (edge_fade_left > 0.0001) {
+		edge *= smoothstep(0.0, edge_fade_left, UV.x);
+	}
+	if (edge_fade_right > 0.0001) {
+		edge *= smoothstep(0.0, edge_fade_right, 1.0 - UV.x);
+	}
+	ALPHA = base.a * alpha_mul * edge;
 }

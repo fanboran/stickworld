@@ -63,5 +63,5 @@ const FRONT_ROW: Array = [
 	{"card": "house_w8", "x": 36.0, "z": 0.6, "door": true},
 	{"card": "barn_w12", "x": 51.5, "z": 2.4, "door": false},
 	{"card": "cottage_w6", "x": 67.0, "z": 0.8, "door": false},
-	{"card": "house_w8", "x": 86.0, "z": 0.6, "door": true},
+	{"card": "house_w8", "x": 85.0, "z": 0.6, "door": true},
 ]

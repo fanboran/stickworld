@@ -33,62 +33,45 @@ const TILE_UNITS := 128.0
 ## quad 世界宽：覆盖地图 ±123 格 + 视差最大偏移 + 最小缩放档视宽（约 320 格）
 const QUAD_W := 560.0
 
-## 墙外近景条带：城市模式的"城门外面"不是只有远景——墙线以外铺近景树线/
-## 远林/山脊（只铺 x > 墙线，绝不进城内），从城内看是墙头后露出的林梢，从
-## 城门处看是墙外的白桦林。贴墙一侧的 UV 边缘由 edge_fade 渐隐，和墙端角楼
-## 收口；这些条带是世界锚定的（不挂视差），避免相机横移时整条林带滑进城里。
-const OUTSIDE_SPECS := [
-	{"name": "OutsideTreeLine", "stage": "back_row_1",
-		"file": "wild_tree_line.png", "z": -6.73, "priority": 95, "alpha": 1.0,
-		"scale": 0.35, "tint": Color(0.46, 0.52, 0.40)},
-	{"name": "OutsideFarForest", "stage": "back_row_2",
-		"file": "wild_far_forest.png", "z": -10.23, "priority": 85, "alpha": 0.95,
-		"scale": 0.30, "tint": Color(0.52, 0.55, 0.46)},
-	{"name": "OutsideRidge", "stage": "horizon",
-		"file": "wild_ridge.png", "z": -13.73, "priority": 75, "alpha": 0.90,
-		"tint_key": "ridge_tint", "scale": 0.55},
+## 墙外实心林带：从野外 matte 裁出的两层实心林带（前层树线 + 后层远林），
+## 只铺墙线以外，做城外的实体森林边缘；不是整幅半透明 matte。内缘压进墙线
+## 0.8 格 + 边缘渐隐，接缝藏在侧墙后面；世界锚定不挂视差。
+const OUTSIDE_FOREST_SPECS := [
+	{"file": "wild_outside_forest_back.png", "z": -8.5, "scale": 0.55,
+		"tint": Color(0.66, 0.70, 0.64), "stage": "back_row_1", "priority": 90},
+	{"file": "wild_outside_forest.png", "z": -4.0,
+		"tint": Color(0.78, 0.80, 0.74), "stage": "front_row", "priority": 95},
 ]
-## 单侧条带的世界宽（格）：覆盖城门外可见的城外带
-const OUTSIDE_W := 240.0
-## 贴墙一侧的 UV 渐隐宽度（占条带比例）：约 7 格，藏在墙端角楼后面
-const OUTSIDE_EDGE_FADE := 0.03
-## 层表（顺序 = 装配顺序，不决定深度；深度由 z 决定）
-## city_z / city_scale / city_alpha：城市场景的"城外远景"口径——城市背景楼群
-## 占着 -6.73~-13.73 三段，野外层必须整体退到 bg3 之后，只从城市天际线上方
-## 露头（城外大地与门口处的天空才是它的主场）；高度按压低，避免 64 格高的
-## 树线把城市天际线整个吞掉。花坡（transition）不进城市（会出现在楼后院子）。
-## city_scale 的硬约束：树线纹理的有效像素集中在下半段（树干/草在 0.6~1.0，
-## 树冠 alpha 约 0.5 在 0.3~0.5）；远景层（bg3 之后）只作空气透视薄雾，缩放压到
-## 0.22~0.48，避免高树干贴着地平线拉成白色残影。墙外的近景树线/远林/山脊另由
-## OUTSIDE_SPECS 单侧条带承担（只铺墙线以外）。
+const OUTSIDE_FOREST_W := 240.0
+const OUTSIDE_FOREST_FADE := 0.025
+
+## 层表（顺序 = 装配顺序，不决定深度；深度由 z 决定）。只服务战场/资源图；
+## 城市场景不铺这些半透明层——城墙是城市最远端的实心背景，城外只铺一条
+## 实心林带，不再用 alpha 0.5 的 matte 糊出"虚无缥缈"的远景。
 const LAYER_SPECS := [
 	{"name": "Layer_transition", "stage": "transition",
-		"file": "wild_bank.png", "alpha": 1.0, "priority": 100, "city": false},
+		"file": "wild_bank.png", "alpha": 1.0, "priority": 100},
 	{"name": "Layer_back_row_1", "stage": "back_row_1",
-		"file": "wild_tree_line.png", "alpha": 1.0, "priority": 90,
-		"city_z": -14.40, "city_scale": 0.22, "city_alpha": 0.85},
+		"file": "wild_tree_line.png", "alpha": 1.0, "priority": 90},
 	{"name": "Layer_back_row_2", "stage": "back_row_2",
-		"file": "wild_far_forest.png", "alpha": 1.0, "priority": 80,
-		"city_z": -14.95, "city_scale": 0.30, "city_alpha": 0.90},
+		"file": "wild_far_forest.png", "alpha": 1.0, "priority": 80},
 	{"name": "WildRidgeNear", "stage": "horizon",
 		"file": "wild_ridge.png", "alpha": 0.95, "tint_key": "ridge_tint",
-		"priority": 70, "city_z": -15.60, "city_scale": 0.48, "city_alpha": 0.95},
+		"priority": 70},
 	{"name": "WildRidgeFar", "stage": "horizon",
 		"file": "wild_ridge.png", "alpha": 0.55, "z": -16.0,
-		"uv_offset": 0.37, "tint_key": "ridge_far_tint", "priority": 60,
-		"city_z": -17.00, "city_scale": 0.48, "city_alpha": 0.55},
+		"uv_offset": 0.37, "tint_key": "ridge_far_tint", "priority": 60},
 ]
 
 var w: Node3D = null   # 宿主门面回引（_ready 注入；禁循环 preload 不标类型）
 var _root: Node3D = null
 ## 层记录：{root, mat, stage, tint_key}
 var _layers: Array = []
-## 城市场景标记：只建 city=true 的层，z/高度/alpha 走 city_* 覆盖
+## 城市场景标记：城市不铺野外层（城墙已承担最远背景），只建空根供接口查询
 var _city := false
 
 
-## 装配（layout_scene.build 调）：战场/资源图 = 全五层；城市 = 退到 bg3 之后的
-## 远林/山脊层，给城外大地与城市天际线补远景。
+## 装配（layout_scene.build 调）：战场/资源图 = 全五层；城市 = 不铺。
 func build() -> void:
 	clear()
 	if w == null:
@@ -97,12 +80,11 @@ func build() -> void:
 	_root = Node3D.new()
 	_root.name = "WildBackdrop"
 	w.add_child(_root)
-	for spec: Dictionary in LAYER_SPECS:
-		if _city and not bool(spec.get("city", true)):
-			continue
-		_build_layer(spec)
 	if _city:
-		_build_outside_strips()
+		_build_outside_forest()
+		return
+	for spec: Dictionary in LAYER_SPECS:
+		_build_layer(spec)
 	apply_light(str(w.get("_last_light_mode")) if str(w.get("_last_light_mode")) != "" else "day")
 
 
@@ -119,7 +101,7 @@ func visual_root() -> Node3D:
 
 
 ## 视差：只移纯视觉层根，碰撞/角色/地面不读本函数。
-## 世界锚定的墙外条带（fixed）不挂视差，避免横移时滑进城里。
+## 墙外实心林带（fixed）世界锚定，不挂视差，避免横移时滑进城里。
 func update_parallax(cam_x: float) -> void:
 	if _root == null:
 		return
@@ -176,13 +158,9 @@ func _build_layer(spec: Dictionary) -> void:
 		push_warning("[hd2d] 野外层缺贴图: " + str(spec["file"]))
 		return
 	var stage := str(spec["stage"])
-	var z: float = float(spec.get("city_z", spec.get("z",
-			Hd2dStageModel.anchor_z(stage)))) if _city \
-			else float(spec.get("z", Hd2dStageModel.anchor_z(stage)))
-	var h_scale: float = float(spec.get("city_scale", 1.0)) if _city else 1.0
-	var h: float = float(tex.get_height()) / TEX_PX_PER_UNIT * h_scale
-	var alpha_mul: float = float(spec.get("city_alpha", spec.get("alpha", 1.0))) \
-			if _city else float(spec.get("alpha", 1.0))
+	var z: float = float(spec.get("z", Hd2dStageModel.anchor_z(stage)))
+	var h: float = float(tex.get_height()) / TEX_PX_PER_UNIT
+	var alpha_mul: float = float(spec.get("alpha", 1.0))
 	var mat := ShaderMaterial.new()
 	mat.shader = LAYER_SHADER
 	mat.set_shader_parameter("albedo_tex", tex)
@@ -216,50 +194,50 @@ func _build_layer(spec: Dictionary) -> void:
 			tex.get_width(), tex.get_height(), a_mid])
 
 
-## 墙外近景条带（仅城市模式）：墙线以外各铺一条树线/远林/山脊，贴墙一侧
-## UV 渐隐、内缘压进墙线 0.8 格，接缝藏在墙体和墙端角楼后面。条带世界锚定，
-## 不参与视差（见 update_parallax 的 fixed 分支）。
-func _build_outside_strips() -> void:
+## 墙外实心林带（仅城市模式）：两层不透明密林带，单侧平铺在墙线以外；
+## 不是半透明 matte。贴墙侧 UV 渐隐，内缘压进墙线 0.8 格。
+func _build_outside_forest() -> void:
 	var wall_x: float = float(w._wall_x())
 	var tilt: float = deg_to_rad(float(w.TILT_DEG))
-	for sx: float in [-1.0, 1.0]:
-		for spec: Dictionary in OUTSIDE_SPECS:
-			var tex: Texture2D = load(WILD_DIR + str(spec["file"]))
-			if tex == null:
-				push_warning("[hd2d] 墙外条带缺贴图: " + str(spec["file"]))
-				continue
-			var z: float = float(spec["z"])
-			var h: float = float(tex.get_height()) / TEX_PX_PER_UNIT \
-					* float(spec.get("scale", 1.0))
+	for spec: Dictionary in OUTSIDE_FOREST_SPECS:
+		var file := str(spec["file"])
+		var tex: Texture2D = load(WILD_DIR + file)
+		if tex == null:
+			push_warning("[hd2d] 墙外林带缺贴图: " + file)
+			continue
+		var z: float = float(spec["z"])
+		var h: float = float(tex.get_height()) / TEX_PX_PER_UNIT \
+				* float(spec.get("scale", 1.0))
+		for sx: float in [-1.0, 1.0]:
 			var mat := ShaderMaterial.new()
 			mat.shader = LAYER_SHADER
 			mat.set_shader_parameter("albedo_tex", tex)
-			mat.set_shader_parameter("uv_repeat", OUTSIDE_W / TILE_UNITS)
-			mat.set_shader_parameter("alpha_mul", float(spec.get("alpha", 1.0)))
+			mat.set_shader_parameter("uv_repeat", OUTSIDE_FOREST_W / TILE_UNITS)
+			mat.set_shader_parameter("alpha_mul", 1.0)
 			mat.set_shader_parameter("tint", spec.get("tint", Color.WHITE))
 			mat.set_shader_parameter("edge_fade_left",
-					OUTSIDE_EDGE_FADE if sx > 0.0 else 0.0)
+					OUTSIDE_FOREST_FADE if sx > 0.0 else 0.0)
 			mat.set_shader_parameter("edge_fade_right",
-					OUTSIDE_EDGE_FADE if sx < 0.0 else 0.0)
-			mat.render_priority = int(spec.get("priority", 0))
+					OUTSIDE_FOREST_FADE if sx < 0.0 else 0.0)
+			mat.render_priority = int(spec.get("priority", 90))
 			var mesh := QuadMesh.new()
-			mesh.size = Vector2(OUTSIDE_W, h)
+			mesh.size = Vector2(OUTSIDE_FOREST_W, h)
 			var mi := MeshInstance3D.new()
 			mi.name = "Quad"
 			mi.mesh = mesh
 			mi.material_override = mat
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var root := Node3D.new()
-			root.name = "%s_%s" % [spec["name"], "E" if sx > 0.0 else "W"]
-			# 内缘压进墙线 0.8 格：墙身 + 角楼遮住接缝，edge_fade 再淡出
+			root.name = "OutsideForest_%s_%s" % [
+					str(spec["file"]).get_basename(), "E" if sx > 0.0 else "W"]
 			var inner: float = sx * (wall_x - 0.8)
-			root.position = Vector3(inner + sx * OUTSIDE_W * 0.5,
+			root.position = Vector3(inner + sx * OUTSIDE_FOREST_W * 0.5,
 					tan(tilt) * z - 0.02 + h * 0.5, z)
 			root.add_child(mi)
 			_root.add_child(root)
 			_layers.append({
 				"root": root, "mat": mat, "stage": str(spec["stage"]),
-				"tint_key": str(spec.get("tint_key", "")), "fixed": true,
+				"tint_key": "", "fixed": true,
 			})
 
 

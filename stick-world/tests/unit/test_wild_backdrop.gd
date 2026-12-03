@@ -26,7 +26,7 @@ var _runner: TestRunner
 func _ready() -> void:
 	_runner = TestRunner.new()
 	_runner.add_test("野外: 层表自洽（Stage/贴图/z 递减/优先级）", _test_specs)
-	_runner.add_test("野外: 城市城外远景层（退到 bg3 后/压低/不建花坡）", _test_city_specs)
+	_runner.add_test("城市: 墙外实心林带（不透明/贴图存在/墙后）", _test_city_specs)
 	_runner.add_test("野外: 视差系数按深度递减", _test_parallax)
 	_runner.add_test("野外: quad 宽度覆盖地图+视差+最小缩放", _test_quad_cover)
 	_runner.add_test("野外: 贴图密度与平铺周期", _test_tile_scale)
@@ -63,24 +63,26 @@ func _test_specs() -> void:
 
 
 func _test_city_specs() -> void:
-	var by_name: Dictionary = {}
-	for spec: Dictionary in Wild.LAYER_SPECS:
-		by_name[str(spec["name"])] = spec
-	# 花坡不进城市：z=-3.5 会出现在前排楼后的"院子"里，读成荒草
-	_runner.assert_true(not bool(by_name["Layer_transition"].get("city", true)),
-			"花坡层必须 city=false")
-	var prev := 0.0
-	for n: String in ["Layer_back_row_1", "Layer_back_row_2",
-			"WildRidgeNear", "WildRidgeFar"]:
-		var spec: Dictionary = by_name[n]
-		var cz := float(spec.get("city_z", 0.0))
-		_runner.assert_true(cz < -13.73, n + " city_z 必须退到 bg3(-13.73) 之后")
-		_runner.assert_true(cz < prev, n + " city_z 必须按层递减")
-		prev = cz
-		var sc := float(spec.get("city_scale", 1.0))
-		_runner.assert_true(sc > 0.0 and sc <= 1.0, n + " city_scale 越界")
-		var ca := float(spec.get("city_alpha", 1.0))
-		_runner.assert_true(ca > 0.0 and ca <= 1.0, n + " city_alpha 越界")
+	# 城市不再铺整幅半透明野外层：只保留墙线外的两层实心林带。
+	var specs: Array = Wild.OUTSIDE_FOREST_SPECS
+	_runner.assert_true(specs.size() >= 2, "墙外林带至少两层（前树线 + 后远林）")
+	var seen: Array[String] = []
+	var zs: Array[float] = []
+	for spec: Dictionary in specs:
+		var file := str(spec.get("file", ""))
+		_runner.assert_true(not file.is_empty(), "林带缺 file")
+		var path := Wild.WILD_DIR + file
+		_runner.assert_true(FileAccess.file_exists(path), "林带贴图存在: " + path)
+		_runner.assert_true(not seen.has(file), "林带不重复: " + file)
+		seen.append(file)
+		var z := float(spec.get("z", 0.0))
+		_runner.assert_true(z < 0.0, file + " z 必须在墙后（<0）")
+		zs.append(z)
+		var tint: Color = spec.get("tint", Color.WHITE)
+		_runner.assert_true(tint.a > 0.0, file + " tint 不可全透明")
+	zs.sort()
+	for i in range(1, zs.size()):
+		_runner.assert_true(zs[i] > zs[i - 1], "林带 z 必须互不相同（前/后分层）")
 
 
 func _test_parallax() -> void:

@@ -18,7 +18,7 @@ uniform float uv_repeat : hint_range(1.0, 16.0) = 1.0;
 uniform float uv_offset : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform float alpha_mul : hint_range(0.0, 1.0) = 1.0;
-// 左右边缘渐隐（UV 单位，0 = 关）：墙外树线是单侧铺的窄条，靠墙一侧
+// 左右边缘渐隐（UV 单位，0 = 关）：墙外实心林带是单侧铺的窄条，靠墙一侧
 // 需要淡出，避免在墙线上留一道垂直硬切。
 uniform float edge_fade_left : hint_range(0.0, 0.5) = 0.0;
 uniform float edge_fade_right : hint_range(0.0, 0.5) = 0.0;

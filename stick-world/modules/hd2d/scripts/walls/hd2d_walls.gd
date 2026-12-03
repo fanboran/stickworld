@@ -54,9 +54,9 @@ var _dressing := Hd2dWallsDressing.new()
 ## + 门塔/后角塔；墙脚收边交子域助手。
 func _build_walls() -> void:
 	var wx: float = w._wall_x()
-	var mat := _wall_material(Color(0.36, 0.37, 0.36))
-	var dark := _wall_material(Color(0.22, 0.23, 0.22))
-	var cap := _wall_material(Color(0.52, 0.53, 0.50))
+	var mat := _wall_material(Color(0.45, 0.42, 0.37))
+	var dark := _wall_material(Color(0.25, 0.23, 0.20))
+	var cap := _wall_material(Color(0.60, 0.56, 0.49))
 	var root := Node3D.new()
 	root.name = "CityWalls"
 	w.add_child(root)

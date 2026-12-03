@@ -33,14 +33,15 @@ const TILE_UNITS := 128.0
 ## quad 世界宽：覆盖地图 ±123 格 + 视差最大偏移 + 最小缩放档视宽（约 320 格）
 const QUAD_W := 560.0
 
-## 墙外实心林带：从野外 matte 裁出的两层实心林带（前层树线 + 后层远林），
-## 只铺墙线以外，做城外的实体森林边缘；不是整幅半透明 matte。内缘压进墙线
-## 0.8 格 + 边缘渐隐，接缝藏在侧墙后面；世界锚定不挂视差。
+## 墙外实心林带：从野外 matte 按**原生分辨率**裁出的两层实心林带（前层树线 +
+## 后层远林，均 3072×512 = 21.3 格高），只铺墙线以外，做城外的实体森林边缘；
+## 不是整幅半透明 matte。内缘压进墙线 0.8 格 + 边缘渐隐，接缝藏在侧墙后面；
+## 世界锚定不挂视差。裁切不做纵向压缩（压缩会把树冠糊成横条）。
 const OUTSIDE_FOREST_SPECS := [
-	{"file": "wild_outside_forest_back.png", "z": -8.5, "scale": 0.55,
-		"tint": Color(0.66, 0.70, 0.64), "stage": "back_row_1", "priority": 90},
-	{"file": "wild_outside_forest.png", "z": -4.0,
-		"tint": Color(0.78, 0.80, 0.74), "stage": "front_row", "priority": 95},
+	{"file": "wild_outside_forest_back.png", "z": -8.5,
+		"tint": Color(0.58, 0.62, 0.56), "stage": "back_row_1", "priority": 90},
+	{"file": "wild_outside_forest.png", "z": -3.5,
+		"tint": Color(0.82, 0.81, 0.75), "stage": "front_row", "priority": 95},
 ]
 const OUTSIDE_FOREST_W := 240.0
 const OUTSIDE_FOREST_FADE := 0.025

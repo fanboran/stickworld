@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dhmmc88wepl5q"
-path="res://.godot/imported/wild_outside_forest.png-ea690e29b9667964227f5947e3642e7a.ctex"
+uid="uid://cxdbw5u1y0e2u"
+path="res://.godot/imported/wall_ashlar.png-b1429bbc7b9c70188c85fdbca19f8b55.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://modules/hd2d/assets/tex/proto_hd2d/wild/wild_outside_forest.png"
-dest_files=["res://.godot/imported/wild_outside_forest.png-ea690e29b9667964227f5947e3642e7a.ctex"]
+source_file="res://modules/hd2d/assets/tex/proto_hd2d/wild/wall_ashlar.png"
+dest_files=["res://.godot/imported/wall_ashlar.png-b1429bbc7b9c70188c85fdbca19f8b55.ctex"]
 
 [params]
 

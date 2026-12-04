@@ -170,13 +170,19 @@ func _ground() -> void:
 	# 战场无背景楼群：兜底远端与主地皮远端对齐（z=0 即地平线，set_cam_zoom
 	# 战场契约把这条线钉屏幕上 1/3 线）——若吃 SKYLINE_Z 系默认值，绿兜底会
 	# 越过地平线多铺 ~10 格，地面占比冲到 76%（创始人 2/3 口径被顶掉）
-	var far_z: float = 0.0 if w.battlefield \
-			else float(w._bg_base_z.get(2, Hd2dStageModel.back_row_z(2)))
 	var wx: float = w._wall_x()
 	var far_y: float = 0.0 if w.battlefield else w.PLAT_H
-	# 草地（全幅底层 + 街景墙外远景草带；战场全幅单面）：材质合成与铺设归草地域
-	w.grass.build(w.battlefield, far_z, maxf(wx + 30.0, w._bg_span_x + 2.0), far_y, wx)
+	# 城市地面铺到后墙之后的山脊脚下（后墙 z=−40、山脊 z=−46）；石板只到后巷尽头
+	# （bg3 楼根之后 3.5 格），再往后到墙脚是墙内后田草甸（草地域 build 铺）。
+	# 后巷与后田之间压一条路缘石带收边。
+	var grass_far: float = 0.0 if w.battlefield else w.walls.GROUND_FAR_Z
+	var lane_z: float = 0.0 if w.battlefield else w.walls.BACK_LANE_Z
+	# 草地（全幅底层 + 街景墙外远景草带 + 墙内后田；战场全幅单面）：材质合成与铺设归草地域
+	w.grass.build(w.battlefield, grass_far, maxf(wx + 30.0, w._bg_span_x + 2.0), far_y, wx,
+			lane_z)
 	if not w.battlefield:
+		w.ground._add_ground_plane_at("band_kerb_stone_128.png", 0.0, wx * 2.0,
+			lane_z - 0.34, lane_z, far_y + 0.03, 4.0, Color(0.86, 0.86, 0.84))
 		# 远景地面带（与台面同高 y=PLAT_H，**与台面同一块面、代码里同一段**）：
 		# 城内段 flagstone 石板从第三层楼根拉通到台面外缘（创始人 2026-09-16：
 		# 整个城内一个材质；2026-09-17：与台面合并成一块，不再分段）。材质用
@@ -184,11 +190,12 @@ func _ground() -> void:
 		# 暗带在世界锚定平铺下每 tile 复现成横贯的"污渍带"（创始人
 		# 2026-09-16 指认），平铺地皮一律不用条带图。
 		w.ground._add_ground_plane_at("flagstone_128.png", 0.0, wx * 2.0,
-			far_z, w.BAND_SIDEWALK.y, far_y, 5.0, Color(1.04, 1.00, 0.93))
+			lane_z, w.BAND_SIDEWALK.y, far_y, 5.0, Color(1.04, 1.00, 0.93))
 	w.ground._add_sky_backdrop()            # 原 2D 天空贴图（远山/树线）立于背景之后（已删空壳）
 	if not w.battlefield:
 		w.ground._add_platform()            # 石板台面（拉通城内到墙线）+ 台肩石坎镶边
-		w.walls._build_walls()              # 城墙转角收边 + 门洞（碰撞走 get_solid_rects）
+		w.walls._build_walls()              # 半包围城墙 + 门塔/沿线塔/远塔（碰撞走 get_solid_rects）
+		w.outskirts.build()                # 城郊陈设：出城土路 / 孤树 / 石灯笼
 		# 战场野地不再有第二/第三材质（创始人 2026-09-16：整个大地一个材质，
 		# 草灰绿夯土带与中轴夯土东路已删——地面只有全幅绿草）
 	w.shots._add_width_guides()             # 建筑宽度辅助线（--debug 才显示）
@@ -206,7 +213,7 @@ func _ground() -> void:
 		# z-fight）
 		w.ground._add_ground_plane_at("band_road_stone_128.png", 0.0, wx * 2.0,
 			w.BAND_ROAD.x, 210.0, 0.02, 10.0, Color(0.86, 0.89, 0.96))
-		w.ground._add_street_wear(wx * 2.0, far_z, far_y)   # 脏旧叠加层（同材质内的大尺度明暗）
+		w.ground._add_street_wear(wx * 2.0, lane_z, far_y)  # 脏旧叠加层（同材质内的大尺度明暗）
 		w.ground._add_damp_patches(wx)                      # 街面湿痕/泥斑（局部贴花）
 		# 中心广场铺装（plan.plaza：连续楼排前方的大块铺装；不是楼间空档）
 		var plaza: Variant = w._layout.get("plaza", {})

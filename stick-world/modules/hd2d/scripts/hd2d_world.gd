@@ -53,6 +53,7 @@ const Hd2dLayoutScene := preload("res://modules/hd2d/scripts/placer/hd2d_layout_
 const Hd2dGround := preload("res://modules/hd2d/scripts/ground/hd2d_ground.gd")
 const Hd2dGrass := preload("res://modules/hd2d/scripts/ground/hd2d_grass.gd")
 const Hd2dWalls := preload("res://modules/hd2d/scripts/walls/hd2d_walls.gd")
+const Hd2dOutskirts := preload("res://modules/hd2d/scripts/placer/hd2d_outskirts.gd")
 const Hd2dCharStage := preload("res://modules/hd2d/scripts/char_stage/hd2d_char_stage.gd")
 const Hd2dSkyCelestial := preload("res://modules/hd2d/scripts/sky/hd2d_sky_celestial.gd")
 const Hd2dRain := preload("res://modules/hd2d/scripts/weather/hd2d_rain.gd")
@@ -139,9 +140,9 @@ const SKY_NIGHT := Hd2dAtmosphere.NIGHT_SKY
 const WALL_X := 95.0          # 城墙线（格，±）；地图边界 ±123 格
 const WALL_T := 2.8           # 侧墙厚（格）：正交侧视下墙端要有体量，1.2 读成纸片
 const WALL_H := 12.65         # 侧墙高（格）：自街面 y=0 起，墙顶与后墙（台面起 12）齐平
-const WALL_FRONT_Z := 18.0    # 侧墙前端（格）：半包围的墙从后墙一直跑到画面前沿
-const GATE_Z0 := 8.0          # 门洞纵深带起（格）
-const GATE_Z1 := 14.0         # 门洞纵深带止（格）
+const WALL_FRONT_Z := 18.0    # 侧墙近端参考线（格）：墙族空气透视的近端零点；墙身到城门为止（见 hd2d_walls）
+const GATE_Z0 := 8.0          # 城门行走带远端（格）：门塔前脸在此前 0.7 格，侧墙到此为止
+const GATE_Z1 := 14.0         # 城门行走带近端（格）：出城土路铺在门塔前脸前的这段纵深带
 const WALK_FRONT_PX := 970.5 # 行走带前端 px（宿主 WALK_FRONT_Y；= 516 + 18.94*24，旧 1294=688+18.93*32）
 ## 建筑接地影的 z 区间**必须整段落在路肩之外**（z ≥ 2.0）：
 ## 影和路肩都是贴地水平面，z 区间一旦重叠，深度值必然相等 → z-fighting。
@@ -175,7 +176,8 @@ var placer := Hd2dStreetPlacer.new()         # 摆街域（前排求解/背景�
 var layout_scene := Hd2dLayoutScene.new()    # 布局场景域（由布局决定的一切；relayout 清场重搭的本体）
 var ground := Hd2dGround.new()               # 地面域（分带/镶边/抬升/地表账本）
 var grass := Hd2dGrass.new()                 # 草地域（草皮材质合成/翻转变体宏图/草面铺设）
-var walls := Hd2dWalls.new()                 # 城墙域（墙板/门楼几何）
+var walls := Hd2dWalls.new()                 # 城墙域（半包围城墙/门塔/沿线塔/远塔）
+var outskirts := Hd2dOutskirts.new()        # 城郊陈设域（城外土路/孤树/石灯笼）
 var char_stage := Hd2dCharStage.new()        # 角色舞台域（关节烘焙装配）
 var sky := Hd2dSkyCelestial.new()            # 天幕天体域（天幕 quad/日月弧线/云牌装配）
 var baker := Hd2dMinimapBaker.new()          # 小地图烘焙域（平面图/照片底图）
@@ -272,6 +274,7 @@ func _ready() -> void:
 	ground.w = self
 	grass.w = self
 	walls.w = self
+	outskirts.w = self
 	char_stage.w = self
 	sky.w = self
 	baker.w = self

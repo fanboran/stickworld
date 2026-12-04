@@ -33,22 +33,30 @@ const TILE_UNITS := 128.0
 ## quad 世界宽：覆盖地图 ±123 格 + 视差最大偏移 + 最小缩放档视宽（约 320 格）
 const QUAD_W := 560.0
 
-## 墙外实心林带：从野外 matte 按**原生分辨率**裁出的两层实心林带（前层树线 +
-## 后层远林，均 3072×512 = 21.3 格高），只铺墙线以外，做城外的实体森林边缘；
-## 不是整幅半透明 matte。内缘压进墙线 0.8 格 + 边缘渐隐，接缝藏在侧墙后面；
-## 世界锚定不挂视差。裁切不做纵向压缩（压缩会把树冠糊成横条）。
-const OUTSIDE_FOREST_SPECS := [
-	{"file": "wild_outside_forest_back.png", "z": -8.5,
-		"tint": Color(0.58, 0.62, 0.56), "stage": "back_row_1", "priority": 90},
-	{"file": "wild_outside_forest.png", "z": -3.5,
-		"tint": Color(0.82, 0.81, 0.75), "stage": "front_row", "priority": 95},
+## 城外层叠原野（仅城市模式）：整幅 matte 立在城外远景地面的台面标高上，按 z 递远——
+## 草坡边 → 混交林带 → 远林（同一张林带缩小再铺一层补缝）。全部 alpha 1、世界锚定
+## 不挂视差；只铺墙线以外，墙与林带之间留出 ~35 格深的草甸，读作"墙外有原野"。
+## 贴图与城郊孤树/草甸同一套画法（tools/dev/city_wall_paint.py）：红枫/紫藤/金叶/
+## 橡/铜橡五种树的混交林，草坡边与地面是同一张草甸往上接——母题与城内一致。
+## atmos = 该层的空气透视强度（蓝天下的近中远景，比野外漫射林光的压色低得多）；
+## tint 用来对齐受光的地面亮度或给远层预压灰蓝。
+const OUTSIDE_SPECS := [
+	{"file": "meadow_edge.png", "z": -26.0, "scale": 1.0, "atmos": 0.04,
+		"tint": Color(0.94, 0.96, 0.94), "priority": 106},
+	{"file": "grove.png", "z": -28.0, "scale": 0.8, "atmos": 0.10, "priority": 102},
+	{"file": "grove.png", "z": -33.0, "scale": 0.52, "atmos": 0.34,
+		"tint": Color(0.88, 0.91, 0.98), "uv_offset": 0.37, "priority": 98},
 ]
-const OUTSIDE_FOREST_W := 240.0
-const OUTSIDE_FOREST_FADE := 0.025
+## 山脊：横贯全宽立在最后（后墙 z=−40 之后）。城内从后墙墙头顶上露出雾化远山，
+## 把后墙再推远一层；城外压在远林之后收掉地面远端的硬边。放大到 1.1 让墙头上方
+## 露出整段山脊与脊线细树的剪影（0.85 时只露出被压灰的一窄条）
+const OUTSIDE_RIDGE := {"file": "wild_ridge.png", "z": -46.0, "scale": 1.1,
+	"atmos": 0.36, "tint": Color(0.80, 0.83, 0.90), "priority": 90}
+## 城外每侧铺宽（格）：城门机位最远缩放档（uz≈0.5）看到墙外 ~85 格，留足余量
+const OUTSIDE_W := 260.0
 
 ## 层表（顺序 = 装配顺序，不决定深度；深度由 z 决定）。只服务战场/资源图；
-## 城市场景不铺这些半透明层——城墙是城市最远端的实心背景，城外只铺一条
-## 实心林带，不再用 alpha 0.5 的 matte 糊出"虚无缥缈"的远景。
+## 城市场景走 OUTSIDE_SPECS / OUTSIDE_RIDGE（见上）。
 const LAYER_SPECS := [
 	{"name": "Layer_transition", "stage": "transition",
 		"file": "wild_bank.png", "alpha": 1.0, "priority": 100},
@@ -68,11 +76,11 @@ var w: Node3D = null   # 宿主门面回引（_ready 注入；禁循环 preload 
 var _root: Node3D = null
 ## 层记录：{root, mat, stage, tint_key}
 var _layers: Array = []
-## 城市场景标记：城市不铺野外层（城墙已承担最远背景），只建空根供接口查询
+## 城市场景标记：城市不铺野外五层，改铺城外层叠原野（OUTSIDE_SPECS / OUTSIDE_RIDGE）
 var _city := false
 
 
-## 装配（layout_scene.build 调）：战场/资源图 = 全五层；城市 = 不铺。
+## 装配（layout_scene.build 调）：战场/资源图 = 全五层；城市 = 城郊原野层。
 func build() -> void:
 	clear()
 	if w == null:
@@ -82,7 +90,7 @@ func build() -> void:
 	_root.name = "WildBackdrop"
 	w.add_child(_root)
 	if _city:
-		_build_outside_forest()
+		_build_outskirts()
 		return
 	for spec: Dictionary in LAYER_SPECS:
 		_build_layer(spec)
@@ -102,7 +110,7 @@ func visual_root() -> Node3D:
 
 
 ## 视差：只移纯视觉层根，碰撞/角色/地面不读本函数。
-## 墙外实心林带（fixed）世界锚定，不挂视差，避免横移时滑进城里。
+## 城外层叠原野（fixed）世界锚定，不挂视差，避免横移时滑进城里。
 func update_parallax(cam_x: float) -> void:
 	if _root == null:
 		return
@@ -119,6 +127,8 @@ func apply_light(mode: String) -> void:
 	var p: Dictionary = Hd2dAtmosphere.profile(mode)
 	var wild: Dictionary = p.get("wild", {})
 	var night := 1.0 if mode == "night" else 0.0
+	# 空气透视色：野外是漫射林光的暖褐雾；城市是蓝天下的淡蓝灰天际色（与城墙族同色）
+	var haze: Color = Hd2dAtmosphere.far_haze(mode) if _city 			else wild.get("atmos", Color(0.88, 0.73, 0.56))
 	# 暖雾幕只属于野外漫射林光；城市场景保持原有蓝天/夜幕，不吃野外暖雾
 	if not _city and w != null and w.get("sky") != null and w.sky.has_method("apply_wild_haze"):
 		w.sky.apply_wild_haze(wild, night)
@@ -127,14 +137,19 @@ func apply_light(mode: String) -> void:
 		if mat == null:
 			continue
 		var stage := str(rec["stage"])
-		var mix := Hd2dStageModel.atmos_mix(stage)
-		mat.set_shader_parameter("atmos_color", wild.get("atmos", Color(0.88, 0.73, 0.56)))
+		# 城外层在层表里自带 atmos（见 OUTSIDE_SPECS）；野外层按 Stage 档取
+		var mix: float = float(rec["atmos"]) if rec.has("atmos") \
+				else Hd2dStageModel.atmos_mix(stage)
+		mat.set_shader_parameter("atmos_color", haze)
 		mat.set_shader_parameter("atmos_mix", mix)
 		mat.set_shader_parameter("atmos_desat", mix * 0.18)
 		mat.set_shader_parameter("atmos_contrast", mix * 0.32)
 		mat.set_shader_parameter("night_mix", night)
 		mat.set_shader_parameter("night_tint", wild.get("night_tint", Color(0.30, 0.38, 0.60)))
-		mat.set_shader_parameter("warm_glow", float(wild.get("warm_glow", 0.0)))
+		# 野外层的灯笼/透光叶靠 warm_glow 夜里提亮；城外层是彩色树冠与花海，暖色像素
+		# 多，整档提亮会读成一林子灯笼——只留三成
+		var wg: float = float(wild.get("warm_glow", 0.0))
+		mat.set_shader_parameter("warm_glow", wg * 0.3 if _city else wg)
 		var tint_key := str(rec.get("tint_key", ""))
 		if tint_key != "":
 			mat.set_shader_parameter("tint", wild.get(tint_key, Color.WHITE))
@@ -195,51 +210,52 @@ func _build_layer(spec: Dictionary) -> void:
 			tex.get_width(), tex.get_height(), a_mid])
 
 
-## 墙外实心林带（仅城市模式）：两层不透明密林带，单侧平铺在墙线以外；
-## 不是半透明 matte。贴墙侧 UV 渐隐，内缘压进墙线 0.8 格。
-func _build_outside_forest() -> void:
-	var wall_x: float = float(w._wall_x())
-	var tilt: float = deg_to_rad(float(w.TILT_DEG))
-	for spec: Dictionary in OUTSIDE_FOREST_SPECS:
-		var file := str(spec["file"])
-		var tex: Texture2D = load(WILD_DIR + file)
-		if tex == null:
-			push_warning("[hd2d] 墙外林带缺贴图: " + file)
-			continue
-		var z: float = float(spec["z"])
-		var h: float = float(tex.get_height()) / TEX_PX_PER_UNIT \
-				* float(spec.get("scale", 1.0))
+## 城外层叠原野（仅城市模式）：整幅 matte **立在远景地面上**（quad 底边贴台面标高），
+## 不透明、不挂视差。两侧各铺 OUTSIDE_W 宽，内缘贴侧墙外沿（被墙挡住的一侧不铺，
+## 避免近处的花坡层盖住侧墙远段）；山脊一张横贯全宽。
+func _build_outskirts() -> void:
+	var inner: float = float(w._wall_x()) + float(w.get("WALL_T")) * 0.5 + 0.05
+	for spec: Dictionary in OUTSIDE_SPECS:
 		for sx: float in [-1.0, 1.0]:
-			var mat := ShaderMaterial.new()
-			mat.shader = LAYER_SHADER
-			mat.set_shader_parameter("albedo_tex", tex)
-			mat.set_shader_parameter("uv_repeat", OUTSIDE_FOREST_W / TILE_UNITS)
-			mat.set_shader_parameter("alpha_mul", 1.0)
-			mat.set_shader_parameter("tint", spec.get("tint", Color.WHITE))
-			mat.set_shader_parameter("edge_fade_left",
-					OUTSIDE_FOREST_FADE if sx > 0.0 else 0.0)
-			mat.set_shader_parameter("edge_fade_right",
-					OUTSIDE_FOREST_FADE if sx < 0.0 else 0.0)
-			mat.render_priority = int(spec.get("priority", 90))
-			var mesh := QuadMesh.new()
-			mesh.size = Vector2(OUTSIDE_FOREST_W, h)
-			var mi := MeshInstance3D.new()
-			mi.name = "Quad"
-			mi.mesh = mesh
-			mi.material_override = mat
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var root := Node3D.new()
-			root.name = "OutsideForest_%s_%s" % [
-					str(spec["file"]).get_basename(), "E" if sx > 0.0 else "W"]
-			var inner: float = sx * (wall_x - 0.8)
-			root.position = Vector3(inner + sx * OUTSIDE_FOREST_W * 0.5,
-					tan(tilt) * z - 0.02 + h * 0.5, z)
-			root.add_child(mi)
-			_root.add_child(root)
-			_layers.append({
-				"root": root, "mat": mat, "stage": str(spec["stage"]),
-				"tint_key": "", "fixed": true,
-			})
+			_standing(spec, sx * (inner + OUTSIDE_W * 0.5), OUTSIDE_W)
+	_standing(OUTSIDE_RIDGE, 0.0, QUAD_W)
+
+
+## 立在地面上的 matte 层：quad 中心在 (cx, 半层高, z)，底边贴 y=0。
+func _standing(spec: Dictionary, cx: float, width: float) -> void:
+	var file := str(spec["file"])
+	var tex: Texture2D = load(WILD_DIR + file)
+	if tex == null:
+		push_warning("[hd2d] 城外远景层缺贴图: " + file)
+		return
+	var z: float = float(spec["z"])
+	var h: float = float(tex.get_height()) / TEX_PX_PER_UNIT * float(spec.get("scale", 1.0))
+	var mat := ShaderMaterial.new()
+	mat.shader = LAYER_SHADER
+	mat.set_shader_parameter("albedo_tex", tex)
+	mat.set_shader_parameter("uv_repeat", width / TILE_UNITS)
+	mat.set_shader_parameter("uv_offset", float(spec.get("uv_offset", 0.0)))
+	mat.set_shader_parameter("alpha_mul", 1.0)
+	mat.set_shader_parameter("tint", spec.get("tint", Color.WHITE))
+	mat.render_priority = int(spec.get("priority", 90))
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2(width, h)
+	var mi := MeshInstance3D.new()
+	mi.name = "Quad"
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var root := Node3D.new()
+	root.name = "Outskirt_%s_%d" % [file.get_basename(), int(cx)]
+	# 墙线内外的远景地面在 z<路肩前缘段抬到台面标高，层底边跟着落在台面上
+	var base_y: float = float(w.get("PLAT_H")) if _city else 0.0
+	root.position = Vector3(cx, base_y + h * 0.5 - 0.02, z)
+	root.add_child(mi)
+	_root.add_child(root)
+	_layers.append({
+		"root": root, "mat": mat, "stage": "horizon", "atmos": float(spec.get("atmos", 0.3)),
+		"tint_key": str(spec.get("tint_key", "")), "fixed": true,
+	})
 
 
 ## 层中心：基线 y = tan(俯角) × z（投到地平线），再抬半层高。
@@ -254,6 +270,10 @@ func _layer_center(z: float, h: float) -> Vector3:
 ## 层表自检（单测入口）：Stage 合法、文件存在、z/优先级严格递减、alpha 合法。
 static func validate_specs() -> Array[String]:
 	var errs: Array[String] = []
+	for spec: Dictionary in OUTSIDE_SPECS:
+		var path := WILD_DIR + str(spec.get("file", ""))
+		if not FileAccess.file_exists(path):
+			errs.append("城外层缺贴图: " + path)
 	var last_z: float = 9999.0
 	var last_prio: int = 9999
 	for spec: Dictionary in LAYER_SPECS:

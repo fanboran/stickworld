@@ -1,12 +1,13 @@
 extends RefCounted
 ## hd2d_grass.gd —— HD-2D 草地域组件（hd2d_world 职责拆分）。
 ##
-## 职责：野外草地地面——草皮材质合成与地皮铺设。街景城外草带、战场/资源图全幅草
-## 同走本组件，一张材质铺到底（世界锚定三平面 UV，跨面无缝续接）。几何归本组件、
+## 职责：草地地面——地皮铺设与材质。城市场景（城外 + 墙内后田）铺花海草甸大图
+## （MEADOW_TEX，自带宏观色团，直接铺）；战场/资源图铺秋草皮（运行时合成翻转变体
+## 宏图 + 粗糙度）。材质世界锚定三平面 UV，跨面无缝续接。几何归本组件、
 ## 相机取景与地面分带常量归门面。
 ##
-## 治"平铺重复"的三层（创始人 2026-11-25：草地主要是重复频率高——运行时程序化
-## 生成材质、粗糙度贴图接上）：
+## 野外秋草皮治"平铺重复"的三层（创始人 2026-11-25：草地主要是重复频率高——运行时
+## 程序化生成材质、粗糙度贴图接上；城市草甸的大图自带这三层）：
 ##   1. 底图用高清源 src/grass_alb.png（512；游戏档 128 仅兜底）——草叶与小花笔触保真；
 ##   2. 运行时拼「翻转变体宏图」：同一张底图按随机镜像 + 旋转 90° 拼成 4×4 大图，
 ##      强制相邻格朝向不同——花簇这类识别性纹样不再落在规则点阵上，平铺周期 ×4。
@@ -36,6 +37,13 @@ const ROUGH_SIZE := 256
 ## → r 均值 ≈ 0.93、σ ≈ 0.04（亮处略光滑，幅度压在"隐约起绒"档）
 const ROUGH_CONTRAST := 0.5
 const ROUGH_BRIGHT := 0.459
+## 城外/后田草甸（仅城市场景）：64 格周期的大图自带宏观色团与草丛笔触
+## （tools/dev/city_wall_paint.py paint_meadow，落盘时已预转线性编码），直接铺、不拼
+## 翻转变体宏图、不叠脏旧层。城墙内外的后田/城外是同一张草，不出现两套草色；
+## 城外远景的草坡边层（hd2d_wild_backdrop.OUTSIDE_SPECS）也读这张图，地面接进远景
+## 不出色阶。战场/资源图维持野外秋草皮 + 脏旧层（与野外花坡 matte 同一套口径）
+const MEADOW_TEX := "res://modules/hd2d/assets/tex/proto_hd2d/wild/meadow_alb.png"
+const MEADOW_TILE := 64.0
 ## 草地大尺度明暗周期（格）：远大于宏图周期（32 格）——读作地势起伏而非又一层平铺
 const WEAR_TILE := 96.0
 ## 明暗层色（暗绿：草地阴影带绿意，纯黑会发灰发脏）
@@ -51,7 +59,7 @@ var _mat: StandardMaterial3D = null
 ##   远景草带两条（墙线 wx 以外至 far_x，z far_z → 路肩前缘，台面标高 far_y）。
 ## 城内段由石板台面/远景石板带压在草底层之上，本组件不铺。
 func build(battlefield: bool, far_z: float, far_x: float, far_y: float,
-		wx: float) -> void:
+		wx: float, field_z: float = 0.0) -> void:
 	# 草皮统一用野外秋草（T8 认可档）：城内草底被石板/路面压住不可见，城外的
 	# 墙外草带与城外大地就是这张图——不再出现"城内绿草、城外亮绿"两套色。
 	var tex_name := "grass_wild_alb_128.png"
@@ -60,9 +68,13 @@ func build(battlefield: bool, far_z: float, far_x: float, far_y: float,
 	# 旧口径只铺到路带近端会在屏底露一条"地面断口"黑带。
 	var near_z := 210.0
 	_add_plane(tex_name, 0.0, 600.0, far_z, near_z, 0.0, tint)
-	_add_wear(600.0, far_z, near_z)
 	if battlefield:
+		_add_wear(600.0, far_z, near_z)
 		return
+	# 墙内后田：后巷（field_z）之后到墙脚（far_z）是草甸，抬到台面标高——
+	# 与 bg3 楼根后的石板同一水平面续接，墙脚与楼群之间露出成片空地
+	if field_z > far_z:
+		_add_plane(tex_name, 0.0, wx * 2.0, far_z, field_z, far_y + 0.012, tint)
 	var strip_w: float = far_x - wx
 	_add_plane(tex_name, (wx + far_x) * 0.5, strip_w, far_z, w.BAND_SIDEWALK.x, far_y, tint)
 	_add_plane(tex_name, -(wx + far_x) * 0.5, strip_w, far_z, w.BAND_SIDEWALK.x, far_y, tint)
@@ -85,6 +97,17 @@ func _add_plane(tex_name: String, cx: float, width: float, z0: float, z1: float,
 ## 用哪套 UV 都与反照率同一网格）
 func _build_material() -> StandardMaterial3D:
 	var gm := StandardMaterial3D.new()
+	var meadow: Texture2D = load(MEADOW_TEX) if not w.battlefield else null
+	if meadow != null:
+		gm.albedo_texture = meadow
+		gm.roughness = 1.0
+		gm.metallic_specular = 0.0
+		gm.uv1_scale = Vector3.ONE / MEADOW_TILE
+		gm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		gm.uv1_triplanar = true
+		gm.uv1_world_triplanar = true
+		return gm
+	# 战场 / 草甸缺图时退回旧草皮：拼翻转变体宏图
 	var period: float = WILD_PERIOD if w.battlefield else PERIOD
 	# 野外秋草与战场/城外同一张源图（城内草底不可见；口径见 build 注释）
 	var base: Texture2D = load(

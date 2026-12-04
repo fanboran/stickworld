@@ -3,7 +3,7 @@
 
 import { BUILDING_IDS } from '../catalog/buildings';
 import { ITEM_IDS, type ItemId } from '../catalog/items';
-import { ORGS, ORG_TPL_IDS } from '../catalog/orgs';
+import { ORGS } from '../catalog/orgs';
 import { orgPanelsOf } from '../catalog/panels';
 import {
   ATTR_KEYS, DAILY_KINDS, DEFAULT_KNOBS, type DailyBase, type DailyKind, type GameState, type Knobs,
@@ -13,6 +13,7 @@ import { reindexPeople } from '../org/people';
 import { ensureWorld } from '../sim/world';
 import { STREET_BASE, STREET_MAX_LV, streetUsed } from '../street';
 import { ORG_RULE_SLOTS } from '../org/rules';
+import { wireValid } from '../org/wires';
 
 export const SAVE_VERSION = 1;
 
@@ -151,13 +152,13 @@ export function alignToCatalog(s: GameState): void {
   const hoursNow = typeof s.hours === 'number' && Number.isFinite(s.hours) && s.hours >= 0 ? s.hours : 0;
   const dayNow = Math.floor(hoursNow / 24) + 1;
   if (!isObj(raw.daily)) {
-    s.daily = { day: dayNow, goals: [], base: { built: 0, contracts: 0, wins: 0, decided: 0, staffed: 0 }, done: 0 };
+    s.daily = { day: dayNow, goals: [], base: { built: 0, staffed: 0, rules: 0, wires: 0, wins: 0 }, done: 0 };
   }
   const daily = s.daily as unknown as Raw;
   if (typeof daily.day !== 'number' || !Number.isFinite(daily.day) || daily.day < 1) daily.day = dayNow;
   else daily.day = Math.floor(daily.day);
   const baseRaw = isObj(daily.base) ? daily.base : {};
-  const base: DailyBase = { built: 0, contracts: 0, wins: 0, decided: 0, staffed: 0 };
+  const base: DailyBase = { built: 0, staffed: 0, rules: 0, wires: 0, wins: 0 };
   for (const k of Object.keys(base) as (keyof DailyBase)[]) {
     const v = baseRaw[k];
     if (typeof v === 'number' && Number.isFinite(v) && v >= 0) base[k] = v;
@@ -177,6 +178,7 @@ export function alignToCatalog(s: GameState): void {
       kind: g.kind as DailyKind,
       target: Math.max(1, Math.floor(g.target as number)),
       done: g.done === true,
+      claimed: g.claimed === true,
     }));
   if (!isObj(raw.charter)) raw.charter = { shift: 'normal', creed: 'open' };
   const charter = raw.charter as { shift?: unknown; creed?: unknown };
@@ -223,9 +225,24 @@ export function alignToCatalog(s: GameState): void {
       const a = r.act;
       let when: RuleWhen | null = null;
       if (w === 'always') when = 'always';
-      else if (isObj(w) && ITEM_IDS.includes(w.item as ItemId)
-        && typeof w.below === 'number' && Number.isFinite(w.below) && w.below > 0) {
-        when = { item: w.item as ItemId, below: w.below };
+      else if (isObj(w)) {
+        // 旧档的仓料条件是 { item, below }，没有 kind——读时补成 stock
+        if ((w.kind === 'stock' || w.kind === undefined)
+          && ITEM_IDS.includes(w.item as ItemId)
+          && typeof w.below === 'number' && Number.isFinite(w.below) && w.below > 0) {
+          when = { kind: 'stock', item: w.item as ItemId, below: w.below };
+        } else if (w.kind === 'out'
+          && typeof w.above === 'number' && Number.isFinite(w.above) && w.above > 0) {
+          when = { kind: 'out', above: w.above };
+        } else if (w.kind === 'lack'
+          && typeof w.org === 'number' && w.org !== org.id && s.orgs[w.org]
+          && ITEM_IDS.includes(w.item as ItemId)
+          && typeof w.below === 'number' && Number.isFinite(w.below) && w.below > 0) {
+          when = { kind: 'lack', org: w.org, item: w.item as ItemId, below: w.below };
+        } else if (w.kind === 'vacancy'
+          && typeof w.slot === 'string' && def.slots.some(sl => sl.id === w.slot)) {
+          when = { kind: 'vacancy', slot: w.slot };
+        }
       }
       let act: RuleAct | null = null;
       if (isObj(a) && (a.kind === 'stop' || a.kind === 'boost' || a.kind === 'quota')
@@ -242,6 +259,15 @@ export function alignToCatalog(s: GameState): void {
       return { when, act } satisfies OrgRule;
     });
     while (org.rules.length && org.rules[org.rules.length - 1] === null) org.rules.pop();
+  }
+  // 供料接线：只留指得回目录的（收货方真吃、供货方真产）；悬空的整条丢，旧档没有＝没接
+  for (const org of Object.values(s.orgs)) {
+    if (!Array.isArray(org.wires)) {
+      org.wires = undefined;
+      continue;
+    }
+    org.wires = org.wires.filter(w => wireValid(s, org, w));
+    if (!org.wires.length) org.wires = undefined;
   }
   s.orgOrder = s.orgOrder.filter(id => s.orgs[id] !== undefined);
   for (const id of Object.keys(s.orgs).map(Number)) {
@@ -291,90 +317,4 @@ export function deserialize(json: string): GameState | null {
   return s;
 }
 
-/** 结构自检：引用悬空、库存为负、进度越界——测试与开发期每拍抽查用。返回问题描述，空数组即健康 */
-export function sanityCheck(s: GameState): string[] {
-  const bad: string[] = [];
-  for (const p of Object.values(s.people)) {
-    if (p.org !== 0) {
-      const org = s.orgs[p.org];
-      const slot = org?.slots[p.slot];
-      if (!org) bad.push(`person ${p.id} → missing org ${p.org}`);
-      else if (!slot) bad.push(`person ${p.id} → missing slot ${p.slot} in org ${p.org}`);
-      else if (!slot.persons.includes(p.id)) bad.push(`person ${p.id} not listed in ${p.org}/${p.slot}`);
-    } else if (p.slot !== '') {
-      bad.push(`person ${p.id} idle but slot=${p.slot}`);
-    }
-    if (typeof p.idleT !== 'number' || p.idleT < 0) bad.push(`person ${p.id} idleT=${p.idleT}`);
-    if (typeof p.injured !== 'number' || p.injured < 0) bad.push(`person ${p.id} injured=${p.injured}`);
-    for (const k of ATTR_KEYS) {
-      if (!(p.attr[k] >= 1 && p.attr[k] <= 10)) bad.push(`person ${p.id} attr ${k}=${p.attr[k]}`);
-    }
-  }
-  for (const org of Object.values(s.orgs)) {
-    for (const [sid, slot] of Object.entries(org.slots)) {
-      for (const pid of slot.persons) {
-        const p = s.people[pid];
-        if (!p) bad.push(`org ${org.id} slot ${sid} → missing person ${pid}`);
-        else if (p.org !== org.id || p.slot !== sid) bad.push(`person ${pid} listed in ${org.id}/${sid} but is at ${p.org}/${p.slot}`);
-      }
-      if (slot.inst !== 0) {
-        const sub = s.orgs[slot.inst];
-        if (!sub) bad.push(`org ${org.id} slot ${sid} → missing inst ${slot.inst}`);
-        else if (sub.hostOrg !== org.id || sub.hostSlot !== sid) bad.push(`org ${sub.id} inst at ${org.id}/${sid} but host is ${sub.hostOrg}/${sub.hostSlot}`);
-      }
-    }
-    if (!ORG_TPL_IDS.includes(org.tpl)) bad.push(`org ${org.id} has unknown tpl ${org.tpl}`);
-    if (org.hostOrg !== 0 && !s.orgs[org.hostOrg]) bad.push(`org ${org.id} → missing host ${org.hostOrg}`);
-    if (org.hostOrg !== 0 && !s.orgs[org.hostOrg]?.slots[org.hostSlot]) bad.push(`org ${org.id} → missing host slot ${org.hostSlot}`);
-    if (org.bldg) {
-      const inst = s.buildings[org.bldg.b]?.[org.bldg.idx];
-      if (!inst) bad.push(`org ${org.id} → missing building ${org.bldg.b}[${org.bldg.idx}]`);
-      else if (inst.org !== org.id) bad.push(`building ${org.bldg.b}[${org.bldg.idx}].org=${inst.org} but claimed by ${org.id}`);
-    }
-    for (const r of org.rules ?? []) {
-      if (!r) continue;
-      if (r.when !== null && r.when !== 'always' && !ITEM_IDS.includes(r.when.item)) {
-        bad.push(`org ${org.id} rule → unknown item ${r.when.item}`);
-      }
-      if (r.act !== null) {
-        if (!ORGS[org.tpl]?.steps?.some(st => st.id === r.act!.step)) bad.push(`org ${org.id} rule → unknown step ${r.act.step}`);
-        if (r.act.kind === 'quota' && !(r.act.n > 0)) bad.push(`org ${org.id} rule quota=${r.act.n}`);
-      }
-    }
-  }
-  for (const [id, n] of Object.entries(s.res)) {
-    if (typeof n !== 'number' || !Number.isFinite(n) || n < -1e-6) bad.push(`res ${id}=${n}`);
-  }
-  for (const [k, n] of Object.entries(s.piles)) {
-    if (typeof n !== 'number' || !Number.isFinite(n) || n < -1e-6) bad.push(`pile ${k}=${n}`);
-  }
-  for (const [k, wips] of Object.entries(s.wip)) {
-    if (!s.orgs[Number(k)]) bad.push(`wip of missing org ${k}`);
-    for (const [id, n] of Object.entries(wips)) {
-      if (typeof n !== 'number' || !Number.isFinite(n) || n < -1e-6) bad.push(`wip ${id}=${n}`);
-    }
-  }
-  for (const [b, list] of Object.entries(s.buildings)) {
-    list.forEach((inst, i) => {
-      if (inst.storeys < 1) bad.push(`building ${b}[${i}] storeys=${inst.storeys}`);
-      for (const [id, n] of Object.entries(inst.out ?? {})) {
-        if (typeof n !== 'number' || !Number.isFinite(n) || n < -1e-6) bad.push(`out ${b}[${i}].${id}=${n}`);
-      }
-      if (inst.org !== 0) {
-        const org = s.orgs[inst.org];
-        if (!org) bad.push(`building ${b}[${i}] → missing org ${inst.org}`);
-        else if (org.bldg?.b !== b || org.bldg.idx !== i) bad.push(`building ${b}[${i}].org=${inst.org} not pointing back`);
-      }
-    });
-  }
-  for (const [name, cells] of [['left', s.cityLeft], ['right', s.cityRight], ['sat', s.citySat]] as const) {
-    for (const c of cells) {
-      if (!s.buildings[c.b]?.[c.idx]) bad.push(`city ${name} → missing building ${c.b}[${c.idx}]`);
-    }
-  }
-  for (const side of ['left', 'right'] as const) {
-    if (!(s.street[side] >= streetUsed(s, side))) bad.push(`street ${side} ${s.street[side]} < used ${streetUsed(s, side)}`);
-  }
-  if (!Number.isFinite(s.hours) || s.hours < 0) bad.push(`hours=${s.hours}`);
-  return bad;
-}
+export { sanityCheck } from './sanity';

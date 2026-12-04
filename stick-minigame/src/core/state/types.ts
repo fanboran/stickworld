@@ -4,6 +4,10 @@
 import type { ItemId, WipId } from '../catalog/items';
 import type { BuildingId } from '../catalog/buildings';
 import type { OrgTplId } from '../catalog/orgs';
+import type { OrgRule, OrgWire } from './ruleTypes';
+import type { MetaState } from './metaTypes';
+export type { MetaState } from './metaTypes';
+export type { RuleWhen, RuleAct, OrgRule, OrgWire } from './ruleTypes';
 
 export type AttrKey = 'str' | 'int' | 'agi' | 'cft' | 'cmd';
 export const ATTR_KEYS: readonly AttrKey[] = ['str', 'int', 'agi', 'cft', 'cmd'];
@@ -43,12 +47,6 @@ export interface Slot {
   persons: number[];
   inst: number;
 }
-/* 生产规则：条件→动作（见 core/org/rules.ts）。when=null／act=null 是还没搭完的半截规则；'always'＝无条件。 */
-export interface RuleCond { item: ItemId; below: number }
-export type RuleWhen = RuleCond | 'always';
-export type RuleAct = { kind: 'stop'; step: string } | { kind: 'boost'; step: string } | { kind: 'quota'; step: string; n: number };
-export interface OrgRule { when: RuleWhen | null; act: RuleAct | null }
-
 export interface Org {
   id: number;
   tpl: OrgTplId;
@@ -71,6 +69,8 @@ export interface Org {
   trainProg: number;
   /** 规则槽（见 core/org/rules.ts）；未完成/空位为 null，旧档没有＝没有规则 */
   rules?: (OrgRule | null)[];
+  /** 供料接线（见 core/org/wires.ts）：每样进料至多一条，旧档没有＝没接 */
+  wires?: OrgWire[];
 }
 
 export interface BuildingInst {
@@ -243,9 +243,9 @@ export interface CourtState {
   ignored: number;
 }
 
-/** 每日任务的种类：建几座 / 收几车 / 打几仗 / 断几件 / 派几人 */
-export type DailyKind = 'build' | 'contract' | 'trial' | 'court' | 'staff';
-export const DAILY_KINDS: readonly DailyKind[] = ['build', 'contract', 'trial', 'court', 'staff'];
+/** 每日任务的种类：建几座 / 派几人 / 设几条规则 / 接几条供料线 / 打几仗 */
+export type DailyKind = 'build' | 'staff' | 'rule' | 'wire' | 'trial';
+export const DAILY_KINDS: readonly DailyKind[] = ['build', 'staff', 'rule', 'wire', 'trial'];
 
 /** 一条每日任务：目标是当天相对基线的增量（进度 = 当前累计 − base 对应项） */
 export interface DailyGoal {
@@ -254,20 +254,22 @@ export interface DailyGoal {
   kind: DailyKind;
   target: number;
   done: boolean;
+  /** 做完后领过奖没有；奖励要点一下才进库 */
+  claimed?: boolean;
 }
 
 /** 当天开始时的计数基线：进度按增量算，跨天换基线不换历史累计 */
 export interface DailyBase {
   /** 全城已建建筑座数之和 */
   built: number;
-  /** 已交付商会委托数 */
-  contracts: number;
-  /** 累计打赢场数 */
-  wins: number;
-  /** 已拍板议案数 */
-  decided: number;
   /** 在岗人数（org !== 0） */
   staffed: number;
+  /** 全城写好的规则条数 */
+  rules: number;
+  /** 全城接好的供料线条数 */
+  wires: number;
+  /** 累计打赢场数 */
+  wins: number;
 }
 
 /** 每日任务：一天一换，三个一组；没做完的跨天丢弃、不计惩罚 */
@@ -311,12 +313,6 @@ export interface WorldState {
   /** 当前版图号：这一片全归玩家后，残部退守下一片 */
   region?: number;
   [k: string]: unknown;
-}
-
-export interface MetaState {
-  stats: Record<string, number>;
-  stamps: Record<string, number>;
-  tutorial: { step: number; done: boolean };
 }
 
 /** 旋钮：节奏与容量的集中调节处（调参只改这里） */

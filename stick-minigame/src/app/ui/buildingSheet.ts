@@ -13,7 +13,7 @@ import type { BuildingSheet } from '@/view/contracts';
 import type { Bridge } from '../shell';
 import { crossSection, travelRow } from './buildingInterior';
 import { orgIcon } from './icons';
-import { billText, slotRow } from './pages';
+import { billText, slotRow } from './orgCard';
 import { section } from './sheetParts';
 
 /** 建筑面板正文；返回内容总高（抽屉先量后排） */

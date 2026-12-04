@@ -14,11 +14,12 @@ import { upgradeOrg } from '../org/groups';
 import { expandOrg } from '../org/expand';
 import { autoBlocked } from '../sim/autonomy';
 import { ORG_RULE_SLOTS } from '../org/rules';
+import { eatsItem, ownOutputsOf } from '../org/wires';
 import type { Command } from './types';
 
 export type OrgCmd = Extract<
   Command,
-  { type: 'slot.putBest' | 'slot.put' | 'slot.pull' | 'person.pull' | 'org.found' | 'org.foundNow' | 'org.cancelTask' | 'org.dissolve' | 'org.upgrade' | 'org.expand' | 'org.auto' | 'org.setting' | 'org.rule' }
+  { type: 'slot.putBest' | 'slot.put' | 'slot.pull' | 'person.pull' | 'org.found' | 'org.foundNow' | 'org.cancelTask' | 'org.dissolve' | 'org.upgrade' | 'org.expand' | 'org.auto' | 'org.setting' | 'org.rule' | 'org.wire' }
 >;
 
 const orgOf = (s: GameState, id: number): Org | null => s.orgs[id] ?? null;
@@ -106,6 +107,26 @@ export function orgCmd(s: GameState, c: OrgCmd): Result {
       org.settings[c.key] = c.value;
       return ok;
     }
+    case 'org.wire': {
+      const org = orgOf(s, c.org);
+      if (!org) return fail('没有这个组织');
+      if (!eatsItem(org, c.item)) return fail(`这株组织不吃${ITEMS[c.item]?.name ?? c.item}`);
+      const wires = org.wires ?? (org.wires = []);
+      const at = wires.findIndex(w => w.item === c.item);
+      if (c.keep === null) {
+        if (at >= 0) wires.splice(at, 1);
+        if (!wires.length) org.wires = undefined;
+        return ok;
+      }
+      if (!Number.isFinite(c.keep) || c.keep <= 0) return fail('预留数不对');
+      const from = s.orgs[c.from];
+      if (!from) return fail('没有这个供货组织');
+      if (from.id === org.id) return fail('自己不能给自己供货');
+      if (!ownOutputsOf(from).has(c.item)) return fail(`${from.name}不产${ITEMS[c.item]?.name ?? c.item}`);
+      if (at >= 0) wires[at] = { item: c.item, from: c.from, keep: c.keep };
+      else wires.push({ item: c.item, from: c.from, keep: c.keep });
+      return ok;
+    }
     case 'org.rule': {
       const org = orgOf(s, c.org);
       if (!org) return fail('没有这个组织');
@@ -116,8 +137,19 @@ export function orgCmd(s: GameState, c: OrgCmd): Result {
       const rules = org.rules ?? (org.rules = []);
       const cur = rules[c.index] ?? { when: null, act: null };
       if (c.when !== undefined && c.when !== null && c.when !== 'always') {
-        if (!ITEMS[c.when.item]) return fail('没有这种料');
-        if (!Number.isFinite(c.when.below) || c.when.below <= 0) return fail('阈值不对');
+        const w = c.when;
+        if (w.kind === 'stock') {
+          if (!ITEMS[w.item]) return fail('没有这种料');
+          if (!Number.isFinite(w.below) || w.below <= 0) return fail('阈值不对');
+        } else if (w.kind === 'out') {
+          if (!Number.isFinite(w.above) || w.above <= 0) return fail('阈值不对');
+        } else if (w.kind === 'lack') {
+          if (!s.orgs[w.org] || w.org === org.id) return fail('没有这个下游组织');
+          if (!ITEMS[w.item]) return fail('没有这种料');
+          if (!Number.isFinite(w.below) || w.below <= 0) return fail('阈值不对');
+        } else if (w.kind === 'vacancy') {
+          if (!ORGS[org.tpl].slots.some(sl => sl.id === w.slot)) return fail('这株组织没有这个岗位');
+        } else return fail('条件格式不对');
       }
       if (c.act !== undefined && c.act !== null) {
         const act = c.act;

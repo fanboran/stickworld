@@ -7,7 +7,8 @@ import { HELPER_STEP, ORGS, type StepDef } from '../catalog/orgs';
 import type { ItemId } from '../catalog/items';
 import type { Org, Person } from '../state/types';
 import { attrMult, liveOrgs, onDuty } from '../org/base';
-import { WIP_CAP, catRoom, freeOf, heldForConstruction, itemCat, stepCanRun, stepSlotId, wipOf } from '../org/queries';
+import { WIP_CAP, catRoom, heldFor, itemCat, stepCanRun, stepSlotId, wipOf } from '../org/queries';
+import { freeOf } from '../org/wires';
 import { outAdd, outRoom } from '../org/outbox';
 import { RULE_BOOST, ruleFx } from '../org/rules';
 import { orgInteriorFactor } from '../interior/layout';
@@ -35,7 +36,7 @@ function craftStep(ctx: TickCtx, org: Org, st: StepDef, budget: number): void {
   let runs = budget;
   if (st.wip) runs = Math.min(runs, Math.max(0, WIP_CAP - wipOf(s, org, st.wip)));
   // 仓库料先扣掉队头施工单留的那份：施工优先，产线只动余量
-  const held = heldForConstruction(s, org, st);
+  const held = heldFor(s, org, st);
   if (st.inCity) {
     for (const [id, n] of Object.entries(st.inCity)) runs = Math.min(runs, freeOf(s, held, id as ItemId) / (n ?? 0));
   }

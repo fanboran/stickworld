@@ -1,5 +1,5 @@
-/* 总览页——城里的"一天"压在一张板上：商会委托（接单/交货/撤单）、下一枚图章、最近呈报。
-   它不复制别页的操作，只把需要玩家拍板的事摆到一张桌上：接哪单、先赶哪条产线、下一步奔哪枚图章。
+/* 总览页——城里的"一天"压在一张板上：例外、今日事、产线、下一枚图章、最近呈报。
+   它不复制别页的操作，只把需要玩家拍板或领取的事摆到一张桌上：先处理哪条线、今天补哪个缺口。
    情报岗有人才开这一页——这些正是情报岗汇总上来的东西。 */
 
 import { COLOR } from '@/render/tokens';
@@ -9,59 +9,7 @@ import { drawText } from '@/ui/draw/text';
 import { vflow } from '@/ui/layout/flow';
 import type { HudModel } from '@/view/contracts';
 import type { Bridge } from '../shell';
-import { itemIcon } from './icons';
 import { section } from './sheetParts';
-
-/** 一张委托：要的货、回礼、还剩几时；接过的才能交 */
-function contractCard(ui: Ui, m: HudModel, id: number, r: Rect, br: Bridge): void {
-  const c = m.market.rows.find(x => x.id === id);
-  if (!c) return;
-  const head = { x: r.x, y: r.y, w: r.w, h: 50 };
-  ui.row(`ov.c.${c.id}`, head, {
-    title: `${c.wantName} ×${c.need}`,
-    sub: `仓库 ${Math.floor(c.have)} · 剩 ${c.left} 时${c.taken ? ' · 已接' : ''}`,
-    icon: itemIcon(c.want),
-    value: `换 ${c.getName}×${c.amount}`,
-    tone: c.taken ? (c.canDeliver ? 'success' : 'warn') : 'plain',
-    static: true,
-  });
-  // 接单 / 交货 与 撤单：两个动作并排，按承接位与库存给禁用原因
-  const by = r.y + 54;
-  const bw = (r.w - 6) / 2;
-  if (c.taken) {
-    if (
-      ui.button(`ov.deliver.${c.id}`, { x: r.x, y: by, w: bw, h: 40 }, '交货', {
-        kind: 'primary',
-        glyph: 'check',
-        size: 14,
-        disabled: !c.canDeliver,
-        reason: c.why || '仓库不够',
-        hint: `交出 ${c.wantName}×${c.need}，换回 ${c.getName}×${c.amount}`,
-      })
-    ) {
-      br.command({ type: 'market.deliver', id: c.id });
-    }
-  } else if (
-    ui.button(`ov.take.${c.id}`, { x: r.x, y: by, w: bw, h: 40 }, '接单', {
-      kind: 'accent',
-      size: 14,
-      disabled: !c.canTake,
-      reason: '手上已接两单',
-      hint: `接这单，占一个承接位；到期前从仓库交 ${c.need} 件`,
-    })
-  ) {
-    br.command({ type: 'market.take', id: c.id });
-  }
-  if (
-    ui.button(`ov.drop.${c.id}`, { x: r.x + bw + 6, y: by, w: bw, h: 40 }, '撤单', {
-      kind: 'normal',
-      size: 13,
-      hint: c.taken ? '放弃已接的单，记一次错过' : '把这张单从板上撤掉',
-    })
-  ) {
-    br.command({ type: 'market.drop', id: c.id });
-  }
-}
 
 export function drawOverviewPage(ui: Ui, m: HudModel, br: Bridge, area: Rect): void {
   const stamps = m.stamps.filter(s => s.at !== null).length;
@@ -76,60 +24,65 @@ export function drawOverviewPage(ui: Ui, m: HudModel, br: Bridge, area: Rect): v
   ui.beginScroll('page.overview', body);
   const f = vflow({ x: 0, y: 6, w: body.w, h: 1e5 }, 8);
 
-  // 〇、议事厅——案上待决的事优先摆在最上面：这些是等玩家定方向的事，不是后台能办的活
-  section(ui, f, '待决', m.court.cards.length ? `${m.court.cards.length} 件 · 已决 ${m.court.decided}` : `已决 ${m.court.decided}${m.court.ignored ? ` · 搁置 ${m.court.ignored}` : ''}`, true);
-  if (!m.court.cards.length) {
+  // 例外摆在最上面：这是机器自己冒出来的待办，比议事更急（不处理产线就停着）
+  section(ui, f, '例外', m.exceptions.length ? `${m.exceptions.length} 件` : '没有卡住的线', true);
+  if (!m.exceptions.length) {
     const r = f.row(34);
-    ui.label(r, m.court.next > 0 ? `案上暂无待决——约 ${m.court.next} 时后再递` : '案上暂无待决', { size: 13, color: COLOR.textDim });
+    ui.label(r, '产线都在转；卡住时会自己冒到这里', { size: 13, color: COLOR.textDim });
   }
-  for (const p of m.court.cards) {
+  for (const ex of m.exceptions) {
     const head = f.row(30);
-    ui.label(head, p.title, { size: 15, color: COLOR.text, bold: true, maxLines: 1 });
-    drawText(ui.ctx, `剩 ${p.left} 时`, head.x + head.w, head.y + head.h / 2, { size: 12, color: p.left < 8 ? COLOR.warn : COLOR.textDim, align: 'right' }, ui.dpr);
-    const text = f.row(38);
-    ui.label(text, p.text, { size: 12, color: COLOR.textDim, maxLines: 2 });
-    for (const ch of p.choices) {
+    ui.row(`ex.${ex.org}`, head, { title: ex.title, value: '卡住', tone: 'warn', static: true, hint: ex.text });
+    const text = f.row(34);
+    ui.label(text, ex.text, { size: 12, color: COLOR.textDim, maxLines: 2 });
+    for (const ch of ex.choices) {
       const r = f.row(44);
-      const clicked = ui.row(`ct.${p.id}.${ch.id}`, r, {
+      const clicked = ui.row(`exf.${ex.org}.${ch.id}`, r, {
         title: ch.label,
         sub: ch.hint,
-        value: ch.can ? ch.cost.map(c => `${c.name}×${c.need}`).join('·') : '料不够',
-        tone: ch.can ? 'plain' : 'dim',
-        chevron: ch.can,
+        value: ch.cost,
+        tone: 'plain',
+        chevron: true,
         hint: ch.hint,
       });
-      if (clicked) {
-        if (ch.can) br.command({ type: 'court.choose', id: p.id, choice: ch.id });
-        else ui.toast('仓库里的料不够', 'warn');
-      }
+      if (clicked) br.command(ch.cmd);
     }
     f.space(4);
   }
   f.space(2);
 
-  // 今日：三个活口，办成自动入库。给"随时有事可做"一个每天翻新的落点
-  section(ui, f, '今日', `第 ${m.daily.day} 天 · 已办 ${m.daily.done}`, true);
-  for (const g of m.daily.goals) {
-    const r = f.row(38);
-    ui.row(`daily.${g.id}`, r, {
-      title: g.name,
-      sub: g.done ? '已办 · 奖励已入库' : `${g.progress}/${g.target}`,
-      value: g.done ? '✓' : '',
-      tone: g.done ? 'success' : 'plain',
-      static: true,
-      hint: g.done ? '这件事今天已经办成，奖励自动入了库。明天换新的三个' : '按当天的增量算：建成的房、交掉的单、打赢的仗、拍板的事、新派上工的人都算。办成自动入库，不用回来点',
+  // 签到：七天一轮的物资补给；按真实日期，一天一次
+  section(ui, f, '签到', `连续 ${m.checkin.streak} 天 · 已签 ${m.checkin.total} 次`, true);
+  {
+    const r = f.row(44);
+    const clicked = ui.row('checkin.claim', r, {
+      title: `第 ${m.checkin.index + 1}/7 天`,
+      sub: m.checkin.doneToday ? '今天已签 · 明天再来' : `领 ${m.checkin.reward.name}×${m.checkin.reward.n}`,
+      value: m.checkin.doneToday ? '✓' : '签',
+      tone: m.checkin.doneToday ? 'success' : 'accent',
+      chevron: !m.checkin.doneToday,
+      hint: '七天一轮，奖励是现有物资；连续签不额外加倍数',
     });
+    if (clicked && !m.checkin.doneToday) br.checkin();
   }
   f.space(2);
 
-  // 章程：议事厅定下的长期口径。这里只回顾，改在议事厅的提案里拍板
-  section(ui, f, '章程', '议事厅拍板可改', true);
-  for (const [id, title, value, hint] of [
-    ['shift', '工班', m.charter.shift, '长班全城多出活、伤号好得慢；短班反过来。议事厅会再递班次的事。'],
-    ['creed', '移民', m.charter.creed, '广纳人口长得快；精选人少一半但底子高一档。议事厅会再递移民章程。'],
-  ] as const) {
-    const r = f.row(40);
-    ui.row(`charter.${id}`, r, { title, sub: value, static: true, hint });
+  // 今日：三个活口，按当天的增量算；办成后点一下领取，奖励进库
+  section(ui, f, '今日', `第 ${m.daily.day} 天 · 已办 ${m.daily.done}`, true);
+  for (const g of m.daily.goals) {
+    const r = f.row(38);
+    const canClaim = g.done && !g.claimed;
+    const clicked = ui.row(`daily.${g.id}`, r, {
+      title: g.name,
+      sub: g.claimed ? '已领' : canClaim ? `领 ${g.reward.name}×${g.reward.n}` : `${g.progress}/${g.target}`,
+      value: g.claimed ? '✓' : canClaim ? '领' : '',
+      tone: g.claimed ? 'success' : canClaim ? 'accent' : 'plain',
+      chevron: canClaim,
+      hint: canClaim
+        ? `领 ${g.reward.name}×${g.reward.n}：进仓受仓储上限约束`
+        : g.claimed ? '这项今天已经领过' : '按当天的增量算：建成的房、派上工的人、写好的规则、接好的供料线、打赢的仗都算',
+    });
+    if (clicked && canClaim) br.command({ type: 'daily.claim', id: g.id });
   }
   f.space(2);
 
@@ -152,20 +105,6 @@ export function drawOverviewPage(ui: Ui, m: HudModel, br: Bridge, area: Rect): v
         : `${x.name} 按现在的岗位、设备与属性，每时能进能出这么多。点一下看它的编制`,
     });
     if (clicked) br.focus({ kind: 'org', id: x.id, first: true });
-  }
-  f.space(2);
-
-  // 一、商会委托——总览页上另一块要动手的板
-  const mk = m.market;
-  section(ui, f, '商会委托', `${mk.taken}/${mk.max} 已接 · 已交 ${mk.done}${mk.missed ? ` · 错过 ${mk.missed}` : ''}`, true);
-  if (!mk.rows.length) {
-    const r = f.row(44);
-    ui.label(r, mk.next > 0 ? `商队还在路上——约 ${mk.next} 时后递单` : '板上空着，等下一支商队', { size: 13, color: COLOR.textDim });
-  }
-  for (const c of mk.rows) {
-    const r = f.row(100);
-    contractCard(ui, m, c.id, r, br);
-    f.space(4);
   }
   f.space(2);
 

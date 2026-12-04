@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { ORGS } from '@/core/catalog/orgs';
 import { enqueue } from '@/core/sim/construct';
 import {
-  advance, advise, advisorSpare, applyAct, hasInputs, heldForConstruction, HELD, newGame, resOf, reservedOf, stallInfo, tips, type GameState,
+  advance, advise, advisorSpare, applyAct, dispatch, hasInputs, heldForConstruction, HELD, newGame, resOf, reservedOf, stallInfo, tips, type GameState,
 } from '@/core';
 import { bootstrap } from './helpers/bootstrap';
 
@@ -95,6 +95,7 @@ describe('核心：引导篇的节奏', () => {
       const step = advise(s);
       if (step?.act) applyAct(s, step.act);
       for (const t of tips(s)) if (t.act) applyAct(s, t.act, advisorSpare(s));
+      for (const g of s.daily.goals) if (g.done && !g.claimed) dispatch(s, { type: 'daily.claim', id: g.id });
       advance(s, 1);
     }
     return s.hours;

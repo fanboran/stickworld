@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ITEM_IDS, TICK_H, WIP_CAP,
-  advise, advisorSpare, applyAct, decidePetition, housingCap, liveOrgs, newGame, orgThroughput, outOfOrg,
+  advise, advisorSpare, applyAct, condText, decidePetition, housingCap, liveOrgs, newGame, orgThroughput, outOfOrg,
   outTotal, resOf, rulesOf, ruleActive, ruleFx, ruleValid, sanityCheck, stepDefOf, tick, tips,
   type GameState, type ItemId, type Org, type OrgRule,
 } from '@/core';
@@ -131,7 +131,7 @@ function allRules(s: GameState): RuleRec[] {
   for (const org of liveOrgs(s)) {
     rulesOf(org).forEach((r, i) => {
       if (!r) return;
-      const when = r.when === null ? '（未选条件）' : r.when === 'always' ? '始终' : `${r.when.item}<${r.when.below}`;
+      const when = r.when === null ? '（未选条件）' : condText(s, org, r.when);
       const act = r.act ? `${r.act.kind}${r.act.kind === 'quota' ? ` ${r.act.n}` : ''}:${r.act.step}` : '（未选动作）';
       out.push({ org, index: i, act, when, rule: r });
     });

@@ -131,6 +131,11 @@ const mod: DemoModule = {
         handle.shell.bridge.openRule(org, index);
         handle.frame(1 / 30);
       },
+      /** 验收工位：直接打开某株组织的供料接线抽屉（可带正在编辑的料） */
+      openWire: (org: number, item?: Parameters<typeof handle.shell.bridge.openWire>[1]) => {
+        handle.shell.bridge.openWire(org, item);
+        handle.frame(1 / 30);
+      },
       tap: (id: string) => uiTap(handle, id),
       /** 在屏幕某点按一下（走外壳的触点分家，和手指一样） */
       tapAt: (x: number, y: number) => {

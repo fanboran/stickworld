@@ -5,53 +5,22 @@
 
 import {
   armyView, dispatch, personById, tabUnlocked, worldView,
-  type Act, type BuildingId, type Command, type Focus, type HandOut, type Result, type TabId,
+  type BuildingId, type Focus, type TabId,
 } from '../core';
 import type { Platform } from '../platform/types';
 import { buildHud, buildingSheet, orgCards, personnelRows, warehouseRows } from '../view/hud';
 import { ruleSheet } from '../view/rules';
+import { wireSheet } from '../view/wires';
 import { buildTownView } from '../view/townView';
 import { BattleFlow } from './battleFlow';
 import { Game } from './game';
 import { DONE_TEXT, TAB_NAME, TAB_SLOT } from './copy';
 import { Gestures, type GestureSink } from './gestures';
-import type { BattlePort, Frames, ScenePort, SheetModel, UiPort } from './ports';
+import type { BattlePort, Bridge, Frames, ScenePort, SheetModel, UiPort } from './ports';
+export type { Bridge } from './ports';
 import { buildMenuSheet, refreshSheet as refreshSheetOf } from './sheetRefresh';
-import type { TownView, SettingsData } from '../view/contracts';
+import type { TownView } from '../view/contracts';
 import { buildSettingsData } from '../view/settings';
-
-/** 界面回调外壳的通道 */
-export interface Bridge {
-  act(act: Act, spare?: number): Result;
-  focus(f: Focus | null): void;
-  setSpeed(n: number): void;
-  tab(id: TabId): void;
-  closeSheet(): void;
-  toast(text: string, cls: 'good' | 'bad'): void;
-  /** 看一段激励视频换一段加速；正在加速时返回 false */
-  boost(): Promise<boolean>;
-  /** 直接下一条指令（补员、撤人、加层、装设备……）；成了轻震一下，没成把原因弹出来 */
-  command(cmd: Command): Result;
-  /** 搭把手：施工浮条上的按钮与街上工地都走这里；成了扬尘、轻震、敲一记，没成把原因弹出来 */
-  help(): HandOut & { key: string; vol: number };
-  /** 出征一处据点（缺省表头那处）：铺开真实战斗演完再回账；没打成弹原因 */
-  armyTrial(site?: string): Result;
-  /** 攻取一座城邦：铺开真实战斗演完再回账；没打成弹原因 */
-  worldAssault(city: string): Result;
-  /** 跳过正在演的战斗：同一场快进到底，照样回账 */
-  skipBattle(): void;
-  /** 打开建造菜单（不动镜头） */
-  buildMenu(): void;
-  /** 建造菜单换一翼：左街/右街/矿场侧，街面与运距跟着换 */
-  buildSide(side: 'left' | 'right' | 'sat'): void;
-  /** 规则编辑器：打开某株组织的某个规则位；kind 只是面板本地状态（停线/增产/配额），不下指令 */
-  openRule(org: number, index: number): void;
-  ruleKind(kind: 'stop' | 'boost' | 'quota'): void;
-  /** 设置二级页的汇总数据（统计与图鉴）：由当前局面直接出数，界面不碰游戏状态 */
-  settingsData(): SettingsData;
-  /** 删档重开 */
-  reset(): void;
-}
 
 export interface ShellParts {
   platform: Platform;
@@ -110,8 +79,8 @@ export class Shell {
       },
       tab: id => this.openTab(id),
       closeSheet: () => {
-        // 战报关了回打之前那一页：军备来的回编制，地图来的回城邦；规则编辑器是从组织卡点开的，回组织页
-        if (this.sheet?.kind === 'rule') {
+        // 战报关了回打之前那一页：军备来的回编制，地图来的回城邦；规则/接线编辑器是从组织卡点开的，回组织页
+        if (this.sheet?.kind === 'rule' || this.sheet?.kind === 'wire') {
           this.tab = 'org';
           this.sheet = { kind: 'org', orgs: orgCards(this.parts.game.s, this.sheet.sheet.org), prefer: this.sheet.sheet.org };
         } else if (this.sheet?.kind !== 'battle') this.sheet = null;
@@ -133,6 +102,20 @@ export class Shell {
         if (sh) this.sheet = { kind: 'rule', sheet: sh, kindSel: sh.act?.kind ?? 'stop' };
       },
       ruleKind: kind => { if (this.sheet?.kind === 'rule') this.sheet = { ...this.sheet, kindSel: kind }; },
+      openWire: (org, item) => {
+        const sh = wireSheet(this.parts.game.s, org, item);
+        if (sh) this.sheet = { kind: 'wire', sheet: sh, itemSel: sh.item };
+      },
+      checkin: () => {
+        const d = new Date(this.parts.platform.now());
+        const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        this.bridge.command({ type: 'checkin.claim', day });
+      },
+      wireItem: item => {
+        if (this.sheet?.kind !== 'wire') return;
+        const sh = wireSheet(this.parts.game.s, this.sheet.sheet.org, item);
+        if (sh) this.sheet = { kind: 'wire', sheet: sh, itemSel: sh.item };
+      },
       settingsData: () => buildSettingsData(this.parts.game.s),
       help: () => {
         const r = this.parts.game.help();
@@ -227,7 +210,7 @@ export class Shell {
     this.parts.battle?.frame(dt);
     this.refreshSheet();
     ui.setTab(this.tab);
-    ui.draw(buildHud(game.s, game.tr, game.life.clock), this.sheet, dt, this.parts.battle?.hud() ?? null);
+    ui.draw(buildHud(game.s, game.tr, game.life.clock, localDay(this.parts.platform.now())), this.sheet, dt, this.parts.battle?.hud() ?? null);
     for (const m of game.fresh.splice(0)) {
       ui.celebrate(m.title, m.blurb);
       platform.vibrate(60);
@@ -397,3 +380,9 @@ export const browserFrames = {
   request: (cb: (t: number) => void): number => globalThis.requestAnimationFrame(cb),
   cancel: (id: number): void => globalThis.cancelAnimationFrame(id),
 };
+
+/** 平台时间 → 本地 YYYY-MM-DD（签到按真实日期） */
+function localDay(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}

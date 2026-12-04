@@ -8,7 +8,6 @@ import { fail, ok, type Result } from '../util/result';
 import { equipArmy, muster } from '../sim/army';
 import { runTrial } from '../sim/expedition';
 import { assaultCity } from '../sim/world';
-import { deliverOffer, takeOffer } from '../sim/market';
 import type { Act } from './advisor';
 import { orgLink } from './links';
 import { RECOMMENDED_JOBS } from './jobs';
@@ -63,10 +62,6 @@ export function applyAct(s: GameState, act: Act, spare = 0): Result {
       return dispatch(s, { type: 'org.expand', org: act.org });
     case 'orgRule':
       return dispatch(s, { type: 'org.rule', org: act.org, index: act.index, when: act.rule.when, act: act.rule.act });
-    case 'marketTake':
-      return takeOffer(s, act.id);
-    case 'marketDeliver':
-      return deliverOffer(s, act.id);
     case 'staffAny': {
       const cmd = anySeatCommand(s);
       return cmd ? dispatch(s, cmd) : ok;

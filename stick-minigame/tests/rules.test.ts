@@ -3,9 +3,9 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  RULE_STOP, advance, applyAct, deserialize, dispatch, newGame, newPerson, orgThroughput, putPerson,
+  RULE_STOP, advance, applyAct, condOptions, deserialize, dispatch, newGame, newPerson, orgThroughput, putPerson,
   rulesOf, serialize, stallFix, stallInfo, tips, addOrgRaw,
-  type GameState, type Org, type RuleAct,
+  type GameState, type Org, type RuleAct, type RuleWhen,
 } from '@/core';
 
 /** 一座只有锯木坊的城：锯架（可再加制梁台）、给定仓料与库存目标 */
@@ -32,7 +32,7 @@ function sawmill(opts: { log?: number; lumber?: number; target?: string; beam?: 
 const sawRow = (s: GameState, saw: Org) => orgThroughput(s, saw).steps.find(r => r.id === 'saw')!;
 const beamRow = (s: GameState, saw: Org) => orgThroughput(s, saw).steps.find(r => r.id === 'beam')!;
 
-const setAct = (s: GameState, saw: Org, act: RuleAct, when: 'always' | { item: 'log'; below: number } | null = 'always') =>
+const setAct = (s: GameState, saw: Org, act: RuleAct, when: RuleWhen | null = 'always') =>
   dispatch(s, { type: 'org.rule', org: saw.id, index: 0, when, act });
 
 describe('生产规则：动作接进模拟', () => {
@@ -74,7 +74,7 @@ describe('生产规则：动作接进模拟', () => {
 
   it('条件：仓里料低于阈值才生效，货补上来自动恢复', () => {
     const { s, saw } = sawmill({ log: 10 });
-    expect(setAct(s, saw, { kind: 'stop', step: 'saw' }, { item: 'log', below: 5 }).ok).toBe(true);
+    expect(setAct(s, saw, { kind: 'stop', step: 'saw' }, { kind: 'stock', item: 'log', below: 5 }).ok).toBe(true);
     // 原木 10 > 5：条件不成立，照常转
     expect(sawRow(s, saw).bind).toBe('none');
     expect(sawRow(s, saw).ratePerHour).toBeGreaterThan(0);
@@ -111,14 +111,71 @@ describe('生产规则：指令与存档', () => {
 
   it('存档往返：规则保住；指向已删工序的半截被清掉', () => {
     const { s, saw } = sawmill();
-    setAct(s, saw, { kind: 'quota', step: 'saw', n: 40 }, { item: 'log', below: 20 });
+    setAct(s, saw, { kind: 'quota', step: 'saw', n: 40 }, { kind: 'stock', item: 'log', below: 20 });
     const round = deserialize(serialize(s))!;
-    expect(rulesOf(round.orgs[saw.id])[0]).toEqual({ when: { item: 'log', below: 20 }, act: { kind: 'quota', step: 'saw', n: 40 } });
+    expect(rulesOf(round.orgs[saw.id])[0]).toEqual({ when: { kind: 'stock', item: 'log', below: 20 }, act: { kind: 'quota', step: 'saw', n: 40 } });
     // 手改存档塞一道不存在的工序：读档时清掉动作；条件也没了 → 整条规则不留
     const raw = JSON.parse(serialize(s));
     raw.orgs[saw.id].rules[0] = { when: null, act: { kind: 'stop', step: 'gone' } };
     const bad = deserialize(JSON.stringify(raw))!;
     expect(rulesOf(bad.orgs[saw.id])).toHaveLength(0);
+  });
+});
+
+describe('生产规则：门口/缺员/下游三类条件', () => {
+  it('门口堆积：自家出货口合计到线才生效，货被收走自动撤', () => {
+    const { s, saw } = sawmill({ target: '不限' });
+    expect(setAct(s, saw, { kind: 'stop', step: 'saw' }, { kind: 'out', above: 10 }).ok).toBe(true);
+    s.buildings.sawmill[0].out = { lumber: 9 };
+    expect(sawRow(s, saw).bind).toBe('none');
+    s.buildings.sawmill[0].out = { lumber: 9, beam: 2 };
+    expect(sawRow(s, saw).bind).toBe('rule');
+    expect(sawRow(s, saw).ratePerHour).toBe(0);
+    s.buildings.sawmill[0].out = {};
+    expect(sawRow(s, saw).bind).toBe('none');
+  });
+
+  it('岗位缺员：槽空着条件成立，补人后自动撤', () => {
+    const { s, saw } = sawmill({ target: '不限' });
+    expect(setAct(s, saw, { kind: 'stop', step: 'saw' }, { kind: 'vacancy', slot: 'beam' }).ok).toBe(true);
+    expect(sawRow(s, saw).bind).toBe('rule');
+    const p = newPerson(s, '梁匠', { attr: { str: 5, int: 5, agi: 5, cft: 5, cmd: 5 } });
+    putPerson(s, saw, 'beam', p.id, true);
+    expect(sawRow(s, saw).bind).toBe('none');
+  });
+
+  it('下游缺料：下游真吃这样料才给候选，仓里见底时触发', () => {
+    const { s, saw } = sawmill({ log: 100, target: '不限' });
+    const shop = addOrgRaw(s, 'woodshop');
+    expect(setAct(s, saw, { kind: 'stop', step: 'saw' }, { kind: 'lack', org: shop.id, item: 'lumber', below: 5 }).ok).toBe(true);
+    s.res.lumber = 20;
+    expect(sawRow(s, saw).bind).toBe('none');
+    s.res.lumber = 2;
+    expect(sawRow(s, saw).bind).toBe('rule');
+  });
+
+  it('条件候选带齐三类；指令拒绝悬空目标与坏阈值', () => {
+    const { s, saw } = sawmill();
+    const shop = addOrgRaw(s, 'woodshop');
+    const opts = condOptions(s, saw);
+    expect(opts).toContainEqual({ kind: 'out', above: 10 });
+    expect(opts).toContainEqual({ kind: 'vacancy', slot: 'saw' });
+    expect(opts).toContainEqual({ kind: 'lack', org: shop.id, item: 'lumber', below: 10 });
+    expect(dispatch(s, { type: 'org.rule', org: saw.id, index: 0, when: { kind: 'lack', org: 999, item: 'lumber', below: 5 } }).ok).toBe(false);
+    expect(dispatch(s, { type: 'org.rule', org: saw.id, index: 0, when: { kind: 'vacancy', slot: 'nope' } }).ok).toBe(false);
+    expect(dispatch(s, { type: 'org.rule', org: saw.id, index: 0, when: { kind: 'out', above: 0 } }).ok).toBe(false);
+  });
+
+  it('旧档 {item, below} 读成仓料条件', () => {
+    const { s, saw } = sawmill();
+    setAct(s, saw, { kind: 'stop', step: 'saw' }, { kind: 'stock', item: 'log', below: 20 });
+    const raw = JSON.parse(serialize(s));
+    raw.orgs[saw.id].rules[0].when = { item: 'log', below: 20 };
+    const old = deserialize(JSON.stringify(raw))!;
+    expect(rulesOf(old.orgs[saw.id])[0]).toEqual({
+      when: { kind: 'stock', item: 'log', below: 20 },
+      act: { kind: 'stop', step: 'saw' },
+    });
   });
 });
 

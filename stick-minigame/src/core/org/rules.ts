@@ -12,7 +12,9 @@ import { ITEMS, type ItemId } from '../catalog/items';
 import { ORGS, type StepDef } from '../catalog/orgs';
 import type { GameState, Org, OrgRule, RuleAct, RuleWhen } from '../state/types';
 import { EPS } from '../util/math';
-import { resOf } from './base';
+import { liveOrgs, orgSlotDef, resOf } from './base';
+import { outTotalOfOrg } from './outbox';
+import { slotCap } from './ops';
 
 /** 每株组织的规则槽数。后续自动化等级再往上加；batch 1 先给两个，够搭"保料＋限产"一组 */
 export const ORG_RULE_SLOTS = 2;
@@ -36,11 +38,19 @@ export function stepDefOf(org: Org, stepId: string): StepDef | undefined {
 export const ruleActive = (r: OrgRule | null | undefined): r is OrgRule & { when: RuleWhen; act: RuleAct } =>
   !!r && r.when !== null && r.act !== null;
 
-/** 条件此刻成不成立。仓料只算仓库：在途的门口货堆还没入账，规则要能预期地"缺料才触发" */
-export function condHolds(s: GameState, when: RuleWhen): boolean {
+/** 条件此刻成不成立。仓料只算仓库：在途的门口货堆还没入账，规则要能预期地"缺料才触发"；
+    门口堆积看自家出货口（还没被运输队收走的那一坪）；下游缺料看目标组织仓库；缺员看本株槽位。 */
+export function condHolds(s: GameState, org: Org, when: RuleWhen): boolean {
   if (when === 'always') return true;
-  if (!ITEMS[when.item]) return false;
-  return resOf(s, when.item) + EPS < when.below;
+  if (when.kind === 'stock') return !!ITEMS[when.item] && resOf(s, when.item) + EPS < when.below;
+  if (when.kind === 'out') return outTotalOfOrg(s, org) + EPS >= when.above;
+  if (when.kind === 'lack') {
+    const target = s.orgs[when.org];
+    return !!target && !!ITEMS[when.item] && resOf(s, when.item) + EPS < when.below;
+  }
+  const def = orgSlotDef(org, when.slot);
+  const seat = org.slots[when.slot];
+  return !!def && !!seat && seat.persons.length < slotCap(s, org, def);
 }
 
 export interface RuleFx {
@@ -66,7 +76,7 @@ export function ruleFx(s: GameState, org: Org): RuleFx {
     const r = rules[i];
     if (!ruleActive(r)) continue;
     if (!stepDefOf(org, r.act.step)) continue;
-    if (!condHolds(s, r.when)) continue;
+    if (!condHolds(s, org, r.when)) continue;
     if (!fx) fx = { stop: new Set(), boost: new Set(), quota: new Map(), fired: [] };
     fx.fired.push(i);
     if (r.act.kind === 'stop') fx.stop.add(r.act.step);
@@ -88,10 +98,13 @@ export function ruleQuota(s: GameState, org: Org, stepId: string): number | unde
 export const ruleStopped = (s: GameState, org: Org, stepId: string): boolean =>
   !!org.rules?.length && ruleFx(s, org).stop.has(stepId);
 
-/** 条件文案："始终"／"铁锭 < 20" */
-export function condText(when: RuleWhen): string {
+/** 条件文案："始终"／"铁锭 < 20"／"门口 ≥ 20"／"下游锯木坊 木材 < 10"／"缺员 · 锯匠" */
+export function condText(s: GameState, org: Org, when: RuleWhen): string {
   if (when === 'always') return '始终';
-  return `${ITEMS[when.item]?.name ?? when.item} < ${when.below}`;
+  if (when.kind === 'stock') return `${ITEMS[when.item]?.name ?? when.item} < ${when.below}`;
+  if (when.kind === 'out') return `门口 ≥ ${when.above}`;
+  if (when.kind === 'lack') return `下游${s.orgs[when.org]?.name ?? '?'} ${ITEMS[when.item]?.name ?? when.item} < ${when.below}`;
+  return `缺员 · ${orgSlotDef(org, when.slot)?.name ?? when.slot}`;
 }
 
 /** 动作文案："停制钉"／"锻打增产"／"刨光配额 40" */
@@ -103,26 +116,48 @@ export function actText(org: Org, act: RuleAct): string {
 }
 
 /** 一条规则的一句话：条件没选／动作没选时直说还缺哪半 */
-export function ruleText(org: Org, r: OrgRule): string {
+export function ruleText(s: GameState, org: Org, r: OrgRule): string {
   if (r.when === null) return '先选条件';
   if (r.act === null) return '再选动作';
-  return `${condText(r.when)} → ${actText(org, r.act)}`;
+  return `${condText(s, org, r.when)} → ${actText(org, r.act)}`;
 }
 
-/** 条件候选：这株组织各工序吃得到的仓料（按工序表顺序、去重），每样配三档阈值。
-    只列真吃得到的料——列一堆不相干的货只会把面板刷长。 */
-export function condOptions(org: Org): RuleWhen[] {
-  const seen = new Set<ItemId>();
+/** 条件候选：输入料（仓料低于）、自家门口堆积、岗位缺员、下游组织缺料。
+    只列这株真碰得到的料与真会消费它产物的组织——列一堆不相干的货只会把面板刷长。 */
+export function condOptions(s: GameState, org: Org): RuleWhen[] {
   const out: RuleWhen[] = ['always'];
+  const inputs = new Set<ItemId>();
+  const produced = new Set<ItemId>();
   for (const st of ORGS[org.tpl].steps ?? []) {
     for (const bill of [st.inCity, st.altCity]) {
       if (!bill) continue;
       for (const id of Object.keys(bill) as ItemId[]) {
-        if (seen.has(id) || !ITEMS[id]) continue;
-        seen.add(id);
-        for (const n of COND_LEVELS) out.push({ item: id, below: n });
+        if (inputs.has(id) || !ITEMS[id]) continue;
+        inputs.add(id);
+        for (const n of COND_LEVELS) out.push({ kind: 'stock', item: id, below: n });
       }
     }
+    for (const id of Object.keys(st.outCity ?? {}) as ItemId[]) {
+      if (ITEMS[id]) produced.add(id);
+    }
+  }
+  // 门口堆积：自家出货口一坪（各品种合计）到档就成立
+  for (const n of COND_LEVELS) out.push({ kind: 'out', above: n });
+  // 岗位缺员：本株每个有坑位的槽各一条
+  for (const sl of ORGS[org.tpl].slots) {
+    if ((sl.n ?? 1) > 0) out.push({ kind: 'vacancy', slot: sl.id });
+  }
+  // 下游缺料：别的组织只要吃这株的产物，就给它三档
+  for (const other of liveOrgs(s)) {
+    if (other.id === org.id) continue;
+    const eats = new Set<ItemId>();
+    for (const st of ORGS[other.tpl].steps ?? []) {
+      for (const bill of [st.inCity, st.altCity]) {
+        if (!bill) continue;
+        for (const id of Object.keys(bill) as ItemId[]) if (produced.has(id)) eats.add(id);
+      }
+    }
+    for (const item of eats) for (const n of COND_LEVELS) out.push({ kind: 'lack', org: other.id, item, below: n });
   }
   return out;
 }
@@ -133,11 +168,15 @@ export const ruleSteps = (org: Org): StepDef[] => [...(ORGS[org.tpl].steps ?? []
 /** 校验一条规则是否还指得着当前目录（读档与下指令共用） */
 export function ruleValid(org: Org, r: OrgRule | null | undefined): r is OrgRule {
   if (!r || (r.when === null && r.act === null)) return false;
-  if (r.when !== null) {
-    if (r.when !== 'always') {
-      if (!ITEMS[r.when.item]) return false;
-      if (!Number.isFinite(r.when.below) || r.when.below <= 0) return false;
-    }
+  if (r.when !== null && r.when !== 'always') {
+    const w = r.when;
+    if (w.kind === 'stock') {
+      if (!ITEMS[w.item] || !Number.isFinite(w.below) || w.below <= 0) return false;
+    } else if (w.kind === 'out') {
+      if (!Number.isFinite(w.above) || w.above <= 0) return false;
+    } else if (w.kind === 'lack') {
+      if (!Number.isInteger(w.org) || w.org <= 0 || !ITEMS[w.item] || !Number.isFinite(w.below) || w.below <= 0) return false;
+    } else if (!ORGS[org.tpl].slots.some(sl => sl.id === w.slot)) return false;
   }
   if (r.act !== null) {
     if (!stepDefOf(org, r.act.step)) return false;

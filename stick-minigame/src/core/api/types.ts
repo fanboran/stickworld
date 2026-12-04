@@ -26,6 +26,12 @@ export type Command =
   | { type: 'org.setting'; org: number; key: string; value: string }
   /** 搭规则：只改给出的那半（when/act），另一半保持；两半都给 null 即清空这个规则位 */
   | { type: 'org.rule'; org: number; index: number; when?: RuleWhen | null; act?: RuleAct | null }
+  /** 供料接线：每样进料至多一条；keep=null 撤掉，否则按 from＋keep 落一条 */
+  | { type: 'org.wire'; org: number; item: ItemId; from: number; keep: number | null }
+  /** 今日事领奖：做完的任务点一下领取 */
+  | { type: 'daily.claim'; id: string }
+  /** 签到：日期由外壳按真实时间给（YYYY-MM-DD），同一天只能签一次 */
+  | { type: 'checkin.claim'; day: string }
   | { type: 'build.queue'; kind: OrderKind; b: BuildingId; item?: string; idx?: number; side?: Side }
   | { type: 'build.cancel'; index: number }
   | { type: 'build.dismantle'; b: BuildingId; idx: number }

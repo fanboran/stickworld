@@ -14,8 +14,6 @@ import { runConstruct, runOrgTasks } from './construct';
 import { runHr } from './hr';
 import { runAutonomy } from './autonomy';
 import { runResearch, runTraining } from './learning';
-import { runMarket } from './market';
-import { runCourt } from './court';
 import { runDaily } from './daily';
 import { runWorld } from './world';
 
@@ -30,17 +28,13 @@ export function tick(s: GameState, dt: number): TickCtx {
     for (const inst of list) if (inst.rework) inst.rework = Math.max(0, inst.rework - dt);
   }
   // 动员兵役下，动员期间全城产率减半；常备兵役不动产率。
-  // 议事厅的工班章程再乘一道：长班多出活、短班少出活（伤好得快，见 hr.recover）
   const standing = orgsOfTpl(s, 'army').some(a => a.settings.conscription === '常备兵役');
-  const shift = s.charter?.shift === 'long' ? 1.12 : s.charter?.shift === 'short' ? 0.9 : 1;
-  const mult = (s.army.mobilized.length > 0 && !standing ? 0.5 : 1) * shift;
+  const mult = s.army.mobilized.length > 0 && !standing ? 0.5 : 1;
   const ctx = beginTick(s, dt, mult);
   runNotify(ctx);
   runGather(ctx);
   runHaul(ctx);
   runCraft(ctx);
-  runMarket(s);
-  runCourt(s);
   runConstruct(ctx);
   runOrgTasks(ctx);
   runHr(ctx);

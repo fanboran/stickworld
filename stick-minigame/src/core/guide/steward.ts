@@ -1,8 +1,9 @@
 /* 长线管家——引导走完之后的"下一步"：没有最后一章，城市一直有下一件该做的事。
    先派人、再消化施工单、补床位仓容、扩军、盖没盖过的作坊、按人口扩产、把单厂扩成总坊，
-   最后在委托板与远征之间找下一件要拍板的事；都齐了才说"城市在转"。 */
+   最后把玩家带到还没写过规则/接过供料线的组织；都齐了才说"城市在转"。 */
 
 import { BUILDINGS, CITY_W, type BuildingId } from '../catalog/buildings';
+import { ORGS } from '../catalog/orgs';
 import type { GameState } from '../state/types';
 import { catRoom, canPay, housingCap, liveOrgs, orgsOfTpl } from '../org/base';
 import { idlePeople } from '../org/people';
@@ -12,8 +13,6 @@ import { buildBlocked } from '../sim/plan';
 import { armyRoom, armyView } from '../sim/army';
 import { ownedCities, worldView } from '../sim/world';
 import { regionOf } from '../sim/worldGen';
-import { marketView } from '../sim/market';
-import { courtView } from '../sim/court';
 import { RECOMMENDED_JOBS } from './jobs';
 import type { Stage, StageView } from './advisor';
 import { pickBuildSide } from '../street';
@@ -194,32 +193,10 @@ export const STEWARD_STAGE: Stage = {
       const act = place(s, 'house', '盖民居');
       if (act) return act;
     }
-    // 委托：手里有货先交，板上没接的单挑一张接——这是长线里最稳的一条实物循环
-    const mv = marketView(s);
-    const ready = mv.rows.find(r => r.taken && r.canDeliver);
-    if (ready) {
-      return { text: `交货·${ready.wantName}×${ready.need}`, progress: null, act: { kind: 'marketDeliver', id: ready.id }, blocked: '', focus: { kind: 'hall' } };
-    }
-    const open = mv.rows.find(r => !r.taken && r.canTake);
-    if (open) {
-      return { text: `接单·${open.wantName}×${open.need}`, progress: null, act: { kind: 'marketTake', id: open.id }, blocked: '', focus: { kind: 'hall' } };
-    }
-    // 案上有待决的事：城市的活照转，但"下一步"把玩家叫到总览页拍板
-    const cv = courtView(s);
-    if (cv.cards.length) {
-      const p = cv.cards[0];
-      return { text: `待决·${p.title}`, progress: null, act: null, blocked: '', focus: { kind: 'tab', id: 'overview' } };
-    }
-    // 接了的单还没凑齐：把备货进度摆出来，别让玩家以为城里没事干
-    const prep = mv.rows.find(r => r.taken && !r.canDeliver);
-    if (prep) {
-      return {
-        text: `备货·${prep.wantName} ${Math.floor(prep.have)}/${prep.need}`,
-        progress: Math.min(1, prep.have / Math.max(1, prep.need)),
-        act: null,
-        blocked: '',
-        focus: { kind: 'tab', id: 'overview' },
-      };
+    // 组织还有没写过规则的产线：把玩家带到组织页，这是自动化阶梯的下一件正事
+    const blank = liveOrgs(s).find(o => (ORGS[o.tpl].steps?.length ?? 0) > 0 && !(o.rules ?? []).some(r => r?.act));
+    if (blank) {
+      return { text: '给产线写一条规则', progress: null, act: null, blocked: '', focus: { kind: 'org', id: blank.id, first: true } };
     }
     return { text: '城市在转', progress: null, act: null, blocked: '', focus: { kind: 'building', b: 'hall', idx: 0 } };
   },

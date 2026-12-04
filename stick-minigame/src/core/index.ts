@@ -17,7 +17,7 @@ export {
 } from './org/base';
 export {
   stallInfo, RESTING, RULE_STOP, HELD, QUIET, interiorCap, interiorUsed, interiorLayout, cityCells, stockTargetOf, stepAtTarget, hasInputs,
-  reservedOf, heldForConstruction, freeOf,
+  reservedOf, heldForConstruction,
   stepReady, stepCanRun, wipOf, WIP_CAP, tabUnlocked, hasDesigner, hasArmy, collectCrews,
   intelInterval, staffingByTpl, militaryStaffed, ALL_PILES, stallFix, producerOf, rawOrgOf,
 } from './org/queries';
@@ -30,6 +30,9 @@ export {
   condOptions, ruleSteps, ruleValid, stepDefOf,
 } from './org/rules';
 export type { RuleFx } from './org/rules';
+export { WIRE_KEEPS, WIRE_DEFAULT_KEEP, wiresOf, inputItemsOf, eatsItem, suppliersOf, wireValid, freeOf } from './org/wires';
+export { CHECKIN_REWARDS, CHECKIN_CYCLE, checkinView, claimCheckin } from './sim/checkin';
+export type { CheckinView } from './sim/checkin';
 export {
   interiorCols, FLOOR_TRAVEL, TRAVEL_MAX, TRAVEL_MIN, LAYOUT_REWORK_H, LAYOUT_REWORK_MULT,
   layoutOf, defaultLayoutOf, travelOf, layoutFactor, orgInteriorFactor, moveBlocked, moveDevice,
@@ -86,6 +89,8 @@ export { RECOMMENDED_JOBS, type Job } from './guide/jobs';
 export { Staffer } from './guide/staffing';
 export { advise, tips, applyAct, advisorSpare, chainOf, orgLink, pickSide } from './guide/advisor';
 export { stallFocus } from './guide/stall';
+export { orgExceptions, EXCEPTION_MAX } from './guide/exceptions';
+export type { OrgException, ExceptionChoice } from './guide/exceptions';
 export type { Act, Focus, Step, Tip } from './guide/advisor';
 export { MILESTONES, GUIDE_LAST, checkMilestones, milestoneList } from './guide/milestones';
 export type { StampInfo } from './guide/milestones';

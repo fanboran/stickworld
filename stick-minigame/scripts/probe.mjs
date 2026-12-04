@@ -16,6 +16,7 @@
      --size <WxH>     视口逻辑尺寸（默认 390x844）；--dpr <n>（默认 2）
      --shot <路径>    脚本跑完后截一张图
      --out <目录>     分步截图的输出目录（默认 temp/dbg/probe）
+     --port <n>       本地预览端口（默认 0＝交给 Vite；Windows 排除端口段里会 listen EACCES，可指 3000 这类空闲口）
      --wait <ms>      加载完成后先真实等待再跑脚本（默认 300）
      --ready <表达式> 等到页内表达式为真再跑脚本（默认：脚本里用到 __game 就等游戏钩子挂上，否则只等页面加载完）。
                       演示页是异步装配的（先加载字体、再动态导入），冷启动那一下尤其慢——不等就会在钩子挂上之前跑
@@ -55,7 +56,7 @@ async function main() {
     else steps.push({ name: null, body: part });
   }
   const outDir = resolve(project, arg("--out", "temp/dbg/probe"));
-  const server = await createServer({ root: project, logLevel: "error", server: { host: "127.0.0.1", port: 0, strictPort: false } });
+  const server = await createServer({ root: project, logLevel: "error", server: { host: "127.0.0.1", port: Number(arg("--port", "0")), strictPort: false } });
   await server.listen();
   const base = server.resolvedUrls.local[0];
   const page = await launch({ dpr });

@@ -130,12 +130,10 @@ export const MILESTONES: readonly Milestone[] = [
       return interior.length > 0 && interior.every(d => inst.interior[d.id]);
     })),
   },
-  { id: 'first_contract', title: '头一笔买卖', blurb: '交付了第一张商会委托', how: '在总览页接一张单，凑齐货再点交货', done: s => (s.market?.done ?? 0) >= 1 },
-  { id: 'contracts_10', title: '商路通了', blurb: '交付十张商会委托', how: '总览页的委托板一直有单来——接单、交货', done: s => (s.market?.done ?? 0) >= 10, progress: s => (s.market?.done ?? 0) / 10 },
-  { id: 'contracts_50', title: '老主顾', blurb: '交付五十张商会委托', how: '商队认你的货：接单交货，攒到五十张', done: s => (s.market?.done ?? 0) >= 50, progress: s => (s.market?.done ?? 0) / 50 },
-  { id: 'first_petition', title: '第一次拍板', blurb: '议事厅案上第一件事办妥了', how: '总览页的待决卡片：读一读，选一项', done: s => (s.court?.decided ?? 0) >= 1 },
-  { id: 'petitions_25', title: '当家人', blurb: '议事厅办妥二十五件事', how: '案上来了事就拍板，别让它搁置', done: s => (s.court?.decided ?? 0) >= 25, progress: s => (s.court?.decided ?? 0) / 25 },
-  { id: 'daily_three', title: '日理三事', blurb: '办成三件每日事', how: '总览页「今日」三个活口：建、交、断、派，办好自动入库', done: s => (s.daily?.done ?? 0) >= 3 },
+  { id: 'first_rule', title: '第一条规则', blurb: '第一次给产线写下一条件→动作', how: '组织卡上点规则位：先选动作，再按需收紧条件', done: s => Object.values(s.orgs).some(o => (o.rules ?? []).some(r => !!r?.act)) },
+  { id: 'first_wire', title: '第一条供料线', blurb: '第一次把两株组织的料接起来', how: '组织卡的「供料接线」：给进料选供货方与预留档', done: s => Object.values(s.orgs).some(o => (o.wires?.length ?? 0) > 0) },
+  { id: 'rules_5', title: '会写流程了', blurb: '全城一共写下五条规则', how: '每条新产线都想想：哪一步该停、该增产、该定额', done: s => Object.values(s.orgs).reduce((n, o) => n + (o.rules ?? []).filter(r => !!r?.act).length, 0) >= 5 },
+  { id: 'daily_three', title: '日理三事', blurb: '办成三件每日事', how: '总览页「今日」三个活口：建、派、写规则、接供料线、打仗', done: s => (s.daily?.done ?? 0) >= 3 },
   {
     id: 'shift_5', title: '加开班次', blurb: '全城组织一共加了五层班组', how: '组织页每株组织都能「扩岗 +1」，料够了就加',
     done: s => Object.values(s.orgs).reduce((n, o) => n + (o.capLv ?? 0), 0) >= 5,

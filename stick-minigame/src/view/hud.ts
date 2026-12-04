@@ -9,9 +9,10 @@ import { planTotal, buildBlocked } from '../core/sim/plan';
 import { etaText, orderEta } from '../core/sim/eta';
 import { handStatus } from '../core/sim/construct';
 import { advise, tips, orgLink, pickSide, advisorSpare } from '../core/guide/advisor';
-import { catRoom, housingCap, leadSlotId, liveOrgs, orgsOfTpl, resOf, slotHolder } from '../core/org/base';
+import { orgExceptions } from '../core/guide/exceptions';
+import { checkinView } from '../core/sim/checkin';
+import { catRoom, housingCap, leadSlotId, liveOrgs, orgSlotDef, orgsOfTpl, resOf, slotHolder, slotOrder } from '../core/org/base';
 import { idlePeople, personById } from '../core/org/people';
-import { orgSlotDef, slotOrder } from '../core/org/base';
 import { interiorRows, travelView } from './interior';
 import { milestoneList } from '../core/guide/milestones';
 import { RECOMMENDED_JOBS } from '../core/guide/jobs';
@@ -24,8 +25,6 @@ import { dailyView } from '../core/sim/daily';
 import { orgCard, flowText } from './orgCards';
 import { bill } from './bill';
 export { orgCards } from './orgCards';
-import { marketView } from '../core/sim/market';
-import { courtView } from '../core/sim/court';
 import type { AttrKey, GameState } from '../core/state/types';
 import type { BuildingSheet, BuildCard, BuildCrew, BuildSideInfo, FoundOption, HudModel, PersonRow, TabChip, WarehouseRow } from './contracts';
 import { orderPhase, orderProgress, orderWaiting } from './spots';
@@ -69,7 +68,7 @@ const capOf = (s: GameState, id: ItemId): number | null => {
   return raw ? s.knobs.rawCap : null;
 };
 
-export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
+export function buildHud(s: GameState, tr: Tracker, now: number, today = ''): HudModel {
   const last = tr.samples[tr.samples.length - 1];
   if (!last || s.hours - last.t >= 1) {
     const snap: Record<string, number> = {};
@@ -95,8 +94,8 @@ export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
   const headEta = order ? orderEta(s, o => o === order, drift) : null;
   const hand = order ? handStatus(s) : null;
   const warnTips = tips(s).filter(t => t.cls === 'warn').length;
-  const market = marketView(s);
-  const court = courtView(s);
+  // 例外：只报有人上工却干不动的硬停摆；总览页把它们摆在最上面
+  const exceptions = orgExceptions(s);
   // 产线吞吐：开工的采制组织各出一条「进→出」，真卡住的排最前，其次歇线的，最后在转的
   const flows = liveOrgs(s).flatMap(o => {
     const tp = orgThroughput(s, o);
@@ -105,10 +104,10 @@ export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
     return [{ id: o.id, name: o.name, input: flowText(tp.inPerHour), output: flowText(tp.outPerHour), bind: tp.binding?.detail ?? '', quiet }];
   }).sort((a, b) => Number(!!b.bind && !b.quiet) - Number(!!a.bind && !a.quiet) || Number(!!b.bind) - Number(!!a.bind)).slice(0, 6);
   // 总览角标：警告类提示 + 委托板上还没接的单 + 案上待决的事
-  const deals = market.rows.filter(r => !r.taken).length + court.cards.length;
+  const claimable = s.daily.goals.filter(g => g.done && !g.claimed).length;
   const tabs: TabChip[] = TABS.map(t => {
     const unlocked = tabUnlocked(s, t.id);
-    return { id: t.id, name: t.name, unlocked, why: unlocked ? '' : t.why, badge: t.id === 'overview' ? warnTips + deals : 0 };
+    return { id: t.id, name: t.name, unlocked, why: unlocked ? '' : t.why, badge: t.id === 'overview' ? warnTips + claimable : 0 };
   });
   return {
     resources: resources.map(c => ({ ...c, icon: ITEMS[c.id].icon, src: ITEMS[c.id].src })),
@@ -138,8 +137,8 @@ export function buildHud(s: GameState, tr: Tracker, now: number): HudModel {
     hours: s.hours,
     canStaff: new Staffer(RECOMMENDED_JOBS).step(s, advisorSpare(s)) !== null,
     stamps: milestoneList(s),
-    market,
-    court,
+    exceptions,
+    checkin: checkinView(s, today),
     charter: {
       shift: s.charter?.shift === 'long' ? '长班（产 +12%，伤好得慢）' : s.charter?.shift === 'short' ? '短班（产 −10%，伤好得快）' : '常班',
       creed: s.charter?.creed === 'selective' ? '精选（人少一半，底子高一档）' : '广纳',

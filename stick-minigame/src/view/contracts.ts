@@ -8,6 +8,7 @@ import type { TerrainId } from '../core/catalog/terrain';
 import type { OrgTplId } from '../core/catalog/orgs';
 import type { TabId } from '../core/org/queries';
 import type { AttrKey } from '../core/state/types';
+import type { WireRow } from './contracts/wires';
 
 export type Pose = 'idle' | 'walk' | 'carry' | 'chop' | 'mine' | 'hoe' | 'hammer' | 'saw' | 'forge' | 'lie';
 
@@ -239,6 +240,8 @@ export interface OrgCard {
   panels: { key: string; label: string; value: string; options: string[]; hint: string }[];
   /** 规则位：条件→动作（停线／增产／配额）。切页后点开规则编辑器搭 */
   rules: RuleRow[];
+  /** 供料接线：这株吃得到的料各自接没接供货方（点开接线抽屉切料/换供货方/改预留） */
+  wires: WireRow[];
   /** 下辖组织的汇总（不含自己）——父组织的功能是子槽功能的并集，卡头报整摊 */
   sub: { orgs: number; on: number; need: number; stalled: number };
   /** 这条线产什么（自己＋下辖的工序仓产出与采集地形产出）——组织页上看一眼就知道这条线通向哪 */
@@ -258,6 +261,7 @@ export interface OrgCard {
 export type { FoundOption, InteriorRow, TravelView, BuildingSheet, BuildSideInfo, BuildCard, BuildCrew } from './contracts/build';
 // 规则编辑器契约同样分文件，统一从这里导出。
 export type { RuleSheet, RuleKind } from './contracts/rules';
+export type { WireSheet, WireRow } from './contracts/wires';
 
 export interface HudModel {
   resources: ResChip[];
@@ -283,11 +287,11 @@ export interface HudModel {
   canStaff: boolean;
   /** 里程碑图章：全部里程碑与各自达成的时刻（没达成为 null） */
   stamps: Stamp[];
-  /** 商会委托板：总览页的"接哪单、交哪单" */
-  market: import('../core/sim/market').MarketView;
-  /** 议事厅：待玩家拍板的事 */
-  court: import('../core/sim/court').CourtView;
   charter: { shift: string; creed: string }; daily: import('../core/sim/daily').DailyView; flows: { id: number; name: string; input: string; output: string; bind: string; quiet: boolean }[]; // 章程、今日任务与产线吞吐（quiet＝只是歇着，不是卡住）
+  /** 例外：机器状态自己冒出来的待办（每株最多一条、全城最多两条），每条带可下发的处理选项 */
+  exceptions: import('../core/guide/exceptions').OrgException[];
+  /** 签到：七天一轮，按真实日期；doneToday 由外壳把今天的日期传给视图 */
+  checkin: import('../core/sim/checkin').CheckinView;
   /** 收货政策：三种基础原料是否从场地回运入库（仓库页开关） */
   intake: { id: ItemId; name: string; on: boolean }[];
 }

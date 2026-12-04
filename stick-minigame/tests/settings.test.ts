@@ -99,7 +99,7 @@ describe('设置数据', () => {
   it('图章分组不漏不重：每个里程碑恰好落进一组', () => {
     const s = newGame(3);
     const groups = groupStamps(milestoneList(s));
-    expect(groups.map(g => g.name)).toEqual(['开创', '城建', '扩岗', '远征', '疆土', '商会', '议事']);
+    expect(groups.map(g => g.name)).toEqual(['开创', '城建', '扩岗', '自动化', '远征', '疆土']);
     const ids = groups.flatMap(g => g.stamps.map(m => m.id));
     expect(new Set(ids).size).toBe(ids.length);
     expect([...ids].sort()).toEqual(MILESTONES.map(m => m.id).sort());

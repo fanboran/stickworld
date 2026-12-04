@@ -51,6 +51,16 @@ const DOF_FAR_TRANSITION := 20.0
 const DOF_BLUR_AMOUNT := 0.20
 
 
+## 城墙族空气透视色（hd2d_walls.apply_light 写进 wall_stone 着色器）：昼档向天际的
+## 淡蓝灰靠、夜档向月夜的暗蓝灰靠——与天幕色同族，远处墙体读作退到天边
+const FAR_HAZE_DAY := Color(0.72, 0.79, 0.90)
+const FAR_HAZE_NIGHT := Color(0.16, 0.20, 0.30)
+
+
+static func far_haze(mode: String) -> Color:
+	return FAR_HAZE_NIGHT if mode == "night" else FAR_HAZE_DAY
+
+
 static func base_env() -> Dictionary:
 	return BASE_ENV.duplicate(true)
 

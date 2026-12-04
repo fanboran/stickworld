@@ -183,6 +183,18 @@ func run(which: String) -> void:
 				w.light._apply_stage("e")
 				await h._settle(1.2)
 				await h._shot("hd2d_wall_outside_wide_night", out_wall)
+				# 后墙 + 远塔：主街正中被 bg1 的大教堂挡住，从侧机位看后墙的
+				# 扶壁/压顶/齿线与中央远塔（gameplay 常用档 zoom=1，昼夜各一张）
+				w.light._apply_light("day")
+				w.light._apply_stage("c")
+				w.set_cam_zoom(1.0)
+				w.set_cam_x(-27.0)
+				await h._settle(1.1)
+				await h._shot("hd2d_wall_keep_day", out_wall)
+				w.light._apply_light("night")
+				w.light._apply_stage("e")
+				await h._settle(1.2)
+				await h._shot("hd2d_wall_keep_night", out_wall)
 				w.light._apply_light("day")
 				w.light._apply_stage("c")
 				w.set_cam_x(0.0)

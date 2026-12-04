@@ -26,7 +26,7 @@ var _runner: TestRunner
 func _ready() -> void:
 	_runner = TestRunner.new()
 	_runner.add_test("野外: 层表自洽（Stage/贴图/z 递减/优先级）", _test_specs)
-	_runner.add_test("城市: 墙外实心林带（不透明/贴图存在/墙后）", _test_city_specs)
+	_runner.add_test("城市: 城外层叠原野（不透明/贴图存在/墙后留原野）", _test_city_specs)
 	_runner.add_test("野外: 视差系数按深度递减", _test_parallax)
 	_runner.add_test("野外: quad 宽度覆盖地图+视差+最小缩放", _test_quad_cover)
 	_runner.add_test("野外: 贴图密度与平铺周期", _test_tile_scale)
@@ -63,26 +63,41 @@ func _test_specs() -> void:
 
 
 func _test_city_specs() -> void:
-	# 城市不再铺整幅半透明野外层：只保留墙线外的两层实心林带。
-	var specs: Array = Wild.OUTSIDE_FOREST_SPECS
-	_runner.assert_true(specs.size() >= 2, "墙外林带至少两层（前树线 + 后远林）")
+	# 城外层叠原野：整幅野外 matte 立在城外地面（y=0），全不透明、世界锚定、不挂视差；
+	# 墙与树线之间留出草甸（层都排在 z<−20），读作"墙外有原野"而不是贴墙的树墙。
+	var specs: Array = Wild.OUTSIDE_SPECS
+	_runner.assert_true(specs.size() >= 3, "城外至少三层（花坡 + 树线 + 远林）")
 	var seen: Array[String] = []
 	var zs: Array[float] = []
 	for spec: Dictionary in specs:
 		var file := str(spec.get("file", ""))
-		_runner.assert_true(not file.is_empty(), "林带缺 file")
+		_runner.assert_true(not file.is_empty(), "城外层缺 file")
 		var path := Wild.WILD_DIR + file
-		_runner.assert_true(FileAccess.file_exists(path), "林带贴图存在: " + path)
-		_runner.assert_true(not seen.has(file), "林带不重复: " + file)
-		seen.append(file)
+		_runner.assert_true(FileAccess.file_exists(path), "城外层贴图存在: " + path)
+		# 同一张图可以近/远各铺一层（混交林带缩小再铺一遍补缝），但 z 必须不同（见下）
+		_runner.assert_true(not seen.has("%s@%.1f" % [file, float(spec.get("z", 0.0))]),
+				"城外层不重复: " + file)
 		var z := float(spec.get("z", 0.0))
-		_runner.assert_true(z < 0.0, file + " z 必须在墙后（<0）")
+		_runner.assert_true(z < -20.0, file + " 必须在墙外草甸之后（z<−20），墙与树线之间留出原野")
 		zs.append(z)
-		var tint: Color = spec.get("tint", Color.WHITE)
-		_runner.assert_true(tint.a > 0.0, file + " tint 不可全透明")
+		# 不透明：层表不得带 alpha < 1 的半透明档（创始人：「虚无缥缈」的根因）
+		_runner.assert_approx(float(spec.get("alpha", 1.0)), 1.0, 0.0001,
+				file + " 必须全不透明")
+		var scale := float(spec.get("scale", 1.0))
+		_runner.assert_true(scale > 0.3 and scale <= 1.0, file + " scale 须缩到与城内楼群相称")
 	zs.sort()
 	for i in range(1, zs.size()):
-		_runner.assert_true(zs[i] > zs[i - 1], "林带 z 必须互不相同（前/后分层）")
+		_runner.assert_true(zs[i] > zs[i - 1], "城外层 z 必须互不相同（前/后分层）")
+	# 远林层 = 林带同图缩小再铺：预压灰蓝（tint 偏冷）且带 UV 错位，不与近层同相
+	var far: Dictionary = {}
+	for spec: Dictionary in specs:
+		if str(spec["file"]) == "grove.png" and float(spec["z"]) < -30.0:
+			far = spec
+	_runner.assert_true(not far.is_empty(), "混交林带须有远层补缝（grove.png z<−30）")
+	_runner.assert_true(float(far.get("uv_offset", 0.0)) > 0.3, "远林层须带 UV 错位")
+	# 山脊横贯全宽、排在所有城外层与后墙（z=−40）之后
+	_runner.assert_true(float(Wild.OUTSIDE_RIDGE["z"]) < zs[0], "山脊必须在所有城外层之后")
+	_runner.assert_true(Wild.OUTSIDE_W > 200.0, "城外每侧铺宽须盖住门洞机位的最远缩放档视窗")
 
 
 func _test_parallax() -> void:

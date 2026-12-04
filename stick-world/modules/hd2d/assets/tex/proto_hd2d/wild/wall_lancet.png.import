@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dlkdmj15xhpka"
-path="res://.godot/imported/wild_outside_forest_back.png-897d2fbf97b4fdde214afa93fc1f5911.ctex"
+uid="uid://b56volb48bj48"
+path="res://.godot/imported/wall_lancet.png-abf72209e31736b844eac2c19d0b4817.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://modules/hd2d/assets/tex/proto_hd2d/wild/wild_outside_forest_back.png"
-dest_files=["res://.godot/imported/wild_outside_forest_back.png-897d2fbf97b4fdde214afa93fc1f5911.ctex"]
+source_file="res://modules/hd2d/assets/tex/proto_hd2d/wild/wall_lancet.png"
+dest_files=["res://.godot/imported/wall_lancet.png-abf72209e31736b844eac2c19d0b4817.ctex"]
 
 [params]
 

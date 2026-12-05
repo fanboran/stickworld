@@ -1,0 +1,68 @@
+{
+  "note": "AI 直接 K 的关键姿势数据。坐标=火柴人 IK target 空间（hip 原点，y 向下，脚底 131px）。foot_flat 是运动学约束：标记该脚掌面必须水平贴地，摆动脚必须 y<131。禁止手改产物 .tres 与 key_pose_table.json。",
+  "fps": 30,
+  "actions": [
+    {
+      "name": "key_walk",
+      "length": 1.0,
+      "loop": true,
+      "events": [
+        {"time": 0.0, "name": "Footstep", "string": "outer"},
+        {"time": 0.5, "name": "Footstep", "string": "inner"}
+      ],
+      "key_poses": [
+        {"t": 0.00, "label": "contact", "ease": "inout",
+         "outfoot": [34, 131], "innerfoot": [-28, 131],
+         "outhand": [-24, 14], "innerhand": [28, 8],
+         "hip_rot_deg": -2.0, "hip_y": 0.0, "foot_flat": "both"},
+        {"t": 0.25, "label": "down", "ease": "out",
+         "outfoot": [6, 131], "innerfoot": [-6, 100],
+         "outhand": [-8, 10], "innerhand": [10, 12],
+         "hip_rot_deg": 0.0, "hip_y": 4.0, "foot_flat": "outer"},
+        {"t": 0.50, "label": "contact_inner", "ease": "inout",
+         "outfoot": [-28, 131], "innerfoot": [34, 131],
+         "outhand": [28, 8], "innerhand": [-24, 14],
+         "hip_rot_deg": 2.0, "hip_y": 0.0, "foot_flat": "both"},
+        {"t": 0.75, "label": "up", "ease": "in",
+         "outfoot": [-6, 100], "innerfoot": [6, 131],
+         "outhand": [10, 12], "innerhand": [-8, 10],
+         "hip_rot_deg": 0.0, "hip_y": -3.0, "foot_flat": "inner"},
+        {"t": 1.00, "label": "contact", "ease": "inout",
+         "outfoot": [34, 131], "innerfoot": [-28, 131],
+         "outhand": [-24, 14], "innerhand": [28, 8],
+         "hip_rot_deg": -2.0, "hip_y": 0.0, "foot_flat": "both"}
+      ]
+    },
+    {
+      "name": "key_attack",
+      "length": 1.2,
+      "loop": false,
+      "events": [
+        {"time": 0.60, "name": "Hit", "string": ""},
+        {"time": 0.30, "name": "Sound", "string": "Swoosh"}
+      ],
+      "key_poses": [
+        {"t": 0.00, "label": "anticipation", "ease": "in",
+         "outfoot": [20, 131], "innerfoot": [-20, 131],
+         "outhand": [-40, -6], "innerhand": [-10, -18],
+         "hip_rot_deg": -6.0, "hip_y": 2.0, "foot_flat": "both"},
+        {"t": 0.30, "label": "windup", "ease": "in",
+         "outfoot": [20, 131], "innerfoot": [-20, 131],
+         "outhand": [-46, -34], "innerhand": [-18, -40],
+         "hip_rot_deg": -10.0, "hip_y": -2.0, "foot_flat": "both"},
+        {"t": 0.60, "label": "strike_hit", "ease": "out",
+         "outfoot": [24, 131], "innerfoot": [-24, 131],
+         "outhand": [46, 6], "innerhand": [30, -8],
+         "hip_rot_deg": 8.0, "hip_y": 4.0, "foot_flat": "both"},
+        {"t": 0.80, "label": "follow_through", "ease": "out",
+         "outfoot": [24, 131], "innerfoot": [-24, 131],
+         "outhand": [50, 18], "innerhand": [34, 4],
+         "hip_rot_deg": 4.0, "hip_y": 2.0, "foot_flat": "both"},
+        {"t": 1.20, "label": "recover", "ease": "inout",
+         "outfoot": [20, 131], "innerfoot": [-20, 131],
+         "outhand": [-20, 12], "innerhand": [22, 8],
+         "hip_rot_deg": 0.0, "hip_y": 0.0, "foot_flat": "both"}
+      ]
+    }
+  ]
+}

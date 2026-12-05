@@ -193,7 +193,7 @@ func _process(_delta: float) -> void:
 			var base: float = float(cam2d.get("base_zoom")) if "base_zoom" in cam2d else 1.0
 			var z: float = cam2d.zoom.x / maxf(base, 0.001)
 			_hd.set_cam_zoom(z)   # 滚轮缩放同步，防两套相机脱钩
-	_sync_character_render()
+	if not preload("res://modules/character/api.gd").bridge_sync(self): _sync_character_render()  # V2 开启时整条接管
 	_apply_time_of_day(false)
 
 

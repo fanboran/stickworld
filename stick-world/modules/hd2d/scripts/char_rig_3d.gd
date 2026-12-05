@@ -10,7 +10,7 @@ extends Node3D
 ## 零逐帧视口、零逐帧回读（预烘贴图一次性离线生成）。
 ##
 ## 部件来源（忠实搬运立项时的矢量渲染架构，stickman_skeleton.build_limbs）：
-## rig 因 STICK_BATCH_RIG=0 真建了矢量部件节点（sprite_* 容器 + stroke/fill
+## rig 单实例 force_vector_limbs=true 真建了矢量部件节点（sprite_* 容器 + stroke/fill
 ## 两层 Line2D/Polygon2D）——逐件读它们的变换/宽度/半径/颜色，一对一搬成
 ## 3D quad（形状 = char_joint_atlas 预烘的关节贴图）。
 ##
@@ -39,6 +39,7 @@ extends Node3D
 const StickRigAPI := preload("res://modules/stick_rig/api.gd")
 const StickProf := preload("res://core/services/stick_prof.gd")
 const ANIMS := preload("res://modules/stick_rig/api.gd").ANIMS_SCRIPT
+const WEAPON_HELPER := preload("res://modules/stick_rig/api.gd").WEAPON_SCRIPT
 ## 装备皮肤子域（spec 落地/重收集/图集护甲格位申报）
 const SkinDomain := preload("res://modules/hd2d/scripts/char_stage/char_rig_3d_skin.gd")
 const SHADOW_SHADER := preload("res://modules/hd2d/shaders/char_shadow.gdshader")
@@ -183,11 +184,13 @@ func build(world: Node, buckets: Node, rig_parent: Node2D, anim: String, tilt_de
 	_tilt_deg = tilt_deg
 	_pure_sim = DisplayServer.get_name() == "headless"
 	_batch = BATCH_SCRIPT.new()
-	OS.set_environment("STICK_BATCH_RIG", "0")  # 矢量部件真建（读节点搬运的唯一来源）
 	var inst: Node2D = load(RIG_SCENE_PATH).instantiate()
 	inst.set_script(null)  # 摘掉演示控制器
-	_rig_parent.add_child(inst)
+	# 只改本实例的渲染路径：全局 STICK_BATCH_RIG 会被同进程其它 rig 读到，
+	# 造成「角色样式取决于创建顺序」，也曾让 2D 批渲染链路被静默切走。
 	_rig = inst.get_node("OutlineGroup/StickmanRig") as Node2D
+	_rig.set("force_vector_limbs", true)
+	_rig_parent.add_child(inst)
 	_rig.play(anim)
 	_walk_bones()
 	_collect_parts()
@@ -422,24 +425,16 @@ func _mount_weapon_scene(scene_path: String, bone_path: String) -> Dictionary:
 	var scene: PackedScene = load(scene_path)
 	if scene == null:
 		return {}
-	var inst: Node2D = scene.instantiate()
-	var grip := inst.get_node_or_null("GripPoint") as Marker2D
-	var spr := inst.get_node_or_null("Sprite") as Sprite2D
-	if grip == null or spr == null or spr.texture == null:
-		inst.free()
+	var spec: Dictionary = WEAPON_HELPER.visual_spec(scene)
+	if spec.is_empty():
 		return {}
-	var tex: Texture2D = spr.texture
-	var tsz: Vector2 = tex.get_size()
-	var offset := -(grip.position * spr.scale).rotated(spr.rotation)
-	var spr_xf: Transform2D = spr.transform
-	inst.free()   # 读全再释放——free 连子节点一并销毁，之后 spr 引用即悬空
 	return {
-		"tex": tex,
-		"tex_path": tex.resource_path,
-		"tex_size": tsz,
+		"tex": spec["texture"],
+		"tex_path": spec["texture_path"],
+		"tex_size": spec["texture_size"],
 		"hand": hand_idx,
-		"attach": Transform2D(0.0, offset),
-		"sprite_xf": spr_xf,
+		"attach": Transform2D(0.0, spec["offset"]),
+		"sprite_xf": spec["sprite_transform"],
 	}
 
 

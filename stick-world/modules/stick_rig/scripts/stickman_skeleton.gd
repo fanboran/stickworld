@@ -349,8 +349,7 @@ static func apply_colors(sprites: Dictionary, colors: Dictionary) -> void:
 ## ~OUTLINE_SCREEN_PX 像素；放大（s>1）时不低于设计世界宽度 OUTLINE_WIDTH，
 ## 肢体比例不变（特写描边不过细，屏幕像素随之 ≥ 下限）。
 static func outline_world_width(canvas_scale: float) -> float:
-	var s: float = maxf(canvas_scale, 0.0001)
-	return maxf(OUTLINE_WIDTH, OUTLINE_SCREEN_PX / s)
+	return preload("res://modules/stick_rig/scripts/stick_outline_profile.gd").canvas_world_width(canvas_scale)
 
 
 ## 描边宽度缩放补偿刷新（画布缩放变化时由 StickmanRig 批量调用，低频）：

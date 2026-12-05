@@ -509,4 +509,8 @@ def main():
     print("PROPS_OK")
 
 
-main()
+
+if __name__ == "__main__":
+    # 入口守卫：bake_outdoor.py（城郊树 / 城墙段）只读复用本文件的 setup_world / bake_card /
+    # merge_cards，不该在 import 时就跑一轮全量道具烘焙。
+    main()

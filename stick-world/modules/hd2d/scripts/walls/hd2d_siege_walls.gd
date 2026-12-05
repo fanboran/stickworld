@@ -9,7 +9,7 @@ extends RefCounted
 ## 墙沿纵深（z）走向：x_px = 墙线画布 x；z0_px/z1_px = 段两端画布 y
 ## （z1>z0，近端更大）。这类墙段贴在战场纵深带上、被镜头近距离看侧面，沿用吃
 ## 场景光的 StandardMaterial 与大号垛口；城市半包围城墙的造型在
-## hd2d_walls / hd2d_walls_towers（不吃光、细砌石、按深度的大气透视）。
+## hd2d_walls（卡：Blender 建的砌石墙段 + 卡库现成的塔，按深度的大气透视）。
 
 var w: Node3D = null   # 门面回引（注入；禁循环 preload 故不标门面类型）
 

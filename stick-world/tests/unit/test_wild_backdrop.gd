@@ -15,6 +15,9 @@ signal test_done(code: int)
 const TestRunner := preload("res://tests/core/test_runner.gd")
 const Wild := preload("res://modules/hd2d/scripts/depth/hd2d_wild_backdrop.gd")
 const StageModel := preload("res://modules/hd2d/scripts/depth/hd2d_stage_model.gd")
+const Walls := preload("res://modules/hd2d/scripts/walls/hd2d_walls.gd")
+const Outskirts := preload("res://modules/hd2d/scripts/placer/hd2d_outskirts.gd")
+const FarCards := preload("res://modules/hd2d/scripts/cards/hd2d_far_cards.gd")
 ## 地图半宽（格，与 hd2d_world 的 ±123 地图边界同源；测试锁的是覆盖账本）
 const MAP_HALF := 123.0
 ## 最小缩放档（uz=0.25）可视半宽：80 格 / 0.25 / 2 = 160 格
@@ -26,7 +29,7 @@ var _runner: TestRunner
 func _ready() -> void:
 	_runner = TestRunner.new()
 	_runner.add_test("野外: 层表自洽（Stage/贴图/z 递减/优先级）", _test_specs)
-	_runner.add_test("城市: 城外层叠原野（不透明/贴图存在/墙后留原野）", _test_city_specs)
+	_runner.add_test("城市: 城外远景（山脊在后墙之后 / 城郊卡齐 / 大气单调）", _test_city_specs)
 	_runner.add_test("野外: 视差系数按深度递减", _test_parallax)
 	_runner.add_test("野外: quad 宽度覆盖地图+视差+最小缩放", _test_quad_cover)
 	_runner.add_test("野外: 贴图密度与平铺周期", _test_tile_scale)
@@ -63,41 +66,58 @@ func _test_specs() -> void:
 
 
 func _test_city_specs() -> void:
-	# 城外层叠原野：整幅野外 matte 立在城外地面（y=0），全不透明、世界锚定、不挂视差；
-	# 墙与树线之间留出草甸（层都排在 z<−20），读作"墙外有原野"而不是贴墙的树墙。
-	var specs: Array = Wild.OUTSIDE_SPECS
-	_runner.assert_true(specs.size() >= 3, "城外至少三层（花坡 + 树线 + 远林）")
-	var seen: Array[String] = []
-	var zs: Array[float] = []
-	for spec: Dictionary in specs:
-		var file := str(spec.get("file", ""))
-		_runner.assert_true(not file.is_empty(), "城外层缺 file")
-		var path := Wild.WILD_DIR + file
-		_runner.assert_true(FileAccess.file_exists(path), "城外层贴图存在: " + path)
-		# 同一张图可以近/远各铺一层（混交林带缩小再铺一遍补缝），但 z 必须不同（见下）
-		_runner.assert_true(not seen.has("%s@%.1f" % [file, float(spec.get("z", 0.0))]),
-				"城外层不重复: " + file)
-		var z := float(spec.get("z", 0.0))
-		_runner.assert_true(z < -20.0, file + " 必须在墙外草甸之后（z<−20），墙与树线之间留出原野")
-		zs.append(z)
-		# 不透明：层表不得带 alpha < 1 的半透明档（创始人：「虚无缥缈」的根因）
-		_runner.assert_approx(float(spec.get("alpha", 1.0)), 1.0, 0.0001,
-				file + " 必须全不透明")
-		var scale := float(spec.get("scale", 1.0))
-		_runner.assert_true(scale > 0.3 and scale <= 1.0, file + " scale 须缩到与城内楼群相称")
-	zs.sort()
-	for i in range(1, zs.size()):
-		_runner.assert_true(zs[i] > zs[i - 1], "城外层 z 必须互不相同（前/后分层）")
-	# 远林层 = 林带同图缩小再铺：预压灰蓝（tint 偏冷）且带 UV 错位，不与近层同相
-	var far: Dictionary = {}
-	for spec: Dictionary in specs:
-		if str(spec["file"]) == "grove.png" and float(spec["z"]) < -30.0:
-			far = spec
-	_runner.assert_true(not far.is_empty(), "混交林带须有远层补缝（grove.png z<−30）")
-	_runner.assert_true(float(far.get("uv_offset", 0.0)) > 0.3, "远林层须带 UV 错位")
-	# 山脊横贯全宽、排在所有城外层与后墙（z=−40）之后
-	_runner.assert_true(float(Wild.OUTSIDE_RIDGE["z"]) < zs[0], "山脊必须在所有城外层之后")
-	_runner.assert_true(Wild.OUTSIDE_W > 200.0, "城外每侧铺宽须盖住门洞机位的最远缩放档视窗")
+	# 城外的树与城墙是 Blender 3D 建模烘出来的卡（创始人 2026-12-05：不要纸片），
+	# 远景 matte 只剩山脊一层。锁四件事：
+	#   ① 山脊贴图在、全不透明、排在后墙与墙后远林之后；
+	#   ② 墙段卡 / 树卡在道具库里，且日版 / 辉光 / 夜版三张贴图齐（随包镜像）；
+	#   ③ 墙后远林带整段落在后墙之后，城市地面铺到远林之后；
+	#   ④ 大气透视随深度单调增强、近端为 0、后墙深度有可读的强度。
+	var ridge: Dictionary = Wild.OUTSIDE_RIDGE
+	var path := Wild.WILD_DIR + str(ridge.get("file", ""))
+	_runner.assert_true(FileAccess.file_exists(path), "城外山脊贴图存在: " + path)
+	_runner.assert_approx(float(ridge.get("alpha", 1.0)), 1.0, 0.0001, "山脊必须全不透明")
+	var back_z: float = float(Walls.BACK_WALL_Z)
+	var grove_far := 0.0
+	var grove_near := -999.0
+	for row: Dictionary in Outskirts.FAR_GROVE_ROWS:
+		var rz := float(row["z"])
+		grove_far = minf(grove_far, rz)
+		grove_near = maxf(grove_near, rz)
+	_runner.assert_true(grove_near < back_z - 1.0, "墙后远林整段在后墙之后")
+	_runner.assert_true(float(ridge["z"]) < grove_far - 1.0, "山脊必须在后墙与远林之后")
+	_runner.assert_true(float(Walls.GROUND_FAR_Z) <= float(ridge["z"]), "城市地面要铺过山脊脚")
+	var far_cards: RefCounted = FarCards.new()
+	_runner.assert_approx(float(far_cards.haze_at(0.0)), 0.0, 0.0001, "近端零大气")
+	_runner.assert_true(float(far_cards.haze_at(back_z)) > 0.10, "后墙深度必须有可读的大气透视")
+	var last := -1.0
+	var mono := true
+	for z_v: float in [20.0, 0.0, -10.0, -20.0, -30.0, -40.0, -50.0, -57.0]:
+		var h := float(far_cards.haze_at(z_v))
+		if h < last - 0.0001:
+			mono = false
+		last = h
+	_runner.assert_true(mono, "大气透视随深度单调增强")
+	# 城郊卡：墙段四种 + 孤树表与远林配比里点到的每一张
+	var names: Array[String] = ["wall_back_a", "wall_back_b", "wall_side_l", "wall_side_r"]
+	for t: Dictionary in Outskirts.TREES:
+		names.append(str(t["card"]))
+	for e: Array in Outskirts.GROVE_MIX:
+		names.append(str(e[0]) + "_s0")
+		names.append(str(e[0]) + "_s1")
+	var by: Dictionary = {}
+	for c: Variant in Hd2dAPI.load_meta("proto_hd2d/props.json"):
+		if c is Dictionary:
+			by[str(c.get("card", ""))] = c
+	var dir := "res://modules/hd2d/assets/tex/proto_hd2d/props/"
+	for n in names:
+		_runner.assert_true(by.has(n), "道具库缺城郊卡: " + n)
+		for suffix: String in ["", "_glow", "_night"]:
+			_runner.assert_true(FileAccess.file_exists(dir + n + suffix + ".png"),
+					"城郊卡贴图缺: " + n + suffix)
+	for n: String in ["wall_back_a", "wall_back_b", "wall_side_l", "wall_side_r"]:
+		var r: Variant = by.get(n, {}).get("reach")
+		_runner.assert_true(r is Array and (r as Array).size() == 2
+				and float(r[1]) > float(r[0]), "墙段卡须带卡底接地前伸 reach: " + n)
 
 
 func _test_parallax() -> void:

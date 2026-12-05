@@ -33,27 +33,14 @@ const TILE_UNITS := 128.0
 ## quad 世界宽：覆盖地图 ±123 格 + 视差最大偏移 + 最小缩放档视宽（约 320 格）
 const QUAD_W := 560.0
 
-## 城外层叠原野（仅城市模式）：整幅 matte 立在城外远景地面的台面标高上，按 z 递远——
-## 草坡边 → 混交林带 → 远林（同一张林带缩小再铺一层补缝）。全部 alpha 1、世界锚定
-## 不挂视差；只铺墙线以外，墙与林带之间留出 ~35 格深的草甸，读作"墙外有原野"。
-## 贴图与城郊孤树/草甸同一套画法（tools/dev/city_wall_paint.py）：红枫/紫藤/金叶/
-## 橡/铜橡五种树的混交林，草坡边与地面是同一张草甸往上接——母题与城内一致。
-## atmos = 该层的空气透视强度（蓝天下的近中远景，比野外漫射林光的压色低得多）；
-## tint 用来对齐受光的地面亮度或给远层预压灰蓝。
-const OUTSIDE_SPECS := [
-	{"file": "meadow_edge.png", "z": -26.0, "scale": 1.0, "atmos": 0.04,
-		"tint": Color(0.94, 0.96, 0.94), "priority": 106},
-	{"file": "grove.png", "z": -28.0, "scale": 0.8, "atmos": 0.10, "priority": 102},
-	{"file": "grove.png", "z": -33.0, "scale": 0.52, "atmos": 0.34,
-		"tint": Color(0.88, 0.91, 0.98), "uv_offset": 0.37, "priority": 98},
-]
-## 山脊：横贯全宽立在最后（后墙 z=−40 之后）。城内从后墙墙头顶上露出雾化远山，
-## 把后墙再推远一层；城外压在远林之后收掉地面远端的硬边。放大到 1.1 让墙头上方
-## 露出整段山脊与脊线细树的剪影（0.85 时只露出被压灰的一窄条）
-const OUTSIDE_RIDGE := {"file": "wild_ridge.png", "z": -46.0, "scale": 1.1,
-	"atmos": 0.36, "tint": Color(0.80, 0.83, 0.90), "priority": 90}
-## 城外每侧铺宽（格）：城门机位最远缩放档（uz≈0.5）看到墙外 ~85 格，留足余量
-const OUTSIDE_W := 260.0
+## 城外远景（仅城市模式）：树是城郊陈设域落的树卡（placer/hd2d_outskirts——孤树 /
+## 中景树 / 墙后远林带），草甸是草地域的地面；本域只留最后一层**山脊** matte：
+## 横贯全宽立在墙后远林之后（远林带到 z=−54.5、城市地面远端 z=−58）。城内从后墙
+## 墙头与林梢之上露出雾化远山，把后墙再推远一层；城外收掉地面远端的硬边。
+## 放大到 1.2 让墙头上方露出整段山脊与脊线细树的剪影。alpha 1、世界锚定不挂视差。
+## atmos = 空气透视强度（蓝天下的远景，比野外漫射林光的压色低）；tint 预压灰蓝。
+const OUTSIDE_RIDGE := {"file": "wild_ridge.png", "z": -58.0, "scale": 1.2,
+	"atmos": 0.40, "tint": Color(0.80, 0.83, 0.90), "priority": 90}
 
 ## 层表（顺序 = 装配顺序，不决定深度；深度由 z 决定）。只服务战场/资源图；
 ## 城市场景走 OUTSIDE_SPECS / OUTSIDE_RIDGE（见上）。
@@ -137,7 +124,7 @@ func apply_light(mode: String) -> void:
 		if mat == null:
 			continue
 		var stage := str(rec["stage"])
-		# 城外层在层表里自带 atmos（见 OUTSIDE_SPECS）；野外层按 Stage 档取
+		# 城外山脊在层表里自带 atmos（见 OUTSIDE_RIDGE）；野外层按 Stage 档取
 		var mix: float = float(rec["atmos"]) if rec.has("atmos") \
 				else Hd2dStageModel.atmos_mix(stage)
 		mat.set_shader_parameter("atmos_color", haze)
@@ -210,14 +197,9 @@ func _build_layer(spec: Dictionary) -> void:
 			tex.get_width(), tex.get_height(), a_mid])
 
 
-## 城外层叠原野（仅城市模式）：整幅 matte **立在远景地面上**（quad 底边贴台面标高），
-## 不透明、不挂视差。两侧各铺 OUTSIDE_W 宽，内缘贴侧墙外沿（被墙挡住的一侧不铺，
-## 避免近处的花坡层盖住侧墙远段）；山脊一张横贯全宽。
+## 城外远景（仅城市模式）：山脊 matte **立在远景地面上**（quad 底边贴台面标高），
+## 不透明、不挂视差，一张横贯全宽。
 func _build_outskirts() -> void:
-	var inner: float = float(w._wall_x()) + float(w.get("WALL_T")) * 0.5 + 0.05
-	for spec: Dictionary in OUTSIDE_SPECS:
-		for sx: float in [-1.0, 1.0]:
-			_standing(spec, sx * (inner + OUTSIDE_W * 0.5), OUTSIDE_W)
 	_standing(OUTSIDE_RIDGE, 0.0, QUAD_W)
 
 
@@ -270,10 +252,9 @@ func _layer_center(z: float, h: float) -> Vector3:
 ## 层表自检（单测入口）：Stage 合法、文件存在、z/优先级严格递减、alpha 合法。
 static func validate_specs() -> Array[String]:
 	var errs: Array[String] = []
-	for spec: Dictionary in OUTSIDE_SPECS:
-		var path := WILD_DIR + str(spec.get("file", ""))
-		if not FileAccess.file_exists(path):
-			errs.append("城外层缺贴图: " + path)
+	var ridge_path := WILD_DIR + str(OUTSIDE_RIDGE.get("file", ""))
+	if not FileAccess.file_exists(ridge_path):
+		errs.append("城外山脊缺贴图: " + ridge_path)
 	var last_z: float = 9999.0
 	var last_prio: int = 9999
 	for spec: Dictionary in LAYER_SPECS:

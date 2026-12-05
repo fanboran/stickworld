@@ -297,4 +297,5 @@ func _test_base_env() -> void:
 	_runner.assert_approx(Atmosphere.DOF_NEAR_DISTANCE, 24.0, 0.0001, "DOF 近距")
 	_runner.assert_approx(Atmosphere.DOF_NEAR_TRANSITION, 10.0, 0.0001, "DOF 近过渡")
 	_runner.assert_approx(Atmosphere.DOF_FAR_TRANSITION, 20.0, 0.0001, "DOF 远过渡")
-	_runner.assert_approx(Atmosphere.DOF_BLUR_AMOUNT, 0.20, 0.0001, "DOF 模糊量")
+	# 0.08：后墙（z=−40）落在满档模糊带，0.20 下砌石与垛口糊成雾带；后景三排仍逐层加重（见 HD-2D街景系统 §6.5）
+	_runner.assert_approx(Atmosphere.DOF_BLUR_AMOUNT, 0.08, 0.0001, "DOF 模糊量")

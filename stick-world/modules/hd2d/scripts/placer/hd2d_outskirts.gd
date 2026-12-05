@@ -1,44 +1,57 @@
 extends RefCounted
 ## hd2d_outskirts.gd —— 城郊陈设域组件（hd2d_world 职责拆分）。
 ##
-## 职责：城外草甸上的近中景陈设——孤树、石灯笼/路标、出城的土路。远景层
-## （花坡/树线/远林/山脊）归 hd2d_wild_backdrop 的城市分支；墙内后田的地面归
-## 草地域。城外只在城门机位附近被看到（镜头最远到墙线外 ~25 格），陈设按这个
-## 视窗排：出城路沿城门行走带向外走，路两旁是草甸花海。
+## 职责：城外的东西——树（出城路两旁的孤树 + 墙后的远林带）、石灯笼/路标、
+## 出城的土路。远景山脊归 hd2d_wild_backdrop 的城市分支；地面归草地域。
+## 城外只在城门机位附近被看到（镜头最远到墙线外 ~25 格），陈设按这个视窗排：
+## 出城路沿城门行走带向外走，路两旁是草甸，草甸尽头是树。
 ##
-## 母题（参考 docs/设计/参考/野外与街景 与创始人给的参考视频）：
-##   红枫 / 紫藤 / 金叶三种孤树错落（近大远小、不成墙不贴墙），石灯笼沿出城路
-##   一路点过去，木路标立在门口——城外是"有东西的原野"，不是空地也不是树墙。
+## 树是卡，不是纸片（创始人 2026-12-05：树要 3D 建模的程序化树，拿通用插件做就行）：
+## Blender 里 Sapling Tree Gen 长出真 3D 枝干骨架、沿枝梢摆叶簇卡，换上管线自己的
+## 树皮 / 树冠叶卡材质（tools/blender_buildings/trees.py），经 bake_outdoor.py 按
+## 功能卡线烘成卡——和城里的楼是同一台相机、同一组日光。落卡与空气透视走
+## cards/hd2d_far_cards：每棵树按自己的深度退远，远林是一棵棵真树叠出来的层次。
 ##
-## 孤树立面走 outskirt_sprite.gdshader（不透明裁切，视深正确）；道具卡走卡材质
-## （有夜版/辉光贴图，夜里灯笼亮）。
+## 母题（参考 docs/设计/参考/野外与街景 与创始人给的参考视频）：红枫 / 蓝紫叶 /
+## 金叶三种彩树错落 + 绿阔叶 / 针叶打底的混交林；孤树近大远小、不成墙不贴墙，
+## 石灯笼沿出城路一路点过去，木路标立在门口——城外是"有东西的原野"。
 
-const SPRITE_SHADER := preload("res://modules/hd2d/shaders/outskirt_sprite.gdshader")
-const Hd2dAtmosphere := preload("res://modules/hd2d/scripts/depth/hd2d_atmosphere.gd")
 const WILD_DIR := "res://modules/hd2d/assets/tex/proto_hd2d/wild/"
 
-## 孤树成品尺寸（格）：12x15，底部 20px（0.31 格）是贴地留白
-const TREE_W := 12.0
-const TREE_H := 15.0
-const TREE_PAD := 0.31
+var w: Node3D = null   # 门面回引（注入；禁循环 preload 故不标门面类型）
+
 ## 出城土路纵深带：与城门行走带（GATE_Z0..GATE_Z1）对齐；贴图 32x8 格横向平铺
 const ROAD_Z0 := 7.6
 const ROAD_Z1 := 14.4
 const ROAD_LEN := 120.0
-## 城外层与城墙共用的大气透视口径（深度 → haze 强度），与 hd2d_walls 同参；
-## 孤树是近中景，压色封顶 0.14——再高就洗成水彩
-const HAZE_FAR := 0.10
-const HAZE_Z_NEAR := 30.0
-const HAZE_Z_FAR := -40.0
 
-## 孤树：dx = 墙线外的距离（格），z = 纵深，k = 缩放。由近到远错落，同侧不连排
+## 孤树：card = 树卡名，dx = 墙线外的距离（格），z = 纵深，k = 缩放。
+## 两侧镜像各铺一份；由近到远错落，同侧不连排。
 const TREES: Array = [
-	{"tex": "tree_maple.png", "dx": 17.5, "z": -7.0, "k": 1.0},
-	{"tex": "tree_gold.png", "dx": 9.0, "z": -17.5, "k": 0.82},
-	{"tex": "tree_violet.png", "dx": 33.0, "z": -13.0, "k": 0.94},
-	{"tex": "tree_gold.png", "dx": 46.0, "z": -5.0, "k": 0.88},
-	{"tex": "tree_maple.png", "dx": 57.0, "z": -16.0, "k": 0.80},
+	{"card": "tree_maple_s0", "dx": 16.0, "z": -5.0, "k": 0.80},
+	{"card": "tree_violet_s0", "dx": 28.5, "z": -13.0, "k": 0.86},
+	{"card": "tree_gold_s0", "dx": 10.0, "z": -20.0, "k": 0.86},
+	{"card": "tree_oak_s0", "dx": 41.0, "z": -8.0, "k": 0.84},
+	{"card": "tree_maple_s1", "dx": 54.0, "z": -17.0, "k": 0.76},
+	{"card": "tree_pine_s0", "dx": 34.0, "z": -28.0, "k": 0.86},
+	{"card": "tree_gold_s1", "dx": 66.0, "z": -7.0, "k": 0.8},
 ]
+## 墙外的中景树（两侧各一份，比孤树更靠纵深，接上墙后的远林）：
+## dx0..dx1 = 墙线外的横向范围，z0..z1 = 纵深范围，n = 棵数
+const MID_GROVE := {"dx0": 6.0, "dx1": 74.0, "z0": -37.0, "z1": -24.0, "n": 9}
+## 墙后远林带：横贯全宽（城里从后墙墙头顶上露出），四排错落
+const FAR_GROVE_ROWS: Array = [
+	{"z": -44.0, "x0": -132.0, "x1": 132.0, "step": 8.6},
+	{"z": -47.5, "x0": -136.0, "x1": 136.0, "step": 8.2},
+	{"z": -51.0, "x0": -140.0, "x1": 140.0, "step": 8.0},
+	{"z": -54.5, "x0": -144.0, "x1": 144.0, "step": 7.6},
+]
+## 远林树种配比（累加权重）：绿阔叶 / 针叶打底，彩树点缀
+const GROVE_MIX: Array = [
+	["tree_oak", 0.36], ["tree_pine", 0.24], ["tree_maple", 0.15],
+	["tree_gold", 0.13], ["tree_violet", 0.12],
+]
+
 ## 石灯笼 / 路标：沿出城土路里侧一路点过去（缩到 0.62 ≈ 4.5 格高，与人物同比例）
 const PROPS: Array = [
 	{"card": "lamp_post_stone", "dx": 6.5, "z": 5.4, "k": 0.62},
@@ -47,35 +60,29 @@ const PROPS: Array = [
 	{"card": "lamp_post_stone", "dx": 38.0, "z": 5.4, "k": 0.62},
 ]
 
-var w: Node3D = null   # 门面回引（注入；禁循环 preload 故不标门面类型）
-var _mats: Array[ShaderMaterial] = []
+## 远林的确定性随机（重建布局时同一片林子；不用全局 randf——那会串到别的系统）
+var _seed: int = 1
 
 
-## 装配（布局场景 build 调一次；战场无城无郊）。
 func build() -> void:
-	_mats.clear()
 	if w.battlefield:
 		return
 	var wx: float = w._wall_x()
+	var root := Node3D.new()
+	root.name = "Outskirts"
+	w.add_child(root)
+	_seed = 20261205
 	for sx: float in [-1.0, 1.0]:
 		_road(sx, wx)
 		# 西墙外有孤风车（x≈−104.5）：西侧的树整体再往外挪 5 格，不和风车叠在一处
 		var shift: float = 5.0 if sx < 0.0 else 0.0
 		for t: Dictionary in TREES:
-			_tree(sx * (wx + float(t["dx"]) + shift), float(t["z"]),
-					str(t["tex"]), float(t["k"]))
+			var x: float = sx * (wx + float(t["dx"]) + shift)
+			_tree(root, str(t["card"]), x, float(t["z"]), float(t["k"]))
+		_mid_grove(root, sx, wx + shift)
 		for p: Dictionary in PROPS:
 			_prop(str(p["card"]), sx * (wx + float(p["dx"])), float(p["z"]), float(p["k"]))
-	apply_light(str(w._last_light_mode))
-
-
-## 昼夜档：孤树材质写 night_mix / 大气色（光照域换档时调）。
-func apply_light(mode: String) -> void:
-	var night: float = 1.0 if mode == "night" else 0.0
-	for m in _mats:
-		m.set_shader_parameter("night_mix", night)
-		# 大气色给线性值（着色器内解码贴图后在线性空间里混）
-		m.set_shader_parameter("atmos_color", Hd2dAtmosphere.far_haze(mode).srgb_to_linear())
+	_far_grove(root)
 
 
 ## 出城土路：从墙外沿起沿行走带向外铺，压在草甸上（软边贴图，世界锚定三平面）。
@@ -94,35 +101,49 @@ func _road(sx: float, wx: float) -> void:
 			ROAD_Z0, ROAD_Z1, 0.03, 8.0, Color.WHITE, gm)
 
 
-## 孤树立面：卡底贴地落位（与建筑卡同一套相机基），底部留白不落地。
-func _tree(x: float, z: float, tex_name: String, k: float) -> void:
-	var tex: Texture2D = load(WILD_DIR + tex_name)
-	if tex == null:
-		push_warning("[hd2d] 城郊孤树缺贴图: " + tex_name)
-		return
-	var q := QuadMesh.new()
-	q.size = Vector2(TREE_W * k, TREE_H * k)
-	var mi := MeshInstance3D.new()
-	mi.name = "Tree_" + tex_name.get_basename().trim_prefix("tree_")
-	mi.mesh = q
-	var t: float = deg_to_rad(w.TILT_DEG)
-	# quad 底边压到地面下 TREE_PAD（正好抵掉贴图底部的透明留白），可见树根才贴地
-	var half: float = (TREE_H - TREE_PAD * 2.0) * k * 0.5
-	mi.position = Vector3(x, cos(t) * half, z - sin(t) * half)
-	mi.basis = w.cards._cam_basis()
-	var m := ShaderMaterial.new()
-	m.shader = SPRITE_SHADER
-	m.set_shader_parameter("albedo_tex", tex)
-	var a: float = HAZE_FAR * pow(clampf((HAZE_Z_NEAR - z) / (HAZE_Z_NEAR - HAZE_Z_FAR),
-			0.0, 1.0), 0.8)
-	m.set_shader_parameter("atmos_color", Hd2dAtmosphere.far_haze("day").srgb_to_linear())
-	m.set_shader_parameter("atmos_mix", a)
-	m.set_shader_parameter("atmos_desat", a * 0.5)
-	m.set_shader_parameter("atmos_contrast", a * 0.12)
-	mi.material_override = m
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	w._prop_root.add_child(mi)
-	_mats.append(m)
+## 落一棵树卡：街面标高 0；墙线外的草带抬在台面标高（草地域 build），z 在路肩前缘
+## 之后的树落在台面上。
+func _tree(root: Node3D, card: String, x: float, z: float, k: float) -> void:
+	var ground: float = 0.0 if z > w.BAND_SIDEWALK.x else w.PLAT_H
+	w.far_cards.spawn(card, root, x, z, ground, k)
+
+
+func _mid_grove(root: Node3D, sx: float, wx: float) -> void:
+	var n: int = int(MID_GROVE["n"])
+	for i in n:
+		var fx: float = (float(i) + _rand() * 0.8) / float(n)
+		var x: float = sx * (wx + float(MID_GROVE["dx0"])
+				+ float(MID_GROVE["dx1"] - MID_GROVE["dx0"]) * fx)
+		var z: float = lerpf(float(MID_GROVE["z0"]), float(MID_GROVE["z1"]), _rand())
+		_tree(root, _pick(), x, z, 0.78 + _rand() * 0.16)
+
+
+## 墙后远林：一排排铺满全宽，树种按配比抽、种子两变种轮换、缩放微差。
+func _far_grove(root: Node3D) -> void:
+	for row: Dictionary in FAR_GROVE_ROWS:
+		var z: float = float(row["z"])
+		var step: float = float(row["step"])
+		var x: float = float(row["x0"])
+		while x <= float(row["x1"]):
+			_tree(root, _pick(), x + (_rand() - 0.5) * step * 0.4,
+					z + (_rand() - 0.5) * 0.9, 0.82 + _rand() * 0.22)
+			x += step
+
+
+func _pick() -> String:
+	var r: float = _rand()
+	var acc: float = 0.0
+	for e: Array in GROVE_MIX:
+		acc += float(e[1])
+		if r <= acc:
+			return str(e[0]) + ("_s0" if _rand() < 0.6 else "_s1")
+	return "tree_oak_s0"
+
+
+func _rand() -> float:
+	# 线性同余（Numerical Recipes 常数）：确定性、够用、零依赖
+	_seed = int((_seed * 1103515245 + 12345) & 0x7FFFFFFF)
+	return float(_seed % 100003) / 100003.0
 
 
 ## 道具卡（石灯笼/路标）：走摆街域同一套卡材质（夜版 + 辉光），再整体缩 k 倍；
@@ -135,3 +156,4 @@ func _prop(card: String, x: float, z: float, k: float) -> void:
 	var t: float = deg_to_rad(w.TILT_DEG)
 	mi.scale = Vector3(k, k, 1.0)
 	mi.position -= Vector3(0.0, cos(t), -sin(t)) * half * (1.0 - k)
+

@@ -45,6 +45,8 @@ func build() -> void:
 	if not w.battlefield:
 		w.placer._place_rows()   # 前排吸附整格 + 两排背景留缝、后层插前层缝
 	w.placer._place_props()  # 街面小零件（摊/桶/车/井…）；战场模式 = 战场遗物（BF_PROPS）
+	# 远景卡域的大气色名单随布局重置：城市下一轮 _build_walls 也会调；战场没有城墙，要在这里清
+	w.far_cards.reset()
 	_ground()
 	wild.w = w
 	wild.build()             # 野外多层背景（仅战场/资源图；城市内部空转）
@@ -172,7 +174,7 @@ func _ground() -> void:
 	# 越过地平线多铺 ~10 格，地面占比冲到 76%（创始人 2/3 口径被顶掉）
 	var wx: float = w._wall_x()
 	var far_y: float = 0.0 if w.battlefield else w.PLAT_H
-	# 城市地面铺到后墙之后的山脊脚下（后墙 z=−40、山脊 z=−46）；石板只到后巷尽头
+	# 城市地面铺到后墙之后的山脊脚下（后墙 z=−40、墙后远林带到 −54.5、山脊 z=−58）；石板只到后巷尽头
 	# （bg3 楼根之后 3.5 格），再往后到墙脚是墙内后田草甸（草地域 build 铺）。
 	# 后巷与后田之间压一条路缘石带收边。
 	var grass_far: float = 0.0 if w.battlefield else w.walls.GROUND_FAR_Z
@@ -194,8 +196,8 @@ func _ground() -> void:
 	w.ground._add_sky_backdrop()            # 原 2D 天空贴图（远山/树线）立于背景之后（已删空壳）
 	if not w.battlefield:
 		w.ground._add_platform()            # 石板台面（拉通城内到墙线）+ 台肩石坎镶边
-		w.walls._build_walls()              # 半包围城墙 + 门塔/沿线塔/远塔（碰撞走 get_solid_rects）
-		w.outskirts.build()                # 城郊陈设：出城土路 / 孤树 / 石灯笼
+		w.walls._build_walls()              # 半包围城墙（墙段卡 + 塔卡）；碰撞走 get_solid_rects
+		w.outskirts.build()                # 城郊：出城土路 / 树卡（孤树 + 远林）/ 石灯笼
 		# 战场野地不再有第二/第三材质（创始人 2026-09-16：整个大地一个材质，
 		# 草灰绿夯土带与中轴夯土东路已删——地面只有全幅绿草）
 	w.shots._add_width_guides()             # 建筑宽度辅助线（--debug 才显示）

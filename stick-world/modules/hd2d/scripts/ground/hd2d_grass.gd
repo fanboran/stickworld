@@ -38,7 +38,7 @@ const ROUGH_SIZE := 256
 const ROUGH_CONTRAST := 0.5
 const ROUGH_BRIGHT := 0.459
 ## 城外/后田草甸（仅城市场景）：64 格周期的大图自带宏观色团与草丛笔触
-## （tools/dev/city_wall_paint.py paint_meadow，落盘时已预转线性编码），直接铺、不拼
+## （tools/dev/outdoor_ground_paint.py paint_meadow，落盘时已预转线性编码），直接铺、不拼
 ## 翻转变体宏图、不叠脏旧层。城墙内外的后田/城外是同一张草，不出现两套草色；
 ## 城外远景的草坡边层（hd2d_wild_backdrop.OUTSIDE_SPECS）也读这张图，地面接进远景
 ## 不出色阶。战场/资源图维持野外秋草皮 + 脏旧层（与野外花坡 matte 同一套口径）

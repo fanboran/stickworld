@@ -20,7 +20,7 @@
 - **O3 字号与密度提档已完成并提交**（单测 `0899a6ca` 起，视图提交 `f3041d2b` / `13f42e16` / `69194ee2` / `faeb5d71` /
   `8eaf2ddf` / `635b52c4`）：七个套件全绿，棘轮与依赖审计 PASS。改后五视图图在 `F:\VSCode\stickworld\.temp\org-civic\temp\shots_org\`，
   改前图在 `…\temp\shots_org_before\`，改前 / 改后对照图在 `…\temp\shots_org_compare\`。回执见
-  [五线回执-组织与城建UI](../五线回执-组织与城建UI.md)。
+  五线回执-组织与城建UI（git 历史）。
 - 已定口径（创始人）：拼装件留展示位，不出填充入口。
 - **面板现行排印口径**（后续任务照此，`tests/unit/test_settlement_ui_tokens.gd` 逐页守着）：字号阶梯 = 全局 Token 四档
   （面板 1560×880）；清单行取 `ROW_H`、行内成员垂直居中（`settlement_type.gd` 的 `row` / `mid` / `cell`）；放不下写一句话
@@ -107,7 +107,7 @@
 3. 六个单测套件与新套件全绿；`python tools/file_size_ratchet.py` `[PASS]`；`python tools/audit_deps.py` `[PASS]`。
 
 **收尾**：提交 `feat(economy): 聚落面板字号与密度提档——阶梯对齐全局 Token、行与按钮跟着长高、按钮文案统一`；回执追加到
-`docs/项目/交接/五线回执-组织与城建UI.md`（≤15 行：单测原始输出、图的完整绝对路径、每个视图做了什么取舍、没做的）。
+本线任务书对应批次的回执节（≤15 行：单测原始输出、图的完整绝对路径、每个视图做了什么取舍、没做的）。
 
 ### O4【中】施工与筹建的时间预期（**已完成**，并入 main `39a03e19`）
 
@@ -142,7 +142,7 @@
 **验收**：出图三张原尺寸裁切（队列条 / 街带施工块 / 筹建行），回执贴完整 Windows 绝对路径；单测先红后绿原始输出；六个套件不新增失败、
 无 `SCRIPT ERROR:`；`python tools/file_size_ratchet.py` `[PASS]`。
 
-**收尾**：提交 `feat(economy): 施工与筹建的时间预期`；回执追加 `docs/项目/交接/五线回执-组织与城建UI.md`；
+**收尾**：提交 `feat(economy): 施工与筹建的时间预期`；回执追加 本线任务书对应批次的回执节；
 [聚落经济内核](../../../技术/架构/数据与契约/聚落经济内核.md)补估算函数一段。
 
 ### O5【中】剖视图：设备态、未建层虚影、点设备直达工序（**已完成**，并入 main `a8c32c3f`；提交 `898db9d8`）
@@ -180,7 +180,7 @@ running / no_worker / no_input / target …）。定稿图 `F:/VSCode/stickworld
 虚影层数 = 层数上限 − 已建层数，上限已满时 0 层。先红后绿 + 变异验证（把上色去掉必须红）。`ORG-CIVIC-EXIT` 行保持 `fails=0`；
 `python tools/file_size_ratchet.py` `[PASS]`。
 
-**收尾**：提交 `feat(economy): 剖视图设备态、未建层虚影、点设备直达工序`；回执追加 `docs/项目/交接/五线回执-组织与城建UI.md`；
+**收尾**：提交 `feat(economy): 剖视图设备态、未建层虚影、点设备直达工序`；回执追加 本线任务书对应批次的回执节；
 [聚落经济内核](../../../技术/架构/数据与契约/聚落经济内核.md)的建筑详情一段同步。
 
 ### O6a【中】ESC 逐级退的真机验证（**已完成**，并入 main `67251d6e`）
@@ -215,7 +215,7 @@ running / no_worker / no_input / target …）。定稿图 `F:/VSCode/stickworld
 **验收**：集成套件先红后绿原始输出 + 一处变异（把逐级退的某一级摘掉必须红）；`ORG-CIVIC-EXIT` 行不变；
 `bash tests/run_all.sh -Filter integration` 不新增失败、无 `SCRIPT ERROR:`；回执写明「ESC 在真游戏里经过哪几个节点、谁消费」。
 
-**收尾**：提交 `test(economy): ESC 逐级退的真机集成套件`（有修复则另起一笔 `fix`）；回执追加 `docs/项目/交接/五线回执-组织与城建UI.md`。
+**收尾**：提交 `test(economy): ESC 逐级退的真机集成套件`（有修复则另起一笔 `fix`）；回执追加 本线任务书对应批次的回执节。
 
 ### O6b【中】操作反馈：成功也说话、拒因能点过去（**已完成**，并入 main `fb6fcaef`；提交 `461b0e8b` + `40e29218`）
 
@@ -255,7 +255,7 @@ running / no_worker / no_input / target …）。定稿图 `F:/VSCode/stickworld
 `ORG-CIVIC-EXIT` 行 `fails=0`；`python tools/file_size_ratchet.py` `[PASS]`；`python tools/audit_deps.py` 零环。
 
 **收尾**：提交 `feat(economy): 操作反馈——成功闪光与结果提示、拒因直达、候选表补预置类型`；回执追加
-`docs/项目/交接/五线回执-组织与城建UI.md`；[UI](../../../技术/架构/场景与战斗/UI.md) 的聚落面板一段同步。
+本线任务书对应批次的回执节；[UI](../../../技术/架构/场景与战斗/UI.md) 的聚落面板一段同步。
 
 顺带一处皮肤合规：班组卡 `modules/formation/ui/squad_card.tscn` 的根节点是裸 `PanelContainer`（`squad_card.gd` 直接继承 `PanelContainer`），
 不是手绘面板——手绘控件族是全局唯一皮肤。做法：`squad_card.gd` 改为继承 `ui_global/scripts/sketch/sketch_panel.gd`，`_ready` 里先调
@@ -291,7 +291,7 @@ running / no_worker / no_input / target …）。定稿图 `F:/VSCode/stickworld
 `bash stick-world/tests/run_all.sh -Filter unit` 汇总全绿；`python tools/file_size_ratchet.py` `[PASS]`；`python tools/audit_deps.py` 零环。
 回执贴完整 Windows 绝对路径。
 
-**收尾**：提交 `feat(economy): 聚落面板空态文案——空块写明为什么空、去哪开`；回执追加 `docs/项目/交接/五线回执-组织与城建UI.md`（≤15 行）。
+**收尾**：提交 `feat(economy): 聚落面板空态文案——空块写明为什么空、去哪开`；回执追加 本线任务书对应批次的回执节（≤15 行）。
 
 ### O7【弱】出图场景登记
 

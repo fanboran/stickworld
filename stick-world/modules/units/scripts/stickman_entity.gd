@@ -78,6 +78,8 @@ const _SkinScript: GDScript = preload("res://modules/units/scripts/entity/entity
 const _LodScript: GDScript = preload("res://modules/units/scripts/entity/entity_lod.gd")
 ## 数值校准助手脚本（BalanceConfig 兵种/移动调参，方法体所在）
 const _TuningScript: GDScript = preload("res://modules/units/scripts/entity/entity_tuning.gd")
+## 落位助手脚本（地面约束/地图引用注入、障碍查询、脱困，方法体所在）
+const _PlacementScript: GDScript = preload("res://modules/units/scripts/entity/entity_placement.gd")
 ## 批模拟内核类型经 combat api 契约出口引用（禁直连 class_name BattleSim，
 ## 重命名即静默断多处——见 audit §4.3）
 const ScriptBattleSim := preload("res://modules/combat/api.gd").BATTLE_SIM_SCRIPT
@@ -306,6 +308,8 @@ var _lod: RefCounted = null
 var lod_anim_hz: float = -1.0
 ## 数值校准助手（BalanceConfig 兵种/移动调参方法体所在）
 var _tuning: RefCounted = null
+## 落位助手（地面约束/地图引用/障碍查询/脱困方法体所在）
+var _placement: RefCounted = null
 
 
 func _init() -> void:
@@ -318,6 +322,7 @@ func _init() -> void:
 	_death = _DeathScript.new(self)
 	_lod = _LodScript.new(self)
 	_tuning = _TuningScript.new(self)
+	_placement = _PlacementScript.new(self)
 
 
 # ─────────────────────────────── 生命周期 ────────────────────────────────
@@ -773,81 +778,24 @@ func hide_charge_preview() -> void:
 
 # ─────────────────────────────── 公共 API ────────────────────────────────
 
-## 由 MapInstance.spawn_entity 调用，注入地面约束参数（§7.1.1）
+## 由 MapInstance.spawn_entity 调用，注入地面约束参数（§7.1.1；方法体在 entity_placement.gd）
 func set_ground_constraints(p_ground_y: float, p_ground_bottom: float, p_map_left: float, p_map_right: float, p_origin_space: bool = false) -> void:
-	ground_y = p_ground_y
-	ground_bottom = p_ground_bottom
-	map_left = p_map_left
-	map_right = p_map_right
-	# 口径翻转时重摆物理脚印：注入发生在 add_child 之后（_ready 已跑过，
-	# Collider 当时按默认 2D 口径摆）——origin 空间须把箱挪回脚线
-	var flag_changed: bool = _ground_constraints_origin_space != p_origin_space
-	_ground_constraints_origin_space = p_origin_space
-	if flag_changed:
-		_apply_scale()
+	_placement.set_ground_constraints(p_ground_y, p_ground_bottom, p_map_left, p_map_right, p_origin_space)
 
 
-## 由 MapInstance.spawn_entity 调用，注入地图引用（供通行障碍查询，§7.1.2）
+## 由 MapInstance.spawn_entity 调用，注入地图引用（供通行障碍查询，§7.1.2；方法体在 entity_placement.gd）
 func set_map_reference(p_map: Node2D) -> void:
-	_map_ref = p_map
-	# 方法存在性随注入的地图而定 → 注入时查一次记布尔，免每物理帧 has_method 反射
-	_map_has_query = p_map != null and p_map.has_method("query_neighbors")
-	_map_has_terrain_mult = p_map != null and p_map.has_method("get_move_speed_mult_at_x")
+	_placement.set_map_reference(p_map)
 
 
-## 物理查询：实体的 Collider 形状位于 pos 时是否与任何物理体（建筑/工地障碍/其他实体）碰撞。
-## 排除自身（否则查询自己的位置永远命中自己）。用于脱困采样判定与测试。
+## 物理查询：实体的 Collider 形状位于 pos 时是否与任何物理体碰撞（方法体在 entity_placement.gd）。
 func is_position_blocked(pos: Vector2) -> bool:
-	var col := get_node_or_null("Collider") as CollisionShape2D
-	if col == null or col.shape == null:
-		return false
-	var space := get_world_2d().direct_space_state
-	var query := PhysicsShapeQueryParameters2D.new()
-	query.shape = col.shape
-	query.collision_mask = collision_mask
-	query.collide_with_bodies = true
-	query.collide_with_areas = false
-	query.exclude = [get_rid()]
-	query.transform = Transform2D(0.0, pos)
-	return not space.intersect_shape(query, 1).is_empty()
+	return _placement.is_position_blocked(pos)
 
 
-## 脱离卡死（H 键 / HUD 脱困按钮）：随机传送到附近空旷地带。
-## 以当前位置为中心，半径 200px 起随机采样（每圈 24 次），用物理查询
-## 判定空旷（is_position_blocked）；逐级扩大到 3200px；仍找不到则沿左右
-## 线性扫描最近空旷点；兜底回地图中心。只动 X（Y 由地面约束管理）。
+## 脱离卡死（H 键 / HUD 脱困按钮）：随机传送到附近空旷地带（方法体在 entity_placement.gd）。
 func escape_stuck() -> void:
-	if _map_ref == null or not is_instance_valid(_map_ref):
-		return
-	var world_left: float = float(_map_ref.map_left) if "map_left" in _map_ref else -100000.0
-	var world_right: float = float(_map_ref.map_right) if "map_right" in _map_ref else 100000.0
-	var rng := RandomNumberGenerator.new()
-	rng.randomize()
-	var radius: float = 200.0
-	var found: bool = false
-	while radius <= 3200.0 and not found:
-		for attempt in range(24):
-			var probe_x: float = global_position.x + rng.randf_range(-radius, radius)
-			probe_x = clampf(probe_x, world_left + 50.0, world_right - 50.0)
-			if not is_position_blocked(Vector2(probe_x, global_position.y)):
-				global_position.x = probe_x
-				found = true
-				break
-		radius *= 2.0
-	# 随机采样未命中（密集建筑区）：沿左右线性扫描最近的空旷点
-	if not found:
-		for step in range(20, 4001, 20):
-			for s in [-1.0, 1.0]:
-				var probe_x: float = global_position.x + s * step
-				probe_x = clampf(probe_x, map_left + 50.0, map_right - 50.0)
-				if not is_position_blocked(Vector2(probe_x, global_position.y)):
-					global_position.x = probe_x
-					found = true
-					break
-			if found:
-				break
-	if not found:
-		global_position.x = (map_left + map_right) * 0.5
+	_placement.escape_stuck()
 
 
 ## 切换 User Control 状态

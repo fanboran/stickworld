@@ -104,3 +104,32 @@ static func solve(root: Vector2, target: Vector2, v1: Vector2, v2: Vector2,
 static func forward_kinematics(root: Vector2, rot1: float, rot2: float,
 		v1: Vector2, v2: Vector2) -> Vector2:
 	return root + v1.rotated(rot1) + v2.rotated(rot1 + rot2)
+
+
+## 位置型两骨 IK：给定根、末端与「哪一侧弯」的世界方向，直接返回中间关节与
+## 钳制后的末端。与 solve() 是同一个余弦定理，只是输出坐标而非骨角——
+## 关节坐标姿态（姿态表 / 姿态求值器）用它，省掉「角度 → 正运动学 → 坐标」的往返。
+##
+## 两段长度恒等于传入的骨长：屈膝程度只由「髋到踝有多远」决定。不靠缩弯曲量
+## 「收膝」——那会把肢体画短。末端超出可达域时沿根→末端方向钳到
+## 全长 − REACH_EPS；弯曲侧方向与根→末端共线时退到其法向。
+##
+## 返回 {joint: Vector2, end: Vector2, limited: bool}
+static func solve_position(root: Vector2, end: Vector2, len_a: float, len_b: float,
+		bend_dir: Vector2) -> Dictionary:
+	var raw := end - root
+	var dist := raw.length()
+	var reach := len_a + len_b
+	# 目标过近时同样钳制：两段长度不等，末端贴到根上无解
+	var d := clampf(dist, absf(len_a - len_b) + REACH_EPS, reach - REACH_EPS)
+	var dir := raw / dist if dist > 0.0001 else Vector2.DOWN
+	var along := len_a * clampf(cos_from_sides(len_a, d, len_b), -1.0, 1.0)
+	var h := sqrt(maxf(len_a * len_a - along * along, 0.0))
+	var perp := bend_dir - dir * bend_dir.dot(dir)
+	if perp.length_squared() < 0.0001:
+		perp = dir.orthogonal()
+	return {
+		"joint": root + dir * along + perp.normalized() * h,
+		"end": root + dir * d,
+		"limited": absf(dist - d) > 0.0001,
+	}

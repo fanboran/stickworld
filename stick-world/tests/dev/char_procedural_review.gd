@@ -7,18 +7,24 @@ extends Node
 ##
 ## 用法：
 ##   bash tools/dev/shot.sh res://tests/dev/char_procedural_review.tscn -- \
-##     --out=F:/VSCode/stickworld/.temp/char-anim/stick-world/temp/anim_review/procedural
+##     --out=F:/VSCode/stickworld/.temp/kinematics/stick-world/temp/kinematics/legacy
+##
+## 姿态经 CharacterPoseBuffer.to_bone_rotations() 写到旧骨架（骨角适配器）；
+## 同一套姿态用 V2 批渲染器出的帧条在 char_kinematics_review.tscn。
 
 const RIG_SCENE: PackedScene = preload("res://modules/stick_rig/scenes/stickman_test.tscn")
 const RigAPI := preload("res://modules/stick_rig/api.gd")
 const Skeleton := preload("res://modules/stick_rig/scripts/stickman_skeleton.gd")
+const CharSkeleton := preload("res://modules/stick_rig/scripts/character/character_skeleton.gd")
+const CharGround := preload("res://modules/stick_rig/scripts/character/character_ground.gd")
 const SolverScript := preload("res://modules/stick_rig/scripts/character/character_pose_solver.gd")
 const Overlay := preload("res://modules/stick_rig/scripts/procedural_overlay.gd")
 const HAND_BONE := "hip/spine_root/lower_torso/chest_mid/upper_torso/upper_arm_inner/forearm_inner/hand_inner/weapon_hand"
 
 const CELL := Vector2i(240, 320)
-const RIG_ORIGIN := Vector2(120, 128)
 const GROUND_Y := 274.0
+## 髋的 rest 位置：离地 STAND_HIP_HEIGHT，脚正好踩在地面线上
+const RIG_ORIGIN := Vector2(120, GROUND_Y - CharSkeleton.STAND_HIP_HEIGHT)
 const BG := Color(0.075, 0.085, 0.105)
 const FPS := 15.0
 const FRAMES := 16
@@ -150,7 +156,6 @@ func _run() -> void:
 func _capture(scene_id: String, speed: float, with_step: bool,
 		with_stop: bool, with_kerb: bool = false) -> void:
 	_solver = SolverScript.new()
-	_solver.pelvis_height = GROUND_Y - RIG_ORIGIN.y
 	_solver.set_ground_sampler(Callable(self, "_kerb_ground" if with_kerb else "_ground_at"))
 	_scene_ground = GROUND_Y
 	_traveled = 0.0
@@ -172,21 +177,26 @@ func _capture(scene_id: String, speed: float, with_step: bool,
 	for i in FRAMES:
 		var locomotion := not (with_stop and i >= FRAMES / 2)
 		var travel := speed * dt if locomotion else 0.0
-		_traveled += travel
-		if with_step and _traveled >= 40.0:
-			_scene_ground = GROUND_Y - 24.0
-			_high_ground.visible = true
-		var gy := _scene_ground
+		var buf = null
+		# 求值器按固定步 60Hz 设计：每帧拆 4 个子步，弹簧与相位才是游戏内的行为
+		for _s in range(4):
+			var sub := travel * 0.25
+			_traveled += sub
+			if with_step and _traveled >= 40.0:
+				_scene_ground = GROUND_Y - 24.0
+				_high_ground.visible = true
+			var gy := _scene_ground
+			if with_kerb:
+				# 石坎随已行进距离向画面后方移动；角色脚下高度按真实 PLAT_H 采样
+				_kerb_screen_x -= sub
+				gy = CharGround.as_height(_kerb_ground(RIG_ORIGIN.x))
+			buf = _solver.step(dt * 0.25, RIG_ORIGIN.x, gy, locomotion,
+					"walk", [], sub)
+			_measure_slip(buf, locomotion)
 		if with_kerb:
-			# 石坎随已行进距离向画面后方移动；角色脚下高度按真实 PLAT_H 采样
-			_kerb_screen_x -= travel
 			_high_ground.visible = true
 			_high_ground.position = Vector2(0, GROUND_Y - kerb_lift_px)
 			_high_ground.size = Vector2(clampf(_kerb_screen_x, 0.0, float(CELL.x)), kerb_lift_px)
-			gy = SolverScript._as_height(_kerb_ground(RIG_ORIGIN.x))
-		var buf = _solver.step(dt, RIG_ORIGIN.x, gy, locomotion,
-				"walk", [], travel)
-		_measure_slip(buf, locomotion)
 		_apply_pose(buf)
 		pelvis_trace.append(buf.pelvis_ground)
 		_caption.text = "%s  f=%d ph=%.2f gr=%.0f planted=%d" % [
@@ -233,27 +243,21 @@ func _measure_slip(buf, locomotion: bool) -> void:
 
 
 func _apply_pose(buf) -> void:
-	# 分层姿态求值：K 帧 idle 提供躯干/头/手臂的母姿势（骨架 rest 本身带
-	# ~16° 前倾，全归零会让人像图标被旋转），程序化层只接管下肢 IK 与
-	# 加性摆动。上肢/躯干是「母姿势 + 加性」，下肢是「IK 绝对解」。
-	_player.play("idle")
-	_player.seek(0.0, true)
-	var base: Dictionary = {}
+	# 姿态缓冲是关节坐标，经骨角适配器换成旧 Skeleton2D 的局部旋转：
+	# 先把全部骨归零（骨架 rest 旋转恒为 0），再写入适配器给出的角。
+	# 上半身是求值器自己解的（躯干竖直、手臂两骨 IK），不再叠 K 帧 idle 母姿势。
 	for id in _rest_rot:
 		var b := _rig.call("get_bone_by_id", id) as Bone2D
-		base[id] = b.rotation
-	for bone_name in buf.bone_rotations:
+		b.rotation = 0.0
+	var rots: Dictionary = buf.to_bone_rotations()
+	for bone_name in rots:
 		var id: int = int(Skeleton.BONE_NAME_TO_ID.get(bone_name, -1))
 		if id < 0 or not _rest_rot.has(id):
 			_failures.append("未知骨通道: " + str(bone_name))
 			continue
 		var bone := _rig.call("get_bone_by_id", id) as Bone2D
-		var is_leg: bool = String(bone_name).begins_with("thigh") \
-				or String(bone_name).begins_with("shin") \
-				or String(bone_name).begins_with("foot")
-		var delta: float = float(buf.bone_rotations[bone_name])
-		bone.rotation = delta if is_leg else float(base.get(id, 0.0)) + delta
-	_rig.position = RIG_ORIGIN + Vector2(0.0, buf.pelvis_position.y - RIG_ORIGIN.y)
+		bone.rotation = float(rots[bone_name])
+	_rig.position = Vector2(RIG_ORIGIN.x, buf.pelvis_position.y)
 
 
 func _write_manifest() -> void:

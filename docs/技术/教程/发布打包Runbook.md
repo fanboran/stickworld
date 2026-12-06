@@ -79,7 +79,7 @@ README 的 Release/下载徽章随 `releases/latest` 自动更新。
 
 | 坑 | 现象 | 解 |
 |---|---|---|
-| 主工作区导入段崩 | `--import` exit 139 | 用干净 worktree（本 Runbook 全程如此）；主仓病灶登记在 `docs/项目/待办/主仓导入段崩.md` |
+| 主工作区导入段崩 | `--import` exit 139 | 用干净 worktree（本 Runbook 全程如此）；主仓病灶登记在 `docs/项目/待办/架构收敛AR系列.md` |
 | 新检出缺 rl_core DLL | 导入段崩 | 从有 bin 的检出拷 debug DLL（发布包本身不需要它） |
 | 环境变量 GITHUB_TOKEN | 建 Release 403 | 用 `git credential fill` 取凭据管理器 PAT |
 | 陈旧导入缓存 | pck 虚胖（511M 实测） | 删 `.godot/imported`（连带 exported）再 `--import` |

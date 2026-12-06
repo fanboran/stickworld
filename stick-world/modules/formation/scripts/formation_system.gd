@@ -59,6 +59,7 @@ extends Node
 ##   squad_presets.gd           编制预设/职责范围（预设表随域自持：唯一读写口在本域）
 ##   squad_combat_anchor.gd     战斗驻防锚（接战冻结/危险重冻结/脱战清除/槽位消费）
 ##   squad_target_director.gd   队伍级共享目标决策（排长/班长决策权 + contact 上报）
+##   squad_roster.gd            班名册域（创建/解散/增删成员/身份查询/死亡清理/补位回写）
 
 # ─────────────────────────────── 常量 ────────────────────────────────
 ## 小队对应的组织层级（L1 = 最低层，排级）
@@ -122,6 +123,7 @@ const ScriptSquadFireteam := preload("res://modules/formation/scripts/squad_fire
 const ScriptSquadPresets := preload("res://modules/formation/scripts/squad_presets.gd")
 const ScriptSquadCombatAnchor := preload("res://modules/formation/scripts/squad_combat_anchor.gd")
 const ScriptSquadTargetDirector := preload("res://modules/formation/scripts/squad_target_director.gd")
+const ScriptSquadRoster := preload("res://modules/formation/scripts/squad_roster.gd")
 
 ## 工作类型（RimWorld 式抽象职责）：真身在拆分助手 squad_presets.gd（预设/职责域），
 ## 此处 const 别名转发既有类名级消费面（FormationSystem.WorkType.*，formation_panel 等）。
@@ -183,6 +185,7 @@ var _fireteam_helper = null    ## 火力组（班内指挥分组）
 var _preset_helper = null      ## 编制预设/职责范围（_presets 随域自持，唯一例外见助手头）
 var _combat_anchor_helper = null  ## 战斗驻防锚（远程槽位锚定）
 var _target_director = null    ## 队伍级共享目标决策
+var _roster = null             ## 班名册域（创建/解散/增删/查询/死亡清理）
 ## 战线（SWL Team.MoveInFormation 直译）：faction -> BattleLine——全组一个方阵
 ## 沿 x 连续推进的阵线权威；观察场/AI 推进用，玩家号令通道不依赖它
 var _battle_lines: Dictionary = {}
@@ -201,6 +204,7 @@ func _init() -> void:
 	_preset_helper = ScriptSquadPresets.new(self)
 	_combat_anchor_helper = ScriptSquadCombatAnchor.new(self)
 	_target_director = ScriptSquadTargetDirector.new(self)
+	_roster = ScriptSquadRoster.new(self)
 
 
 ## 由 GameRoot 装配时注入 OrganizationApi 引用
@@ -223,17 +227,9 @@ func setup(org_api: Node) -> void:
 ## 组织侧补位成功 → 回写本地 squad.leader（§4.3.1）：org_id ∈ 本地 _squads 时
 ## 按 instance_id 找回实体（有效性校验 + 成员校验）。
 ## assign_leader 自身也发 commander_assigned，此时回写为幂等（同一实体）。
+## 方法体在拆分助手 squad_roster.gd（名册域），签名与行为逐位不变。
 func _on_commander_assigned(org_id: String, unit_id: int) -> void:
-	if not _squads.has(org_id):
-		return
-	var unit: Node = instance_from_id(unit_id)
-	if unit == null or not is_instance_valid(unit):
-		return
-	if unit not in _squads[org_id]["units"]:
-		return
-	_squads[org_id]["leader"] = unit
-	# 补位即班长轮转（军衔重排）：接任者写 rank 1（免费无缝轮转的组织侧实现）
-	_recompute_unit_rank(unit)
+	_roster.on_commander_assigned(org_id, unit_id)
 
 
 ## 从 config/formations/formation_presets.tres 加载编制预设（失败用内置默认兜底保证可用）。
@@ -243,54 +239,10 @@ func _load_presets() -> void:
 
 
 func _process(_delta: float) -> void:
+	# 清理死亡/释放的单位，空小队自动解散（方法体在 squad_roster.gd）
+	_roster.cleanup_dead_units()
 	if _squads.is_empty():
 		return
-	# 清理死亡/释放的单位，空小队自动解散
-	var to_disband: Array = []
-	for squad_id in _squads.keys():
-		var squad: Dictionary = _squads[squad_id]
-		var units: Array = squad["units"]
-		var changed: bool = false
-		var i: int = units.size() - 1
-		while i >= 0:
-			var u = units[i]
-			# 防御：实例已释放（如跨图销毁）时无法读取 iid，整体解散兜底
-			if not is_instance_valid(u):
-				to_disband.append(squad_id)
-				break
-			if u.has_method("is_dead") and u.is_dead():
-				_unit_to_squad.erase(u.get_instance_id())
-				_remove_unit_from_fireteam(u)  # 阵亡即离组（组随成员阵亡收缩）
-				units.remove_at(i)
-				changed = true
-				# 伤亡上报挂点（§4.4）：每次死亡评估一次存活比（跌破沿只报首次，档位门控归组织侧）
-				squad["casualty_dead"] = int(squad.get("casualty_dead", 0)) + 1
-				_evaluate_casualty_report(squad_id)
-				# 同步组织模块：移除死亡单位（2026-08 修复：原实现仅本地移除，org.personnel 失步）
-				# 补位引擎内聚在 manager.remove_stickman——死者是指挥官时自动补位并经
-				# commander_assigned 信号回写 squad.leader（本文件 setup 订阅），零新增死亡挂点
-				if _org_api != null and _org_api.has_method("remove_stickman"):
-					_org_api.remove_stickman(squad_id, str(u.get_instance_id()))
-				if squad["leader"] == u:
-					squad["leader"] = null
-					# 同步解除指挥官
-					if _org_api != null and _org_api.has_method("remove_commander"):
-						_org_api.remove_commander(squad_id)
-				# 排长阵亡核对（军衔重排）：排长死亡 = 该排指挥链缺口（无补位无继任，
-				# 该排班集火号令中断，到战斗结束）
-				_check_platoon_leader_death(u)
-				# 清除编队派生角色（单位仍有效时）
-				if u.has_method("set_role"):
-					u.set_role("")
-			i -= 1
-		if units.is_empty():
-			to_disband.append(squad_id)
-		elif changed:
-			# 掉员自动补位（11b）：槽位随成员数重算，后列补前列空缺
-			# （FilterDownARandomRow 等价：列数收缩不留空列）
-			_assign_formation_slots(squad_id)
-	for sid in to_disband:
-		disband_squad(sid)
 	# 队伍级目标决策（反编译参考实装 D-B）：排长决策 → 队员执行
 	_decide_squad_targets(_delta)
 	# 战斗驻防锚（批5 远程槽位锚定）：接战班冻结锚点，远程行为按锚收拢方阵
@@ -316,120 +268,19 @@ func _process(_delta: float) -> void:
 ## parent_id 指定挂载的上级组织（须 tier==2，如把排挂到某个连下；默认 "" = 独立根），
 ## 层级校验由组织模块把关，不衔接时创建失败返回 ""。
 ## 已在其他小队中的单位会先被移出。
+## 方法体在拆分助手 squad_roster.gd（名册域），签名与行为逐位不变。
 func create_squad(units: Array, squad_name: String = "", preset_id: String = DEFAULT_PRESET_ID, parent_id: String = "") -> String:
-	if _org_api == null:
-		push_warning("[FormationSystem] organization_api 未注入")
-		return ""
-	# 过滤有效单位（存活）
-	var valid_units: Array = []
-	for u in units:
-		if not is_instance_valid(u):
-			continue
-		if u.has_method("is_dead") and u.is_dead():
-			continue
-		valid_units.append(u)
-	if valid_units.is_empty():
-		push_warning("[FormationSystem] 无有效单位，无法创建小队")
-		return ""
-	# 班编制口径（军衔重排）：8~12 人小班、硬顶 15——超编告警不强拆（纪律由调用方保证）
-	if valid_units.size() > SQUAD_SIZE_HARD_CAP:
-		push_warning("[FormationSystem] 班超编：%d 人 > 硬顶 %d（8~12 人小班口径）"
-				% [valid_units.size(), SQUAD_SIZE_HARD_CAP])
-	# 解析预设
-	var preset: Dictionary = _resolve_preset(preset_id)
-	# 已在其他小队的单位先移出
-	for u in valid_units:
-		_remove_unit_from_squad(u)
-	# 创建 L1 组织（标签来自预设；parent_id 非空时挂到指定上级组织）
-	_squad_counter += 1
-	var name_str: String = squad_name if not squad_name.is_empty() else "squad_%d" % _squad_counter
-	var result: Dictionary = _org_api.create_organization(name_str, preset["tag"], SQUAD_TIER, parent_id)
-	if not result.get("ok", false):
-		push_warning("[FormationSystem] 创建组织失败: %s" % result.get("error", ""))
-		return ""
-	var squad_id: String = result["data"]["org_id"]
-	# 将单位分配到组织，写入角色
-	var work_types: Array = (preset["work_types"] as Array).duplicate()
-	for u in valid_units:
-		var sid: String = str(u.get_instance_id())
-		_org_api.assign_stickman(squad_id, sid, preset["default_role"])
-		if u.has_method("set_role"):
-			u.set_role(preset["default_role"])
-		_requisition_unit(u)  # 编队征用互斥（批次 4）：在岗村民入伍即离岗
-		_unit_to_squad[u.get_instance_id()] = squad_id
-	# 本地追踪
-	_squads[squad_id] = {
-		"units": valid_units.duplicate(),
-		"leader": null,
-		"preset_id": preset["id"],
-		"work_types": work_types,
-		"role": preset["default_role"],
-		"name": name_str,
-		"follow_player": false,
-		"follow_squad_id": "",
-		"follow_gap": 0.0,
-		"slots": {},
-		# 伤亡上报挂点状态（§4.4）：累计死亡数 + 跌破沿首次已报标记
-		"casualty_dead": 0,
-		"casualty_reported": false,
-	}
-	# 编队槽位初始分配（11b）
-	_assign_formation_slots(squad_id)
-	# 发射信号
-	var unit_ids: Array = []
-	for u in valid_units:
-		unit_ids.append(u.get_instance_id())
-	squad_created.emit(squad_id, unit_ids)
-	if EventBus != null and EventBus.has_signal("squad_created"):
-		EventBus.squad_created.emit(squad_id, unit_ids)
-	return squad_id
+	return _roster.create_squad(units, squad_name, preset_id, parent_id)
 
 
 ## 解散小队。
 func disband_squad(squad_id: String) -> void:
-	if not _squads.has(squad_id):
-		return
-	var squad: Dictionary = _squads[squad_id]
-	# 火力组先散（组是班内子集，班亡组不存；成员映射逐组清）
-	for ft_id_v in get_squad_fireteams(squad_id):
-		disband_fireteam(String(ft_id_v))
-	# 清除单位映射与编队派生角色（2026-08 审计修复：disband 也要清 role，与 disband_all_squads 一致）
-	for u in squad["units"]:
-		if is_instance_valid(u):
-			_unit_to_squad.erase(u.get_instance_id())
-			if u.has_method("set_role"):
-				u.set_role("")
-	# 解散组织
-	if _org_api != null and _org_api.has_method("disband_organization"):
-		_org_api.disband_organization(squad_id)
-	# 排聚合层清理：班离排（排内班空则自动解散排）
-	_remove_squad_from_platoon(squad_id)
-	# 移除本地追踪
-	_squads.erase(squad_id)
-	_squad_targets.erase(squad_id)
-	squad_disbanded.emit(squad_id)
+	_roster.disband_squad(squad_id)
 
 
 ## 解散全部小队并清空本地状态（跨图携带前、快照导出后调用：避免旧图实体 freed 残留引用）。
 func disband_all_squads() -> void:
-	for squad_id in _squads.keys():
-		var squad: Dictionary = _squads[squad_id]
-		for u in squad["units"]:
-			if is_instance_valid(u):
-				_unit_to_squad.erase(u.get_instance_id())
-				if u.has_method("set_role"):
-					u.set_role("")
-		if _org_api != null and _org_api.has_method("disband_organization"):
-			_org_api.disband_organization(squad_id)
-		squad_disbanded.emit(squad_id)
-	_squads.clear()
-	_unit_to_squad.clear()
-	# 排聚合层一并清空（排是战斗域本地聚合，跨图携带只走班快照）
-	_platoons.clear()
-	_squad_to_platoon.clear()
-	# 火力组层一并清空（同口径：班内指挥分组不跨图携带）
-	_fireteams.clear()
-	_unit_to_fireteam.clear()
+	_roster.disband_all_squads()
 
 
 ## 读档清场：disband_all_squads 的"不触组织侧"变体（读档完整性批次，save_handler
@@ -439,87 +290,32 @@ func disband_all_squads() -> void:
 ## 本地态并广播 squad_disbanded，组织账面交由编排中随后的 OrganizationApi 收编
 ## （restore_from_world）整体覆盖：旧班对应的旧组织随工作集清空消亡，无需逐个解散。
 func clear_squads_for_load() -> void:
-	for squad_id in _squads.keys():
-		var squad: Dictionary = _squads[squad_id]
-		for u in squad["units"]:
-			if is_instance_valid(u):
-				_unit_to_squad.erase(u.get_instance_id())
-				if u.has_method("set_role"):
-					u.set_role("")
-		squad_disbanded.emit(squad_id)
-	_squads.clear()
-	_unit_to_squad.clear()
-	_platoons.clear()
-	_squad_to_platoon.clear()
-	_fireteams.clear()
-	_unit_to_fireteam.clear()
+	_roster.clear_squads_for_load()
 
 
 ## 任命小队长（班长，rank 1）。返回是否成功。
 func assign_leader(squad_id: String, leader: Node) -> bool:
-	if not _squads.has(squad_id):
-		push_warning("[FormationSystem] 小队不存在: %s" % squad_id)
-		return false
-	if not is_instance_valid(leader):
-		return false
-	# 必须是小队成员
-	if leader not in _squads[squad_id]["units"]:
-		push_warning("[FormationSystem] 任命失败：单位不在该小队中")
-		return false
-	# 设置组织指挥官
-	if _org_api != null and _org_api.has_method("assign_commander"):
-		_org_api.assign_commander(squad_id, str(leader.get_instance_id()))
-	# 军衔联动：换班长时旧班长削秩、新班长写 rank 1（按现任职务统一重算防错档）
-	var old: Node = _squads[squad_id]["leader"]
-	if old != null and is_instance_valid(old) and old != leader:
-		_recompute_unit_rank(old)
-	_squads[squad_id]["leader"] = leader
-	_recompute_unit_rank(leader)
-	if EventBus != null and EventBus.has_signal("commander_assigned"):
-		EventBus.commander_assigned.emit(squad_id, leader.get_instance_id())
-	return true
+	return _roster.assign_leader(squad_id, leader)
 
 
 ## 将单位加入已有小队。
 func add_unit(squad_id: String, unit: Node) -> bool:
-	if not _squads.has(squad_id):
-		return false
-	if not is_instance_valid(unit):
-		return false
-	if unit.has_method("is_dead") and unit.is_dead():
-		return false
-	# 先从当前小队移出
-	_remove_unit_from_squad(unit)
-	# 加入组织
-	if _org_api != null and _org_api.has_method("assign_stickman"):
-		_org_api.assign_stickman(squad_id, str(unit.get_instance_id()), _squads[squad_id]["role"])
-	if unit.has_method("set_role"):
-		unit.set_role(_squads[squad_id]["role"])
-	_requisition_unit(unit)  # 编队征用互斥（批次 4）：在岗村民入伍即离岗
-	_squads[squad_id]["units"].append(unit)
-	_unit_to_squad[unit.get_instance_id()] = squad_id
-	# 入队补位（11b）：槽位随成员数重算
-	_assign_formation_slots(squad_id)
-	return true
+	return _roster.add_unit(squad_id, unit)
 
 
 ## 将单位从小队移除。
 func remove_unit(unit: Node) -> void:
-	_remove_unit_from_squad(unit)
+	_roster.remove_unit(unit)
 
 
 # ─────────────────────────────── 查询 API ────────────────────────────────
 
 func get_squad_units(squad_id: String) -> Array:
-	if not _squads.has(squad_id):
-		return []
-	return (_squads[squad_id]["units"] as Array).duplicate()
+	return _roster.get_squad_units(squad_id)
 
 
 func get_squad_leader(squad_id: String) -> Node:
-	if not _squads.has(squad_id):
-		return null
-	return _squads[squad_id]["leader"]
+	return _roster.get_squad_leader(squad_id)
 
 
 # ─────────────────────────────── 权威值择班（A9 · R4，RWR authority 经济）────────────────────────────────
@@ -646,27 +442,23 @@ func get_squad_target(squad_id: String) -> Node:
 
 
 func get_unit_squad(unit: Node) -> String:
-	if unit == null or not is_instance_valid(unit):
-		return ""
-	return _unit_to_squad.get(unit.get_instance_id(), "")
+	return _roster.get_unit_squad(unit)
 
 
 func get_all_squads() -> Array:
-	return _squads.keys()
+	return _roster.get_all_squads()
 
 
 func get_squad_count() -> int:
-	return _squads.size()
+	return _roster.get_squad_count()
 
 
 func is_in_squad(unit: Node) -> bool:
-	return get_unit_squad(unit) != ""
+	return _roster.is_in_squad(unit)
 
 
 func get_squad_size(squad_id: String) -> int:
-	if not _squads.has(squad_id):
-		return 0
-	return _squads[squad_id]["units"].size()
+	return _roster.get_squad_size(squad_id)
 
 
 # ─────────────────────────────── 排聚合层 ────────────────────────────────
@@ -895,34 +687,7 @@ func _recompute_unit_rank(u: Node) -> void:
 
 ## 将单位从其当前小队中移除（如有）
 func _remove_unit_from_squad(unit: Node) -> void:
-	if unit == null or not is_instance_valid(unit):
-		return
-	var iid: int = unit.get_instance_id()
-	var squad_id: String = _unit_to_squad.get(iid, "")
-	if squad_id == "":
-		return
-	if not _squads.has(squad_id):
-		_unit_to_squad.erase(iid)
-		return
-	var squad: Dictionary = _squads[squad_id]
-	(squad["units"] as Array).erase(unit)
-	_unit_to_squad.erase(iid)
-	_remove_unit_from_fireteam(unit)  # 离班即离组（火力组是班内子集）
-	if squad["leader"] == unit:
-		squad["leader"] = null
-	# 排长被移出其班 = 卸任（手动移编非阵亡，不发缺口信号，可另行任命）
-	for pid_v in _platoons.keys():
-		if _platoons[pid_v].get("leader") == unit:
-			_platoons[pid_v]["leader"] = null
-	_recompute_unit_rank(unit)
-	# 清除编队派生角色
-	if unit.has_method("set_role"):
-		unit.set_role("")
-	# 同步到组织模块
-	if _org_api != null and _org_api.has_method("remove_stickman"):
-		_org_api.remove_stickman(squad_id, str(iid))
-	# 离队补位（11b）：原小队槽位随成员数重算
-	_assign_formation_slots(squad_id)
+	_roster._remove_unit_from_squad(unit)
 
 
 # ──────────────────────── 信息上报挂点（§4.4，3-F2）────────────────────────────────
@@ -1272,9 +1037,7 @@ func get_squad_follow(squad_id: String) -> Dictionary:
 
 ## 获取小队名称。
 func get_squad_name(squad_id: String) -> String:
-	if not _squads.has(squad_id):
-		return ""
-	return _squads[squad_id]["name"]
+	return _roster.get_squad_name(squad_id)
 
 
 # ─────────────────────────────── 跨图携带（快照/恢复）────────────────────────────────

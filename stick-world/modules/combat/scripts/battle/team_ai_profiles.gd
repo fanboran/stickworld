@@ -167,22 +167,13 @@ static func get_profile(overrides: Dictionary = {}) -> Dictionary:
 ## BalanceConfig 缺载/路径缺失时返回空字典（get_profile 侧代码默认兜底）。
 static func load_personality_overlay() -> Dictionary:
 	var overlay: Dictionary = {}
-	var cfg: Node = _balance_config()
+	var cfg: Node = BalanceAccess.config()
 	if cfg == null:
 		return overlay
 	var global_v: Variant = cfg.get_value("ai.personality.global")
 	if global_v is Dictionary:
 		overlay.merge(global_v)
 	return overlay
-
-
-## BalanceConfig autoload 稳健解析（static 上下文不直引 autoload 标识符；
-## 主循环未就绪/非 SceneTree 返回 null，调用方空档案例外兜底）
-static func _balance_config() -> Node:
-	var loop := Engine.get_main_loop()
-	if loop == null or not (loop is SceneTree):
-		return null
-	return (loop as SceneTree).root.get_node_or_null("BalanceConfig")
 
 
 ## 兵种军事力量权重查询（未知类别权重 0，非军事单位不贡献力量值）

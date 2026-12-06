@@ -281,7 +281,7 @@ static func get_profile(weapon_type: int) -> Dictionary:
 ## 读 BalanceConfig 覆盖行数组（缺载/路径缺失返回空数组，代码默认兜底；
 ## 直查 data 字典绕过 get_value 的未命中警告——软依赖语义，非异常）。
 static func _load_config_rows() -> Array:
-	var cfg: Node = _balance_config()
+	var cfg: Node = BalanceAccess.config()
 	if cfg == null or "data" not in cfg:
 		return []
 	var data: Dictionary = cfg.get("data")
@@ -291,21 +291,12 @@ static func _load_config_rows() -> Array:
 	return rows if rows is Array else []
 
 
-## BalanceConfig autoload 稳健解析（static 上下文不直引 autoload 标识符，
-## 先例 team_ai_profiles._balance_config；主循环未就绪返回 null）
-static func _balance_config() -> Node:
-	var loop := Engine.get_main_loop()
-	if loop == null or not (loop is SceneTree):
-		return null
-	return (loop as SceneTree).root.get_node_or_null("BalanceConfig")
-
-
 ## 读 personality 单一档案 global 行的撤退掷骰概率（A3 · C6：ai.personality.global
 ## retreat_chance，难度分档维度已裁决移除·开放问题#3——CoH personality
 ## retreat_chance 语义保留为单一参数）。缺载/路径缺失/global 行无该键返回 NAN，
 ## 调用方以代码默认兜底（软依赖语义，非异常）。
 static func get_personality_retreat_chance() -> float:
-	var cfg: Node = _balance_config()
+	var cfg: Node = BalanceAccess.config()
 	if cfg == null or "data" not in cfg:
 		return NAN
 	var data: Dictionary = cfg.get("data")

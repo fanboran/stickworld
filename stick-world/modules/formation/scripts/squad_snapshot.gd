@@ -305,7 +305,7 @@ func _build_platoon_from_save(p_snap: Dictionary, entity_map: Dictionary) -> voi
 ##     仅当值为数值（float/int）时覆盖同 id 键（几何/阈值类数值门槛，语义不变）。
 static func load_overrides(defaults: Dictionary, type_path: String) -> Dictionary:
 	var merged: Dictionary = defaults.duplicate(true)
-	var cfg: Node = _balance_config()
+	var cfg: Node = BalanceAccess.config()
 	if cfg == null or cfg.data.is_empty():
 		return merged
 	var row_v: Variant = cfg.get_value(type_path)
@@ -324,16 +324,6 @@ static func load_overrides(defaults: Dictionary, type_path: String) -> Dictionar
 			if v is float or v is int:
 				merged[k] = v
 	return merged
-
-
-## BalanceConfig autoload 稳健解析（static 上下文不直引 autoload 标识符；
-## 主循环未就绪/非 SceneTree 返回 null，调用方空档案例外兜底）。
-## 先例：team_ai_profiles._balance_config 同款写法。
-static func _balance_config() -> Node:
-	var loop := Engine.get_main_loop()
-	if loop == null or not (loop is SceneTree):
-		return null
-	return (loop as SceneTree).root.get_node_or_null("BalanceConfig")
 
 
 ## 编队几何数值校准（宿主 setup 调用）：balance.variables（Excel 平衡变量表）覆盖

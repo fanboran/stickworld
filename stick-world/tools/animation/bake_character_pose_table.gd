@@ -20,44 +20,15 @@ extends SceneTree
 ##   godot --headless --path stick-world --script res://tools/animation/bake_character_pose_table.gd
 ##   ... -- --check    # 只校验产物签名
 
+const Skeleton := preload("res://modules/stick_rig/scripts/character/character_skeleton.gd")
 const IK := preload("res://modules/stick_rig/scripts/character/character_two_bone_ik.gd")
 
 const ANIM_DIR := "res://modules/stick_rig/animations/"
 const OUT_PATH := "res://modules/character/data/character_pose_table.json"
 const FPS := 30.0
-const GROUND_Y := 131.0
-
-## 关节顺序即姿态表通道顺序；渲染器按同一常量连线。
-const JOINT_NAMES: Array[String] = [
-	"hip", "spine_root", "lower_torso", "chest_mid", "upper_torso",
-	"neck", "head",
-	"upper_arm_outer", "forearm_outer", "hand_outer", "shield_hand",
-	"upper_arm_inner", "forearm_inner", "hand_inner", "weapon_hand",
-	"thigh_outer", "shin_outer", "foot_outer", "toe_outer",
-	"thigh_inner", "shin_inner", "foot_inner", "toe_inner",
-]
-
-## 新系统不继承旧骨架 rest 的 x 偏移（脊柱链累计 +22.7px → 头偏右约 16°，
-## 即创始人指出的「像图标被旋转了 20 度」）。躯干严格竖直，头在髋正上方。
-const TORSO_REST := {
-	"spine_root": Vector2(0.0, 0.0),
-	"lower_torso": Vector2(0.0, -30.9),
-	"chest_mid": Vector2(0.0, -46.15),
-	"upper_torso": Vector2(0.0, -61.4),
-	"neck": Vector2(0.0, -90.6),
-	"head": Vector2(0.0, -78.7),
-}
-const SHOULDER := Vector2(0.0, -90.6)
-const LEG_UPPER := Vector2(0.0, 66.0)
-const LEG_LOWER := Vector2(0.0, 69.0)
-## 手臂两段长度照抄旧 SKELETON_DATA：骨 1=64、骨 2=49（外），
-## 骨 14=64、骨 15=49（内）。肘必须两骨 IK，不能用「微弯 8px」——
-## 挥击目标跨过肩线时微弯会翻到反侧，出现反曲。
-const ARM_UPPER_LEN := 64.0
-const ARM_LOWER_LEN := 49.0
-const FOOT_LEN := 11.0
-const HEAD_RADIUS := 19.0   ## 旧骨架 id=10 TYPE_CIRCLE length/2
-const STRIDE := 88.0        ## 半幅 44；过大在双支撑帧像劈叉
+const GROUND_Y := Skeleton.STAND_HIP_HEIGHT
+## 步幅半幅 44；过大在双支撑帧像劈叉
+const STRIDE := 88.0
 
 var _fails: Array[String] = []
 
@@ -72,7 +43,7 @@ func _run() -> void:
 		if a == "--check":
 			check = true
 	var table := {"generator": "tools/animation/bake_character_pose_table.gd",
-			"fps": FPS, "joints": JOINT_NAMES, "head_radius": HEAD_RADIUS,
+			"fps": FPS, "joints": Skeleton.JOINT_NAMES, "head_radius": Skeleton.HEAD_RADIUS,
 			"ground_y": GROUND_Y,
 			"source_policy": "procedural_semantic_primitives+IK; legacy .tres = contract only",
 			"actions": {}}
@@ -138,7 +109,7 @@ func _bake_action(table: Dictionary, name: String, length: float,
 		"frames": frames,
 	}
 	for fr in frames:
-		if (fr as Array).size() != JOINT_NAMES.size() * 2:
+		if (fr as Array).size() != Skeleton.JOINT_NAMES.size() * 2:
 			_fails.append("%s: 姿态通道数错误" % name)
 			break
 		for v in fr:
@@ -445,9 +416,9 @@ func _solve(t: Dictionary) -> Array:
 	var j: Dictionary = {}
 	j["hip"] = hip
 	j["spine_root"] = hip
-	for key in TORSO_REST:
-		j[key] = hip + (TORSO_REST[key] as Vector2).rotated(hip_rot)
-	var shoulder: Vector2 = hip + SHOULDER.rotated(hip_rot)
+	for key in Skeleton.TORSO_REST:
+		j[key] = hip + (Skeleton.TORSO_REST[key] as Vector2).rotated(hip_rot)
+	var shoulder: Vector2 = hip + Skeleton.SHOULDER_OFFSET.rotated(hip_rot)
 	j["upper_arm_outer"] = shoulder
 	j["upper_arm_inner"] = shoulder
 	for side in ["outer", "inner"]:
@@ -462,12 +433,12 @@ func _solve(t: Dictionary) -> Array:
 		var lift: float = clampf((GROUND_Y - ankle.y) / 30.0, 0.0, 1.0)
 		var bend_scale: float = lerpf(0.25, 0.78, lift)
 		var knee: Vector2 = _knee_absolute(hip, ankle,
-				LEG_UPPER.length(), LEG_LOWER.length(), bend_scale)
+				Skeleton.THIGH_LEN, Skeleton.SHIN_LEN, bend_scale)
 		# 臂：两骨 IK，弯曲方向必须与腿**相反**。旧 rig 的手臂 IK 配了
 		# flip_bend_direction=true，肘始终落在肩→腕连线的后侧；之前照搬腿的
 		# +X 弯曲让肘跑到了手前面，就是创始人指出的「胳膊反曲」。
 		var elbow: Vector2 = _knee_absolute(shoulder, wrist,
-				ARM_UPPER_LEN, ARM_LOWER_LEN, 0.55, Vector2.LEFT)
+				Skeleton.ARM_UPPER_LEN, Skeleton.ARM_LOWER_LEN, 0.55, Vector2.LEFT)
 		j["thigh_" + side] = hip
 		j["shin_" + side] = knee
 		j["foot_" + side] = ankle
@@ -477,40 +448,29 @@ func _solve(t: Dictionary) -> Array:
 				or ankle.y >= GROUND_Y - 1.0
 		# 脚掌面是独立运动学约束：足底法线恒朝下 → 掌面恒沿踏面切向。
 		# 不能再「腾空时沿小腿方向」，那会让脚掌跟着小腿翻成竖的/反的。
-		j["toe_" + side] = ankle + tangent * FOOT_LEN
+		j["toe_" + side] = ankle + tangent * Skeleton.FOOT_LEN
 		j["forearm_" + side] = elbow
 		j["hand_" + side] = wrist
 	j["shield_hand"] = t["outhand"]
 	j["weapon_hand"] = t["innerhand"]
 	var out: Array = []
-	for jn in JOINT_NAMES:
+	for jn in Skeleton.JOINT_NAMES:
 		var p: Vector2 = j.get(jn, Vector2.ZERO)
 		out.append(snappedf(p.x, 0.1))
 		out.append(snappedf(p.y, 0.1))
 	return out
 
 
-## 绝对弯曲方向的两骨 IK：余弦定理沿用 CharacterTwoBoneIK.cos_from_sides，
-## 但「哪一侧弯」由传入的世界方向决定，而非相对根→末端向量。
+## 绝对弯曲方向的两骨 IK：余弦定理 / 距离钳制 / 共线退化全部走共享的
+## CharacterTwoBoneIK.solve_position，「哪一侧弯」由传入的世界方向决定。
 ## 腿传 +X（膝朝行进侧），臂传 -X（肘朝身后）；左右末端交替前后时不会翻侧。
+## bend_scale 是烘焙期的风格化收膝：支撑腿近直、摆动腿按离地高度收膝；
+## 运行时段长恒定（默认 1），不缩弯曲高度。
 static func _knee_absolute(root: Vector2, end: Vector2,
 		len_a: float, len_b: float, bend_scale: float,
 		bend: Vector2 = Vector2.RIGHT) -> Vector2:
-	var raw: Vector2 = end - root
-	var dist: float = raw.length()
-	if dist < 0.001:
-		return root + Vector2(0.0, len_a)
-	var dir: Vector2 = raw / dist
-	var d: float = clampf(dist, absf(len_a - len_b) + 0.001,
-			len_a + len_b - 0.001)
-	var along: float = len_a * clampf(
-			IK.cos_from_sides(len_a, d, len_b), -1.0, 1.0)
-	var h: float = sqrt(maxf(len_a * len_a - along * along, 0.0))
-	var perp: Vector2 = bend - dir * bend.dot(dir)
-	if perp.length_squared() < 0.0001:
-		perp = Vector2(0.0, -1.0)
-	# 支撑腿近直、摆动腿收膝；h 全量会把腿撑成菱形框，0 则退化成棍子开合。
-	return root + dir * along + perp.normalized() * (h * bend_scale)
+	return (IK.solve_position(root, end, len_a, len_b, bend, bend_scale)
+			as Dictionary)["joint"]
 
 
 static func _ease(u: float) -> float:

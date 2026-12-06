@@ -114,9 +114,12 @@ static func forward_kinematics(root: Vector2, rot1: float, rot2: float,
 ## 「收膝」——那会把肢体画短。末端超出可达域时沿根→末端方向钳到
 ## 全长 − REACH_EPS；弯曲侧方向与根→末端共线时退到其法向。
 ##
+## bend_scale 只给离线烘焙用：姿态表要「支撑腿近直、摆动腿抬肘收膝」的
+## 风格化弯曲量，乘在弯曲高度 h 上；运行时（求值器 / 上肢 / 收步）一律默认 1，
+## 段长恒为 len_a/len_b。
 ## 返回 {joint: Vector2, end: Vector2, limited: bool}
 static func solve_position(root: Vector2, end: Vector2, len_a: float, len_b: float,
-		bend_dir: Vector2) -> Dictionary:
+		bend_dir: Vector2, bend_scale: float = 1.0) -> Dictionary:
 	var raw := end - root
 	var dist := raw.length()
 	var reach := len_a + len_b
@@ -129,7 +132,7 @@ static func solve_position(root: Vector2, end: Vector2, len_a: float, len_b: flo
 	if perp.length_squared() < 0.0001:
 		perp = dir.orthogonal()
 	return {
-		"joint": root + dir * along + perp.normalized() * h,
+		"joint": root + dir * along + perp.normalized() * (h * bend_scale),
 		"end": root + dir * d,
 		"limited": absf(dist - d) > 0.0001,
 	}

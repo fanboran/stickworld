@@ -38,6 +38,8 @@ if [ -z "${TMP_BASE:-}" ]; then
 	TMP_BASE="${TMPDIR:-/tmp}"
 fi
 TMP_DIR="$TMP_BASE/sw_tests_$$"
+# 每套件独立 user:// 根（见 launch_suite）：真 boot 套件共用 save_0.db 会互锁
+TMP_DIR_APP="$TMP_DIR/appdata"
 
 # class_name 全局类缓存预检/自愈（脚本编译层守门，函数与根因档案见 tests/lib/class_cache_guard.sh）
 source "$SCRIPT_DIR/lib/class_cache_guard.sh"
@@ -476,7 +478,16 @@ if [ ${#pool[@]} -gt 0 ]; then
 		out="$TMP_DIR/$base.out" err="$TMP_DIR/$base.err" res="$TMP_DIR/$base.res"
 		local timeout="${SUITE_TIMEOUT[$scene]:-$DEFAULT_TIMEOUT}"
 		t0=$(date +%s%3N)
-		"$GODOT" --headless --path "$PROJECT_DIR_WIN" "res://$scene" -- --fresh-start >"$out" 2>"$err" &
+		# 每套件独立 APPDATA → 独立 user://（含 saves）：真 boot 套件并行时共用同一
+		# save_0.db 会被 SQLite 锁挂死（实测 full_campaign / cross_map_travel 并行必 TIMEOUT，
+		# 单独跑全绿）。Godot 在 Windows 按 %APPDATA% 定位 app_userdata。
+		local user_app="$TMP_DIR_APP/$base"
+		mkdir -p "$user_app"
+		local user_app_win="$user_app"
+		if command -v cygpath >/dev/null 2>&1; then
+			user_app_win="$(cygpath -m "$user_app")"
+		fi
+		APPDATA="$user_app_win" 			"$GODOT" --headless --path "$PROJECT_DIR_WIN" "res://$scene" -- --fresh-start >"$out" 2>"$err" &
 		pid=$!
 		( sleep "$timeout"; kill -9 "$pid" 2>/dev/null ) </dev/null >/dev/null 2>&1 &
 		killer=$!

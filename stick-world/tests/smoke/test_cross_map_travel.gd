@@ -20,6 +20,7 @@ const TestRunner := preload("res://tests/core/test_runner.gd")
 const ScriptSceneLoader := preload("res://modules/world/scripts/loading/scene_loader.gd")
 const ScriptChunkTrigger := preload("res://modules/world/scripts/loading/chunk_trigger.gd")
 const ScriptGameRoot := preload("res://modules/world/scripts/game_root.gd")
+const TestHelpers := preload("res://tests/core/test_helpers.gd")
 # WorldAPI / PlayerControlAPI 是全局 class_name
 
 var _runner: TestRunner
@@ -43,10 +44,16 @@ func _run_tests_async() -> void:
 		return
 	_game_root = packed.instantiate()
 	add_child(_game_root)
-	# 等待初始地图加载（call_deferred + 多帧确保 spawn 完成）
-	await get_tree().process_frame
-	await get_tree().process_frame
-	await get_tree().process_frame
+	# 等 boot 协程收尾 + 玩家真正 spawn。固定等 3 帧在干净 user://（CI / 新装机）
+	# 下会抢在玩家生成前断言——HD-2D 主街 boot 是多帧协程，帧数不保证。
+	var ready_ok: bool = await TestHelpers.await_condition(
+			func() -> bool:
+				if _game_root.get("_boot_world_phase") != false:
+					return false
+				var m := _get_current_map()
+				return m != null and m.has_method("get_user_controlled_entity") 						and m.get_user_controlled_entity() != null,
+			20.0, "初始地图与玩家就绪")
+	_runner.assert_true(ready_ok, "初始地图与玩家应在 20s 内就绪")
 
 	# 监听 EventBus 旅行信号
 	_connect_event_bus_signals()

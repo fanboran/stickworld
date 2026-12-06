@@ -109,8 +109,13 @@ func _test_input_default_mode() -> void:
 	var d: ScriptInputDispatcher = _get_child(WorldAPI.PATH_INPUT_DISPATCHER) as ScriptInputDispatcher
 	_runner.assert_true(d != null, "InputDispatcher 应存在")
 	if d:
-		# 初始为 NONE，地图加载完成后自动切到 EXPLORE（await 一帧后已加载）
-		_runner.assert_equal(d.get_mode(), PlayerControlAPI.Mode.EXPLORE, "地图加载后应为 EXPLORE（实测 %d）" % d.get_mode())
+		# 初始为 NONE，地图加载完成后自动切到 EXPLORE。出生点落在建筑门前带时
+		# 会直接进 INDOOR（HD-2D 内景交互区覆盖整栋 + 门前带，见 InputDispatcher
+		# ._on_interior_entered 注释）；两者都是就绪态，NONE 才是没切。
+		var mode: int = d.get_mode()
+		_runner.assert_true(mode == PlayerControlAPI.Mode.EXPLORE
+				or mode == PlayerControlAPI.Mode.INDOOR,
+				"地图加载后应就绪（EXPLORE / 门前带 INDOOR，实测 %d）" % mode)
 
 
 func _test_input_mode_switch() -> void:
@@ -118,6 +123,7 @@ func _test_input_mode_switch() -> void:
 	if d == null:
 		_runner.assert_true(false, "InputDispatcher 不存在")
 		return
+	var before: int = d.get_mode()
 	var counter := [0]
 	var last_old := [-1]
 	var last_new := [-1]
@@ -128,7 +134,7 @@ func _test_input_mode_switch() -> void:
 	)
 	d.set_mode(PlayerControlAPI.Mode.BATTLE)
 	_runner.assert_equal(counter[0], 1, "切换一次应触发一次信号")
-	_runner.assert_equal(last_old[0], PlayerControlAPI.Mode.EXPLORE, "旧模式应为 EXPLORE")
+	_runner.assert_equal(last_old[0], before, "旧模式应为切换前实际所在模式")
 	_runner.assert_equal(last_new[0], PlayerControlAPI.Mode.BATTLE, "新模式应为 BATTLE")
 	_runner.assert_equal(d.get_mode(), PlayerControlAPI.Mode.BATTLE, "当前模式应为 BATTLE")
 	# 切换回 EXPLORE

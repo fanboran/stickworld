@@ -4,7 +4,7 @@ extends StickScreen
 ##
 ## 聚合只读：WorldState 账面（城市/政权/解锁）、战争账本（WorldDayPulseBridge.war）、
 ## 聚落经济（economy_api 组：人口/常备军/铜币/建筑/组织/科研/人望）、技能台账规模。
-## 不预设「帝国」称呼——头衔随世界承认而变，报表只陈述事实。
+## 不预设「帝国」称呼——头衔随实际职位、指挥链与统辖规模成长，报表只陈述事实。
 
 var _root: Node = null
 

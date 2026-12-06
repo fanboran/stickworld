@@ -49,7 +49,7 @@ func _build_content() -> void:
 	var btn_save := StickKit.sketch_button(_body, "存档管理", _on_save_panel, StickKit.ButtonKind.NORMAL, StickTokens.BTN_H_LG)
 	_motif_icon(btn_save, &"两本书")
 	# 功能面板（空面板占位，内容留白但入口可达；系统接入后替换真实面板）。
-	# 分区不用「帝国」等头衔预设——开局玩家尚非帝国，头衔跃升需游戏内其他组织承认。
+	# 分区不用「帝国」等头衔预设——头衔随实际职位、指挥链与统辖规模成长。
 	var sec := StickKit.section(_body, "功能")
 	for entry in EMPIRE_ENTRIES:
 		var btn := StickKit.sketch_button(sec, entry["label"], _open_placeholder.bind(entry["id"]),

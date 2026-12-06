@@ -36,6 +36,7 @@ func _ready() -> void:
 	_runner.add_test("内核: 命中事件绝对时刻不漂移且不重不漏", _test_events)
 	_runner.add_test("内核: 步频与实际速度匹配", _test_phase_rate)
 	_runner.add_test("内核: 单次动作结束后回落基础态", _test_oneshot_fallback)
+	_runner.add_test("内核: LOD0 移动单位可被运动学钩子整份接管 pose", _test_locomotion_hook)
 	_runner.add_test("渲染: 全部单位共用单一 CanvasItem", _test_single_canvas_item)
 	await _runner.run_async()
 	print(_runner.summary())
@@ -230,6 +231,32 @@ func _test_oneshot_fallback() -> void:
 	for _i in 120:
 		k.tick_once()
 	_runner.assert_equal(s.action_id[0], walk, "单次动作结束应回落基础态")
+
+
+## 内核钩子契约：LOD0 移动动作每拍调用，钩子写入的 pose 原样保留（表采样
+## 在钩子之前、不覆盖钩子输出）；非移动动作与远景 LOD 不调用。
+func _test_locomotion_hook() -> void:
+	var soa = SoA.new(4)
+	var act: int = _table.action_id("walk")
+	var u_near: int = soa.spawn(0.0, 131.0, act, 1.0, 0)
+	var u_far: int = soa.spawn(0.0, 131.0, act, 1.0, 2)
+	soa.set_motion(u_near, 0.0, 160.0)
+	soa.set_motion(u_far, 0.0, 160.0)
+	var k = Kernel.new()
+	k.setup(_table, soa)
+	var calls := {"n": 0}
+	k.locomotion_hook = func(i: int, _id: int, _dt: float):
+		calls["n"] += 1
+		var ch: int = int(_table.channels)
+		for c in ch:
+			k.pose[i * ch + c] = 1.5
+	k.tick_once()
+	_runner.assert_equal(int(calls["n"]), 1, "只有 LOD0 单位调用钩子")
+	_runner.assert_approx(k.pose[0], 1.5, 0.0001, "钩子写入的姿态不得被表采样覆盖")
+	soa.set_action(u_near, _table.action_id("idle"))
+	var before: int = int(calls["n"])
+	k.tick_once()
+	_runner.assert_equal(int(calls["n"]), before, "非移动动作不走运动学钩子")
 
 
 func _test_single_canvas_item() -> void:

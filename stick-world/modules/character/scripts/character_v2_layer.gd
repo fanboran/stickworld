@@ -14,6 +14,7 @@ const PoseTable := preload("res://modules/character/scripts/character_pose_table
 const SoA := preload("res://modules/character/scripts/character_soa.gd")
 const Kernel := preload("res://modules/character/scripts/character_kernel.gd")
 const BatchRender := preload("res://modules/character/scripts/character_batch_render.gd")
+const LocomotionSolver := preload("res://modules/stick_rig/scripts/character/character_pose_solver.gd")
 
 static var enabled: bool = false
 
@@ -32,6 +33,10 @@ var map_node: Node = null
 var hd_node: Node = null
 var debug_units: int = 0
 var debug_anim: String = ""
+## 近景移动单位：下半身由步态求值器求，上半身叠姿态表当前帧（按髋重锚）。
+## 求值器在 rig 空间独立积分（屏幕位移 ÷ RIG_TO_SCREEN），与投影缩放解耦；
+## 站定 / 非移动动作仍由姿态表整份驱动。
+var procedural_locomotion: bool = true
 
 var _table = null
 var _soa = null
@@ -41,6 +46,10 @@ var _canvas: CanvasLayer = null
 var _id_to_unit: Dictionary = {}
 var _last_anim: Dictionary = {}
 var _base_px: float = 516.0
+## unit -> {solver, rig_x, px, base_rig, dir}；随实体生命周期增删
+var _loco_units: Dictionary = {}
+## 每拍从 kernel.pose 拷出的表帧（复用，避免逐拍分配）
+var _frame_scratch := PackedFloat32Array()
 
 ## rig px → 屏幕 px。旧 billboard 经 char_rig_3d.RIG_SCALE(0.35625) 把
 ## ~274 rig px 压成街景里的人形；V2 若把 rig px 直接当屏幕 px 画，角色会
@@ -62,6 +71,8 @@ func _ready() -> void:
 	_soa = SoA.new(2048)
 	_kernel = Kernel.new()
 	_kernel.setup(_table, _soa)
+	if procedural_locomotion:
+		_kernel.locomotion_hook = Callable(self, "_solve_locomotion")
 	_canvas = CanvasLayer.new()
 	_canvas.layer = 60
 	add_child(_canvas)
@@ -87,6 +98,7 @@ func _process(delta: float) -> void:
 
 func _sync_entities(cam: Camera3D) -> void:
 	var alive: Dictionary = {}
+	var alive_units: Dictionary = {}
 	var entities: Array = map_node.call("get_entities") as Array
 	for e in entities:
 		if not is_instance_valid(e) or e is not Node2D:
@@ -120,6 +132,16 @@ func _sync_entities(cam: Camera3D) -> void:
 		var vel: Vector2 = (body as CharacterBody2D).velocity \
 				if body is CharacterBody2D else Vector2.ZERO
 		_soa.set_motion(u, screen.x, vel.length())
+		alive_units[u] = true
+		if procedural_locomotion:
+			var st: Dictionary = _loco_units.get(u, {})
+			if st.is_empty():
+				st = {"solver": LocomotionSolver.new(),
+						"rig_x": screen.x / RIG_TO_SCREEN, "px": pos}
+				_loco_units[u] = st
+			st["px"] = pos
+			st["base_rig"] = screen.x / RIG_TO_SCREEN
+			st["dir"] = signf(vel.x) if absf(vel.x) > 1.0 else float(_soa.facing[u])
 		# 只在动作语义变化时切：每帧 set_action 会把 phase 归零、动作永远不动。
 		var anim: String = str(e.get("_current_anim"))
 		if anim.is_empty() or anim == "<null>":
@@ -129,7 +151,55 @@ func _sync_entities(cam: Camera3D) -> void:
 			var aid: int = _action_id_for(anim)
 			_soa.set_action(u, aid, anim.begins_with("dead"))
 			debug_anim = anim
+	# 实体被销毁 / 离开：对应求值器一并释放（单位索引只增，字典不能泄漏）
+	if _loco_units.size() > alive_units.size():
+		for u in _loco_units.keys():
+			if not alive_units.has(u):
+				_loco_units.erase(u)
 	debug_units = _soa.count
+
+
+## kernel 钩子：LOD0 移动单位的下半身由步态求值器求，上半身取表当前帧。
+## 表帧此刻已在 kernel.pose 里（kernel 先采样再调钩子），按髋重锚 + 躯干
+## 加性偏移叠回；移动方向 = 行为层朝向，速度符号取实体水平速度。
+func _solve_locomotion(i: int, id: int, dt: float) -> void:
+	var st: Dictionary = _loco_units.get(i, {})
+	if st.is_empty():
+		return
+	var solver = st["solver"]
+	var ch: int = int(_table.channels)
+	if _frame_scratch.size() != ch:
+		_frame_scratch.resize(ch)
+	for k in ch:
+		_frame_scratch[k] = _kernel.pose[i * ch + k]
+	var action := str(_table.action_name(id))
+	solver.set_upper_pose(_frame_scratch, action, 1.0)
+	solver.set_facing(float(_soa.facing[i]), false)
+	var dir: float = float(st.get("dir", 1.0))
+	var rig_x: float = float(st["rig_x"]) 			+ dir * float(_soa.speed[i]) / RIG_TO_SCREEN * dt
+	st["rig_x"] = rig_x
+	var buf = solver.step(dt, rig_x, _rig_ground_y(st, rig_x), true, action, [])
+	buf.write_pose(_kernel.pose, i * ch)
+	for e in buf.events:
+		var ev: Dictionary = (e as Dictionary).duplicate()
+		ev["unit"] = i
+		ev["tick"] = _kernel.ticks
+		_kernel.events_fired.append(ev)
+
+
+## 脚底的世界 y（rig 空间，向下为正）：取画面 2D 坐标处的地面抬升。
+## lift_px 是 2D 画布域（SV px，zoom=1）的抬升，与旧 billboard 脚底同源；
+## 除以 RIG_TO_SCREEN 换成 rig px，取负号对齐「y 向下为正」。
+func _rig_ground_y(st: Dictionary, rig_x: float) -> float:
+	if hd_node == null or not hd_node.has_method("get_ground_lift_px"):
+		return 0.0
+	var px: Vector2 = st.get("px", Vector2.ZERO)
+	var base_rig: float = float(st.get("base_rig", rig_x))
+	var x_px: float = px.x + (rig_x - base_rig) * RIG_TO_SCREEN
+	if x_px < -2000.0 or x_px > 60000.0:
+		return 0.0
+	var lift_px: float = float(hd_node.call("get_ground_lift_px", x_px, px.y))
+	return -lift_px / RIG_TO_SCREEN
 
 
 ## 变体名（attack_spear_3 / hit_mid_front_big / walk_bow_hold …）按最长前缀

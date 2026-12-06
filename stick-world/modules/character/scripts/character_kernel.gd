@@ -20,6 +20,10 @@ var table = null
 var soa = null
 ## 唯一姿态输出：count * channels 个 float，渲染后端只读。
 var pose := PackedFloat32Array()
+## 可选：LOD0 移动单位的运动学钩子 (单位索引, 动作 id, dt)。kernel 先采样
+## 该单位的表帧，钩子若接管则用「表上半身 + 步态下肢」整份覆盖 pose
+## （CharacterV2Layer 注入）。未注入 = 纯表驱动。
+var locomotion_hook: Callable = Callable()
 ## 本次 step 内跨越的事件（命中/脚步/声音），行为层消费，不由播放位置反推。
 var events_fired: Array[Dictionary] = []
 var elapsed: float = 0.0
@@ -106,6 +110,8 @@ func _fixed_tick(dt: float) -> void:
 		var level: int = int(soa.lod[i])
 		if level < 2 or ticks % 3 == 0:
 			table.sample(id, next, pose, i * int(table.channels))
+			if level == 0 and _loco[id] == 1 and locomotion_hook.is_valid():
+				locomotion_hook.call(i, id, dt)
 			solved_units += 1
 
 

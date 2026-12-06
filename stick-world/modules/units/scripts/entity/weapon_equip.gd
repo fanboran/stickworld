@@ -21,6 +21,8 @@ const WeaponBalance := preload("res://modules/units/scripts/entity/weapon_balanc
 const ScriptBehaviorProfiles := preload("res://modules/units/scripts/ai/behavior_profiles.gd")
 ## 动画名映射（walk_for_weapon / run_for_weapon 走姿分层）
 const Anims := preload("res://modules/stick_rig/api.gd").ANIMS_SCRIPT
+## 武器握点公式的唯一真相源（禁止本文件再解析 GripPoint/Sprite）
+const WeaponHelper := preload("res://modules/stick_rig/api.gd").WEAPON_SCRIPT
 
 var _mount  ## 宿主 WeaponMount（动态回引；状态唯一真相源在宿主）
 
@@ -142,24 +144,9 @@ func _mount_shield(owner_entity: CharacterBody2D) -> void:
 ## -grip.rotation 写在挂载根上、且映射忽略 Sprite 旋转，对带 ±90° 的
 ## 矛/镐/杖握点必错（跨栈翻译保真度审计 2026-08-30 修复）。
 func _mount_one(scene: PackedScene, bone: Node2D, node_name: String) -> Node2D:
-	var instance: Node2D = scene.instantiate()
-	var grip := instance.get_node_or_null("GripPoint") as Marker2D
-	var spr := instance.get_node_or_null("Sprite") as Sprite2D
-	if grip != null and spr != null:
-		instance.position = -(grip.position * spr.scale).rotated(spr.rotation)
-	instance.name = node_name
-	bone.add_child(instance)
-	# 层级跟随单位所在带（EntityHost z=3）：相对层级 + 树序近似 SWL 槽序。
-	# 旧写法 z_as_relative=false 是"绝对 z"——武器 -2 掉到所有地图瓦片层
-	# （地面 0/装饰 1/建筑 2）之下、盾 20 压过前景层 10，武器被地面盖住。
-	# 全局两遍渲染（stickman_skeleton.gd）下肢体填充层相对 z 最高 0，
-	# 武器/盾取 +7 盖全身肢体；树序盾挂外臂
-	# subtree（后画）盖武器——保持"盾 > 武器"的原语义。全局 z=10 与
-	# 地图前景层同值：树序单位在后，仅武器尖角过前景支柱时轻微盖柱
-	# （身体仍正确被前景遮挡）。
-	instance.z_index = 7
-	instance.z_as_relative = true
-	return instance
+	# 握点映射、层级与 z 全部归 StickmanWeapon.mount_to_bone；HD-2D 镜像
+	# 与动作审查台走同一函数，避免三套公式各自漂移。
+	return WeaponHelper.mount_to_bone(scene, bone, node_name)
 
 
 ## 惰性连接 rig.animation_event（Spine events[] 复刻信号）+ animation_finished（治疗动画收尾）。

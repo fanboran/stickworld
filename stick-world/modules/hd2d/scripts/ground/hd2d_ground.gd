@@ -14,8 +14,16 @@ extends RefCounted
 
 var w: Node3D = null   # 门面回引（_ready 注入；禁循环 preload 故不标门面类型）
 
+## 倒角长条石截面顶缘削角（格）：棱线吃光用
+const KERB_CHAMFER := 0.08
+## 路缘踏面过渡带（格）：石坎顶面不是数学阶跃。角色一只脚掌约 0.3 格宽，
+## 跨缘时脚底标高在这段内平滑抬升，避免 z<front 一瞬间整个人跳 PLAT_H。
+const KERB_BLEND := 0.34
+
 const Hd2dGroundDressing := preload("res://modules/hd2d/scripts/ground/hd2d_ground_dressing.gd")
 const Hd2dKerbMesh := preload("res://modules/hd2d/scripts/ground/hd2d_kerb_mesh.gd")
+const Hd2dGroundWear := preload("res://modules/hd2d/scripts/ground/hd2d_ground_wear.gd")
+const GroundSample := preload("res://modules/hd2d/scripts/ground/hd2d_ground_sample.gd")
 
 ## 地面条带账本（小地图地表色数据源）：_add_ground_plane_at 每次铺地追加
 ## [cx 格, width 格, 纹理名, 染色]。按铺设顺序记录 = 叠色顺序（后铺者压前），
@@ -23,23 +31,36 @@ const Hd2dKerbMesh := preload("res://modules/hd2d/scripts/ground/hd2d_kerb_mesh.
 var _ground_strips: Array = []
 
 
-## 地面世界抬升（格，相对街面）：台面/台后城内地面比街面高 PLAT_H——角色走到 z<路肩
-## 前缘（BAND_SIDEWALK.y）且在墙线以内时脚底抬到台面标高（创始人 2026-09-15：
-## 玩家移动到台面时该抬升）。后田以远的地面按远场剖面下倾（depth/hd2d_far_field），
-## 抬升随之转负——脚底永远踩在实际地面上。战场/资源图无台面语义恒 0；墙外野地维持 y=0。
+## 地面采样（角色 / 2D 画布 / 程序化姿态求值器共用的唯一口径）。
+##
+## 踏面标高与法线的算法在 hd2d_ground_sample.gd（纯函数）；本组件只负责
+## 「哪里有路缘」：战场 / 资源场没有台面，城墙之外也没有。
+##
+## 返回 {height: float(格), normal: Vector2, kerb: bool, t: float}；
+## 2D 约定 y 向下，水平地面法线 = (0,-1)。
+func get_ground_sample(x: float, z: float) -> Dictionary:
+	if w == null or w.battlefield or w.resource_field or absf(x) > w._wall_x():
+		return GroundSample.flat()
+	var s: Dictionary = GroundSample.sample(x, z, w.PLAT_H, w.BAND_SIDEWALK.y, KERB_BLEND)
+	# 后田以远的地面按远场剖面下倾（depth/hd2d_far_field）：远场段路缘过渡已结束，
+	# 整段基准压低即可。角色走不进这一段，法线维持水平口径。
+	var drop: float = w.far_field.drop_at(z)
+	if drop > 0.0:
+		s["height"] = float(s["height"]) - drop
+	return s
+
+
+## 地面世界抬升（格）：台面/台后城内地面比街面高 PLAT_H。保留旧签名，
+## 实现改为消费 get_ground_sample，避免两处口径再次分叉。
 func get_ground_lift_world(x: float, z: float) -> float:
-	if w.battlefield or w.resource_field:
-		return 0.0
-	if z < w.BAND_SIDEWALK.y and absf(x) <= w._wall_x():
-		return w.far_field.ground_at(z, w.PLAT_H)
-	return 0.0
+	return float(get_ground_sample(x, z)["height"])
 
 
 ## 2D 画布域抬升（px，zoom=1 基准）：世界抬升 × 24 × cosθ——与角色 billboard
 ## 脚底抬升同源同值，宿主 remap_fx_pos 消费，青箱/FX/黄线随之贴到抬升后的地面
 func get_ground_lift_px(x_px: float, y_px: float) -> float:
-	var z: float = Hd2dPlacement.ground_z(y_px)
-	return get_ground_lift_world(x_px / 24.0, z) * 24.0 * cos(deg_to_rad(w.TILT_DEG))
+	return get_ground_lift_world(x_px / 24.0, Hd2dPlacement.ground_z(y_px)) \
+			* 24.0 * cos(deg_to_rad(w.TILT_DEG))
 
 
 ## 铺地皮面（世界锚定三平面 UV）。tex_name = 游戏档贴图名（ground_tiles/ 下）；
@@ -106,50 +127,12 @@ func _plane_material(tex_name: String, tile: float, tint: Color) -> StandardMate
 	return gm
 
 
-## 街面脏旧遮罩的世界锚定平铺周期（格）：遮罩名义 8 格一张，拉大到 16 格——
-## 脏旧斑的尺度须明显大于石板/卵石贴图的纹样（5~10 格），才读作"大片地面有明暗"
-const WEAR_TILE := 16.0
-
-
-## 街面脏旧叠加层（单材质质感层次）：在城内石板地面（台面 + 背景地面带）与石板
-## 路面上各盖一层不受光的黑色 alpha 混合面，alpha = 管线导出的脏旧遮罩
-## （ground_tiles/wear_mask.png，与斑驳乘图同源；生成见 ground_tiles.export_wear_mask）。
-##
-## 地面仍是"城内一个材质"——本层只做**同一材质内**的大尺度明暗与脏旧变化，打断
-## 小贴图周期平铺的均匀感，不引入第二种铺装材质。遮罩各向同性、无方向性，不会叠
-## 出横贯的条带（条带图暗带每 tile 复现的教训见门面地面段的注）。走世界锚定三平面
-## UV，两块面共用同一张全球网格、跨带连续；小地图地表账不记这一层（地表材质归属
-## 不变）。遮罩缺失（未入库）则整层不建，地面维持原样。
+## 街面脏旧叠加层（单材质质感层次：城内石板与石板路面上各盖一层不受光的
+## 脏旧遮罩面）：实现归子域 hd2d_ground_wear。小地图地表账不记这一层。
 func _add_street_wear(width: float, far_z: float, plat_y: float) -> void:
-	var mask: Texture2D = w._tex_abs_soft(w._temp + w.GROUND_DIR + "wear_mask.png")
-	if mask == null:
-		return
-	_wear_plane(mask, width, far_z, w.BAND_SIDEWALK.y, plat_y + 0.006)
-	_wear_plane(mask, width, w.BAND_ROAD.x, w.BAND_ROAD.y, 0.026)
-
-
-func _wear_plane(mask: Texture2D, width: float, z0: float, z1: float, y: float) -> void:
-	var depth := z1 - z0
-	if depth <= 0.0:
-		return
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(width, depth)
-	var mi := MeshInstance3D.new()
-	mi.mesh = pm
-	mi.position = Vector3(0.0, y, (z0 + z1) * 0.5)
-	var gm := StandardMaterial3D.new()
-	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	gm.albedo_color = Color(0.0, 0.0, 0.0, 1.0)
-	gm.albedo_texture = mask
-	gm.uv1_triplanar = true
-	gm.uv1_world_triplanar = true
-	gm.uv1_scale = Vector3.ONE / WEAR_TILE
-	gm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	mi.material_override = gm
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.name = "StreetWear"
-	w._ground_root.add_child(mi)
+	var wear := Hd2dGroundWear.new()
+	wear.w = w
+	wear.add_street_wear(width, far_z, plat_y)
 
 
 ## 门前径（创始人 2026-09-14：宏伟建筑门前有特别短的小路接进街道）。

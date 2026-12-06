@@ -17,6 +17,8 @@ extends Node
 ## 透明混合，深度写保跨角色遮挡）。
 
 const BODY_SHADER := preload("res://modules/hd2d/shaders/char3d_body_opaque.gdshader")
+const STROKE_SHADER := preload("res://modules/hd2d/shaders/char3d_body_stroke.gdshader")
+const Outline: GDScript = preload("res://modules/stick_rig/api.gd").OUTLINE_PROFILE_SCRIPT
 const StickProf := preload("res://core/services/stick_prof.gd")
 const WEAPON_SHADER := preload("res://modules/hd2d/shaders/char3d_weapon_atlas.gdshader")
 const JOINT_ATLAS_SCRIPT := preload("res://modules/hd2d/scripts/char_joint_atlas.gd")
@@ -62,19 +64,15 @@ var stroke: RowBucket = null
 var _stroke_mat: ShaderMaterial = null
 var body: RowBucket = null          # 身体填充桶（edge_cutoff=0.5 硬切边——内边界 crisp）
 var _body_mat: ShaderMaterial = null
-## 描边单侧宽（rig px）——画布同款「屏幕像素下限」补偿（裁决#24 照抄
-## stickman_skeleton.outline_world_width 语义）：屏上 1 rig px =
-## RIG_SCREEN×zoom（char_rig_3d.RIG_SCALE 同源常数）。宿主量化 0.5 步申报
-## 图集（格位 4px 量化下重烘频次极低）。初值按默认观察档 zoom=0.75。
-## 2026-10-14 创始人点正「描边加粗」：全环 ≈ 2×OUTLINE_SCREEN_PX 屏 px
-##（zoom 0.75 实测 ~1.9px）——战场档图集对屏幕 minification ~4×，1px 级
-## 环带经 mip 均值后 alpha 低于 edge_cutoff 会碎裂发虚（抗锯齿分析见
-## docs/技术/架构/场景与战斗/HD2D角色渲染与抗锯齿.md），环带加粗才吃得住
-## 深度缩小。特写档 RIG 底 1.5 不变（特写世界宽锚）。
-const OUTLINE_WIDTH_RIG := 1.5
-const OUTLINE_SCREEN_PX := 1.0
-const RIG_SCREEN := 0.35625
-var outline_eff := maxf(OUTLINE_WIDTH_RIG, OUTLINE_SCREEN_PX / (RIG_SCREEN * 0.75))
+## 描边单侧宽的唯一发布值（rig px，已量化）：所有宿主只读本值，不各自对
+## 连续 zoom 做 round，避免档边界的微小浮点抖动让描边粗细反复跳档。
+## 屏幕宽度口径与 2D 画布同归 StickOutlineProfile；换档带滞回 + 最小间隔，
+## 连续缩放期间不会触发图集重烘风暴。初值按默认观察档 zoom=0.75。
+var outline_eff: float = float(Outline.quantize_eff(Outline.hd2d_rig_width(0.75), -1.0))
+## 最近一次换档时刻（进程 ms）；连续缩放的最短换档间隔由它守。
+var _eff_last_change_ms := -100000
+## 最小间隔内被压住的待应用原始宽度；_process 到点再按当前档做滞回判定。
+var _eff_pending_raw := -1.0
 ## 血条显示缩放（世界乘数，2026-11-24 可读性批）：原版槽宽 ≈1.9 倍角色身高，
 ## 混战里条幅面积是画面第一噪声源。zoom 0.75 基准 0.55，钳 [0.42, 0.72]；
 ## 只缩面片，条内部绘制/数值不动（原版资产值复用口径不变）。
@@ -97,8 +95,8 @@ func _ready() -> void:
 		var stroke_node := RowBucket.new()
 		add_child(stroke_node)
 		_stroke_mat = ShaderMaterial.new()
-		_stroke_mat.shader = BODY_SHADER
-		_stroke_mat.set_shader_parameter("edge_cutoff", 0.5)
+		_stroke_mat.shader = STROKE_SHADER
+		_stroke_mat.render_priority = -1  # 描边先画，身体填充随后覆盖环内区域
 		stroke_node._setup("Char3DBodyStroke", get_quad3d(), _stroke_mat, true)
 		stroke_node.uses_slots = true
 		stroke = stroke_node
@@ -121,17 +119,40 @@ func _ready() -> void:
 ## 相机缩放变化时刷新描边宽（hd2d_world.set_cam_zoom 调；宿主逐帧读
 ## outline_eff，量化档变化才触发图集重烘）与血条显示缩放。
 func update_outline_eff(cam_zoom: float) -> void:
-	var next: float = maxf(OUTLINE_WIDTH_RIG, OUTLINE_SCREEN_PX / (RIG_SCREEN * cam_zoom))
-	if absf(next - outline_eff) > 0.0001 \
-			and OS.get_environment("STICK_TRACE_ATLAS") == "1":
-		print("[EffTrace] f=%d zoom=%.4f eff=%.4f→%.4f" % [
-				Engine.get_process_frames(), cam_zoom, outline_eff, next])
-	outline_eff = next
+	var raw: float = float(Outline.hd2d_rig_width(cam_zoom))
+	var q: float = float(Outline.quantize_eff(raw, outline_eff))
+	if is_equal_approx(q, outline_eff):
+		_eff_pending_raw = -1.0
+	else:
+		var now := Time.get_ticks_msec()
+		if now - _eff_last_change_ms < Outline.EFF_MIN_INTERVAL_MS:
+			_eff_pending_raw = raw
+		else:
+			_apply_outline_eff(q)
 	# 血条缩放：zoom↑（放大看）收一档、zoom↓（全景）略放保读
 	bar_scale = clampf(BAR_BASE_SCALE * pow(0.75 / maxf(cam_zoom, 0.05), 0.35), 0.42, 0.72)
 
 
+func _apply_outline_eff(q: float) -> void:
+	if is_equal_approx(q, outline_eff):
+		return
+	if OS.get_environment("STICK_TRACE_ATLAS") == "1":
+		print("[EffTrace] f=%d eff=%.4f→%.4f" % [
+				Engine.get_process_frames(), outline_eff, q])
+	outline_eff = q
+	_eff_last_change_ms = Time.get_ticks_msec()
+	_eff_pending_raw = -1.0
+
+
 func _process(_delta: float) -> void:
+	# 推迟的缩放换档：到最小间隔后按「当前已发布档」重做滞回，避免把
+	# 过期 raw 直接套进新档。静态相机下 pending 恒为 -1。
+	if _eff_pending_raw > 0.0 \
+			and Time.get_ticks_msec() - _eff_last_change_ms >= Outline.EFF_MIN_INTERVAL_MS:
+		var q: float = float(Outline.quantize_eff(_eff_pending_raw, outline_eff))
+		_apply_outline_eff(q)
+		if is_equal_approx(q, outline_eff):
+			_eff_pending_raw = -1.0
 	if body == null:
 		return
 	# 图集原子发布：格位表+贴图同帧落地（重烘期间宿主继续用旧套，零错配帧）

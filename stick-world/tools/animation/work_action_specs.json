@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "specs": [
+    {
+      "name": "work_hammer",
+      "primitive": "strike",
+      "station_tags": ["forge", "anvil", "smithy"],
+      "tool": "hammer",
+      "duration": 1.0,
+      "loop": true,
+      "cycles": 1,
+      "amplitude_deg": 42.0,
+      "events": [{"name": "Mine", "time": 0.42, "string": "hammer"}]
+    },
+    {
+      "name": "work_shake",
+      "primitive": "shake",
+      "station_tags": ["alchemy", "vial", "medicine"],
+      "tool": "vial",
+      "duration": 1.2,
+      "loop": true,
+      "cycles": 3,
+      "amplitude_deg": 18.0,
+      "events": [{"name": "Work", "time": 0.2, "string": "shake"}]
+    },
+    {
+      "name": "work_stir",
+      "primitive": "stir",
+      "station_tags": ["cauldron", "cooking", "potion"],
+      "tool": "ladle",
+      "duration": 1.6,
+      "loop": true,
+      "cycles": 1,
+      "amplitude_deg": 24.0,
+      "events": [{"name": "Work", "time": 0.4, "string": "stir"}]
+    }
+  ]
+}

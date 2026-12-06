@@ -101,21 +101,27 @@ func spawn(card: String, root: Node3D, x: float, z: float, ground: float,
 	if meta.is_empty():
 		push_warning("[hd2d] 两库均无此卡: " + card)
 		return null
-	# 贴图检索：建筑卡走卡域的目录串（镜像按卡名分流）；道具卡走烘焙工作区 → 镜像映射
-	var base: String
-	var mirror: String = ""
+	# 贴图检索：建筑卡走卡域的目录串（镜像按卡名分流）；道具卡的镜像不显式传——
+	# 交给 _tex_abs 按 "temp/" 映射自动推导。之前这里把裸卡名当 mirror 传入，
+	# 非空值会盖掉自动推导，墙段 / 树等道具卡全部报「纹理缺失」。
+	var alb: Texture2D
+	var ngt: Texture2D
+	var glo: Texture2D
 	if w._cards.has(card):
 		var dirs: Dictionary = w.cards._card_tex_dirs(card)
-		base = str(dirs["ws"])
-		mirror = str(dirs["mirror"])
+		var base: String = str(dirs["ws"])
+		var mirror: String = str(dirs["mirror"])
+		alb = w._tex_abs(base + card + ".png", mirror + card + ".png")
+		ngt = w._tex_abs_soft(base + card + "_night.png", mirror + card + "_night.png")
+		glo = w._tex_abs_soft(base + card + "_glow.png", mirror + card + "_glow.png")
 	else:
-		base = w._temp + w.PROP_DIR
-	var alb: Texture2D = w._tex_abs(base + card + ".png", mirror + card + ".png")
+		var prop_base: String = w._temp + w.PROP_DIR
+		alb = w._tex_abs(prop_base + card + ".png")
+		ngt = w._tex_abs_soft(prop_base + card + "_night.png")
+		glo = w._tex_abs_soft(prop_base + card + "_glow.png")
 	if alb == null:
 		push_warning("[hd2d] 卡贴图缺失（跳过）: " + card)
 		return null
-	var ngt: Texture2D = w._tex_abs_soft(base + card + "_night.png", mirror + card + "_night.png")
-	var glo: Texture2D = w._tex_abs_soft(base + card + "_glow.png", mirror + card + "_glow.png")
 	var units: Array = meta["units"]
 	var q := QuadMesh.new()
 	q.size = Vector2(float(units[0]) * w.S * k, float(units[1]) * w.S * k)

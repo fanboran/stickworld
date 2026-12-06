@@ -3,9 +3,7 @@ class_name StickmanRig
 extends Skeleton2D
 ## 火柴人渲染骨架（主控制器）
 ##
-## 基于 Skeleton2D + Bone2D，在编辑器中只能旋转骨骼关节（不能拖动位置），
-## K 帧体验自然。协调骨骼、纹理、动画、武器子系统。
-## Inspector 可调参数：厚度、颜色、缩放、武器。
+## Skeleton2D + Bone2D 主控制器：协调骨骼、纹理、动画、武器；Inspector 可调厚度/颜色/缩放/武器。
 ## 身体色不做身份染色：阵营识别走血条（HealthBarIndicator），职业识别走武器变体；
 ## 火柴人身体恒为 Skeleton.DEFAULT_BODY，任何按阵营/职业改身体色的做法都不在此处开口子。
 
@@ -66,6 +64,8 @@ enum WeaponType { SWORD, SPEAR, BOW, SHIELD, UNARMED }
 	set(v):
 		offhand_scene = v
 		_refresh_weapon(Skeleton.WEAPON_ATTACH_L)
+## 逐实例强制矢量肢体（HD-2D 搬运 sprite_*）；进树前设置，不碰全局环境变量。
+@export var force_vector_limbs: bool = false
 
 # ===== 运行时引用 =====
 var _bones: Dictionary = {}
@@ -378,7 +378,7 @@ func _init_procedural_overlay() -> void:
 func _init_bones() -> void:
 	var colors := _make_colors()
 	# 批渲染开关（默认开；旧矢量部件路径原样保留做 A/B 对照与回滚，编辑器恒走旧路径）
-	var batch_on: bool = not Engine.is_editor_hint() and BatchRig.is_enabled()
+	var batch_on: bool = not Engine.is_editor_hint() and not force_vector_limbs and BatchRig.is_enabled()
 	var batch: RefCounted = BatchRig.new() if batch_on else null
 	if get_node_or_null("hip") != null:
 		Skeleton.reorder_render_order(self)

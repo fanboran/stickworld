@@ -41,6 +41,9 @@ func _on_mode_activated(_mode: int) -> void:
 ## `interior_exited` 就被过滤掉、模式退不出 INDOOR，而移动 / 攻击 / 交互全挂在
 ## user_controlled 上。
 func _on_mode_deactivated(_mode: int, new_mode: int) -> void:
+	# BATTLE / INDOOR 都保持接管：战斗姿态下继续控制本人（框选只作用于其他单位）；
+	# 室内模式只是"站在建筑门前带"（HD-2D 交互区覆盖整栋），玩家照常走。
+	# 释放控制会让真身掉回 AI（ExploreHandler 恢复时若按类找第一个实体还会抓错 NPC）。
 	if new_mode == PlayerControlAPI.Mode.BATTLE or new_mode == PlayerControlAPI.Mode.INDOOR:
 		return
 	_release_user_control()
@@ -79,7 +82,14 @@ func _find_player_entity() -> Node2D:
 		var p: Node2D = map.get_user_controlled_entity()
 		if p != null:
 			return p
-	# 否则取第一个 StickmanEntity
+	# 玩家真身标记（game_root_map_flow spawn 时 set_meta）：INDOOR→EXPLORE 恢复时
+	# 玩家已不再标记 user_controlled，而街边 NPC / 村民也都是 StickmanEntity——
+	# 直接取第一个会接管到 NPC 身上，玩家永远变回 AI（干净存档首局必现）。
+	if map.has_method("get_entities"):
+		for e in map.get_entities():
+			if e is Node2D and (e as Node).has_meta("player_avatar"):
+				return e
+	# 兜底：首个可接管实体（首帧玩家还没打上真身标记时的老路径）
 	if map.has_method("get_entities"):
 		for e in map.get_entities():
 			if e is CharacterBody2D and e.has_method("set_user_controlled"):

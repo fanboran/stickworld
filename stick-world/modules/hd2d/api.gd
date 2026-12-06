@@ -82,8 +82,10 @@ static func load_meta(rel: String) -> Array:
 				and _parse_json(other) != arr
 		if differs and not bake_preview() and not _mismatch_warned.has(rel):
 			_mismatch_warned[rel] = true   # 一轮测试要生成几百回，不去重会刷屏
-			push_warning("[hd2d] 烘焙工作区的 %s 与随包镜像不同：以随包镜像为准；"
-					+ "要看刚烘出来还没入库的卡，设 %s=1" % [rel, BAKE_PREVIEW_ENV])
+			# % 只作用于 `+` 右侧的字面量会导致「参数多于占位符」：
+			# 整句拼好再加括号格式化
+			push_warning(("[hd2d] 烘焙工作区的 %s 与随包镜像不同：以随包镜像为准；"
+					+ "要看刚烘出来还没入库的卡，设 %s=1") % [rel, BAKE_PREVIEW_ENV])
 		return arr
 	return []
 

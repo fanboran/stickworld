@@ -38,6 +38,10 @@ const WIRING_ALLOWLIST := {
 	"game_saved": "EventBus.game_saved → AudioManager._wire_event_bus",
 	"battle_ended_win": "EventBus.battle_ended(victory=true) → AudioManager（动态选键）",
 	"battle_ended_lose": "EventBus.battle_ended(victory=false) → AudioManager（动态选键）",
+	# 野外资源点随 95777ca7 整块撤除（resource_node.gd 已删），采集链路与它的
+	# 敲击/伐木音一起预埋；接回资源点时由资源点模型层触发（见覆盖与响度报告）。
+	"harvest_hit": "预埋：野外资源点已撤除，resource_node 恢复时接线",
+	"harvest_wood": "预埋：野外资源点已撤除，resource_node 恢复时接线",
 }
 
 ## 情境覆盖表：名 / 情境字典 / 期望 cue。覆盖到每一种"该有音乐的时刻"。

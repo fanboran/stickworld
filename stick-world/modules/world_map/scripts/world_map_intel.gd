@@ -105,7 +105,10 @@ func owner_of(tile_key: String) -> String:
 ## 有差**批量**落地（数据改写逐键、染色重烘一次收口——新开局灌契约即全量
 ## 1036 城进账，逐键走 apply_capture 的逐次重烘会拖垮 boot，实测 save 全链
 ## 套件 20s boot 超时即此）。start_new_run 灌契约 / game_loaded 恢复后调用。
-func sync_from_world() -> void:
+## 槽参数兼容两种信号：game_loaded(slot_index) 带参、new_run_started() 无参。
+## 声明成默认参数即可同时接两种——之前零参数版本在 game_loaded 上每次都报
+## "Method expected 0 argument(s), but called with 1"（引擎错误级）。
+func sync_from_world(_slot_index: int = 0) -> void:
 	var view := _world_view()
 	if not view.has_world():
 		return

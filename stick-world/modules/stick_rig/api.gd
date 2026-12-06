@@ -26,6 +26,10 @@ const HEALTH_BAR_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/hea
 const CROWD_RENDERER_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/crowd_renderer.gd")
 ## 骨架定义脚本（StickmanSkeleton：骨骼拓扑/部件参数/颜色与描边常量）
 const SKELETON_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/stickman_skeleton.gd")
+## 描边宽度口径（2D/HD-2D 共用的屏宽下限、世界宽锚与换档滞回）
+const OUTLINE_PROFILE_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/stick_outline_profile.gd")
+## 武器挂载/握点视觉规格（2D 实体、裸骨架、HD-2D 镜像共用）
+const WEAPON_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/stickman_weapon.gd")
 ## 装备皮肤脚本（StickmanArmor：护甲/头盔分档程序化部件 + atlas 规格；units 喂 spec，
 ## hd2d 关节烘焙链申报格位——跨模块消费一律经本常量）
 const ARMOR_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/stickman_armor.gd")
@@ -35,6 +39,8 @@ const CROWD_BAKE_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/cro
 const CROWD_BATCH_RIG_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/stickman_batch_rig.gd")
 ## 骨架场景路径（StickmanRig 根；实体场景与 HD-2D billboard 共用的唯一骨架实例源）
 const RIG_SCENE_PATH: String = "res://modules/stick_rig/scenes/stickman_test.tscn"
+## 程序化姿态求值器（完整运动学内核编排根；character 的 V2 近景逐单位实例化）
+const POSE_SOLVER_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/character/character_pose_solver.gd")
 
 
 ## 武器类型枚举（装备状态的数值口径；units WeaponMount 与 hd2d billboard 镜像共用——
@@ -79,6 +85,21 @@ const WEAPON_SCENE_PATHS: Dictionary = {
 	WeaponType.CROSSBOW: WEAPON_CROSSBOW_PATH,
 	WeaponType.SLING: WEAPON_SLING_PATH,
 }
+
+## 武器视觉规格（贴图 / 握点 / Sprite 变换）查表：供 V2 合批渲染器等
+## 跨模块消费方按武器语义取，避免在自己文件里写跨模块贴图路径。
+static func weapon_visual(kind: String) -> Dictionary:
+	var path: String = ""
+	match kind:
+		"sword": path = WEAPON_SWORD_PATH
+		"spear": path = WEAPON_SPEAR_PATH
+		"pickaxe": path = WEAPON_PICKAXE_PATH
+		"staff": path = WEAPON_MAGICSTAFF_PATH
+		"bow": path = WEAPON_BOW_PATH
+		"shield": path = WEAPON_SHIELD_PATH
+		_: path = WEAPON_SWORD_PATH
+	return WEAPON_SCRIPT.visual_spec(load(path) as PackedScene)
+
 
 ## 弹体贴图（箭 = 既有解包图集裁剪；弩矢 / 石弹由 tools/dev/weapon_sprites.py
 ## 程序绘制）。弹体场景在 units，贴图归本模块资产——units 侧经本组常量取，

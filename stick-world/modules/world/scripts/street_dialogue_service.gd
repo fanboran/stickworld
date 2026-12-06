@@ -190,7 +190,8 @@ func _spawn_anchor(map: Node2D, npc: Dictionary) -> Node2D:
 	return entity
 
 
-## 给实体挂对话身份（幂等）：group + meta + 头顶小名牌；AIController 见 meta 不闲逛。
+## 给实体挂对话身份（幂等）：group + meta；AIController 见 meta 不闲逛。
+## 街头默认不挂头顶名牌：称呼只在交互提示与对话面板里出现，由玩家主动查看。
 func _attach_entity(entity: Node2D, npc: Dictionary) -> void:
 	if entity == null or not is_instance_valid(entity):
 		return
@@ -199,27 +200,6 @@ func _attach_entity(entity: Node2D, npc: Dictionary) -> void:
 	entity.set_meta("dialogue_npc_id", String(npc.get("id", "")))
 	entity.set_meta("dialogue_npc_name", String(npc.get("name", "")))
 	entity.set_meta("dialogue_anchor", true)
-	_ensure_name_tag(entity, String(npc.get("name", "")))
-
-
-## 头顶名牌：街上一眼能认出"这个人有名字"（Kenshi 式独特人物的可发现性）。
-## 小字 + 黑色描边，不抢画面；跟随实体节点，随地图释放。
-func _ensure_name_tag(entity: Node2D, npc_name: String) -> void:
-	var tag: Label = entity.get_node_or_null("DialogueNameTag") as Label
-	if tag == null:
-		tag = Label.new()
-		tag.name = "DialogueNameTag"
-		tag.position = Vector2(-60.0, -142.0)
-		tag.size = Vector2(120.0, 22.0)
-		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		tag.add_theme_font_size_override("font_size", 13)
-		tag.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 0.92))
-		tag.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.9))
-		tag.add_theme_constant_override("outline_size", 4)
-		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		entity.add_child(tag)
-	tag.text = npc_name
 
 
 ## 语义落脚点 → 世界坐标（沿用地图已有的村民落点语义，不另造布局常量）。

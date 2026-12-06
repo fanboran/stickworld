@@ -1,11 +1,7 @@
 class_name StickmanAnims
 extends RefCounted
-## 火柴人动画系统：加载 .tres 资源 + AnimationTree StateMachine
-##
-## 变体池（反编译参考实装 B）：
-##   - stand 变体（idle / idle_v2）防全员同帧，对应遗产 StandAnimations[] + RandomAnimation
-##   - 受击插播 hit（front/back 方向），经 AnimationNodeOneShot 触发，对应遗产 SelectHitAnimation
-##   - .tres 数据化（animation_set.tres）推迟：当前所有火柴人共用统一骨架、无兵种差异动画
+## 火柴人动画系统：加载 .tres 资源 + AnimationTree StateMachine。
+## 待机/受击/死亡变体池防全员同帧；工作动作子域另见 StickmanAnimsWork。
 
 const ANIM_IDLE := "idle"
 const ANIM_IDLE_V2 := "idle_v2"
@@ -35,13 +31,9 @@ const ANIM_THROW_SPEAR := "attack_spear_throw"
 const ANIM_ATTACK_PICKAXE := "attack_pickaxe"
 const ANIM_ATTACK_STAFF := "attack_staff"
 const ANIM_ATTACK_BOW := "attack_bow"
-## 弓手射击表现两段拆分（2026-09-30 实机验收：持瞄没拉弓动作、放箭无绷住节奏）：
-##   attack_bow_hold = 拉弓段（Archidon-Draw 拉弦 0~0.5s 原样 + 之后定格拉满姿态）——
-##     持瞄期/玩家蓄力期播放，定格在拉满等放箭，"举弓-拉弦-绷住"可见；
-##   attack_bow_release = 释放段（拉满姿态定格 0~0.5s + 原放箭/余韵，Hit@0.5333
-##     位置不变，1.3333s 截断余韵）——放箭瞬间播放，"绷住-放"衔接。
-##   分段资产由 tools/baking/spine_import.gd 的 hold_pose_from/freeze_after/
-##   trim_after 变换生成；attack_bow（原版 Draw 全条）保留作对照/回退。
+## 弓手射击拆成 hold（拉弦 0~0.5s 后定格拉满）与 release（绷住→放箭，
+## Hit@0.5333 不变，1.3333s 截断余韵）；分段资产由 spine_import 的
+## hold_pose_from / freeze_after / trim_after 生成，attack_bow 保留作回退。
 const ANIM_ATTACK_BOW_HOLD := "attack_bow_hold"
 const ANIM_ATTACK_BOW_RELEASE := "attack_bow_release"
 ## 装填动画（SWL Archidon-Reload 1.167s 直译）：放箭后冷却窗内播放
@@ -73,6 +65,8 @@ const ANIM_HIT := "hit"
 const ANIM_HIT_FRONT := "hit_front"
 const ANIM_HIT_BACK := "hit_back"
 const ANIM_ARRIVE := "arrive"
+const Work := preload("res://modules/stick_rig/scripts/stickman_anims_work.gd")
+const WORK_ANIMS: Array[String] = Work.WORK_ANIMS
 
 # ── 死亡/受击变体池（2026-08-31 全量直译 legacy 受击死亡体系）──────────
 ## Death 组 ×10（普通死 2 + 爆头死 8：前扑/矛捅/矛兵形态等变体）
@@ -317,6 +311,7 @@ static func setup_player(player: AnimationPlayer) -> void:
 			ANIM_HIT_BLOCK_1, ANIM_HIT_BLOCK_2]:
 		_load_anim(lib, a)
 	_load_anim(lib, ANIM_ARRIVE)
+	Work.load_animations(lib)
 
 # ============================================================
 #  AnimationTree StateMachine
@@ -411,8 +406,10 @@ static func setup_tree(tree: AnimationTree, player: AnimationPlayer) -> Animatio
 	# 播完由 rig._process 计时回切到受击前状态（对应遗产 SelectHitAnimation）。
 	_add_state(sm, ANIM_HIT_FRONT)
 	_add_state(sm, ANIM_HIT_BACK)
+	Work.register_states(sm)   # 状态节点先于引用它的过渡建立
 	var from_states: Array[String] = [ANIM_IDLE, ANIM_WALK, ANIM_RUN]
 	from_states.append_array(ATTACK_ANIMS)
+	from_states.append_array(WORK_ANIMS)
 	for s in from_states:
 		sm.add_transition(s, ANIM_HIT_FRONT, _smt(0.05, false))
 		sm.add_transition(s, ANIM_HIT_BACK, _smt(0.05, false))
@@ -429,6 +426,8 @@ static func setup_tree(tree: AnimationTree, player: AnimationPlayer) -> Animatio
 		sm.add_transition(s, ANIM_ARRIVE, _smt(0.1, false))
 	sm.add_transition(ANIM_ARRIVE, ANIM_IDLE, _smt(0.08))
 	sm.add_transition(ANIM_ARRIVE, ANIM_DEAD, _smt(0.1, false))
+	Work.install_transitions(sm, ANIM_IDLE, ANIM_WALK, ANIM_RUN,
+			ANIM_DEAD, ANIM_DEAD_HEADSHOT)
 	# 玩家蓄力投矛（S1b，weapon_mount.throw_spear_manual 驱动）：从基础态切入，
 	# 播完回 walk/idle（攻击前缀统一走 _on_rig_anim_finished），死亡/受击可打断
 	_add_state(sm, ANIM_THROW_SPEAR)

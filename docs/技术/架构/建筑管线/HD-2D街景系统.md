@@ -30,7 +30,7 @@ Blender 离线端（tools/blender_buildings/）        Godot 运行时端
 > `sky/`（天幕天体）、`diagnostics/`（CLI 出图 harness 与调试辅助线，工装只在此、不进生产路径），
 > 平级组件 `hd2d_minimap_baker.gd`（小地图烘焙）与 `hd2d_light_rig.gd`（光照档/后处理）；
 > 组件经门面回引 `w` 互访（模块内部自由域）；运行期诊断 print 一律 `STICK_HD2D_VERBOSE`
-> 环境门控；分工与出入清单见 `docs/项目/交接/归档/HD-2D架构正式化.md`。
+> 环境门控；分工与出入清单见 git 历史（HD-2D 架构正式化）。
 ```
 
 主街这张图的完整结构解剖（分层坐标 / 构图三钉 / 摆街数据流 / 光照档）见 **§六**——改布局、构图、背景前先读。

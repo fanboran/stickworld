@@ -39,6 +39,8 @@ const CROWD_BAKE_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/cro
 const CROWD_BATCH_RIG_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/stickman_batch_rig.gd")
 ## 骨架场景路径（StickmanRig 根；实体场景与 HD-2D billboard 共用的唯一骨架实例源）
 const RIG_SCENE_PATH: String = "res://modules/stick_rig/scenes/stickman_test.tscn"
+## 程序化姿态求值器（完整运动学内核编排根；character 的 V2 近景逐单位实例化）
+const POSE_SOLVER_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/character/character_pose_solver.gd")
 
 
 ## 武器类型枚举（装备状态的数值口径；units WeaponMount 与 hd2d billboard 镜像共用——

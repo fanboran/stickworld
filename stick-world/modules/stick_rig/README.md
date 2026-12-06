@@ -72,23 +72,34 @@ bash tools/dev/shot.sh res://tests/dev/char_anim_review.tscn -- \
 
 | 文件 | 职责 |
 |---|---|
-| `character_action_spec.gd` | 从 `Animation` 资源只读投影出时长、循环、事件绝对时刻；命中帧保持原值 |
-| `character_action_clock.gd` | 一个角色一个固定步时钟；事件按全局绝对时刻越过发出，循环回绕不漏、打断不补发 |
-| `character_two_bone_ik.gd` | 两骨 IK，移植自 SoupIK（MIT）与 Godot `SkeletonModification2DTwoBoneIK` 口径 |
+| `character_skeleton.gd` | 骨架单一真相源：23 关节表 / 段长 / rest 姿态 / 站高 / 可达域；烘焙器与求值器共用，不再各抄一份 |
+| `character_two_bone_ik.gd` | 两骨 IK：角度解（SoupIK 口径）与位置解（关节坐标用；末端钳可达域、段长恒定，烘焙风格化可传 `bend_scale`） |
+| `character_pose_buffer.gd` | 唯一姿态快照（23 关节局部坐标 + 足底接触点 + 附加约束 + 事件），附旧 Skeleton2D 骨角适配器与 V2 `pose` 缓冲写入 |
+| `character_pose_solver.gd` | 求值器编排：步态 → 上半身 → 上半身分层接管 → 惯性化 → 加性层，每拍输出一份 PoseBuffer |
+| `character_gait.gd` | 下肢宿主：步态参数 / 相位 / 足底状态机 / 腾空落地；编排 ground / pelvis / planner 三个子域 |
+| `character_ground.gd` | 地面采样与落点扫描（台阶棱整脚落点、脚跟悬空回撤、坡面法线） |
+| `character_pelvis.gd` | 骨盆与垂直状态：支撑面平滑、走跑起伏、竖直与水平可达域两轮钳制、腾空/落地压膝回弹 |
+| `character_step_planner.gd` | 步态时序：抬脚守卫、预测落足（Raibert + Hof 外推质心）、双支撑对称、落地重锚、纯几何收步 |
+| `character_spring.gd` | 加性层基本件：SmoothDamp 临界阻尼跟随（手目标 / 注视）与角度弹簧链（躯干→头→手臂） |
+| `character_upper_body.gd` | 上肢与道具：躯干链、摆臂、握持/瞄准/拉弓/举盾、手部两骨 IK、头部注视 |
 | `character_inertialization.gd` | GDC 2018 惯性化过渡，五次多项式衰减取代双动画 crossfade |
-| `character_pose_solver.gd` | 由累计位移积分步态相位、支撑期锁定足底、解析 IK、台阶骨盆限速、加性层 |
-| `character_pose_buffer.gd` | 唯一姿态快照（骨骼角、足底接触点、骨盆、相位、事件） |
+| `character_action_spec.gd` / `character_action_clock.gd` | 动作契约投影与固定步时钟（命中 / 足音事件绝对时刻） |
 
 审查台 `tests/dev/char_procedural_review.tscn` 把求解器输出写到**真实骨架**，固定机位出平地走、跑、跨台阶、急停四组 contact sheet，并在 manifest 里分开记录「支撑期相对地面滑移」与「收步位移」：
 
 ```bash
-bash tools/dev/shot.sh res://tests/dev/char_procedural_review.tscn -- \
-  --out=F:/VSCode/stickworld/.temp/char-anim/stick-world/temp/anim_review/procedural
+bash tools/dev/shot.sh res://tests/dev/char_procedural_review.tscn --   --out=F:/VSCode/stickworld/.temp/char-anim/stick-world/temp/anim_review/procedural
 ```
 
-单测 `tests/dev/run_pose_kernel.tscn` 锁死命中时刻、事件不重不漏、渲染降频不变、IK 经正运动学闭合、镜像缩放/软度/强度/距离钳制、惯性化端点与无 overshoot、足底零滑移、台阶落点、确定性。
+审查台 `tests/dev/char_kinematics_review.tscn` 走 V2 批渲染路径：求值器输出直接写进 `CharacterKernel.pose`，同机位出 15 组场景（步 / 跑 / 起步急停 / 转向 / 台阶 / 斜坡 / 路缘 / 跳跃落地 / 受击 / 瞄准持械 / 拉弓 / 举盾 / 注视 / 工具锚点 / 姿态表上半身分层），可与旧 rig 台做 before/after 对照：
 
-**接入边界**：内核目前只在审查台与单测里消费。`stickman_rig.gd`、`visual_controller.gd`、HD-2D 与 crowd 仍走旧链路，游戏运行时尚未切换；不得把审查台帧条当作游戏内已生效。第三方来源、许可证与「哪些能力已接入」见角色动作架构文档第十、十一节。
+```bash
+bash tools/dev/shot.sh res://tests/dev/char_kinematics_review.tscn -- --out=<绝对路径>/temp/kinematics/v2
+```
+
+单测 `tests/dev/run_pose_kernel.tscn` 覆盖骨架与 IK、步态（匀速零滑移、起步/急停/变速折返、双支撑与跑步腾空、骨盆可达域、跑步机、台阶、坡面）、腾空落地压膝、上肢手部 IK/握持/拉弓/注视、上半身分层与惯性化、受击弹簧链收敛、旧 rig 骨角适配器、确定性与 NaN。
+
+**接入边界**：V2 近景（`CharacterV2Layer`，静态开关默认关闭）已接线——LOD0 移动单位的下肢由求值器给、上半身取姿态表当前帧，站定与非移动动作仍由姿态表整份驱动。旧 `stickman_rig.gd`、`visual_controller.gd`、HD-2D billboard 与 crowd 仍走旧链路；不得把审查台帧条当作旧链已生效。第三方来源、许可证与「哪些能力已接入」见角色动作架构文档第十、十一节。
 
 ## 装配与消费
 

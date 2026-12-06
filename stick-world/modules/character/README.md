@@ -67,6 +67,14 @@ CharacterKernel → pose → CharacterBatchRender
 `Camera3D.unproject_position` 落到屏幕，按 `depth_scale_at` 缩放。动作只在语义变化时
 切换，不会每帧把相位归零。变体名按最长前缀回落到已注册动作。
 
+近景移动单位（LOD0 且动作为 walk / run 系）接完整运动学：`CharacterKernel`
+的 `locomotion_hook` 先采样表帧，再由 `CharacterV2Layer` 用每单位一个
+`CharacterPoseSolver` 整份覆盖 pose——上半身取表当前帧（按髋重锚 + 躯干加性偏移），
+下肢由步态求值器给。求值器在 rig 空间独立积分（屏幕位移 ÷ `RIG_TO_SCREEN`），
+脚底地面高度取 hd2d 的 `get_ground_lift_px` 换回 rig px，足音事件并入
+`kernel.events_fired`。站定与非移动动作仍由姿态表整份驱动；`procedural_locomotion`
+开关置 false 可退回纯表驱动。
+
 ## 用法
 
 ```bash

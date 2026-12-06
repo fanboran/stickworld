@@ -14,7 +14,8 @@ const PoseTable := preload("res://modules/character/scripts/character_pose_table
 const SoA := preload("res://modules/character/scripts/character_soa.gd")
 const Kernel := preload("res://modules/character/scripts/character_kernel.gd")
 const BatchRender := preload("res://modules/character/scripts/character_batch_render.gd")
-const LocomotionSolver := preload("res://modules/stick_rig/scripts/character/character_pose_solver.gd")
+const StickRigAPI := preload("res://modules/stick_rig/api.gd")
+const LocomotionSolver := StickRigAPI.POSE_SOLVER_SCRIPT
 
 static var enabled: bool = false
 

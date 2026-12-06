@@ -249,8 +249,10 @@ func _solve_hands(dt: float, ctx: Dictionary, shoulder: Vector2) -> Dictionary:
 			state["p"] = targets[side]
 			state["v"] = Vector2.ZERO
 		var hand: Vector2 = Spring.damp2(state, targets[side], hand_smooth_time, dt)
+		# 肘朝「身后 + 向下」：手臂下垂时肘自然在身后，前伸 / 瞄准时垂直分量
+		# 退化为向下——只给纯身后的方向在手臂前伸时与连线共线，肘会被甩到头顶
 		var sol := IK.solve_position(shoulder, hand, Skeleton.ARM_UPPER_LEN,
-				Skeleton.ARM_LOWER_LEN, Vector2(-f, 0.0)) as Dictionary
+				Skeleton.ARM_LOWER_LEN, Vector2(-f, 1.0)) as Dictionary
 		pos.append(sol["end"])
 		elbow.append(sol["joint"])
 	_started = true

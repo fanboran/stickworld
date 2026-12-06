@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/dev/char_kinematics_review.gd" id="1_kin"]
+
+[node name="CharKinematicsReview" type="Node"]
+script = ExtResource("1_kin")

@@ -4,7 +4,7 @@ extends Node
 ##
 ## 详见 docs/技术/架构/场景与战斗/场景与战斗架构.md §二.2、§7.5。
 ## 激活时：找到当前地图的玩家 StickmanEntity（或默认第一个），设置 user_controlled=true。
-## 停用时：设置 user_controlled=false。
+## 停用时：设置 user_controlled=false（BATTLE / INDOOR 两个子模式除外——保持接管）。
 ##
 ## 实际 WASD 输入由 StickmanEntity._physics_process 读取（P0 简化），
 ## 后续阶段可重构为 handler 显式下发 move_command。
@@ -34,10 +34,14 @@ func _on_mode_activated(_mode: int) -> void:
 	_user_control_player_entity()
 
 
-## 模式停用。切到 BATTLE（玩家 Q 键进入战斗姿态）时**保持接管**——
-## 玩家继续控制火柴人（WASD 移动 + 左键挥砍），框选仅作用于其他单位。
+## 模式停用。切到 BATTLE（玩家 Q 键进入战斗姿态）或 INDOOR（走进建筑交互区）时
+## **保持接管**——玩家继续控制火柴人（WASD 移动 + 左键挥砍）。
+## INDOOR 是 EXPLORE 的子模式（`地图与场景图.md` §5.4.1：WASD 不变、复用本 handler）。
+## 在这里释放接管还会把玩家卡死：楼的出区判定只认「当前受控实体」，接管一放，
+## `interior_exited` 就被过滤掉、模式退不出 INDOOR，而移动 / 攻击 / 交互全挂在
+## user_controlled 上。
 func _on_mode_deactivated(_mode: int, new_mode: int) -> void:
-	if new_mode == PlayerControlAPI.Mode.BATTLE:
+	if new_mode == PlayerControlAPI.Mode.BATTLE or new_mode == PlayerControlAPI.Mode.INDOOR:
 		return
 	_release_user_control()
 

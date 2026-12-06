@@ -100,6 +100,10 @@ func spawn_entity(entity_scene: PackedScene, p_position: Vector2, def_id: String
 		return null
 	if not def_id.is_empty() and "stickman_def_id" in instance:
 		instance.stickman_def_id = def_id
+	# 入树前先摆到目标位：实体场景根的默认位姿下碰撞体落在世界原点，入树后首个物理步
+	# 会按它做重叠判定——被平面图放大后的楼交互区扫到就误报 interior_entered（玩家开局
+	# 即被切进 INDOOR）。入树后的 global_position 赋值保留，作宿主变换下的兜底。
+	instance.position = entity_host.to_local(p_position)
 	entity_host.add_child(instance)
 	instance.global_position = p_position
 	# 刷新初始有效位置（实体 _ready 中默认 (0,0)，此处修正）

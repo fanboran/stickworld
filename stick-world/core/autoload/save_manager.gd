@@ -1,6 +1,5 @@
 extends Node
 ## 游戏存档管理 -- SQLite 版。
-##
 ## 多存档槽位（slot 0..N-1），保存为 SQLite 数据库文件 user://saves/save_<slot>.db。
 ## 数据统一走单一接口：模块订阅 EventBus.game_saving / game_loaded，
 ## 在回调中经 get_db() 直接读写各自的表（2026-08-22 移除 legacy_modules 双轨）。
@@ -161,9 +160,8 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	# 服务方 autoload：暂停期照常服务——存读档可从暂停菜单发起（F5/F9/面板），
-	# LoadGuard 看门狗须在引擎总闸（SceneTree.paused）下继续计时。
-	# 自动加载不在 game_root/ui_root 两棵子树内，在各自 _ready 声明（分层声明表例外项）。
+	# 服务方 autoload：暂停期照常服务（存读档可从暂停菜单发起，LoadGuard 须在引擎
+	# 总闸下继续计时）；不在 game_root/ui_root 子树内，在各自 _ready 声明（分层例外项）。
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if not DirAccess.dir_exists_absolute(SAVE_DIR):
 		var err: int = DirAccess.make_dir_absolute(SAVE_DIR)
@@ -190,11 +188,13 @@ func _process(delta: float) -> void:
 		return
 	_auto_save_timer += delta
 	if _auto_save_timer >= interval:
-		# 读档恢复窗口/写档进行中 _db 仍打开：此刻自动存档会强关连接、
-		# 把半恢复状态写进档——推迟，窗口关闭（end_load）后立即补存
+		# 读档恢复窗口/写档中 _db 仍打开：自动存档会强关连接写进半恢复状态，推迟到 end_load 后
 		if _db != null:
 			return
 		_auto_save_timer = 0.0
+		# 无对局不落盘：主菜单/工装没有 GameRoot（其 _ready 入 game_root 组），空 WorldState 会覆盖 0 号槽
+		if get_tree().get_nodes_in_group("game_root").is_empty():
+			return
 		save_game(_auto_save_slot)
 
 

@@ -43,6 +43,9 @@ func _run_tests_async() -> void:
 		return
 	_game_root = packed.instantiate()
 	add_child(_game_root)
+	# GameRoot._ready 开自动存档闸（真实对局语义）；本冒烟是测试工装，关掉——
+	# 单次运行接近自动存档间隔，不关会写玩家 0 号槽
+	SaveManager.set_auto_save_enabled(false)
 	# 等待初始地图加载（call_deferred + 多帧确保 spawn 完成）
 	await get_tree().process_frame
 	await get_tree().process_frame

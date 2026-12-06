@@ -31,6 +31,12 @@ func _ready() -> void:
 func _test_boot() -> void:
 	_game_root = GAME_ROOT_SCENE.instantiate()
 	add_child(_game_root)
+	# 自动存档的判定依据：GameRoot._ready 入 "game_root" 组，SaveManager 只在此组
+	# 非空时落盘（防主菜单挂机覆盖 0 号槽）；本冒烟跑 60s+，断言后立刻关闸——
+	# 测试自身不得写玩家 0 号槽
+	_runner.assert_true(get_tree().get_nodes_in_group("game_root").size() > 0,
+			"GameRoot 应加入 game_root 组（自动存档判定依据）")
+	SaveManager.set_auto_save_enabled(false)
 	var ok: bool = await TestHelpers.await_condition(
 		func(): return _game_root != null and is_instance_valid(_game_root) and _game_root.has_method("get_current_map") and _game_root.get_current_map() != null,
 		30.0, "GameRoot 地图就绪"

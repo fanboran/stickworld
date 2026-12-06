@@ -188,6 +188,11 @@ var _t0_ms: int = 0
 
 func _ready() -> void:
 	Engine.set_meta("test_batch", true)
+	# 批跑是测试工装，不是对局：SaveManager._process 是进程级计时，批跑超过 60s
+	# 会拿当前空 WorldState 覆盖玩家 0 号槽（主菜单存档覆盖 P0 的工装入口）。
+	# 本运行器自身不消费存档，关闸不影响任何单元套件。
+	if SaveManager != null:
+		SaveManager.set_auto_save_enabled(false)
 	var t0: int = Time.get_ticks_msec()
 	_t0_ms = t0
 	_trace_path = OS.get_environment("SW_BATCH_TRACE")

@@ -3,9 +3,9 @@ extends RefCounted
 ##
 ## 职责：一切贴地几何与地面语义——分带地皮铺设（世界锚定三平面 UV 单一出口
 ## _add_ground_plane_at）、台面前缘镶边（_add_platform/_kerb_run 倒角长条石，
-## 门口路缘开口处断开换落坡石 _kerb_ramp）、门前短径、台面/台后地面抬升语义
-## （get_ground_lift_world/px，角色与 2D 画布共用的同一口径）、小地图地表色账本
-## （_ground_strips，按铺设顺序记账）。
+## 单块石的倒角网格归子域 hd2d_kerb_mesh；门口路缘开口处断开换落坡石 _kerb_ramp）、
+## 门前短径、台面/台后地面抬升语义（get_ground_lift_world/px，角色与 2D 画布共用的
+## 同一口径）、小地图地表色账本（_ground_strips，按铺设顺序记账）。
 ## 地面分段铺什么铺哪（建世界 / 运行期重建的地面编排段）归布局场景域
 ## （placer/hd2d_layout_scene.gd）；单块地皮的材质与 UV 归本组件。
 ##
@@ -14,10 +14,8 @@ extends RefCounted
 
 var w: Node3D = null   # 门面回引（_ready 注入；禁循环 preload 故不标门面类型）
 
-## 倒角长条石截面顶缘削角（格）：棱线吃光用
-const KERB_CHAMFER := 0.08
-
 const Hd2dGroundDressing := preload("res://modules/hd2d/scripts/ground/hd2d_ground_dressing.gd")
+const Hd2dKerbMesh := preload("res://modules/hd2d/scripts/ground/hd2d_kerb_mesh.gd")
 
 ## 地面条带账本（小地图地表色数据源）：_add_ground_plane_at 每次铺地追加
 ## [cx 格, width 格, 纹理名, 染色]。按铺设顺序记录 = 叠色顺序（后铺者压前），
@@ -25,13 +23,16 @@ const Hd2dGroundDressing := preload("res://modules/hd2d/scripts/ground/hd2d_grou
 var _ground_strips: Array = []
 
 
-## 地面世界抬升（格）：台面/台后城内地面比街面高 PLAT_H——角色走到 z<路肩
+## 地面世界抬升（格，相对街面）：台面/台后城内地面比街面高 PLAT_H——角色走到 z<路肩
 ## 前缘（BAND_SIDEWALK.y）且在墙线以内时脚底抬到台面标高（创始人 2026-09-15：
-## 玩家移动到台面时该抬升）。战场/资源图无台面语义恒 0；墙外野地维持 y=0。
+## 玩家移动到台面时该抬升）。后田以远的地面按远场剖面下倾（depth/hd2d_far_field），
+## 抬升随之转负——脚底永远踩在实际地面上。战场/资源图无台面语义恒 0；墙外野地维持 y=0。
 func get_ground_lift_world(x: float, z: float) -> float:
 	if w.battlefield or w.resource_field:
 		return 0.0
-	return w.PLAT_H if (z < w.BAND_SIDEWALK.y and absf(x) <= w._wall_x()) else 0.0
+	if z < w.BAND_SIDEWALK.y and absf(x) <= w._wall_x():
+		return w.far_field.ground_at(z, w.PLAT_H)
+	return 0.0
 
 
 ## 2D 画布域抬升（px，zoom=1 基准）：世界抬升 × 24 × cosθ——与角色 billboard
@@ -43,26 +44,26 @@ func get_ground_lift_px(x_px: float, y_px: float) -> float:
 
 ## 铺地皮面（世界锚定三平面 UV）。tex_name = 游戏档贴图名（ground_tiles/ 下）；
 ## mat 非空 = 调用方自带材质（如草皮合成材质），跳过本函数的材质装配。
+## 地皮进远场（z < hd2d_far_field.START_Z）的那一段按远场剖面下倾：几何件由
+## far_field.planes 出（平地段一块面、起坡过渡段逐格斜面），本函数只上材质、挂载、记账。
 func _add_ground_plane_at(tex_name: String, cx: float, width: float,
 		z0: float, z1: float, y: float, tile: float, tint: Color,
 		mat: Material = null) -> void:
 	var depth := z1 - z0
 	if depth <= 0.0:
 		return
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(width, depth)
-	var mi := MeshInstance3D.new()
-	mi.mesh = pm
-	mi.position = Vector3(cx, y, (z0 + z1) * 0.5)
-	# 地皮只受影不投影：台面/路面是水平大面，默认投影会把自身下方路面压出
-	# 一条沿台沿的硬黑带（创始人 2026-12-02「地板转折生硬」的根因之一）。
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if mat == null:
-		mi.material_override = _plane_material(tex_name, tile, tint)
-	else:
-		mi.material_override = mat
-	mi.name = "Seg_" + tex_name.get_basename()
-	w._ground_root.add_child(mi)
+	var use_mat: Material = mat if mat != null else _plane_material(tex_name, tile, tint)
+	var base := "Seg_" + tex_name.get_basename()
+	var pieces: Array[MeshInstance3D] = w.far_field.planes(cx, width, z0, z1, y)
+	for i in pieces.size():
+		var mi := pieces[i]
+		# 地皮只受影不投影：台面/路面是水平大面，默认投影会把自身下方路面压出
+		# 一条沿台沿的硬黑带（创始人 2026-12-02「地板转折生硬」的根因之一）。
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.material_override = use_mat
+		# 远场拆出的远端斜面件带 _ff 序号，最近的一件保留本名
+		mi.name = base if i == pieces.size() - 1 else base + "_ff%d" % i
+		w._ground_root.add_child(mi)
 	# 小地图地表账本（格口径；消费见门面 get_minimap_layout）
 	_ground_strips.append([cx, width, tex_name, tint])
 	w._minimap_layout_cache = {}
@@ -244,7 +245,8 @@ func _add_sky_backdrop() -> void:
 
 ## 台肩镶边：沿 [x0,x1) 一排倒角截面长条石（高=深=台面高），逐块长度抖动。
 ## 无缝+倒角（创始人 2026-09-16）：块间齐缝拼排（留缝会露底）；UV 以世界 x 锚定
-## 连续取样，跨块纹样不断开；截面顶面前后缘各削 KERB_CHAMFER 一刀，棱线吃光。
+## 连续取样，跨块纹样不断开；截面顶面前后缘各削倒角一刀（削角常量与网格见
+## hd2d_kerb_mesh），棱线吃光。
 ## cuts = 门口路缘开口的 [x0,x1] 列表：这些区间不铺石坎（由 _kerb_ramp 落坡）。
 ## UV 不能换世界三平面投射：kerb 贴图是条带图（下部石块带/上部夯土带），顶面走
 ## z 投射会在条带分界处 wrap 穿帮——前/背面 v=世界 y（正落石块带），顶/端面 v
@@ -291,7 +293,7 @@ func _kerb_run(x0: float, x1: float, tex_base: String, cuts: Array = []) -> void
 		while x < float(sp[1]) - 0.01:
 			var bw: float = minf(rng.randf_range(1.7, 2.6), float(sp[1]) - x)
 			var mi := MeshInstance3D.new()
-			mi.mesh = _kerb_block_mesh(bw, x + bw * 0.5)
+			mi.mesh = Hd2dKerbMesh.block(bw, x + bw * 0.5, w.PLAT_H)
 			# 顶面压低一丝（-0.01）避免与台面共面 z-fighting；沿台面前沿镶边
 			mi.position = Vector3(x + bw * 0.5, w.PLAT_H * 0.5 - 0.01,
 				w.BAND_SIDEWALK.y + w.PLAT_H * 0.35)
@@ -330,70 +332,3 @@ func _kerb_ramp(cx: float, width: float) -> void:
 	mi.name = "CurbRamp"
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	w._ground_root.add_child(mi)
-
-
-## 倒角长条石网格：截面六边形（前/背/底全尺寸，顶面前后缘各削 KERB_CHAMFER），
-## 沿局部 x ∈ [-bw/2, bw/2] 拉伸；cx_world=摆位中心世界 x（仅 UV 世界锚定用）。
-## 绕序：正面=从外侧看逆时针，逐面用叉积核对过。
-func _kerb_block_mesh(bw: float, cx_world: float) -> ArrayMesh:
-	var ch: float = KERB_CHAMFER
-	var hw: float = bw * 0.5
-	var h: float = w.PLAT_H * 0.5
-	var y0: float = -h
-	var y1: float = h
-	var z0: float = -h
-	var z1: float = h
-	var y_off: float = w.PLAT_H * 0.5 - 0.01   # 摆位 y（v 的世界常量项，与摆位式一致）
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var uvy := func(lx: float, ly: float) -> Vector2:
-		return Vector2((cx_world + lx) / 1.2, maxf(0.0, (y_off + ly) / 1.2))
-	var uvz := func(lx: float, lz: float) -> Vector2:
-		return Vector2((cx_world + lx) / 1.2, (lz + h) / 1.2)
-	var uvc := func(lz: float, ly: float) -> Vector2:
-		return Vector2((lz + h) / 1.2, maxf(0.0, (y_off + ly) / 1.2))
-	var quad := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3,
-			ua: Vector2, ub: Vector2, uc: Vector2, ud: Vector2) -> void:
-		for p: Array in [[a, ua], [b, ub], [c, uc], [a, ua], [c, uc], [d, ud]]:
-			st.set_normal(n)
-			st.set_uv(p[1])
-			st.add_vertex(p[0])
-	# 前/背面（v 随世界 y）→ 顶/底面（条带窗口）→ 前后倒角 → 两端六边形
-	quad.call(Vector3(-hw, y0, z1), Vector3(hw, y0, z1), Vector3(hw, y1 - ch, z1),
-		Vector3(-hw, y1 - ch, z1), Vector3(0, 0, 1),
-		uvy.call(-hw, y0), uvy.call(hw, y0), uvy.call(hw, y1 - ch), uvy.call(-hw, y1 - ch))
-	quad.call(Vector3(hw, y0, z0), Vector3(-hw, y0, z0), Vector3(-hw, y1 - ch, z0),
-		Vector3(hw, y1 - ch, z0), Vector3(0, 0, -1),
-		uvy.call(hw, y0), uvy.call(-hw, y0), uvy.call(-hw, y1 - ch), uvy.call(hw, y1 - ch))
-	quad.call(Vector3(-hw, y1, z0 + ch), Vector3(-hw, y1, z1 - ch), Vector3(hw, y1, z1 - ch),
-		Vector3(hw, y1, z0 + ch), Vector3(0, 1, 0),
-		uvz.call(-hw, z0 + ch), uvz.call(-hw, z1 - ch), uvz.call(hw, z1 - ch), uvz.call(hw, z0 + ch))
-	quad.call(Vector3(-hw, y0, z1), Vector3(-hw, y0, z0), Vector3(hw, y0, z0),
-		Vector3(hw, y0, z1), Vector3(0, -1, 0),
-		uvz.call(-hw, z1), uvz.call(-hw, z0), uvz.call(hw, z0), uvz.call(hw, z1))
-	var nc := Vector3(0, 1, 1).normalized()
-	quad.call(Vector3(-hw, y1 - ch, z1), Vector3(hw, y1 - ch, z1), Vector3(hw, y1, z1 - ch),
-		Vector3(-hw, y1, z1 - ch), nc,
-		uvy.call(-hw, y1 - ch), uvy.call(hw, y1 - ch), uvy.call(hw, y1), uvy.call(-hw, y1))
-	var nb := Vector3(0, 1, -1).normalized()
-	quad.call(Vector3(hw, y1 - ch, z0), Vector3(-hw, y1 - ch, z0), Vector3(-hw, y1, z0 + ch),
-		Vector3(hw, y1, z0 + ch), nb,
-		uvy.call(hw, y1 - ch), uvy.call(-hw, y1 - ch), uvy.call(-hw, y1), uvy.call(hw, y1))
-	# 端面六边形（凸，两 quad 拼）：P0..P5 = 前下→前上斜→顶→背→背下斜→背下
-	var hex := [Vector3(0, y0, z1), Vector3(0, y1 - ch, z1), Vector3(0, y1, z1 - ch),
-		Vector3(0, y1, z0 + ch), Vector3(0, y1 - ch, z0), Vector3(0, y0, z0)]
-	var pt := func(i: int, sx: float) -> Vector3: return hex[i] + Vector3(sx, 0, 0)
-	quad.call(pt.call(0, hw), pt.call(5, hw), pt.call(4, hw), pt.call(3, hw), Vector3(1, 0, 0),
-		uvc.call(hex[0].z, hex[0].y), uvc.call(hex[5].z, hex[5].y),
-		uvc.call(hex[4].z, hex[4].y), uvc.call(hex[3].z, hex[3].y))
-	quad.call(pt.call(3, hw), pt.call(2, hw), pt.call(1, hw), pt.call(0, hw), Vector3(1, 0, 0),
-		uvc.call(hex[3].z, hex[3].y), uvc.call(hex[2].z, hex[2].y),
-		uvc.call(hex[1].z, hex[1].y), uvc.call(hex[0].z, hex[0].y))
-	quad.call(pt.call(0, -hw), pt.call(1, -hw), pt.call(2, -hw), pt.call(3, -hw), Vector3(-1, 0, 0),
-		uvc.call(hex[0].z, hex[0].y), uvc.call(hex[1].z, hex[1].y),
-		uvc.call(hex[2].z, hex[2].y), uvc.call(hex[3].z, hex[3].y))
-	quad.call(pt.call(3, -hw), pt.call(4, -hw), pt.call(5, -hw), pt.call(0, -hw), Vector3(-1, 0, 0),
-		uvc.call(hex[3].z, hex[3].y), uvc.call(hex[4].z, hex[4].y),
-		uvc.call(hex[5].z, hex[5].y), uvc.call(hex[0].z, hex[0].y))
-	st.generate_tangents()
-	return st.commit()

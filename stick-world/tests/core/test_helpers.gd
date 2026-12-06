@@ -14,6 +14,8 @@ extends RefCounted
 ##   var ok := await TestHelpers.await_condition(func(): return _map != null, 3.0, "地图加载")
 ##   _runner.assert_true(ok, "地图应在 3s 内加载")
 ## 注意：超时返回 false 而非挂死；调用方必须对返回值断言，否则等于零断言静默通过。
+## 条件所属对象在等待途中被释放（套件收尾后残留的轮询协程）同样按 false 收尾：机器负载高时
+## 布局落定拖过长于套件寿命，直接 cond.call() 会在已释放实例上报脚本错误，把整条门禁判红。
 static func await_condition(cond: Callable, timeout_sec: float = 3.0, desc: String = "") -> bool:
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree == null:
@@ -21,6 +23,9 @@ static func await_condition(cond: Callable, timeout_sec: float = 3.0, desc: Stri
 		return false
 	var deadline_ms: float = Time.get_ticks_msec() + timeout_sec * 1000.0
 	while Time.get_ticks_msec() < deadline_ms:
+		if not cond.is_valid():
+			push_warning("[TestHelpers] 条件对象已释放，停止等待: %s" % desc)
+			return false
 		if cond.call():
 			return true
 		await tree.process_frame

@@ -66,43 +66,42 @@ func _add_contacts(root: Node3D, x: float, wall_far_z: float, front_z: float,
 
 # ─────────────────────────────── 几何小件 ────────────────────────────────
 
+## 条带几何件按远场剖面铺（远场段逐格斜面，见 hd2d_far_field.planes）；件名 = nm，
+## 远场拆出的额外件带 _ff 序号（由远及近递增，最近的一件保留本名）
+func _name_pieces(nm: String, pieces: Array[MeshInstance3D]) -> void:
+	for i in pieces.size():
+		pieces[i].name = nm if i == pieces.size() - 1 else nm + "_ff%d" % i
+
+
 func _ground_strip(root: Node3D, x: float, width: float, z0: float, z1: float,
 		y: float, mat: Material, nm: String) -> void:
-	var len := z1 - z0
-	if len <= 0.0:
+	if z1 - z0 <= 0.0:
 		return
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(width, len)
-	var mi := MeshInstance3D.new()
-	mi.name = nm
-	mi.mesh = pm
-	mi.position = Vector3(x, y, (z0 + z1) * 0.5)
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(mi)
+	var pieces: Array[MeshInstance3D] = w.far_field.planes(x, width, z0, z1, y)
+	_name_pieces(nm, pieces)
+	for mi: MeshInstance3D in pieces:
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
 
 
 func _contact_strip(root: Node3D, x: float, width: float, z0: float, z1: float,
 		y: float, wall_x: float, side: float, fade: float, alpha: float,
 		nm: String) -> void:
-	var len := z1 - z0
-	if len <= 0.0:
+	if z1 - z0 <= 0.0:
 		return
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(width, len)
-	var mi := MeshInstance3D.new()
-	mi.name = nm
-	mi.mesh = pm
-	mi.position = Vector3(x, y, (z0 + z1) * 0.5)
 	var m := ShaderMaterial.new()
 	m.shader = WALL_CONTACT_SHADER
 	m.set_shader_parameter("contact_color", Color(0.02, 0.02, 0.03, alpha))
 	m.set_shader_parameter("wall_x", wall_x)
 	m.set_shader_parameter("side", side)
 	m.set_shader_parameter("fade", fade)
-	mi.material_override = m
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(mi)
+	var pieces: Array[MeshInstance3D] = w.far_field.planes(x, width, z0, z1, y)
+	_name_pieces(nm, pieces)
+	for mi: MeshInstance3D in pieces:
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
 
 
 func _stone_material(tex_name: String, tint: Color, tile: float) -> StandardMaterial3D:

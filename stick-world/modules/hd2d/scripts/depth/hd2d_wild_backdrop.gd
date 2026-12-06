@@ -187,6 +187,7 @@ func _build_layer(spec: Dictionary) -> void:
 		"root": root, "mat": mat, "stage": stage,
 		"tint_key": str(spec.get("tint_key", "")),
 	})
+	_note_skyline(-QUAD_W * 0.5, QUAD_W * 0.5, z, root.position.y, h, tex, str(spec["file"]))
 	if OS.get_environment("STICK_WILD_DEBUG") != "":
 		var img: Image = tex.get_image()
 		var a_mid := 0.0
@@ -229,8 +230,11 @@ func _standing(spec: Dictionary, cx: float, width: float) -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var root := Node3D.new()
 	root.name = "Outskirt_%s_%d" % [file.get_basename(), int(cx)]
-	# 墙线内外的远景地面在 z<路肩前缘段抬到台面标高，层底边跟着落在台面上
+	# 墙线内外的远景地面在 z<路肩前缘段抬到台面标高，层底边跟着落在台面上；
+	# 山脚落在远场下倾的地面上（depth/hd2d_far_field）——和墙后远林同一个地面
 	var base_y: float = float(w.get("PLAT_H")) if _city else 0.0
+	if _city:
+		base_y = w.far_field.ground_at(z, base_y)
 	root.position = Vector3(cx, base_y + h * 0.5 - 0.02, z)
 	root.add_child(mi)
 	_root.add_child(root)
@@ -238,6 +242,55 @@ func _standing(spec: Dictionary, cx: float, width: float) -> void:
 		"root": root, "mat": mat, "stage": "horizon", "atmos": float(spec.get("atmos", 0.3)),
 		"tint_key": str(spec.get("tint_key", "")), "fixed": true,
 	})
+	_note_skyline(cx - width * 0.5, cx + width * 0.5, z, root.position.y, h, tex, file)
+
+
+## 层顶记进天际线账本（云的净空按它算，见 cards/hd2d_far_cards.skyline_top_at）：记的是
+## **可视顶**——quad 中心在 (cx, center_y, z)、全高 h，减掉贴图顶部的透明留白。
+func _note_skyline(x0: float, x1: float, z: float, center_y: float, h: float,
+		tex: Texture2D, file: String) -> void:
+	if w == null or w.far_cards == null:
+		return
+	var top_s: float = w.far_field.screen_y(z, center_y, float(w.TILT_DEG)) \
+			+ h * (0.5 - _top_cut(tex, file))
+	w.far_cards.note_skyline(x0, x1, top_s)
+
+
+## 贴图顶部透明留白占比缓存（键 = 贴图文件名；每张只扫一次）
+var _top_cut_cache: Dictionary = {}
+
+
+## 贴图顶部透明留白占比：自顶向下逐行扫 alpha，第一行有内容之前都是留白（野外 matte
+## 的天空区是透明的——山脊贴图上半截全空，按 quad 顶记天际线会把云顶出屏幕）。
+## 抽列扫与 cards 域的底部留白扫描同口径（每行最多看 48 个点）。
+func _top_cut(tex: Texture2D, file: String) -> float:
+	if _top_cut_cache.has(file):
+		return float(_top_cut_cache[file])
+	var cut := 0.0
+	var img: Image = tex.get_image()
+	if img != null:
+		if img.is_compressed():
+			img.decompress()
+		if img.get_format() != Image.FORMAT_RGBA8:
+			img.convert(Image.FORMAT_RGBA8)
+		var iw := img.get_width()
+		var ih := img.get_height()
+		var data := img.get_data()
+		var stride: int = maxi(4, iw / 48) * 4
+		var y := 0
+		while y < ih:
+			var row0 := y * iw * 4
+			var hit := false
+			for i in range(3, iw * 4, stride):
+				if data[row0 + i] > 16:
+					hit = true
+					break
+			if hit:
+				break
+			y += 1
+		cut = clampf(float(y) / float(ih), 0.0, 0.9)
+	_top_cut_cache[file] = cut
+	return cut
 
 
 ## 层中心：基线 y = tan(俯角) × z（投到地平线），再抬半层高。

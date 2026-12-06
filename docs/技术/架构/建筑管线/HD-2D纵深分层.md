@@ -281,7 +281,7 @@ horizon 是唯一允许雾的 Stage，但雾的形态与旧全局深雾不同：
 野外 quad 宽 560 格、纹理 3072px（128 格）横向重复；这个尺寸账本由
 `tests/unit/test_wild_backdrop.gd` 锁死（层表、视差递减、quad 覆盖、贴图密度）。
 
-**城郊（城市场景）**不走整幅 matte：树是城郊陈设域落的树卡（`placer/hd2d_outskirts.gd`——孤树 / 中景树 / 墙后远林带，每棵卡按自己的深度排序与退远，空气透视由 `cards/hd2d_far_cards.gd` 按落卡深度写进卡材质），地面是草地域的草甸；本组件的城市分支只留最后一层**山脊** matte（`OUTSIDE_RIDGE`，z=−58）：立在地面上（quad 底边贴远景地面的台面标高），不挂视差、全不透明、横贯全宽，层表自带 `atmos`（蓝天下的压色，比野外暖褐雾低得多）与 `tint`，大气色取 `hd2d_atmosphere.FAR_HAZE_*`。层序见 [`HD-2D街景系统.md`](HD-2D街景系统.md) §6.3 第 7b 层；`tests/unit/test_wild_backdrop.gd` 锁山脊在后墙与远林之后 / 城郊卡齐 / 大气随深度单调。
+**城郊（城市场景）**不走整幅 matte：树是城郊陈设域落的树卡（`placer/hd2d_outskirts.gd`——孤树 / 中景树 / 墙后远林带，每棵卡按自己的深度排序与退远，空气透视由 `cards/hd2d_far_cards.gd` 按落卡深度写进卡材质），地面是草地域的草甸；本组件的城市分支只留最后一层**山脊** matte（`OUTSIDE_RIDGE`，z=−58）：立在地面上（quad 底边贴远景地面——山脚落在远场下倾的地面上，`depth/hd2d_far_field.gd`：后田以远的地面按国画式高度透视下倾，远景卡 / 山脊 / 地皮 / 行走抬升全读本域，见 [`HD-2D街景系统.md`](HD-2D街景系统.md) §6.3「远场剖面」），不挂视差、全不透明、横贯全宽，层表自带 `atmos`（蓝天下的压色，比野外暖褐雾低得多）与 `tint`，大气色取 `hd2d_atmosphere.FAR_HAZE_*`。层序见 [`HD-2D街景系统.md`](HD-2D街景系统.md) §6.3 第 7b 层；`tests/unit/test_wild_backdrop.gd` 锁山脊在后墙与远林之后 / 城郊卡齐 / 大气随深度单调 / 远场剖面不变量（单调、抬升率 = RISE、后墙墙根压低 ≥ 3 格、坡道卡与 Blender 常数对表）/ 云净空。
 
 城市后景排当前仍与世界同步（不消费 parallax）：后景排的生成跨度只覆盖街宽，按
 factor 偏移后边缘会露空。城景视差需要先把后景跨度按最大偏移外扩，属后续城景批

@@ -12,6 +12,11 @@
                                 同一个截面转 90°。正交无偏航的相机下，沿纵深走的墙只露顶面
                                 （走道 + 两条护墙顶）和外缘垛口朝镜头的正面——这是相机几何决定的，
                                 不是建模偷懒；内立面永远看不到。
+    wall_ramp_r / wall_ramp_l   侧墙的**远场坡道**（16 格深一张）：后田以远的地面按远场剖面
+                                下倾（运行时 depth/hd2d_far_field.gd——国画式远景：越远的景物
+                                屏幕上抬得越少），墙顶要跟着地面走。坡道 = 同一个截面铺 16 格，
+                                再按剖面整体剪切：同一深度上的点等量下沉，所以垛口仍然竖直，
+                                走道面顺坡下倾。
 墙上的塔 / 门楼不另建模：直接用卡库里现成的 tower_w6 / gatehouse_w8 / mage_tower_w8 等
 （它们的建模水平就是"城里普通建筑"的水平）。
 
@@ -47,6 +52,12 @@ MERLON_H = 40.0             # 垛口高
 MERLON_PITCH = 2 * CELL     # 垛口周期（2 格）
 MERLON_W = 36.0             # 垛口宽
 MERLON_D = 20.0             # 垛口厚
+
+# ---- 远场坡道（与运行时 depth/hd2d_far_field.gd 同源，改一处须同改）----
+RAMP_CELLS = 16             # 坡道长（格）：远场起点 z=−24 → 后墙 z=−40
+FAR_RISE = 0.12             # 远场屏幕抬升率（格/格）；真透视 = sin 俯角
+FAR_EASE_CELLS = 6.0        # 起坡过渡长（格）
+TILT_DEG = 26.0             # 游戏相机俯角（与 bake_props.TILT 同值）
 
 _MATS = {}
 
@@ -168,9 +179,46 @@ def assemble_wall_side(hand="r"):
                 "h": WALL_H, "reach": _reach(shadow, SEG_D * 0.5)}
 
 
+def far_drop(cells_far):
+    """离坡道近端 cells_far 格处的地面下倾（px）。与 hd2d_far_field.drop 同式：
+    坡度在 FAR_EASE_CELLS 内 smoothstep 升到满坡，满坡 = (sin 俯角 − FAR_RISE) / cos 俯角。"""
+    t = math.radians(TILT_DEG)
+    full = (math.sin(t) - FAR_RISE) / math.cos(t)
+    d, e = float(cells_far), FAR_EASE_CELLS
+    if d <= 0.0:
+        return 0.0
+    s = d - e * 0.5 if d >= e else d ** 3 / e ** 2 - d ** 4 / (2.0 * e ** 3)
+    return full * s * CELL
+
+
+def _shear_far(ob, y_near):
+    """按远场剖面剪切：离近端（y = y_near，Blender 的 +y 是远离镜头方向）越远、整体越低。
+    同一深度上的点等量下沉——垛口、端面这类竖直件不倾斜，走道面顺坡下倾。"""
+    me = ob.data
+    for v in me.vertices:
+        v.co.z -= far_drop((v.co.y - y_near) / CELL)
+    me.update()
+
+
+def assemble_wall_ramp(hand="r"):
+    """侧墙远场坡道（16 格深一张）：截面沿 y 铺开后按远场剖面剪切。近端在平地标高，
+    与平地段的侧墙卡同高相接；远端落到后墙墙脚。返回 (object, spec)。"""
+    length = RAMP_CELLS * CELL
+    b = B.Builder("city_wall_ramp_" + hand)
+    # 接触影外扩与 4 格侧墙段同宽（外扩按长度 12% 封顶会随长度涨）：两段卡的卡底前伸一致
+    shadow = B.contact_shadow(b, WALL_T, length, x=0.0, y=0.0, spread=11.0)
+    _section(b, length, "y", +1.0 if hand == "r" else -1.0)
+    ob = b.to_object()
+    _shear_far(ob, -length * 0.5)
+    return ob, {"def": "wall_ramp", "hand": hand, "w": WALL_T, "d": length,
+                "h": WALL_H, "reach": _reach(shadow, length * 0.5)}
+
+
 ASSEMBLERS = {
     "wall_back_a": lambda: assemble_wall_back("a"),
     "wall_back_b": lambda: assemble_wall_back("b"),
     "wall_side_r": lambda: assemble_wall_side("r"),
     "wall_side_l": lambda: assemble_wall_side("l"),
+    "wall_ramp_r": lambda: assemble_wall_ramp("r"),
+    "wall_ramp_l": lambda: assemble_wall_ramp("l"),
 }

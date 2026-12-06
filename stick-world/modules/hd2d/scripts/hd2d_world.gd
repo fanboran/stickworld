@@ -12,11 +12,12 @@ extends Node3D
 ##   placer/hd2d_layout_scene.gd 布局场景域（由布局决定的一切：楼卡/街具/地面/城墙的搭建与
 ##               运行期清场，门面 relayout 的本体；清场范围的划法见其文件头）
 ##   ground/     地面域（分带铺设/台肩镶边/门前径/地面抬升/地表色账本）
+##   depth/      纵深域（层序 Stage 模型 / 大气单一真相源 / 野外 matte 背景 / 远场剖面）
 ##   solids/     solid 数据域（碰撞/占地/城门/墙线的口径表）
 ##   interiors/  内景域（def 映射/`_back` 常驻层/交互区/前墙化开，见 HD-2D街景系统 §6.8）
 ##   walls/      城墙域（墙板/门楼几何/墙体材质）
 ##   char_stage/ 角色舞台域（关节烘焙桶与每实体装配）
-##   clouds/     云牌域（云池/漂移/昼夜着色；节点即 Clouds 容器）
+##   clouds/     云牌域（画布件云池/漂移/昼夜着色/离远景天际线留净空；节点即 Clouds 容器）
 ##   sky/        天幕天体域（贴图天幕/日月弧线/云牌装配口）
 ##   weather/    天气雨层域（程序化 2D 雨丝，EnvironmentSystem 天气态驱动）
 ##   hd2d_light_rig.gd                 光照后处理域（昼夜档/后处理/DOF 档）
@@ -55,6 +56,7 @@ const Hd2dGrass := preload("res://modules/hd2d/scripts/ground/hd2d_grass.gd")
 const Hd2dWalls := preload("res://modules/hd2d/scripts/walls/hd2d_walls.gd")
 const Hd2dOutskirts := preload("res://modules/hd2d/scripts/placer/hd2d_outskirts.gd")
 const Hd2dFarCards := preload("res://modules/hd2d/scripts/cards/hd2d_far_cards.gd")
+const Hd2dFarField := preload("res://modules/hd2d/scripts/depth/hd2d_far_field.gd")
 const Hd2dCharStage := preload("res://modules/hd2d/scripts/char_stage/hd2d_char_stage.gd")
 const Hd2dSkyCelestial := preload("res://modules/hd2d/scripts/sky/hd2d_sky_celestial.gd")
 const Hd2dRain := preload("res://modules/hd2d/scripts/weather/hd2d_rain.gd")
@@ -112,7 +114,7 @@ const BG1_MAX_H := Hd2dStageModel.BACK_ROW_1_MAX_H
 const DOF_FAR_SLACK := -5.486996
 ## 背景层距离染色 / 卡窗光染色 / 后景窗光倍率：属主 hd2d_atmosphere（P1 现状值；
 ## P2 换成每层材质空气透视参数后退役；门面不保留副本，避免两处颜色漂移）。
-## 云牌容器名：小地图烘焙整体隐藏（云贴图**异步**烘制——按容器隐藏才与时序无关）
+## 云牌容器名（云贴图异步烘制，按容器管理才与时序无关）
 ## 容器节点即云牌组件（hd2d_clouds.gd，自带漂移 _process）
 const CLOUD_ROOT_NAME := &"Clouds"
 ## 云池规模（2D SkyDecor 同量：视带内 14、屏内约 9）
@@ -180,6 +182,7 @@ var grass := Hd2dGrass.new()                 # 草地域（草皮材质合成/�
 var walls := Hd2dWalls.new()                 # 城墙域（半包围城墙/门塔/沿线塔/远塔）
 var outskirts := Hd2dOutskirts.new()        # 城郊陈设域（城外土路 / 树卡 / 石灯笼）
 var far_cards := Hd2dFarCards.new()         # 远景卡落位域（城墙段 / 塔 / 树：卡底贴地 + 按深度的大气透视）
+var far_field := Hd2dFarField.new()        # 远场剖面域（后田以远的地面下倾剖面：远景高度透视的单一真相源）
 var char_stage := Hd2dCharStage.new()        # 角色舞台域（关节烘焙装配）
 var sky := Hd2dSkyCelestial.new()            # 天幕天体域（天幕 quad/日月弧线/云牌装配）
 var baker := Hd2dMinimapBaker.new()          # 小地图烘焙域（平面图/照片底图）
@@ -235,9 +238,9 @@ signal minimap_base_dirty
 ## 小地图烘焙 rig（懒建；共享主视口 World3D 的 SubViewport + 专用正交相机）
 var _bake_vp: SubViewport = null
 var _bake_cam: Camera3D = null
-## 云牌容器 = 云牌组件节点（hd2d_clouds.gd；烘焙整体归排除层，容器是时序无关
-## 的排除单位——云贴图异步烘制，逐节点排除会漏掉烘焙后才入树的那些）
-var _cloud_root: Node3D = null
+## 云牌容器 = 云牌组件节点（hd2d_clouds.gd）。云是画布件（Sprite2D），不在 3D 场景里，
+## 小地图烘焙视口有自己的画布——天然不进照片底图，无需归排除层
+var _cloud_root: Node2D = null
 var _shadow_root: Node3D
 var _lamp_root: Node3D
 var _cam: Camera3D
@@ -278,6 +281,7 @@ func _ready() -> void:
 	walls.w = self
 	outskirts.w = self
 	far_cards.w = self
+	far_field.w = self
 	char_stage.w = self
 	sky.w = self
 	baker.w = self
@@ -803,9 +807,10 @@ func _build_world() -> void:
 	_cam.attributes = _cam_attrs
 	add_child(_cam)
 	_cam.current = true
-	# 初始取景 = 正式场景默认档（CameraRig.user_zoom=0.75，正式链路由
-	# hd2d_street_map 逐帧同步接管；测试场景没人接管，须同值否则渲染验收
-	# 与正式画面差一档缩放）+ 下边界锚定校正
+	# 初始取景 0.75 = 渲染验收档（比正式默认档宽一档，看得全）。正式链路由
+	# hd2d_map_base._process 每帧同步 CameraRig.user_zoom（默认 1.0）；测试 / 出图场景
+	# 没人接管就停在这档——要看正式默认画面，机位里显式 set_cam_zoom(1.0)。
+	# 之后再做下边界锚定校正
 	set_cam_zoom(0.75)
 	sky._build_sky()    # 贴图天幕 + 日/月盘（相机子节点，须在 set_cam_zoom 之后建）
 

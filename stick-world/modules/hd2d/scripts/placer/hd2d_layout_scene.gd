@@ -45,11 +45,12 @@ func build() -> void:
 	if not w.battlefield:
 		w.placer._place_rows()   # 前排吸附整格 + 两排背景留缝、后层插前层缝
 	w.placer._place_props()  # 街面小零件（摊/桶/车/井…）；战场模式 = 战场遗物（BF_PROPS）
-	# 远景卡域的大气色名单随布局重置：城市下一轮 _build_walls 也会调；战场没有城墙，要在这里清
+	# 远景卡域随布局重置（大气色名单 + 天际线账本）：必须在 wild.build 之前——城市山脊要在这之后
+	# 记天际线；之后的城墙装配不再清账（否则抹掉山脊那笔）
 	w.far_cards.reset()
 	_ground()
 	wild.w = w
-	wild.build()             # 野外多层背景（仅战场/资源图；城市内部空转）
+	wild.build()             # 野外多层背景（仅战场/资源图；城市 = 城外山脊）
 	_end_capture()
 
 

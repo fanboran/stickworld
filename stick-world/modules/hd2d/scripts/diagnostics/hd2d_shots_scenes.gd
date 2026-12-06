@@ -199,6 +199,20 @@ func run(which: String) -> void:
 				w.light._apply_stage("c")
 				w.set_cam_x(0.0)
 				w.set_cam_zoom(0.75)
+			"wallline":
+				# 侧墙全线 closeup：门塔 → 平地墙段 → 沿线塔 → 远场坡道卡 → 角塔，判断
+				# 坡道卡与平地段 / 角塔的接缝。gameplay 档 zoom 1.0、机位在墙线内侧，
+				# 1920×1080 一张；配 --flat=1 关远焦 DOF 看清几何
+				w.light._apply_light("day")
+				w.light._apply_stage("c")
+				w.set_cam_zoom(1.0)
+				await h._ensure_window_px(Vector2i(1920, 1080))
+				var out_line := ProjectSettings.globalize_path("user://shots/")
+				w.set_cam_x(w.get_wall_x() - 9.0)
+				await h._settle(1.1)
+				await h._shot("hd2d_wallline_day", out_line)
+				w.set_cam_x(0.0)
+				w.set_cam_zoom(0.75)
 			"wallbase":
 				# 墙脚接缝 closeup：勒脚—路缘/夯土沿—接触影—地面同框，
 				# 判断"墙脚是否悬空/硬切"；日/夜两张 1920×1080。

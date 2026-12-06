@@ -16,6 +16,7 @@ extends RefCounted
 ## night_mix / night_comp / glow，本域只管大气色。
 
 const Hd2dAtmosphere := preload("res://modules/hd2d/scripts/depth/hd2d_atmosphere.gd")
+const Hd2dFarField := preload("res://modules/hd2d/scripts/depth/hd2d_far_field.gd")
 
 var w: Node3D = null   # 门面回引（_ready 注入；禁循环 preload 故不标门面类型）
 
@@ -33,15 +34,49 @@ const CONTRAST_K := 0.30
 var _mats: Array[ShaderMaterial] = []
 ## 卡底透明留白占比缓存（键 = 卡名；每张卡只扫一次 alpha）
 var _cut_cache: Dictionary = {}
+## 本轮落出的远景卡里最高的可视顶（屏幕高，格；见 skyline_top）
+var _top_max: float = -INF
+## 本轮天际线账本：每张落出的卡 / 每层远景 matte 记一笔 (x0, x1, 可视顶屏幕高)
+var _tops: Array[Vector3] = []
+## 天际线随水平距离的下降率（格 / 格）：塔尖只顶高自己周围的一片天——云飘近塔时
+## 净空线平滑抬升，而不是跨过塔沿时跳变
+const SKYLINE_FALL := 0.35
+
+
+## 本轮远景的天际线（屏幕高，格）：所有远景可视顶的最大值——墙头、塔尖、墙后远林、
+## 山脊都在内（落卡时记账，远景层 matte 经 note_skyline 记账）。一轮都没落时是
+## −INF（不约束）。
+func skyline_top() -> float:
+	return _top_max
+
+
+## 世界 x 处上方的天际线（屏幕高，格）：横跨该处的远景件取可视顶最大值；不跨任何件时
+## 取最近一件的可视顶按水平距离每格降 SKYLINE_FALL。云的净空按它算（clouds/hd2d_clouds）
+## ——全线取最大值会把云一律顶到最高的塔尖之上，默认缩放下整条云带出屏。
+func skyline_top_at(x: float) -> float:
+	var best: float = -INF
+	for t: Vector3 in _tops:
+		var dx: float = maxf(maxf(t.x - x, x - t.y), 0.0)   # 到该件横向跨度的距离
+		best = maxf(best, t.z - dx * SKYLINE_FALL)
+	return best
+
+
+## 天际线记账：横跨世界 [x0, x1] 的远景件，可视顶在屏幕高 top_s（格）
+func note_skyline(x0: float, x1: float, top_s: float) -> void:
+	_tops.append(Vector3(x0, x1, top_s))
+	_top_max = maxf(_top_max, top_s)
+
+
+## 重新装配前清本域的账（大气色的遍历名单 + 天际线账本）：上一轮的卡节点由布局场景随根
+## 清掉，昼夜参数挂在后景账本的尾段也由它摘。调用点唯一——layout_scene.build 开头，必须早于
+## 远景层记山脊（hd2d_wild_backdrop._note_skyline）；之后的城墙 / 城郊装配只记账、不再清。
+func reset() -> void:
+	_mats.clear()
+	_tops.clear()
+	_top_max = -INF
 
 
 ## 昼夜档：大气色换成该档的天际色（光照域换档时调）。
-## 重新装配前清本域的材质账：上一轮的卡节点由布局场景随根清掉，昼夜参数挂在
-## 后景账本的尾段也由它摘；这里只摘大气色的遍历名单。
-func reset() -> void:
-	_mats.clear()
-
-
 func apply_light(mode: String) -> void:
 	# card.gdshader 的大气色是 source_color 统一量：给 sRGB 值，引擎自己转线性——
 	# 与本管线"贴图不解码、输出才转 sRGB"的口径合起来，满档混合正好落在该色上。
@@ -88,8 +123,15 @@ func spawn(card: String, root: Node3D, x: float, z: float, ground: float,
 	mi.name = "Far_" + card
 	mi.mesh = q
 	var t: float = deg_to_rad(w.TILT_DEG)
-	var half: float = q.size.y * (0.5 - _bottom_cut(card, alb))
-	mi.position = Vector3(x, ground + cos(t) * half, z - sin(t) * half)
+	var cut: float = _bottom_cut(card, alb)
+	var half: float = q.size.y * (0.5 - cut)
+	# 远场：后田以远的地面下倾（depth/hd2d_far_field），卡底落在该深度的实际地面上——
+	# 墙 / 塔 / 林随地面一起压低，这就是远景"高度透视"的压缩
+	var gy: float = ground - w.far_field.drop_at(z)
+	mi.position = Vector3(x, gy + cos(t) * half, z - sin(t) * half)
+	# 天际线记账：卡面竖轴就是视平面竖轴，可视顶 = 卡底屏幕高 + 可视高
+	note_skyline(x - q.size.x * 0.5, x + q.size.x * 0.5,
+			Hd2dFarField.screen_y(z, gy, float(w.TILT_DEG)) + q.size.y * (1.0 - cut))
 	mi.basis = w.cards._cam_basis()
 	var m := ShaderMaterial.new()
 	m.shader = w.CARD_SHADER

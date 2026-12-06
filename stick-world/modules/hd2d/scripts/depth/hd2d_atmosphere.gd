@@ -48,7 +48,7 @@ const DOF_NEAR_ENABLED := false
 const DOF_NEAR_DISTANCE := 24.0
 const DOF_NEAR_TRANSITION := 10.0
 const DOF_FAR_TRANSITION := 20.0
-const DOF_BLUR_AMOUNT := 0.08
+const DOF_BLUR_AMOUNT := 0.12
 
 
 ## 远景卡空气透视色（cards/hd2d_far_cards.apply_light 写进 card.gdshader 的大气色）：昼档向天际的

@@ -154,8 +154,7 @@ func bake_minimap_strip(world_x0: float, world_x1: float,
 	_bake_exclude_layer(w._char_entities_root)   # 实体 billboard（游戏图的火柴人全在这）
 	_bake_exclude_layer(w._char_host)            # 演示宿主（游戏图常空，防御性排除）
 	_bake_exclude_layer(w._prop_root)
-	# 云牌：整个容器归排除层（云贴图异步烘制——逐节点排除会漏掉烘焙后才入树的那些）
-	_bake_exclude_layer(w._cloud_root)
+	# 云牌是画布件（Sprite2D，不在 3D 场景里），烘焙视口有自己的画布——不必排除
 	# 野外多层背景（树线/远林/山脊/雾带）：远景视觉件不进小地图照片
 	if w.layout_scene != null:
 		_bake_exclude_layer(w.layout_scene.wild_visual_root())
@@ -247,10 +246,10 @@ func _ensure_bake_rig(tex_w: int, tex_h: int) -> Array:
 
 ## 把节点子树里的可视件（GeometryInstance3D）**独占**归入烘焙排除层：
 ## 赋值（=）而非叠加（|=）——节点若仍留在第 1 层，烘焙相机（掩码 1..19）
-## 照样渲染它，云就是这么漏进去的（实测教训）。独占后：主相机全层照见、
+## 照样渲染它（实测教训：排除件漏进过照片底图）。独占后：主相机全层照见、
 ## 烘焙相机挖掉。幂等（重复赋同值），运行期新入树的排除件下次烘焙自然归层。
-## 火柴人 billboard 的外壳 quad、卡片、云全是 MeshInstance3D/Sprite3D 系；
-## billboard 内部的 SubViewport/逻辑节点按类型自然跳过。
+## 火柴人 billboard 的外壳 quad 与卡片是 MeshInstance3D/Sprite3D 系；billboard 内部
+## 的 SubViewport/逻辑节点按类型自然跳过。云是画布件，不走这条排除路径。
 func _bake_exclude_layer(n: Node) -> void:
 	if n == null or not is_instance_valid(n):
 		return

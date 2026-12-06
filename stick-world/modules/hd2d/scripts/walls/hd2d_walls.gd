@@ -59,10 +59,10 @@ var _siege := Hd2dSiegeWalls.new()
 
 
 ## 城墙装配：后墙（最远背景）+ 两侧墙（从后墙跑到城门）+ 塔/门塔；墙脚收边交子域助手。
-## 先清远景卡域的材质账（上一轮布局的卡已随根节点清掉）。
+## 远景卡域的账（大气色名单 + 天际线账本）由唯一的调用方 layout_scene.build 在装配开头清，
+## 清完才轮到远景层记山脊——这里不能再清（会把山脊那笔天际线账抹掉）。
 func _build_walls() -> void:
 	var wx: float = w._wall_x()
-	w.far_cards.reset()
 	var root := Node3D.new()
 	root.name = "CityWalls"
 	w.add_child(root)
@@ -102,13 +102,19 @@ func _back_wall(root: Node3D, wx: float) -> void:
 				BACK_WALL_Z + reach, w.PLAT_H)
 
 
-## 侧墙：墙段卡沿纵深一段段从后墙接到门塔背后；整条侧墙同一个落地标高（街面）——
-## 卡底落在哪个标高，墙顶走道就在哪个高度，半路换标高墙顶会错一截。沿线塔所占的
-## 纵深段不铺（塔比墙厚，墙带从塔身里穿过会读成贴在塔上的贴纸）。
+## 侧墙：门塔背后到远场起点是平地段——墙段卡沿纵深一段段接过来，整段同一个落地
+## 标高（街面）：卡底落在哪个标高，墙顶走道就在哪个高度，半路换标高墙顶会错一截。
+## 沿线塔所占的纵深段不铺（塔比墙厚，墙带从塔身里穿过会读成贴在塔上的贴纸）。
+## 远场起点到后墙那一段地面按远场剖面下倾（depth/hd2d_far_field）：墙顶要跟着地面走，
+## 平地烘的段卡接不上——那一段是一张按同一剖面剪切的**坡道卡**（city_wall.py
+## assemble_wall_ramp），近端与平地段同标高、远端落到后墙墙脚。
 func _side_wall(root: Node3D, sx: float, wx: float) -> void:
+	var x: float = sx * wx
+	var ramp: String = "wall_ramp_r" if sx > 0.0 else "wall_ramp_l"
+	w.far_cards.spawn(ramp, root, x, w.far_field.START_Z + card_reach(ramp, 0), 0.0)
 	var card: String = "wall_side_r" if sx > 0.0 else "wall_side_l"
 	var reach: float = card_reach(card, 0)
-	var z0: float = BACK_WALL_Z
+	var z0: float = w.far_field.START_Z
 	var z1: float = gate_front_z() - GATE_TOWER_D
 	var n: int = ceili((z1 - z0) / SEG_SIDE)
 	for i in n:
@@ -116,7 +122,7 @@ func _side_wall(root: Node3D, sx: float, wx: float) -> void:
 		var near: float = far + SEG_SIDE
 		if _in_tower(far, near):
 			continue
-		w.far_cards.spawn(card, root, sx * wx, near + reach, 0.0)
+		w.far_cards.spawn(card, root, x, near + reach, 0.0)
 
 
 func _in_tower(z_far: float, z_near: float) -> bool:

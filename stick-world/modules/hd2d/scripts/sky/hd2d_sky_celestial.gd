@@ -188,8 +188,8 @@ func apply_wild_haze(wild: Dictionary, night: float) -> void:
 	_wild_haze_mat.set_shader_parameter("night_mix", night)
 
 
-## 漂移云牌：装配与漂移随云组件（hd2d_clouds.gd，节点即 Clouds 容器——
-## 小地图烘焙按容器整体归排除层）。首次调用创建组件并触发云池异步烘焙
+## 漂移云牌：装配与漂移随云组件（hd2d_clouds.gd，节点即 Clouds 容器；云是画布件，
+## 不进 3D 场景与小地图烘焙）。首次调用创建组件并触发云池异步烘焙
 ##（headless 下 frame_post_draw 永不发射，协程悬置于首朵——与拆分前同口径）。
 func _place_clouds() -> void:
 	# 野外密林：天幕是雾墙，云会浮在树冠后面成一块亮斑；野外不装云

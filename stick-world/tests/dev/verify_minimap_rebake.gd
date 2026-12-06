@@ -61,11 +61,14 @@ func _run() -> void:
 	if hd == null:
 		_fail("地图无 _hd（非 HD-2D 图？本工位须在城镇图跑）")
 		return _finish()
-	for root_name in ["_char_host", "_prop_root", "_cloud_root"]:
+	for root_name in ["_char_host", "_prop_root"]:
 		var r: Node = hd.get(root_name)
 		if r is Node3D:
 			_watch_roots.append(r)
-	_check(_watch_roots.size() == 3, "排除根盯防就位（%d/3）" % _watch_roots.size())
+	_check(_watch_roots.size() == 2, "排除根盯防就位（%d/2）" % _watch_roots.size())
+	# 云是画布件（hd2d_clouds 是 Node2D 容器、Sprite2D 云）：不在 3D 场景里，烘焙视口有
+	# 自己的画布——不进排除名单，单独核它的容器类型没被改回场景件
+	_check(hd.get("_cloud_root") is Node2D, "云容器是画布件（不进 3D 排除层）")
 
 	# ── 1. 装配期首烘已就位 ──
 	var base: Dictionary = map.get_minimap_base()

@@ -6,11 +6,11 @@
 > **状态：§十四 CrowdRenderer 重写进行中（2026-09-11 重开）**——批次 1/2
 > （核心+接线）完成：16v16 渲染态 fps 94.6 / draw 616（历史新高）；白填充
 > 与入战圆点两 bug 已修复（下方六、3/4 条）；剩批次 3（idle 变体池/远档
-> 跳帧）与 96 全链验收。前一阶段（2026-09-09，选项 B）48 可玩已合入 main。
+> 跳帧）与 96 全链验收。前一阶段（选项 B）48 可玩已合入 main。
 
 ## 一、背景与测量基线（2026-09-09，PerfProbe 探针实测）
 
-UI 换帧级联缺陷已修复（main `1456d35b`，世界 2-4fps→99fps，详见 待办事项.md 已完成区）。
+UI 换帧级联缺陷已修复（main，世界 2-4fps→99fps，详见 任务总账.md 已完成区）。
 修复后战斗剩余成本为**真实单位规模成本**，基线（1920×1080，30Hz 物理刻）：
 
 | 场景 | fps | proc/帧 | phys/帧 | draw calls | 对象数 |
@@ -56,7 +56,7 @@ Terraria/王者真正可借鉴的是**刻内数据化**：单位不是场景树�
 - **PerfProbe 探针**：`stick-world/temp/perf_probe.gd`（gitignored）。临时
   autoload 注册 + 文件命令通道（`user://perf/cmd.txt` 写命令、resp.txt 读回应、
   每秒 CSV、shot 截图、sysoff/syson 子树差分、call 节点方法、kids 枚举）。
-  用法与本次审计记录见 git 历史 `1456d35b` 前的会话归档；**用完撤销注册**。
+  用法与本次审计记录见 git 历史中的会话归档；**用完撤销注册**。
 - **战斗压测**：`godot --path . res://tests/dev/battle_perf.tscn
   --resolution 1920x1080`（96v96，热身 8s+采样 20s 自动退出；差分开关
   --anim-off/--rig-hidden/--no-ai/--bodies-ghost/--freeze-entities）。
@@ -84,32 +84,31 @@ Terraria/王者真正可借鉴的是**刻内数据化**：单位不是场景树�
   对照组：手动 26 单位 rig.visible=false → proc 80→25ms、fps 8→42、
   draws 4100→1264（该成本可见性门控实锤）。这也解释了历史 battle_perf
   --anim-off 无效的观测。
-  结论：阶段 1（commit cd0e05e8）定位为控制面基建（LOD 档位/advance 驱动/
+  结论：阶段 1 定位为控制面基建（LOD 档位/advance 驱动/
   自动发现——离屏场景有真实收益），arena 达标靠：阶段 1.5 骨架解算 stagger
   （set_process_internal 逐帧开关，按 LOD 档限频 30/15/5Hz，派工中）+
   阶段 2 MultiMesh 批渲染（§八，draws 主攻）。§八 补充：阶段 2 验收时须
   复测 stagger 后的骨架残余成本，若 30fps 仍差临门一脚，下一刀是
   「代码解算 IK 替代修改栈」（骨架解算彻底脱离每帧 internal 处理）。
-- 2026-09-09 04:4x：阶段 1.5 骨架解算 stagger 交付并提交（a3a810b5）。
+- 2026-09-09 04:4x：阶段 1.5 骨架解算 stagger 交付并提交。
   实验实证：execute_modifications 手动解算会写死骨骼致塌折（否决）；
   关闭解算与原生姿态 bit-exact（动画轨道覆写兜底）；解算切片仅
   ~0.06-0.12ms/单位/帧；fps≤30 时 stagger 退化为逐帧（30fps 后兑现利润）。
 - 2026-09-09 13:0x-14:3x：**用户报告"火柴人变丑+腿向后飞不能走路"**。全链路
-  隔离定位（基线 63d74ef7 / a3a810b5 / HEAD 三个 detached worktree 同条件
+  隔离定位（基线 / 阶段 1.5 / HEAD 三个 detached worktree 同条件
   对照 + 独立项目名隔离通道）：
-  ① 根因一（实锤）：批渲染圆实例半径/直径语义混淆——头与关节圆头胖 2 倍
-  （0ecea381 引入），细腿被圆头吞掉 → 已修复（c4adc6a5，像素级 A/B bit-exact）。
+  ① 根因一（实锤）：批渲染圆实例半径/直径语义混淆——头与关节圆头胖 2 倍，细腿被圆头吞掉 → 已修复（像素级 A/B bit-exact）。
   ② 根因二（认知）：**前倾跑姿/突刺是游戏动画本体**——4× A/B 实证修复后
   批渲染与旧路径行军姿态逐像素一致（side_march_pair.png 上下两栏同为前倾）；
   此前"趴行疫情"的 readings 是 2× 胖圆扭曲 + **截图阶段错位**（拿列阵期
   直立对比接战期突刺）叠加造成的误读，LOD/stagger/skeleton 全部洗清。
-  ③ 物理/AI 分帧刀交付（3bffcb23）：AI 行为/分离 30Hz 对半交错（div=2 恢复）
+  ③ 物理/AI 分帧刀交付：AI 行为/分离 30Hz 对半交错（div=2 恢复）
   + move_and_slide 零位移早退；每物理刻折算降 30-50%（待安静环境定标），
   27fps 实机截图姿态正常。
 - 2026-09-09 15:0x：**用户二次反馈"没有正常行走动画，定格-跳帧交替"**——
-  实锤 dfce1bab 的 fps×0.5 钳制是纯负优化：推进器语义为 hz ≥ fps 时每帧都
+  实锤 fps×0.5 钳制是纯负优化：推进器语义为 hz ≥ fps 时每帧都
   推进（动画平滑到帧率上限），钳到 fps 以下变隔帧节拍（站立相/劈叉相交替）；
-  而动画采样成本实测极低，压它无收益。已撤销（d53931a5），hz 恢复自然下发；
+  而动画采样成本实测极低，压它无收益。已撤销，hz 恢复自然下发；
   实机验证 _adv_hz=20 无钳制、四连拍姿态逐帧推进、弓手队列行军正常。
   教训：给"每帧都在跑的东西"加频率上限时，必须先确认它的真实成本——
   便宜的节流只会买来视觉退化。
@@ -123,12 +122,12 @@ Terraria/王者真正可借鉴的是**刻内数据化**：单位不是场景树�
   **worktree 教训**：长期搁置的 worktree 在恢复使用时必须 rm .godot 重建
   （类缓存陈旧会产生大量虚假 Parse Error 连锁）。
 - 2026-09-09 15:4x：**用户确认人物观感正常**。两项收尾：①伤害字号基准减半
-  （24/34→12/17，钳制 22..56→11..28；zoom 补偿语义不变；c6919002）——细线条
+  （24/34→12/17，钳制 22..56→11..28；zoom 补偿语义不变）——细线条
   火柴人下原 44px 数字占身高 40% 喧宾夺主；②运行时报错：合并+缓存重建后
   真实流（新游戏→世界）与竞技场实测 **0 脚本报错**，此前报错均为合并前
   状态（齿轮 ink + 陈旧类缓存）。用户若觉得新字号过小，调 fx_library
   spawn_damage_text 的 base_px 一行即可。
-- 2026-09-09 16:3x：**96 大战场动态降级包（69d28042）**。96 差分归因：
+- 2026-09-09 16:3x：**96 大战场动态降级包**。96 差分归因：
   freeze-entities 11.3fps vs base 1.6——实体物理链绝对大头。三件套：
   物理刻恐慌降级（fps<15→15Hz/<8→10Hz，≥25 滞回还原；低帧下游戏时间本就
   膨胀，降刻反而使战斗节奏更接近墙钟）+ T0 密度动画分档扩展（N>96→15Hz）
@@ -159,7 +158,7 @@ Terraria/王者真正可借鉴的是**刻内数据化**：单位不是场景树�
   （bit-exact）改每桶一次 buffer 赋值；实例色需网格自带 COLOR 属性（QuadMesh
   渲染全黑 → 自建带色 ArrayMesh）；解算落地帧（INTERNAL_PROCESS）精确标脏。
   末刀「有效 hz 随实测帧率钳制」（fps<hz 压到 fps/2 隔帧节拍）补上低帧率
-  正反馈回路。提交：0ecea381（批渲染）+ dfce1bab（hz 钳制）。
+  正反馈回路。提交：批渲染 + hz 钳制。
   **终态数字（48v48=96 单位，基线 fps 7-9 / proc ~75ms / draws ~4100）**：
   draws **1616**、proc **47-57ms**；满编混战最重峰 fps **9-12**（此时头号成本
   已让位物理：phys ~45ms，30Hz 大规模碰撞推挤/AI）；战损减员阶段爬到
@@ -174,7 +173,7 @@ Terraria/王者真正可借鉴的是**刻内数据化**：单位不是场景树�
   收圆即更贴近旧观感。
   环境遗留：project.godot 探针接线已撤销（temp/perf_probe.gd 文件保留）；
   日志自检干净；分支 perf/battle-30fps 共 5 个性能提交待评审合并 main。
-  附带发现待办：①d1023908 提交的 sketch_gear_button.gd:42 运行时
+  附带发现待办：① sketch_gear_button.gd:42 运行时
   Parse Error（"ink" 未声明，编辑器模拟扫不出，需修）；②battle_arena R 键
   探针 key 注入不生效（keycode vs physical_keycode）+ 重开后 HUD 上一局
   标签不刷新（dev 场景小瑕疵）。
@@ -210,7 +209,7 @@ Terraria/王者真正可借鉴的是**刻内数据化**：单位不是场景树�
   A/B（96 基线 2.6 vs 分桶 2.3-2.7、48 基线 8.6 vs 分桶 8.4-9.4）持平
   无回归；本机负载波动极大（同代码 96 渲染态 1.4~9.0 跨时段复现），
   跨时段 fps 对比不可作归因依据，同分钟 A/B 才算数。
-  **回归验收**：单测 40 套全绿（含 stickman_anims/anim_finished/
+  **回归验收**：单测全绿（以实跑为准；含 stickman_anims/anim_finished/
   combat_fidelity）；check_godot_errors 干净；96 终态截图姿态正常。
 - 2026-09-11（续 2）：**刀②第一片——接触阴影合批落地（1628→1516 draws，
   -112）**。battle_perf 加 `draw_calls_median` 采样（渲染管线精确统计，
@@ -220,7 +219,7 @@ Terraria/王者真正可借鉴的是**刻内数据化**：单位不是场景树�
   改 `z_as_relative=false + z=1`（DECORATION 层绝对 z：地面之上、树序在
   装饰后成连续段、建筑/单位正常遮盖）→ 同纹理自动合批。-112 而非 -191
   的残差 = 受击 modulate 传染等临时态断批点，不深挖。截图可见性与基线
-  无差（远 zoom 下阴影本就极淡）。单测 40 套全绿、报错干净。
+  无差（远 zoom 下阴影本就极淡）。单测全绿、报错干净（以实跑为准）。
   **剩余大头与观感 trade-off（需创始人拍板再动）**：①身体 4 MMI/单位
   ~768 draws——跨单位合批（全局 4 桶或 y 分带 12-16 桶）会丢单位间 y-sort
   遮挡（全部平铺/带内平铺），混战观感变化需眼睛验收；②武器 Sprite2D
@@ -231,14 +230,14 @@ Terraria/王者真正可借鉴的是**刻内数据化**：单位不是场景树�
   「像素级一模一样」→ 验收从肉眼截图升级为双跑像素 diff 闭环（bar_probe
   `--row=rich|crowd` 同布局两跑 + `tools/diff_png.py`），1920×1080 全帧
   **diff=0** 双跑复现（五个根因见 §十四）。随后 `perf/battle-30fps` 并入
-  main（合并提交 `450b268f`，双父 cf2ca127 + be10d738）：冲突 2 文件 4 块，
+  main（合并提交 `450b268f`）：冲突 2 文件 4 块，
   解法 = 保留 main 侧「`TimeManager.sim_delta` 速度档 + PAUSABLE 引擎暂停
   总闸」架构（分支侧旧 `is_paused` 早退门已被 main 取代），嫁接分支侧
   `_sim`/`_crowd` tick 与 D 刀 sim 模式早退，步长统一走 `sim`。
   **main 上 CrowdRenderer 与 D刀 BattleSim 均默认开**，回退开关
   `STICK_CROWD=0` / `STICK_BATTLE_SIM=0`（记录设计，见 §十「开关与回滚」）。
-  合并后重验：`check_godot_errors` 干净、unit 55/55、像素 diff=0 复现、
-  全量套件 44/44（并行下 `test_org_e2e` 偶发 flake，隔离运行 8/8 通过）。
+  合并后重验：`check_godot_errors` 干净、unit 全绿（以实跑为准）、像素 diff=0 复现、
+  全量套件全绿（以实跑为准；并行下 `test_org_e2e` 偶发 flake，隔离运行通过）。
   ⚠ 待创始人实机观感验收（boiling 逐帧抖动动态 + 整体观感）；批次 7
   （idle/hit/dead 表现变体）与 96 全链验收仍未做。
 
@@ -256,7 +255,7 @@ advance/overlay 叠加/批缓冲写；`_adv_accum` 跳过帧照常累积（推�
 修改器的解算输出是**非持久 local_pose_override**——仅内部处理写入的当帧
 生效，其余阶段从 cache_transform 还原未解算值（引擎机制，见
 `docs/技术/架构/场景与战斗/战斗与AI.md` §TwoBoneIK 两层强约束，当初
-「全身横躺 90°」事故同源；待办事项 T23 结案记录）。跳过帧
+「全身横躺 90°」事故同源；任务总账的横躺事故结案记录）。跳过帧
 `set_process_internal(false)` → 该帧渲染回退未解算姿态，与解算帧交替 =
 肢体大幅闪烁。修法：解算保持每帧跑（internal 开关不被分桶扰动——推进帧
 solve 节拍在 k>1 时恒满足，internal 恒 true，与分桶前成本持平）；跳过帧
@@ -284,7 +283,7 @@ _process 最大单项**——而非持久 override 机制使它一帧都不能�
 解算 IK」方案不再需要——姿态无 IK 需求时禁栈即终局。_solve_hz/_solve_accum
 限频机制与 _notification 的 INTERNAL_PROCESS 标脏分支随之删除（无解算
 可限频、无解算落地帧）。**姿态验收**：96 渲染态终态截图行进/列阵/混战
-姿态与开栈无差；单测 40 套全绿；check_godot_errors 干净。
+姿态与开栈无差；单测全绿（以实跑为准）；check_godot_errors 干净。
 
 **⚠️ 量测污染警示（本日核心教训）**：上表 headless 数字**全部作废**——
 验证发现 default 与 STICK_RIG_IK=0 同代码路径的两次交替跑分别落在
@@ -396,19 +395,19 @@ Skeleton2D + AnimationTree 逐单位采样 + 叠加层 + 武器挂点 + 物理�
    y 分带 12×4 桶 MMI、tick 推进插值写 buffer、animation_finished 回调。
 2. **接线**：rig.play/play_hit 播报（set_crowd_hook 代理模式）、
    battle_instance 装配代理 + 小兵 rig 停用、接管豁免、env 开关。
-   ✅ 已完成（2026-09-11 深夜）：核心+接线全通，16v16 渲染态
+   ✅ 已完成：核心+接线全通，16v16 渲染态
    **fps_avg 94.6 / median 99（历史新高，基线富管线同刻 96.9）**、
    draw_calls 616（富管线同刻 815）。
-3. **白填充 bug**：✅ 已修复（b69c2055）。根因：setup() 的
+3. **白填充 bug**：✅ 已修复。根因：setup() 的
    `container.move_child(mmi, band)` 打乱同 z 的带内桶序（同 z 绘制顺序
    靠树序）——白描边桶后画，把深色填充桶整个盖住（描边矩形更宽且同长，
    完全遮蔽填充）。probe 同样中招，此前"probe 正常"系像素误判。修复：
    删 move_child（创建循环本身即带主序×桶次序，注释禁止再 move）；
    实例颜色通路经 set_instance_color 涂色对照实验实证无罪。三处 dump
    与禁光实验代码已清，check_godot_errors 通过。
-4. **入战圆点**：✅ 已修复（a71e0b8c），双根因叠加：
-   ①「血条三改」（e2f6163f）加的 `_shown<=0.01` 早退门 × 性能优化
-   （b5c3b4ec）给 wobble/残影/抖动/展开重绘加的 `_ever_damaged` 门——
+4. **入战圆点**：✅ 已修复，双根因叠加：
+   ①「血条三改」加的 `_shown<=0.01` 早退门 × 性能优化
+   给 wobble/残影/抖动/展开重绘加的 `_ever_damaged` 门——
    满血圆点从此再无任何重绘来源，而 modulate.a 渐显不触发重绘，首次
    _draw 被空门拦下后画布永空（掉血单位靠 _on_damaged 重绘所以条正常）。
    修复：_shown 跨 0.01 阈值时补一次 queue_redraw（渐显画出/渐隐清空）。
@@ -416,14 +415,14 @@ Skeleton2D + AnimationTree 逐单位采样 + 叠加层 + 武器挂点 + 物理�
    语义，不共用）改为 `battle_instance.is_active()`：battle 打响全员
    头顶圆点、受伤展开成条、战斗结束渐隐。t=5 截图实证前后排全员红/蓝
    圆点显示正常。
-5. **身体消失（浮空武器血条观感）**：✅ 已修复（0c738043）。根因：
+5. **身体消失（浮空武器血条观感）**：✅ 已修复。根因：
    BAND_CAP=48 带内截断复用尾位，挤团带超员（48v48 主战线一带 50+ 人）
    时两单位撞同渲染段+同 slot 全局下标，后者覆盖前者——被顶掉单位不再
    tick（身体消失），武器/血条/阴影挂 entity 侧照常渲染=「浮空」观感。
    修复：带内无上限按需扩容 + 全局 slot 池寻址（与带解耦）+ 跨带搬段
    旧槽位还池。t=8 弓兵队/中区截图实证身体全回。
 6. **渲染终态三桶**（部分完成）：
-   - **阴影桶 ✅**（df4b17ad）：全局单 MMI，白纹理×3 层同心椭圆实例色阶梯
+   - **阴影桶 ✅**：全局单 MMI，白纹理×3 层同心椭圆实例色阶梯
      （0.08/0.13/0.16，alpha 合成中心 ≈0.33）复刻软边；96 个 ContactShadow
      节点退役（注册隐藏/注销恢复）。draw 收益≈0——刀②把阴影调成同 z 连续
      段后引擎已自动合批，真实收益=−96 节点的每帧变换/树开销，96v96（192
@@ -432,31 +431,30 @@ Skeleton2D + AnimationTree 逐单位采样 + 叠加层 + 武器挂点 + 物理�
      均隐形，白纹理+黑色实例色对照立现）——明暗必须走实例色，纹理只用
      纯白兜底；武器图集桶实施前须先做「图集 MMI 最小渲染对照」验证
      （图集透明背景区域可能触发同坑）。
-   - **血条桶 ✅**（8eaab732 + 6cef1ffe）：全局双 MMI（圆点=圆 mesh、
+   - **血条桶 ✅**：全局双 MMI（圆点=圆 mesh、
      横条=手绘条模板 mesh），纯实例色；indicator 转「数据模式」
      （set_crowd_data_mode/get_bar_state 快照——渐隐/展开/残影/抖动/低血
      闪/hover/LOD/死亡隐藏状态机全保留，仅绘制终点换桶）。
      **48v48 draw_calls_median 930→655**。
-   - **血条手绘感复刻 ✅**（6cef1ffe，用户反馈驱动）：初版光板矩形/圆丢失
+   - **血条手绘感复刻 ✅**（用户反馈驱动）：初版光板矩形/圆丢失
      手绘感，补 wobble shader——顶点 boiling 扰动（相位 floor(TIME/0.12)
      离散跳变复刻逐帧重掷 seed、每单位 INSTANCE_CUSTOM 错相）+ 手绘条
      模板 mesh（水平 12 段上下边顶点，quad 仅 4 角扰动=刚体晃动不够）+
      描边行（黑垫层外扩 0.5×线宽，对齐原版中心线描边视觉外露量）+
      圆点 _expand<0.999 硬切对齐原版（alpha 渐隐会残留「条中圆心」）。
-   - **武器图集桶 ✅**（6cef1ffe）：武器/盾纹理注册期去重收集，运行时
+   - **武器图集桶 ✅**：武器/盾纹理注册期去重收集，运行时
      blit 图集（256×1024）→ 全局单 MMI（z=18 绝对层，武器本无单位间遮挡
      语义），crowd_weapon_atlas.gdshader 顶点期按 INSTANCE_CUSTOM 把 UV
      映射到图集子区域；原 Sprite 停用（回退/注销恢复）。**最终 draw
     _calls_median ≈ 550**（基线富管线 1516 / CrowdRenderer 初版 930）。
-   - **血条观感对齐 ✅**（2da41f1b，创始人验收打回后修）：新增
+   - **血条观感对齐 ✅**（创始人验收打回后修）：新增
      **bar_probe 血条特写对比场景**（tests/dev/bar_probe.tscn——无角色，
      上排原版自绘/下排 crowd 桶，蓝红两阵营×满血圆点+5 档血量条同屏，
      1.2s 自动截图）——此工具留作血条观感回归的标准验收手段。修四处：
      ①条尺寸 *0.5 笔误（长高全瘦一半，观感差异的主因）；②无条态退化条
      （描边行宽=outline_pad）画成圆点中心黑竖条→无条态整行透明；③10 段
      圆 fan 漏闭合三角形→中心左侧楔形镂空透黑；④描边外扩恢复全线宽+
-     条模板加端头微凸点。wobble 扰动改 hash 公式复刻原版 _wobble
-     （655bbd67）。
+     条模板加端头微凸点。wobble 扰动改 hash 公式复刻原版 _wobble。
    - **血条像素级对齐 ✅（2026-09-12，创始人要求「像素级一模一样」）**：
      bar_probe 升级为**双跑像素 diff 验收闭环**——`--row=rich|--row=crowd`
      两跑同布局同坐标（确定性钉死：`_update_hz=0` 冻结状态机、wobble seed
@@ -465,9 +463,9 @@ Skeleton2D + AnimationTree 逐单位采样 + 叠加层 + 武器挂点 + 物理�
      **最终 diff = 0（1920×1080 全帧逐像素一致，双跑稳定复现）**；
      draw_calls_median 588（覆盖层 6 组×(8 相位+plain) 槽，+38 在预算内）。
      **验证**：diff=0 复现（`python stick-world/tools/diff_png.py`，任意 cwd）；
-     unit 批量 + 6 个受影响集成套件（ai_behaviors / user_control /
+     unit 批量 + 受影响集成套件（ai_behaviors / user_control /
      melee_combat / combat_feedback / combat_control / placement_grid_units）
-     全绿；`check_godot_errors.sh` 干净。⚠ `test_ai_enhance.gd` 偶发 FAIL
+     全绿（以实跑为准）；`check_godot_errors.sh` 干净。⚠ `test_ai_enhance.gd` 偶发 FAIL
      （"硬直结束后应恢复目标获取"）经 stash A/B 对照证实为**既有 flake**
      （同批基线同样偶发，与本次改动无关），待 main 处置。
      五个根因与解法：
@@ -553,8 +551,7 @@ draw calls 从 ~1440（48 只×30）降到 96（48×2），96v96 从 ~2900 降�
 > ⚠ **重开必读**：下方「批次 1/2/3 渐进迁移」路线已被实测否定——批 1 单迁
 > 移动学净回归（GDScript 批积分不敌 C++ move_and_slide，48 峰值 10→6fps，
 > 已整体回滚）。D 刀重开时按**整体迁移**执行：移动+AI+武器+命中同一批循环、
-> 实体变纯代理、A/B 开关保底（教训详见进度日志 2026-09-09 18:3x 条与
-> commit 2f8825b5）。本节其余设计（SoA 结构/代理同步/动画时序归 sim）仍有效。
+> 实体变纯代理、A/B 开关保底（教训详见进度日志 2026-09-09 18:3x 条）。本节其余设计（SoA 结构/代理同步/动画时序归 sim）仍有效。
 
 **目标**：96v96（192 单位）满编混战 ≥20-30fps。当前 4.5fps 的两堵墙：
 Wall A 实体物理链 ~25-30ms/刻（move_and_slide/分离/武器mount/marker同步）+

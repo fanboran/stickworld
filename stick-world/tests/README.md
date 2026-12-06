@@ -89,6 +89,11 @@ godot --headless --path <项目根> res://tests/smoke/test_xxx.tscn -- --fresh-s
 
 退出码约定：`0` = 全部通过；`1` = 有失败。
 
+**自动存档纪律**：`SaveManager._process` 是进程级计时，每 60 秒自动存 0 号槽（玩家「继续游戏」读的档）；
+`--fresh-start` 只防开局读档，不拦自动存档。任何实例化 GameRoot 且可能跑超 60 秒的套件，必须在
+`add_child(game_root)` 后 `SaveManager.set_auto_save_enabled(false)`——否则测试自身会覆盖玩家 0 号槽
+（2026-12-06 P0 的工装入口；无 GameRoot 的场景已由 SaveManager 的 `game_root` 组闸门挡住）。
+
 **脚本错误即失败**：`run_all.sh` 把套件输出里的 `SCRIPT ERROR:` 行判为失败（unit 批与单套件同口径，`[FAIL] <套件>（script-error）`）。
 原因：用例跑到一半的脚本错误会把协程掐断，套件却照常打出「N / N 通过」——只是断言数变少、没人看。
 所以套件里不许靠脚本错误走通路径：夹具要照生产顺序装配（缺的子系统就补桩），断言数写进回执时对照得上才算数。

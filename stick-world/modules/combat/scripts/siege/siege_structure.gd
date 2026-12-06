@@ -288,7 +288,8 @@ func _on_died() -> void:
 
 ## 地面线位置（画布 px → 视觉域：贴 3D 地面投影，尘土/反馈共用）
 func _ground_fx_pos() -> Vector2:
-	return FxLibrary.remap_pos(get_tree(), global_position)
+	# 同 _dust_burst：未入树节点上 Node::get_tree() 会先打引擎 ERROR
+	return FxLibrary.remap_pos(Engine.get_main_loop() as SceneTree, global_position)
 
 
 ## 满级/中度 dressing（siege_visuals 装配；挂本节点随动）
@@ -316,13 +317,18 @@ func _ground_px() -> Vector2:
 
 ## 破碎尘土（一次性爆发 ×2 错峰；FxLibrary 池化节流兜底）
 func _dust_burst() -> void:
-	var tree := get_tree()
+	# 节点未入树（单测直调 take_damage 测死亡路径）时 Node::get_tree() 会先打
+	# 引擎 ERROR（ERR_FAIL_NULL_V）再返回 null——检查兜不住日志污染，改走
+	# Engine.get_main_loop()：不依赖自身在树，单测进程也有主循环。
+	var tree := Engine.get_main_loop() as SceneTree
 	if tree == null:
 		return
 	FxPool.spawn_burst_dir(tree, FxLibrary.BUILD_DUST,
 			_ground_fx_pos() + Vector2(0, -8.0), Vector2.UP, false)
-	get_tree().create_timer(0.35).timeout.connect(func() -> void:
-		if is_instance_valid(self):
+	# 计时器挂已取到的 tree：单测里结构未入树也在测死亡路径，再取 get_tree() 会
+	# 报 "data.tree is null"（引擎错误级，污染报错门禁）
+	tree.create_timer(0.35).timeout.connect(func() -> void:
+		if is_instance_valid(tree) and is_instance_valid(self):
 			FxPool.spawn_burst_dir(tree, FxLibrary.BUILD_DUST,
 					_ground_fx_pos() + Vector2(-half_w * 0.4, -4.0), Vector2.UP, false))
 

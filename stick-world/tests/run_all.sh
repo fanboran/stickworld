@@ -131,6 +131,7 @@ INTEGRATION_SUITES=(
 SMOKE_SUITES=(
 	"tests/smoke/test_new_game_smoke.tscn"
 	"tests/smoke/test_cross_map_travel.tscn"
+	"tests/smoke/test_menu_autosave_guard.tscn"
 )
 
 declare -A SUITE_TIMEOUT=(

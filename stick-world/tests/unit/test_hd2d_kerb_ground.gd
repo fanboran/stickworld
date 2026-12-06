@@ -10,11 +10,18 @@ signal test_done(code: int)
 const TestRunner := preload("res://tests/core/test_runner.gd")
 const Ground := preload("res://modules/hd2d/scripts/ground/hd2d_ground.gd")
 
+## 远场剖面替身：单测只锁路缘，平地基准不下倾。
+class StubFarField extends RefCounted:
+	func drop_at(_z: float) -> float:
+		return 0.0
+
+
 class StubWorld extends Node3D:
 	var battlefield: bool = false
 	var resource_field: bool = false
 	var PLAT_H: float = 0.65
 	var BAND_SIDEWALK: Vector2 = Vector2(0.42, 1.95)
+	var far_field = StubFarField.new()
 	func _wall_x() -> float:
 		return 100.0
 

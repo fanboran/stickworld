@@ -62,6 +62,21 @@ static func ensure(cb: Callable = Callable()) -> void:
 	if _state != State.MISSING or not _probe():
 		if _state == State.MISSING:
 			_state = State.FAILED
+			# 资源缺失也要回调：渲染器靠这个回调回头补走旧底图/本包 terrain 路线；
+			# 不回调则 L1 永远等 supplying()，底图队列不入队（Web 切片曾整屏灰底）
+			_flush_callbacks()
+		return
+	if OS.has_feature("web"):
+		# Web 单线程构建：load_threaded_request 可能返回 OK 却永远停在 PENDING，
+		# 渲染器一直等 WorldStyle。这里同步加载，失败即走 FAILED 回调。
+		for kind in _paths:
+			var tex := ResourceLoader.load(_paths[kind], "Texture2D") as Texture2D
+			if tex == null:
+				_fail("底图加载失败 " + _paths[kind])
+				return
+			_tex[kind] = tex
+		_state = State.READY
+		_flush_callbacks()
 		return
 	for kind in _paths:
 		var err := ResourceLoader.load_threaded_request(_paths[kind], "Texture2D", true)

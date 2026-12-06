@@ -131,13 +131,23 @@ func _handle_l1_click(screen_pos: Vector2) -> void:
 	var gl: int = int(tile.get("global_l1_label", 0))
 	if gl <= 0:
 		return
+	open_l1_label(gl)
+
+
+## 公开下钻入口：按全局 L1 label 打开 L1（等价点击 L2 地块）。
+## 成功时隐藏 L2，L1 的 back_requested 负责 ESC 恢复本视图。
+## URL/工装直达也走这里，避免绕过 back_requested 接线留下"关掉 L1 后空白"。
+func open_l1_label(global_label: int) -> bool:
+	if l1_view == null or data == null or global_label <= 0:
+		return false
 	if not l1_view.has_method("open_l1"):
-		return
+		return false
 	if not l1_view.back_requested.is_connected(_on_l1_back):
 		l1_view.back_requested.connect(_on_l1_back)
-	# 隐藏 L2，打开 L1（L1 ESC 经 back_requested 恢复本视图）
-	l1_view.call("open_l1", gl)
-	set_view_visible(false)
+	var ok: bool = l1_view.call("open_l1", global_label)
+	if ok:
+		set_view_visible(false)
+	return ok
 
 
 ## L1 返回（ESC）：恢复 L2 显示

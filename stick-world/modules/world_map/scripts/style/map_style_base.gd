@@ -17,7 +17,9 @@ const _Kingdoms := preload("res://modules/world_map/scripts/style/map_style_king
 static func on_style_state(h) -> void:
 	if not WorldStyle.is_ready():
 		h._political_fill_meshes = []
-		if h._political_on():
+		# L3 走矢量 fill 重建；L2 的政治层由 l2_map_renderer_political.gd 自管，
+		# 没有 _build_political_layer（底图缺失时保持既有矢量/mask 路线即可）。
+		if h._political_on() and h.has_method("_build_political_layer"):
 			h._build_political_layer()
 		if h.has_method("_ensure_terrain"):
 			h._ensure_terrain()

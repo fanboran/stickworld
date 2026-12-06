@@ -94,6 +94,12 @@ func _pending(path: String) -> bool:
 
 ## 线程空闲时从队列取一个任务启动（缺失文件直接跳过继续取下一个）
 func pump() -> void:
+	# Web 单线程导出：Thread 不可用（start 会失败并把队列卡死）。改为主线程同步
+	# 走 ResourceLoader——导出包里只有 .ctex，FileAccess 直读源 PNG 本来就读不到；
+	# 同步加载的单包底图/建成区贴图是 1MB 级，下钻时一次性几十毫秒可接受。
+	if OS.has_feature("web") or OS.get_environment("MAP_WEB_SYNC") == "1":
+		_pump_web()
+		return
 	while _h._tex_thread == null and not _h._load_queue.is_empty():
 		var job: Dictionary = _h._load_queue.pop_front()
 		if not FileAccess.file_exists(job.path):
@@ -101,6 +107,78 @@ func pump() -> void:
 		_h._tex_slot = job
 		_h._tex_thread = Thread.new()
 		_h._tex_thread.start(decode_png.bind(job.path))
+
+
+## Web 同步消费队列：优先 ResourceLoader（.ctex / 原始文件都能命中），
+## 退 FileAccess 解码（源码环境 / 未导入的裸 PNG）。
+func _pump_web() -> void:
+	while not _h._load_queue.is_empty():
+		var job: Dictionary = _h._load_queue.pop_front()
+		var path := str(job.get("path", ""))
+		var tex: Texture2D = null
+		if ResourceLoader.exists(path):
+			tex = ResourceLoader.load(path, "Texture2D") as Texture2D
+		elif FileAccess.file_exists(path):
+			var img := decode_png(path)
+			if img != null:
+				tex = ImageTexture.create_from_image(img)
+		if tex == null:
+			continue
+		_archive_web_texture(job, tex)
+		_h.queue_redraw()
+
+
+## Web 同步加载结果归档（与 poll() 的归档分支同语义；线程路径不走这里）
+func _archive_web_texture(job: Dictionary, tex: Texture2D) -> void:
+	var kind := str(job.get("kind", ""))
+	if kind == "base":
+		# 软件 WebGL 下无 mipmap 的大底图采样很贵：Web 同步路线顺便生成一份
+		# 带 mipmap 的副本（_terrain_img 仍保留基础层像素供擦除补丁取样）。
+		var img := tex.get_image()
+		if img != null:
+			img.generate_mipmaps()
+			_h._base_tex = ImageTexture.create_from_image(img)
+			_h._terrain_img = img
+		else:
+			_h._base_tex = tex
+		return
+	if kind == "blob":
+		var slot := int(job.get("slot", -1))
+		if slot >= 0 and slot < _h._blob_tex.size():
+			_h._blob_tex[slot] = tex
+			_h._check_blob_ready()
+		return
+	if kind == "neighbor_blob":
+		# 邻省建成区需要按窗口裁剪；ResourceLoader 的 Texture2D 取不到 CPU 图就跳过
+		# （邻省城市层缺失，底图与本地省城市层不受影响）。
+		var img := tex.get_image()
+		if img == null:
+			return
+		var idx := int(job.get("nb", -1))
+		var ti := int(job.get("slot", -1))
+		if idx < 0 or idx >= _h._nb_packs.size():
+			return
+		var pack: Dictionary = _h._nb_packs[idx]
+		if ti < 0 or ti >= (pack["blob_tex"] as Array).size():
+			return
+		var crop: Rect2i = job.get("crop", Rect2i())
+		var bounds := Rect2i(0, 0, img.get_width(), img.get_height())
+		var region := crop.intersection(bounds)
+		if region.size.x <= 0 or region.size.y <= 0:
+			return
+		if region.size != bounds.size:
+			var cut := img.get_region(region)
+			if cut == null or cut.is_empty():
+				return
+			img = cut
+		pack["blob_tex"][ti] = ImageTexture.create_from_image(img)
+		pack["blob_rect"] = _h._nb().blob_draw_rect(pack)
+		var ready := true
+		for t: Variant in pack["blob_tex"]:
+			if t == null:
+				ready = false
+				break
+		pack["blob_ready"] = ready
 
 
 ## 后台线程体：PNG 文件直读解码（成功返回 Image，失败返回 null）

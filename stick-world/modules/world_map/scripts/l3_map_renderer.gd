@@ -11,7 +11,7 @@ class_name L3MapRenderer
 ##   MODE_CITY : 底 = 1038 块城市（像 city_preview 花花绿绿）
 ## hover 恒命中老 L1 索引图（label 直编）；点击下钻仍按 L2（L3MapController 用 L2 索引图）。
 ## 线条语言（R8 层2 token 化 + feedback1 去抖动 + feedback2 统一几何源 +
-## 第三批 C19 界线重设计）：政治模式界线三级——国界（浅色 casing + 深墨主线）+
+## 第三批 C19 界线重设计）：政治模式界线三级——国界（深墨主线）+
 ## 地区界（墨色长虚线）+ 自由城邦界（灰短虚线），**都从 l3_city 城块共享边邻接提取**
 ## （同一几何源，同一条物理边界只有一条线；旧 region polygon 虚线双源错位退役）；
 ## 线条平滑直绘（antialiased），共享边端点共点严丝合缝；线宽/色全部走 MapTokens。
@@ -386,6 +386,10 @@ func _process(delta: float) -> void:
 func _ensure_l1_index() -> void:
 	if _data == null or _data.l1_index_image != null or _l1_index_thread != null:
 		return
+	# Web 单线程构建：Thread 不可用，且导出包只有 .ctex、FileAccess 读不到源 PNG。
+	# 切片入口不预载索引图时 hover 静默降级（查询返回空），这里不起线程。
+	if OS.has_feature("web"):
+		return
 	_l1_index_thread = Thread.new()
 	_l1_index_thread.start(_load_l1_index_async)
 
@@ -404,6 +408,10 @@ func _load_l1_index_async() -> void:
 func _ensure_city_preview() -> void:
 	if _data == null or _data.city_preview_texture != null or _city_preview_thread != null:
 		return
+	# Web 单线程构建：Thread 不可用且源 PNG 不在包里；切片入口不预载城市栅格时
+	# 城市模式保持无底图（政治/地形模式不受影响），这里不起线程。
+	if OS.has_feature("web"):
+		return
 	_city_preview_thread = Thread.new()
 	_city_preview_thread.start(_load_city_preview_async)
 
@@ -420,7 +428,12 @@ func _load_city_preview_async() -> void:
 ## 异步加载：政治模式政权 ID mask（R7/R9：l3_political_id_8192.png，像素值 =
 ## 政权 lut_index；切到 POLITICAL 时按需触发， PoliticalLut 查表上色不烘焙）
 func _ensure_political() -> void:
-	if _data == null or _political_layer != null or _political_thread != null:
+	# 政治层优先用矢量 mesh（切片入口随包导出）；Web 单线程构建不能起线程，
+	# mesh 缺失时宁可无着色层也不解码 8192² 大图。
+	if _data == null or _political_layer != null or _political_thread != null \
+			or _data.political_id_image != null:
+		return
+	if OS.has_feature("web"):
 		return
 	_political_thread = Thread.new()
 	_political_thread.start(_load_political_async)
@@ -618,11 +631,10 @@ func _draw_l2_borders() -> void:
 			draw_polyline(bpts, L2_BORDER_COLOR, bw, true)
 
 
-## 政治模式界线三级绘制（第三批 C19 重设计）：**国界 = 浅色底衬 casing + 深墨主线**，
-## 地区界 = 墨色长虚线，自由城邦界 = 灰色短虚线（全部屏幕像素口径恒定粗细）。
-## 三类都由城块邻接提取（单一几何源，feedback2 A/C）；平滑直绘（feedback1 去抖动）。
-## 绘制次序 = 语义层级倒序（低级先画、国界最后压顶）：地区界 → 自由城邦界 →
-## 国界底衬 → 国界主线（底衬必须紧贴主线之下，中间不能被别的线插队）。
+## 政治模式界线三级绘制：**国界 = 深墨主线**，地区界 = 墨色长虚线，
+## 自由城邦界 = 灰色短虚线（全部屏幕像素口径恒定粗细）。
+## 三类都由城块邻接/共享弧提取（单一几何源，feedback2 A/C）；平滑直绘（feedback1 去抖动）。
+## 绘制次序 = 语义层级倒序（低级先画、国界最后压顶）：地区界 → 自由城邦界 → 国界。
 func _draw_political_borders() -> void:
 	if not _political_borders_built:
 		_build_political_borders()
@@ -638,9 +650,6 @@ func _draw_political_borders() -> void:
 		draw_multiline(_free_city_border_segs, MapTokens.LINE_FREE_COLOR,
 			MapTokens.LINE_FREE / zz, true)
 	if _national_border_segs.size() >= 2:
-		# 底衬（暖白半透明）→ 主线（墨）；底衬宽 = 主线宽 + CASING_EXTRA
-		draw_multiline(_national_border_segs, MapTokens.LINE_NATIONAL_CASING_COLOR,
-			(MapTokens.LINE_NATIONAL + MapTokens.LINE_NATIONAL_CASING_EXTRA) / zz, true)
 		draw_multiline(_national_border_segs, MapTokens.LINE_NATIONAL_COLOR,
 			MapTokens.LINE_NATIONAL / zz, true)
 

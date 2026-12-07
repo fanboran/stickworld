@@ -49,7 +49,8 @@ extends Node
 ##
 ## 子域拆分索引（逻辑下沉同目录助手；状态与公共 API 留本类，行为不变）：
 ##   formation_geometry.gd      编队几何 static 库（面向轴/槽位落点/槽位重算+贪心互换）
-##   squad_authority_market.gd  权威值择班市场（周期评估/错峰相位/转投守卫；评分内核留本类）
+##   squad_authority.gd         权威值评分内核（评分/滞回/参数装载/扫描节拍）
+##   squad_authority_market.gd  权威值择班市场（周期评估/错峰相位/转投守卫）
 ##   squad_follow_director.gd   编队动态跟队（锚定落点维持/号令下发/锚定链防环）
 ##   squad_report_hooks.gd      信息上报挂点（§4.4 contact/casualty 上报 + 征用互斥）
 ##   squad_snapshot.gd          跨图快照/恢复 + BalanceConfig 装载收敛（load_overrides/几何数值校准）
@@ -111,6 +112,7 @@ const COMBAT_ANCHOR_DANGER_RATIO: float = 0.4
 var combat_anchor_enabled: bool = true
 ## 拆分助手（W2 胖文件拆分：状态留本类，逻辑进助手，持宿主回引；助手经 _init 装配）
 const ScriptFormationGeometry := preload("res://modules/formation/scripts/formation_geometry.gd")
+const ScriptSquadAuthority := preload("res://modules/formation/scripts/squad_authority.gd")
 const ScriptSquadAuthorityMarket := preload("res://modules/formation/scripts/squad_authority_market.gd")
 const ScriptSquadFollowDirector := preload("res://modules/formation/scripts/squad_follow_director.gd")
 const ScriptSquadReportHooks := preload("res://modules/formation/scripts/squad_report_hooks.gd")
@@ -176,6 +178,7 @@ var _squad_decision_timer: float = 0.0
 ## MEDIUM 自主档伤亡上报阈值（存活比跌破沿判定，§4.4）；常规走 balance.variables 行覆盖
 var _casualty_report_threshold: float = 0.30
 ## 拆分助手实例（_init 装配；状态留本类，逻辑见各助手文件头注释）
+var _authority = null          ## 权威值评分内核（评分/滞回/参数装载/扫描节拍）
 var _authority_market = null   ## 权威值择班市场（§权威值自主跳槽）
 var _follow_director = null    ## 编队动态跟队（锚定跟随）
 var _report_hooks = null       ## 信息上报挂点（§4.4）+ 征用互斥
@@ -195,6 +198,7 @@ var _battle_lines: Dictionary = {}
 
 func _init() -> void:
 	# 拆分助手装配（须在 _init 运行期绑定 self，不用引用 self 的字段初始化器）
+	_authority = ScriptSquadAuthority.new(self)
 	_authority_market = ScriptSquadAuthorityMarket.new(self)
 	_follow_director = ScriptSquadFollowDirector.new(self)
 	_report_hooks = ScriptSquadReportHooks.new(self)
@@ -334,50 +338,21 @@ const AUTHORITY_PLAYER_BONUS: float = 0.2
 const AUTHORITY_MARGIN: float = 0.07
 
 
-## 组织数据归一化查询（权威值三计价项的统一取数口）：
-## organization_api.get_organization 的生产形态是 {ok, data} 包装（api → manager），
-## 而单测桩常直接返回裸组织数据字典。本口两种形态都接受：有 ok+data 键则解包 data
-## （ok=false 视为无数据），否则裸字典原样返回；缺载/查询不可用返回 {}。
-## 归一化理由：调用点只有权威值计价与骨干守卫，把形态差异收敛在一个取数口，
-## api 未来若退回裸数据形态，生产路径不需要改动。
+## 组织数据归一化查询（权威值三计价项的统一取数口）。方法体在拆分助手
+## squad_authority.gd（权威值域），签名与行为逐位不变。
 func _org_data(org_id: String) -> Dictionary:
-	if _org_api == null or not _org_api.has_method("get_organization"):
-		return {}
-	var raw: Dictionary = _org_api.get_organization(org_id)
-	if raw.is_empty():
-		return {}
-	if raw.has("ok") and raw.has("data"):
-		if not bool(raw.get("ok", false)):
-			return {}
-		var data: Variant = raw.get("data", {})
-		return data if data is Dictionary else {}
-	return raw
+	return _authority.org_data(org_id)
 
 
-## 小队权威值评分（R4 择班内核）：班长在场 1.0 + 组织指挥官在册 0.5 + 班长被玩家接管
-## 0.2；组织查询不可用（_org_api 缺载/无该方法）时跳过指挥官项；小队不存在返回 -INF
-##（调用方以"可入"语义处理无班情况）。
+## 小队权威值评分（R4 择班内核）。方法体在拆分助手 squad_authority.gd，
+## 签名与行为逐位不变。
 func get_squad_authority(squad_id: String) -> float:
-	if not _squads.has(squad_id):
-		return -INF
-	var squad: Dictionary = _squads[squad_id]
-	var score: float = 0.0
-	var leader: Node = squad.get("leader", null)
-	if leader != null and is_instance_valid(leader):
-		score += AUTHORITY_LEADER_BASE
-		if leader.has_method("is_user_controlled") and leader.is_user_controlled():
-			score += AUTHORITY_PLAYER_BONUS
-	var org: Dictionary = _org_data(squad_id)
-	if not org.is_empty() and str(org.get("commander_id", "")) != "":
-		score += AUTHORITY_COMMANDER_BONUS
-	return score
+	return _authority.get_squad_authority(squad_id)
 
 
-## 换班判定（R4 滞回）：候选班权威须高出当前班 authority_margin 以上才值得换；
-## 当前无班（current_authority = -INF）时任何候选班都值得进（-INF + margin 仍为
-## -INF，浮点语义天然成立，无需特判）。
+## 换班判定（R4 滞回）。方法体在拆分助手 squad_authority.gd，签名与行为逐位不变。
 func should_switch_squad(current_authority: float, candidate_authority: float) -> bool:
-	return candidate_authority > current_authority + AUTHORITY_MARGIN
+	return _authority.should_switch_squad(current_authority, candidate_authority)
 
 
 ## 队伍级目标点分配（反编译参考实装 D）：按单位在队内序号计算个性化目标点，
@@ -1299,57 +1274,24 @@ var _authority_ordinal_seq: int = 0
 var _authority_last_eval_count: int = 0
 
 
-## 装载跳槽参数（setup 调用）：代码默认 ← BalanceConfig ai.formation_authority.global
-## 行覆盖（只认默认键防错字；缺载安全回退代码默认）。循环内核见 squad_snapshot.load_overrides。
+## 装载跳槽参数（setup 调用）。方法体在拆分助手 squad_authority.gd。
 func _load_authority_params() -> void:
-	_authority_params = ScriptSquadSnapshot.load_overrides(
-			AUTHORITY_DEFAULTS.duplicate(true), "ai.formation_authority.global")
+	_authority.load_authority_params()
 
 
-## 测试/调参出口：合并覆盖跳槽参数（不改 BalanceConfig）。
+## 测试/调参出口：合并覆盖跳槽参数（不改 BalanceConfig）。方法体在拆分助手 squad_authority.gd。
 func set_authority_params(params: Dictionary) -> void:
-	for k in params.keys():
-		if _authority_params.has(k):
-			_authority_params[k] = params[k]
+	_authority.set_authority_params(params)
 
 
-## 跳槽状态快照（调试/UI/测试观测位）。前五项为运行态计数，后段为档案实值只读镜像
-## （UI 数值单一真相源：候选半径/冷却等直接取自装载后的 _authority_params，不再让
-## UI 端镜像常量与档案脱钩；键缺失时回落 AUTHORITY_DEFAULTS 同值，出口恒有值）。
+## 跳槽状态快照（调试/UI/测试观测位）。方法体在拆分助手 squad_authority.gd。
 func get_authority_switch_state() -> Dictionary:
-	return {
-		"enabled": bool(_authority_params.get("authority_switch_enabled", false)),
-		"clock": _authority_clock,
-		"evaluated_last": _authority_last_eval_count,
-		"registered": _authority_next_eval.size(),
-		"cooling": _authority_cooldown_until.size(),
-		# ── 档案实值只读镜像（参数出口）──
-		"candidate_radius": float(_authority_params.get("authority_candidate_radius", 800.0)),
-		"cooldown": float(_authority_params.get("authority_switch_cooldown", 20.0)),
-		"scan_interval": float(_authority_params.get("authority_scan_interval", 0.5)),
-		"eval_interval": float(_authority_params.get("authority_eval_interval", 2.0)),
-		"player_squad_bonus": float(_authority_params.get("authority_player_squad_bonus", 0.2)),
-		"stay_in_player_squad_bonus": float(_authority_params.get("authority_stay_in_player_squad_bonus", 0.5)),
-		"leader_release_threshold": float(_authority_params.get("authority_leader_release_threshold", 0.3)),
-		"max_switches_per_squad_tick": int(_authority_params.get("authority_max_switches_per_squad_tick", 1)),
-	}
+	return _authority.get_authority_switch_state()
 
 
-## 跳槽评估节拍驱动（_process 调用）：按 authority_scan_interval 累积每拍扫描到期单位；
-## 开关关闭直接返回（不累积时钟 = 零开销零行为，零回归基线）。评估内核在拆分助手。
+## 跳槽评估节拍驱动（_process 调用）。方法体在拆分助手 squad_authority.gd。
 func _tick_authority_switch(delta: float) -> void:
-	if not bool(_authority_params.get("authority_switch_enabled", false)):
-		return
-	if _squads.is_empty():
-		return
-	_authority_scan_timer += delta
-	var beat: float = maxf(float(_authority_params.get("authority_scan_interval", 0.5)), 0.05)
-	if _authority_scan_timer < beat:
-		return
-	_authority_scan_timer = 0.0
-	_authority_clock += beat
-	if _authority_market != null:
-		_authority_market.evaluate_switches(beat)
+	_authority.tick_authority_switch(delta)
 
 
 ## 错峰相位派生种子（W2 壳，测试直调；u 可为 null 回落档案基底——规则见助手 phase_seed）。

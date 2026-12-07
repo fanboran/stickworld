@@ -75,7 +75,7 @@ SIZE_BASELINE = {
     "modules/debug_gui/scripts/debug_drawers.gd": 578,
     "modules/debug_gui/scripts/debug_tools_panel.gd": 442,
     "modules/formation/scripts/battle_line.gd": 403,
-    "modules/formation/scripts/formation_system.gd": 1594,
+    "modules/formation/scripts/formation_system.gd": 1200,
     "modules/formation/scripts/squad_phase_plan.gd": 506,
     "modules/formation/ui/formation_panel.gd": 424,
     "modules/formation/ui/squad_card.gd": 633,
@@ -125,9 +125,14 @@ SIZE_BASELINE = {
     "modules/world/scripts/setup/system_setup_core_systems.gd": 397,
     "modules/world/scripts/setup/system_setup_strategic_map.gd": 402,
     "modules/world_map/api.gd": 626,
-    "modules/world_map/data/l2_world_data.gd": 412,
-    "modules/world_map/scripts/l2_map_renderer.gd": 407,
-    "modules/world_map/scripts/l3_map_renderer.gd": 849,
+    "modules/world_map/data/l2_world_data.gd": 399,
+    "modules/world_map/scripts/l2_map_renderer.gd": 396,
+    "modules/world_map/scripts/l3_map_renderer.gd": 761,
+    # 入册理由：三视图控制器之一的编排壳（M 键开关/下钻 L2/缩放与粒度指示器/
+    # 覆染层与战争标记同步/模态栈接线）——全是薄编排，无独立可命名子域；
+    # 交互/开图/关图共享同一份可见性与层状态，再拆会变成跨文件隐形契约。
+    # 后续增行须先拆"下钻/返回"或"指示器编排"子域，不许继续往本文件堆。
+    "modules/world_map/scripts/l3_map_controller.gd": 409,
     "modules/world_map/scripts/map_label_layer.gd": 471,
     "modules/world_map/scripts/map_renderer.gd": 764,
     "modules/world_map/scripts/map_renderer_geo.gd": 433,

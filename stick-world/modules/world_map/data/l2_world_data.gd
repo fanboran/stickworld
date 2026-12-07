@@ -386,7 +386,7 @@ static func _cities_from(arr: Array) -> Array:
 			"score": SettlementRef.jitter_population_score(
 				float(d.get("population_score", 0.0)), sid,
 				WorldState.run_seed if WorldState else 0,
-				sid == _birth_spawn_id()),
+				sid == L1WorldData.birth_spawn_id()),
 			"cap": PackedFloat32Array(),
 		}
 		var cap_var: Variant = d.get("blob_capacity", [])
@@ -395,27 +395,3 @@ static func _cities_from(arr: Array) -> Array:
 				city["cap"].append(float(v))
 		out.append(city)
 	return out
-
-
-## 出生聚落 id（出生包顶层字段；静态缓存——13 个 L2 包逐个加载时只读一次）
-static var _cached_birth_spawn_id := ""
-
-
-static func _birth_spawn_id() -> String:
-	if _cached_birth_spawn_id.is_empty():
-		var path := "res://config/strategic_map/l1_world.json"
-		var parsed: Variant = null
-		# 导出包只有 .bin（JSON 被排除），bin 优先读取
-		var bin_path := path.get_basename() + ".bin"
-		if FileAccess.file_exists(bin_path):
-			var f := FileAccess.open(bin_path, FileAccess.READ)
-			if f != null and f.get_buffer(4).get_string_from_ascii() == "LWDB":
-				f.get_16()  # ver
-				var got: Variant = bytes_to_var(f.get_buffer(f.get_length()))
-				if got is Dictionary:
-					parsed = got
-		if parsed == null and FileAccess.file_exists(path):
-			parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
-		if parsed is Dictionary:
-			_cached_birth_spawn_id = str((parsed as Dictionary).get("spawn_settlement_id", ""))
-	return _cached_birth_spawn_id

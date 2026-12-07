@@ -104,7 +104,7 @@ static func load_from(json_path: String, base_dir: String) -> L3WorldData:
 		td["population_score"] = SettlementRef.jitter_population_score(
 			float(td.get("population_score", 0.0)), sid,
 			WorldState.run_seed if WorldState else 0,
-			sid == L2WorldData._birth_spawn_id())
+			sid == L1WorldData.birth_spawn_id())
 	# 老 L1 索引图（hover 查询，l3_l1_index_8192.png）**异步加载**：8192 PNG 解码约
 	# 158ms，由 L3MapRenderer 在后台线程解码（Image.load_png_from_buffer，纯 CPU 线程安全），
 	# 完成前 query_l1_at_map_pos 因 l1_index_image 为 null 自然返回空（hover 静默），

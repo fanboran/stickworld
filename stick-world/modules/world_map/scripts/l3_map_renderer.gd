@@ -22,6 +22,8 @@ enum DisplayMode { MODE_L1, MODE_CITY }
 ## 底面层绘制件：风格化底图 → [政治层] 政权 fill → 浮雕叠层的次序编排，
 ## 以及资源缺失时各视图原有的底面链（map_style_base.gd）
 const _StyleBase := preload("res://modules/world_map/scripts/style/map_style_base.gd")
+## 异步底图加载助手（四路线程/主线程落地/退出 join）
+const _AsyncLoaderScript := preload("res://modules/world_map/scripts/l3_map_async_loader.gd")
 
 var _data: L3WorldData = null
 var _camera: MapCamera = null
@@ -84,6 +86,12 @@ var _terrain_thread: Thread = null
 var _terrain_result: Image = null
 var _political_thread: Thread = null
 var _political_result: Image = null
+## 异步加载助手（线程/结果字段留本类，方法体所在）
+var _async: RefCounted = null
+
+
+func _init() -> void:
+	_async = _AsyncLoaderScript.new(self)
 
 ## 政治模式着色层（R7/R9 mask 路线：政权 ID mask + PoliticalLut 查表 shader，z=-1
 ## 垫底，上层 L2 界线/玩家光流/hover 由本节点 _draw 照常画）。null = mask 未解码完
@@ -384,143 +392,38 @@ func _process(delta: float) -> void:
 ## 异步加载：老 L1 索引图（hover 查询用）——8192 PNG 后台线程解码（纯 CPU、线程安全），
 ## 主线程零阻塞；完成前 query_l1_at_map_pos 因 l1_index_image 为 null 自然返回空（hover 静默）
 func _ensure_l1_index() -> void:
-	if _data == null or _data.l1_index_image != null or _l1_index_thread != null:
-		return
-	# Web 单线程构建：Thread 不可用，且导出包只有 .ctex、FileAccess 读不到源 PNG。
-	# 切片入口不预载索引图时 hover 静默降级（查询返回空），这里不起线程。
-	if OS.has_feature("web"):
-		return
-	_l1_index_thread = Thread.new()
-	_l1_index_thread.start(_load_l1_index_async)
+	_async.ensure_l1_index()
 
-
-func _load_l1_index_async() -> void:
-	var f := FileAccess.open("res://config/strategic_map/l3_l1_index_8192.png", FileAccess.READ)
-	if f == null:
-		return
-	var img := Image.new()
-	if img.load_png_from_buffer(f.get_buffer(f.get_length())) == OK:
-		_l1_index_result = img
 
 
 ## 异步加载：城市模式栅格贴图——切到城市模式首次需要时后台解码（省 ~143ms 阻塞），
 ## 完成前城市模式短暂无底图（下一帧自动补上）
 func _ensure_city_preview() -> void:
-	if _data == null or _data.city_preview_texture != null or _city_preview_thread != null:
-		return
-	# Web 单线程构建：Thread 不可用且源 PNG 不在包里；切片入口不预载城市栅格时
-	# 城市模式保持无底图（政治/地形模式不受影响），这里不起线程。
-	if OS.has_feature("web"):
-		return
-	_city_preview_thread = Thread.new()
-	_city_preview_thread.start(_load_city_preview_async)
+	_async.ensure_city_preview()
 
-
-func _load_city_preview_async() -> void:
-	var f := FileAccess.open("res://config/strategic_map/l3_city_preview_8192.png", FileAccess.READ)
-	if f == null:
-		return
-	var img := Image.new()
-	if img.load_png_from_buffer(f.get_buffer(f.get_length())) == OK:
-		_city_preview_result = img
 
 
 ## 异步加载：政治模式政权 ID mask（R7/R9：l3_political_id_8192.png，像素值 =
 ## 政权 lut_index；切到 POLITICAL 时按需触发， PoliticalLut 查表上色不烘焙）
 func _ensure_political() -> void:
-	# 政治层优先用矢量 mesh（切片入口随包导出）；Web 单线程构建不能起线程，
-	# mesh 缺失时宁可无着色层也不解码 8192² 大图。
-	if _data == null or _political_layer != null or _political_thread != null \
-			or _data.political_id_image != null:
-		return
-	if OS.has_feature("web"):
-		return
-	_political_thread = Thread.new()
-	_political_thread.start(_load_political_async)
+	_async.ensure_political()
 
-
-func _load_political_async() -> void:
-	var f := FileAccess.open("res://config/strategic_map/l3_political_id_8192.png", FileAccess.READ)
-	if f == null:
-		return
-	var img := Image.new()
-	if img.load_png_from_buffer(f.get_buffer(f.get_length())) == OK:
-		# 格式归一 RGBA8（feedback1 掉色修复）：PNG 是单通道 L8，d3d12 渲染后端
-		# canvas shader 采样 L8 纹理异常（.r 恒 0 → idx 全 0 → 全图只剩海洋色）。
-		# L8→RGBA8 灰度值原样复制进 RGB 通道，R 值逐位不变（保留码 254/255 不受影响）。
-		if img.get_format() != Image.FORMAT_RGBA8:
-			img.convert(Image.FORMAT_RGBA8)
-		_political_result = img
 
 
 ## 异步加载：地形模式底图（B2 程序着色 l3_terrain.png，TERRAIN 为默认模式 → set_data 即触发）
 func _ensure_terrain() -> void:
-	if _data == null or _data.terrain_texture != null or _terrain_thread != null:
-		return
-	# 风格化底图资源在位（加载中 / 就绪）= 地表由它提供，旧底图不加载；加载失败的回调会回到这里
-	if WorldStyle.state() != WorldStyle.State.MISSING:
-		return
-	_terrain_thread = Thread.new()
-	_terrain_thread.start(_load_terrain_async)
+	_async.ensure_terrain()
 
-
-func _load_terrain_async() -> void:
-	var f := FileAccess.open("res://config/strategic_map/l3_terrain.png", FileAccess.READ)
-	if f == null:
-		return
-	var img := Image.new()
-	if img.load_png_from_buffer(f.get_buffer(f.get_length())) == OK:
-		_terrain_result = img
 
 
 ## 节点退出前 join 全部后台线程——未完成的 Thread 直接销毁在 Windows 上会段错误
 func _exit_tree() -> void:
-	if _l1_index_thread != null:
-		_l1_index_thread.wait_to_finish()
-		_l1_index_thread = null
-	if _city_preview_thread != null:
-		_city_preview_thread.wait_to_finish()
-		_city_preview_thread = null
-	if _terrain_thread != null:
-		_terrain_thread.wait_to_finish()
-		_terrain_thread = null
-	if _political_thread != null:
-		_political_thread.wait_to_finish()
-		_political_thread = null
+	_async.join_all()
 
 
 ## 每帧检查后台线程：解码完成 → wait_to_finish + 取结果（ImageTexture 需主线程创建）
 func _poll_async_loads() -> void:
-	if _data == null:
-		return
-	if _l1_index_thread != null and not _l1_index_thread.is_alive():
-		_l1_index_thread.wait_to_finish()
-		_l1_index_thread = null
-		if _l1_index_result != null:
-			_data.l1_index_image = _l1_index_result
-			_l1_index_result = null
-	if _city_preview_thread != null and not _city_preview_thread.is_alive():
-		_city_preview_thread.wait_to_finish()
-		_city_preview_thread = null
-		if _city_preview_result != null:
-			_data.city_preview_texture = ImageTexture.create_from_image(_city_preview_result)
-			_city_preview_result = null
-			queue_redraw()
-	if _terrain_thread != null and not _terrain_thread.is_alive():
-		_terrain_thread.wait_to_finish()
-		_terrain_thread = null
-		if _terrain_result != null:
-			_data.terrain_texture = ImageTexture.create_from_image(_terrain_result)
-			_terrain_result = null
-			queue_redraw()
-	if _political_thread != null and not _political_thread.is_alive():
-		_political_thread.wait_to_finish()
-		_political_thread = null
-		if _political_result != null:
-			_data.political_id_image = _political_result
-			_political_result = null
-			_build_political_layer()
-			queue_redraw()
+	_async.poll()
 
 
 ## 构建政治模式着色层（POLITICAL 首次切换时一次）：边界超分 S3 起**矢量 fill 优先**

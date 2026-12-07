@@ -31,9 +31,12 @@ modules/world_map/
 │   ├── map_renderer.gd              # MapRenderer：L1 渲染（地形/政治/交通三模式 + hover/选中/建成区 blob）
 │   ├── l3_map_controller.gd         # L3MapController：大世界控制器（M；单击地区下钻 L2，关闭保留视图状态）
 │   ├── l3_map_renderer.gd           # L3MapRenderer：大世界渲染（MODE_L1/MODE_CITY 双显示模式 + 三级界线 + 所在地区流光）
+│   ├── l3_map_renderer_political.gd # L3 政治层子域（建层 / LUT 订阅 / 重烘 / 界线缓存构建）
+│   ├── l3_map_async_loader.gd       # L3 异步底图加载助手（l1 索引 / 城市预览 / 地形 / 政治 mask 四路后台解码）
 │   ├── l2_map_controller.gd         # L2MapController：地区详图控制器（ESC 回 L3；点击 L1 地块开 Tab 图）
 │   ├── l2_map_renderer.gd           # L2MapRenderer：地区渲染（恒城市模式纯矢量 + 相邻地区上下文）
 │   ├── l2_map_renderer_political.gd # L2 政治层子域（建层 / 撤层 / LUT 订阅 / 重烘；换地区先撤旧层再建）
+│   ├── l2_static_mesh.gd            # L2 静态网格构建助手（烘焙三角网 / 描边段 → ArrayMesh）
 │   ├── map_camera.gd                # MapCamera：拖拽/滚轮缩放/边界约束/视口限位（三视图共用，常驻）
 │   ├── map_mode_manager.gd          # MapModeManager：地图模式全局节点（TERRAIN/POLITICAL/TRAFFIC，跨视图广播）
 │   ├── map_controller_util.gd       # MapControllerUtil：三级控制器共用的组件自探测原语

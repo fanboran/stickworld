@@ -125,9 +125,8 @@ SIZE_BASELINE = {
     "modules/world/scripts/setup/system_setup_core_systems.gd": 397,
     "modules/world/scripts/setup/system_setup_strategic_map.gd": 402,
     "modules/world_map/api.gd": 626,
-    "modules/world_map/data/l2_world_data.gd": 399,
     "modules/world_map/scripts/l2_map_renderer.gd": 396,
-    "modules/world_map/scripts/l3_map_renderer.gd": 761,
+    "modules/world_map/scripts/l3_map_renderer.gd": 562,
     # 入册理由：三视图控制器之一的编排壳（M 键开关/下钻 L2/缩放与粒度指示器/
     # 覆染层与战争标记同步/模态栈接线）——全是薄编排，无独立可命名子域；
     # 交互/开图/关图共享同一份可见性与层状态，再拆会变成跨文件隐形契约。

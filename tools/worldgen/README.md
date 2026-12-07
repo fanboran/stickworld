@@ -51,7 +51,6 @@ tools/worldgen/
 │   ├── export_l1_overview.py       # L1 全图预览
 │   └── update_tiles_coastline.py   # 按 8K 蒙版裁切海岸线
 ├── l1/                    # L1 地块合并 / 生成 / 全大陆 L1 蒙版（活跃）
-│   ├── city_split_v2.py           # 老 L1 之下细分城市（13 地区 tiles 拼全局 → 城市蒙版，8192 级，1040 城）
 │   ├── city_split_v3.py           # V2 聚落表重切城块（纯 EDT 最近聚落抗衡，无缝无灰；同陆块并缝 + 一城块一陆块收尾）
 │   ├── export_l1_view_context.py  # 出生老 L1 视图上下文导出（Tab 数据源，8192 级；--panorama 出世界全景 preview，F8 缩略窗候选底图）
 │   ├── export_l3_l1_view.py          # L3 视觉层双模式（老 L1 矢量 + 城市贴图 + hover 索引图）

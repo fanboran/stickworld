@@ -30,6 +30,9 @@ const _StyleBase := preload("res://modules/world_map/scripts/style/map_style_bas
 ## 政治层子域助手：建层 / 撤层 / LUT 订阅 / 重烘（static，第一参传宿主）
 const _Political := preload("res://modules/world_map/scripts/l2_map_renderer_political.gd")
 
+## 静态网格构建助手（烘焙网格装载/描边缓存，方法体所在）
+const _MeshHelperScript := preload("res://modules/world_map/scripts/l2_static_mesh.gd")
+
 ## 政治层开关（读 MapModeManager 静态表；控制器在 layer_toggled 时调 set_layer_on 刷新）。
 ## 政治层开 = 政权着色路线（矢量 fill 优先 / mask 回退）；政治层关 = 地形底图路线。
 ## L2 无城市/交通/资源层对应的渲染内容，这些层的开关被忽略（不报错）
@@ -119,6 +122,12 @@ var _political_borders_built := false
 ## 地图标注层（R8 层3）：地区名 + 都城星标/名 + 重镇名（§7.3-6 规范表 L2 档），
 ## 子节点随本渲染器被相机缩放；仅 POLITICAL 模式绘制（政治语义，层内自判门控）
 var _label_layer: MapLabelLayer = null
+## 静态网格助手（网格与描边缓存字段留本类）
+var _mesh_helper: RefCounted = null
+
+
+func _init() -> void:
+	_mesh_helper = _MeshHelperScript.new(self)
 
 
 ## 喂数据。换地区：先撤掉旧地区的政治层再按新地区重建——政治层跟着包走，否则进过
@@ -181,108 +190,14 @@ func refresh() -> void:
 
 ## 一次性构建静态网格：直接读烘焙几何（素材阶段已三角剖分），运行时零几何计算。
 func _build_static_mesh() -> void:
-	_static_mesh = null
-	_neighbors_mesh = null
-	_lakes_mesh = null
-	_holes_mesh = null
-	if _data == null:
-		return
-	_tiles_offset = Vector2(_data.tiles_offset[0], _data.tiles_offset[1])
-	_context_size = Vector2(_data.context_size[0], _data.context_size[1])
-	# 烘焙 mesh 顺序：[tiles, holes, lakes, neighbors]
-	var meshes: Array = _data.baked_meshes
-	if meshes.size() >= 1:
-		_static_mesh = _make_mesh_from_baked(meshes[0])
-	if meshes.size() >= 2:
-		_holes_mesh = _make_mesh_from_baked(meshes[1])
-	if meshes.size() >= 3:
-		_lakes_mesh = _make_mesh_from_baked(meshes[2])
-	if meshes.size() >= 4:
-		_neighbors_mesh = _make_mesh_from_baked(meshes[3])
-	# 描边段（烘焙时已合并共线段并滤除边缘段）
-	_tile_border_segs = _data.tile_border_segs
-	_neighbor_border_segs = _data.neighbor_border_segs
-	_tile_border_lines = _seg_pairs(_tile_border_segs)
-	_neighbor_border_lines = _seg_pairs(_neighbor_border_segs)
-	_tile_border_mesh = null
-	_tile_border_mesh_w = -1.0
+	_mesh_helper.build()
 
-
-## [a,b] 段数组 → draw_multiline 端点对扁平数组（一次绘制命令）
-static func _seg_pairs(segs: Array) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	out.resize(segs.size() * 2)
-	var i := 0
-	for seg: Variant in segs:
-		var pair: Array = seg
-		out[i] = pair[0]
-		out[i + 1] = pair[1]
-		i += 2
-	return out
 
 
 ## 地块描边 → 四边形网格（线宽变化超 10% 才重烘；一次 draw_mesh 替代数万条线命令）
 func _tile_border_baked(width: float) -> ArrayMesh:
-	if _tile_border_mesh != null and absf(width - _tile_border_mesh_w) <= _tile_border_mesh_w * 0.1:
-		return _tile_border_mesh
-	var verts := PackedVector2Array()
-	var colors := PackedColorArray()
-	var indices := PackedInt32Array()
-	var hw := maxf(width, 0.5) * 0.5
-	var col := TILE_BORDER_COLOR
-	var base := 0
-	for seg: Variant in _tile_border_segs:
-		var pair: Array = seg
-		var a: Vector2 = pair[0]
-		var b: Vector2 = pair[1]
-		var d := b - a
-		if d.length_squared() < 0.000001:
-			continue
-		var dir := d.normalized()
-		var n := Vector2(-dir.y, dir.x) * hw
-		# 两端各外扩半宽，短段拼接处不留缺口
-		a -= dir * hw
-		b += dir * hw
-		verts.append(a - n)
-		verts.append(a + n)
-		verts.append(b + n)
-		verts.append(b - n)
-		colors.append(col)
-		colors.append(col)
-		colors.append(col)
-		colors.append(col)
-		indices.append(base)
-		indices.append(base + 1)
-		indices.append(base + 2)
-		indices.append(base)
-		indices.append(base + 2)
-		indices.append(base + 3)
-		base += 4
-	var arr := []
-	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = verts
-	arr[Mesh.ARRAY_COLOR] = colors
-	arr[Mesh.ARRAY_INDEX] = indices
-	_tile_border_mesh = ArrayMesh.new()
-	_tile_border_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	_tile_border_mesh_w = width
-	return _tile_border_mesh
+	return _mesh_helper.tile_border_baked(width)
 
-
-func _make_mesh_from_baked(baked: Dictionary) -> ArrayMesh:
-	var verts: PackedVector3Array = baked.get("verts", PackedVector3Array())
-	var colors: PackedColorArray = baked.get("colors", PackedColorArray())
-	var indices: PackedInt32Array = baked.get("indices", PackedInt32Array())
-	if verts.is_empty() or indices.is_empty():
-		return null
-	var arr := []
-	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = verts
-	arr[Mesh.ARRAY_COLOR] = colors
-	arr[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	return mesh
 
 
 func _process(_delta: float) -> void:

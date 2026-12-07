@@ -5,11 +5,8 @@
 
 ## 一、观察场与兵种 AI 余项
 
-- 9j 脱战回血（MOBA 延迟血条）
-- 9k 群体避让与空挥保真（含 9s）；9h 卡死已随寻路 P0 复验通过
-- MericHeal/MericDeath 特效资源名补齐（待特效扩容批次）
-- 祭司法杖贴图换真：`extract_weapons.gd` 扩展覆盖 meric 图集（现复用 Magicstaff 占位）
-- 祭司面板值按 namu wiki Normal 真值校准（heal_amount/cooldown/range/HP/价格/站位）
+- MericHeal / MericDeath 特效资源名补齐（待特效扩容批次）
+- 祭司面板值按 namu wiki Normal 真值校准（heal_amount / cooldown / range / HP / 价格 / 站位；现表仍是推断初值）
 - `AIController._make_decision` 硬编码优先级抽成 .tres（纯重构，行为不变）
 
 ## 二、寻路避障 P1

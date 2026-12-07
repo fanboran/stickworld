@@ -78,6 +78,8 @@ const _SkinScript: GDScript = preload("res://modules/units/scripts/entity/entity
 const _LodScript: GDScript = preload("res://modules/units/scripts/entity/entity_lod.gd")
 ## 数值校准助手脚本（BalanceConfig 兵种/移动调参，方法体所在）
 const _TuningScript: GDScript = preload("res://modules/units/scripts/entity/entity_tuning.gd")
+## 帧步进助手脚本（每物理帧执行顺序，方法体所在）
+const _FrameStepsScript: GDScript = preload("res://modules/units/scripts/entity/entity_frame_steps.gd")
 ## 落位助手脚本（地面约束/地图引用注入、障碍查询、脱困，方法体所在）
 const _PlacementScript: GDScript = preload("res://modules/units/scripts/entity/entity_placement.gd")
 ## 批模拟内核类型经 combat api 契约出口引用（禁直连 class_name BattleSim，
@@ -310,6 +312,8 @@ var lod_anim_hz: float = -1.0
 var _tuning: RefCounted = null
 ## 落位助手（地面约束/地图引用/障碍查询/脱困方法体所在）
 var _placement: RefCounted = null
+## 帧步进助手（每物理帧执行顺序，方法体所在）
+var _frame_steps: RefCounted = null
 
 
 func _init() -> void:
@@ -323,6 +327,7 @@ func _init() -> void:
 	_lod = _LodScript.new(self)
 	_tuning = _TuningScript.new(self)
 	_placement = _PlacementScript.new(self)
+	_frame_steps = _FrameStepsScript.new(self)
 
 
 # ─────────────────────────────── 生命周期 ────────────────────────────────
@@ -479,120 +484,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _physics_tick(delta: float) -> void:
-	# 死亡收口（2026-08-31 审计 P0-1）：尸体没有物理帧——不跑 AI、不减速回切
-	# （正是这套回切把 0.8s 死亡动画在 0.25s 内覆盖成 walk/idle，尸体"站起来"）、
-	# 不做分离推挤（尸体不当墙、不滑行）、不受击退。
-	if is_dead():
-		# Collider 禁用计时与尸体淡出驱动在 entity_death.gd tick_corpse
-		_death.tick_corpse(delta)
-		_sync_markers_transform()
-		return
-	# 眩晕（SWL StunSystem 语义）：既不跑 AI 也不移动，瘫在原地
-	if is_stunned():
-		velocity = Vector2.ZERO
-		_ai_move_dir = Vector2.ZERO
-		_sync_markers_transform()
-		return
-	# 暂停冻结由引擎总闸负责（本实体 PAUSABLE：暂停期物理/AI/AnimationPlayer
-	# 一并冻结——原 is_paused 自查与"暂停冻结动画"补丁随换闸删除）；
-	# 步长经 sim_delta 携带速度档（AI/计时/动画节奏随档位缩放）
-	if TimeManager != null:
-		delta = TimeManager.sim_delta(delta)
-		# y 排序（2.5D 遮挡正确性）：y 越大 z 越高——修"远处单位盖住近处单位的
-		# 手/武器"。sim 模式由 BattleSim._write_back 批量写（同一写回点），跳过
-	if not _sim_active():
-		var zi := int(global_position.y * 0.1)
-		if zi != z_index:
-			z_index = zi
-	# 仅在被 User Control 时处理玩家输入
-	if user_controlled:
-		_user_control._handle_player_input(delta)
-		_regen.tick_user_control_regen(delta)
-	else:
-		# AI 控制：先让 AIController 决策（设置 _ai_move_dir），再处理移动。
-		# 战斗性能优化：AI 决策与行为状态机降到 30Hz（隔物理帧、传倍增 delta
-		# 保持计时/加速度速率；移动仍逐帧平滑；相位按实例奇偶均摊负载）
-		_ai_tick_counter += 1
-		if _ai_has_physics_update \
-				and _ai_tick_counter % _ai_rate_div == _ai_phase % _ai_rate_div:
-			_ai_controller.physics_update(delta * float(_ai_rate_div))
-		var _ptm := StickProf.t0()
-		_handle_ai_input(delta)
-		StickProf.t1("实体AI输入", _ptm)
-		# 静态分离（soft-body 位置互推）已随固体碰撞语义退役（裁决#40b：
-		# 任何单位不被其他单位位移）。非 sim 战斗的"不穿人"由本体的单位层
-		# 物理互撞承担（_update_solid_collision_mask：battle 期 mask 开单位层，
-		# move_and_slide 贴边停/滑动；聚落期关闭保持原软分离观感）。
-		if not _sim_active():
-			_motion.update_solid_collision_mask()
-
-	if _sim_active():
-		# sim 模式：移动/分离/边界/击退衰减/z_index 全由 BattleSim 批处理；
-		# 实体只保留 AI 决策节流 + 意图速度标量/动画 + 硬直/markers。
-		_regen.tick_rest_hp_recovery(delta)
-		if _hit_stun_timer > 0.0:
-			_hit_stun_timer = maxf(0.0, _hit_stun_timer - delta)
-		_sync_markers_transform()
-		# 玩家建造动画计时（按F敲击后 1.8 秒解除动作锁定）——接管单位不入 sim，
-		# 此分支实际不可达；保留判定防未来注册口径变化时漏计时
-		if _player_build_timer > 0.0:
-			_player_build_timer -= delta
-			set_action_progress(1.0 - _player_build_timer / 1.8)
-			if _player_build_timer <= 0.0:
-				_player_build_timer = 0.0
-				hide_action_progress()
-				clear_action()
-		return
-
-	# 火柴人可在地面范围内上下左右移动（详见 §7.1.1）
-	velocity += _knockback_velocity
-	# 零位移早退（perf/battle-30fps）：合成速度≈0 时跳过 move_and_slide——
-	# CharacterBody2D 即便零位移也要付一次 body_test_motion 碰撞查询，而全工程
-	# 无 is_on_floor/is_on_wall 消费，满编单位逐刻白付；站位由下方 Y/X clamp
-	# 维持，减速停止由 _apply_movement 显式写 velocity 完成。击退中非零照常执行。
-	if not velocity.is_zero_approx():
-		# 倍速作用于位移积分（暂停原语化）：放大合成速度=放大本帧步长
-		# （move_and_slide 为扫掠检测，步长放大不隧穿）；积分后还原语义速度，
-		# 下帧由 AI/输入路径重新赋值
-		var prev_velocity := velocity
-		if TimeManager != null:
-			velocity = prev_velocity * TimeManager.speed_factor()
-		move_and_slide()
-		velocity = prev_velocity
-	# 脱战回血：脱离火线 5s 后 HP 缓慢恢复（上限 25% max_hp；接管单位走接管慢回）
-	_regen.tick_rest_hp_recovery(delta)
-	# 击退冲量衰减（衰减常量在 entity_death.gd，与 battle_sim.KNOCKBACK_DECAY 同值纪律）
-	if _knockback_velocity != Vector2.ZERO:
-		var kb_len: float = _knockback_velocity.length()
-		var dec: float = _DeathScript.KNOCKBACK_DECAY * delta
-		if kb_len <= dec:
-			_knockback_velocity = Vector2.ZERO
-		else:
-			_knockback_velocity = _knockback_velocity.normalized() * (kb_len - dec)
-	# 受击硬直计时递减
-	if _hit_stun_timer > 0.0:
-		_hit_stun_timer = maxf(0.0, _hit_stun_timer - delta)
-	# Y 范围约束：脚部保持在 [ground_y, ground_bottom] 内（口径见
-	# _ground_constraints_origin_space 注——HD-2D 图直用，2D 图内收 foot_offset）
-	var y_min: float = ground_y if _ground_constraints_origin_space else ground_y - foot_offset
-	var y_max: float = ground_bottom if _ground_constraints_origin_space else ground_bottom - foot_offset
-	global_position.y = clampf(global_position.y, y_min, y_max)
-	# X 边界约束
-	global_position.x = clampf(global_position.x, map_left, map_right)
-	_sync_markers_transform()
-	# 玩家建造动画计时（按F敲击后 1.8 秒解除动作锁定）
-	if _player_build_timer > 0.0:
-		_player_build_timer -= delta
-		set_action_progress(1.0 - _player_build_timer / 1.8)
-		if _player_build_timer <= 0.0:
-			_player_build_timer = 0.0
-			hide_action_progress()
-			clear_action()
-	# 玩家交互提示（靠近仓库/工地时显示）
-	_interaction.update_hint()
-	# 按住 E 连续采集（动作锁解除后自动续作）
-	if user_controlled:
-		_interaction.try_hold_interact()
+	_frame_steps.tick(delta)
 
 
 # ─────────────────────────────── 玩家输入（按F / H 由交互控制器处理）────────────────────────────────

@@ -3,7 +3,7 @@ extends RefCounted
 ## 拆出）。
 ##
 ## 职责：AI 移动方向的群体分离转向力（RTS soft-body separation 简化版）、
-## 非战斗态友军让路横织（9k）。
+## 非战斗态友军让路横织。
 ## 位置互推已随固体碰撞语义退役（裁决#40b）——本文件只弯折移动意图/返回推力，
 ## 从不直接挪位置。
 ##
@@ -17,7 +17,7 @@ const SEPARATION_RADIUS_X: float = _FormationAPI.SEPARATION_RADIUS_X
 const SEPARATION_RADIUS_Y: float = _FormationAPI.SEPARATION_RADIUS_Y
 ## 分离推力系数（叠加到 AI 移动方向）
 const SEPARATION_FORCE: float = 1.6
-## 让路触发门槛：友军相对移动意图方向的前向点积 ≥ 此值才算"挡在去路上"（9k）
+## 让路触发门槛：友军相对移动意图方向的前向点积 ≥ 此值才算"挡在去路上"
 const YIELD_AHEAD_DOT: float = 0.35
 ## 让路横向绕行强度上限（叠加进移动方向的垂直分量权重；0.9 ≈ 最大偏航约 42°）
 const YIELD_LATERAL_FORCE: float = 0.9
@@ -137,7 +137,7 @@ func _separation(dir: Vector2) -> Vector2:
 			continue
 		# 越近推力越大（椭圆归一距离的 1-ed 线性权重）
 		push += offset.normalized() * (1.0 - ed)
-		# 9k 让路（非战斗态）：仅友军计入"挡路"（同阵营 + 前向锥面内；权重随椭圆距离×前向点积衰减）
+		# 让路（非战斗态）：仅友军计入"挡路"（同阵营 + 前向锥面内；权重随椭圆距离×前向点积衰减）
 		if yield_on and "faction_id" in e and e.faction_id == _entity.faction_id:
 			var ahead: float = -offset.normalized().dot(dir_n)
 			if ahead > YIELD_AHEAD_DOT:
@@ -155,7 +155,7 @@ func _separation(dir: Vector2) -> Vector2:
 	return result
 
 
-## sim 链让路扫描（9k）：BattleSim 批数据直读（query_neighbor_ids_ellipse/get_pos/
+## sim 链让路扫描：BattleSim 批数据直读（query_neighbor_ids_ellipse/get_pos/
 ## get_faction，与 separation_push/set_intent 同一注入引用的既有公共面），免 Node
 ## 遍历。椭圆行收窄查询（yield 只吃椭圆内邻居——外接圆里椭圆外的候选本来就被
 ## ed>=1 过滤，收窄不改变逐对判定结果）。
@@ -186,7 +186,7 @@ func _sim_ally_yield(dir_n: Vector2) -> Vector2:
 	return _ally_yield_lateral(dir_n, side, mag)
 
 
-## 由挡路累计解横向绕行分量（9k；实现与不变式注释迁转向几何子域，
+## 由挡路累计解横向绕行分量（实现与不变式注释迁转向几何子域，
 ## 薄壳保留调用点不变）
 func _ally_yield_lateral(dir_n: Vector2, side: float, mag: float) -> Vector2:
 	return _SteeringMath.ally_yield_lateral(dir_n, side, mag,

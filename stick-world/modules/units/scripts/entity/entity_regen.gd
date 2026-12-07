@@ -4,7 +4,7 @@ extends RefCounted
 ## 职责（两条互斥通道，接管单位只走前者）：
 ## - 接管缓慢回血（SWL Unit 真值 healthRegenPerSecondWhenUserControlled 口径：
 ##   玩家亲自下场自带恢复，鼓励亲自参战）
-## - 脱战回血（9j）：脱离火线（距上次受击超窗）后 HP 缓慢恢复，最多回到
+## - 脱战回血：脱离火线（距上次受击超窗）后 HP 缓慢恢复，最多回到
 ##   血上限的 25%（战损留痕）
 ##
 ## 结算共用口径：小数累积、凑满整数 HP 一口 heal——避免高频小数 heal 信号刷屏。
@@ -28,11 +28,11 @@ func _init(entity: Node) -> void:
 ## 接管回血速率（HP/s；SWL 字段名真值 healthRegenPerSecondWhenUserControlled，
 ## 数值无 dump 真值为语义推断，待实测校准）
 const USER_CONTROL_REGEN_PER_SECOND: float = 0.5
-## 脱战回血延迟（s）：距上次受击超过此秒数才开始回（9j；缺陷表口径"脱战 5s 后回"）
+## 脱战回血延迟（s）：距上次受击超过此秒数才开始回（口径"脱战 5s 后回"）
 const OUT_OF_COMBAT_HP_REGEN_DELAY: float = 5.0
 ## 脱战回血速率（HP/s，整十口径；待实测校准）
 const OUT_OF_COMBAT_HP_REGEN_RATE: float = 10.0
-## 脱战回血上限（max_hp 比例）：最多回到血上限的 25%（战损留痕，9j 缺陷表口径）
+## 脱战回血上限（max_hp 比例）：最多回到血上限的 25%（战损留痕口径）
 const OUT_OF_COMBAT_HP_REGEN_CAP_RATIO: float = 0.25
 
 
@@ -51,7 +51,7 @@ func tick_user_control_regen(delta: float) -> void:
 		health.heal(float(whole))
 
 
-## 脱战回血（9j 最简版：数值先通，血条渐补表现不做）。接管单位不叠此通道
+## 脱战回血（最简版：数值先通，血条渐补表现不做）。接管单位不叠此通道
 ##（走 SWL 真值接管慢回）。
 func tick_rest_hp_recovery(delta: float) -> void:
 	var health: Node = _entity.health_component

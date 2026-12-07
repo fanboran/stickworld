@@ -70,7 +70,7 @@ func _get_bow_fire_delay() -> float:
 ## 法术结算（SWL Magikill.CastStun 施法前摇到点，AI 自动锁敌路径）：
 ## 以目标为心结算——格挡对法术无效（is_blockable=false，原版盾挡箭不挡魔法）。
 ## **命中点爆炸 AOE（放倒一片）**：对齐 dump Magikill.CastStun/StunOpponents/
-## unitsToDamage/STUN_RANGE 真值——命中点半径内敌人同时受击 + 击晕（2026-09-01 反馈 9e），
+## unitsToDamage/STUN_RANGE 真值——命中点半径内敌人同时受击 + 击晕（2026-09-01 反馈），
 ## 半径挂档案 spell_aoe_radius（STAFF 90）；结算核心在 _cast_magic_core（与玩家
 ## 指向施法 cast_magic_at 共用）。命中反馈走动画与血条，不产粒子（创始人裁决）。
 ## 结算核心在 _cast_magic_core（与玩家指向施法 cast_magic_at 共用）。
@@ -331,7 +331,7 @@ func fire_arrow(target: Node) -> void:
 	arrow.global_position = from
 	# SWL drawPower：拉弓满弓比例（BOW_FIRE_DELAY 计时结束 = 满弓 1.0）；
 	# 传解算飞行时间 t + 瞄准点地面线（Collider 中心下方约半个身位≈地面）——
-	# 箭越过目标后落在目标脚下地面（miss 插进敌阵），不再"低于出射点 500px"插地（9c）
+	# 箭越过目标后落在目标脚下地面（miss 插进敌阵），不再"低于出射点 500px"插地
 	if arrow.has_method("setup"):
 		arrow.call("setup", vel, _mount.effective_damage(), owner_entity, target, 1.0, proj_gravity, t, aim_point.y + 65.0)
 	# 弹体武器身份（弩穿甲贯穿 / 投石索钝击重击退）：穿透跳数/递减/破甲/

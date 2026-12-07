@@ -21,7 +21,7 @@ extends Node
 
 # 显式 preload，避免 headless 模式下 class_name 全局注册未触发
 const ScriptDecisionClock := preload("res://modules/units/scripts/ai/ai_decision_clock.gd")
-## 9h 卡死看门狗子域助手（状态+判定+处置；宿主 physics_update 每拍转发）
+## 卡死看门狗子域助手（状态+判定+处置；宿主 physics_update 每拍转发）
 const ScriptStuckWatchdog := preload("res://modules/units/scripts/ai/ai_stuck_watchdog.gd")
 const StickProf := preload("res://core/services/stick_prof.gd")
 const ScriptBehaviorRegistry := preload("res://modules/units/scripts/ai/behavior_registry.gd")
@@ -93,7 +93,7 @@ var _dice_rng := RandomNumberGenerator.new()
 var _dice_seeded: bool = false
 ## 上一帧是否被接管（用于检测 User Control 状态变化）
 var _was_user_controlled: bool = false
-## 9h 卡死看门狗子域助手（状态与逻辑见 ai_stuck_watchdog.gd；宿主留一行壳转发）
+## 卡死看门狗子域助手（状态与逻辑见 ai_stuck_watchdog.gd；宿主留一行壳转发）
 var _watchdog: RefCounted = null
 ## 撤离行为态（retreat 行为 enter/exit 置位清位，"谁执行谁置位"单一真相源；
 ## is_disengaging() 对外查询）。**自动避战已根除**（创始人裁决）：本态只由
@@ -187,7 +187,7 @@ func physics_update_inner(delta: float) -> void:
 	if _advance_decision_clock(_decision_clock._now()):
 		_make_decision()
 	StickProf.t1("AI决策钟", _ptd)
-	# 9h 卡死看门狗（决策之后跑：触发时的分离推力覆盖行为层本拍移动意图）
+	# 卡死看门狗（决策之后跑：触发时的分离推力覆盖行为层本拍移动意图）
 	var _ptw := StickProf.t0()
 	_watchdog_tick(delta)
 	StickProf.t1("AI看门狗", _ptw)
@@ -271,7 +271,7 @@ func _make_decision() -> void:
 		_state_machine.travel("idle")
 
 
-# ─────────────────────────── 9h 卡死看门狗 ───────────────────────────
+# ─────────────────────────── 卡死看门狗 ───────────────────────────
 
 ## 卡死看门狗薄壳（判定/处置/状态全在 ai_stuck_watchdog.gd；宿主每拍一行转发）
 func _watchdog_tick(delta: float) -> void:
@@ -320,7 +320,7 @@ func _is_meric() -> bool:
 
 
 ## IsUnderThreat 真值化（SWL Ai.IsUnderThreat 直译）：THREAT_RANGE 内存活敌人
-## 数 > 0 = 被威胁。溃逃触发的前置真值（无近身威胁不溃逃，9i 配套）。
+## 数 > 0 = 被威胁。溃逃触发的前置真值（无近身威胁不溃逃）。
 func _is_under_threat(bi: Node) -> bool:
 	if _entity == null or not is_instance_valid(_entity):
 		return false

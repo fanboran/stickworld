@@ -6,7 +6,7 @@ extends RefCounted
 const ANIM_IDLE := "idle"
 const ANIM_IDLE_V2 := "idle_v2"
 const ANIM_IDLE_SPEAR := "idle_spear"
-## 9r 矛士站姿候选（Spearton-Into-Stand1/2"落定成站姿"，LOOP_NONE 播完停末帧；
+## 矛士站姿候选（Spearton-Into-Stand1/2"落定成站姿"，LOOP_NONE 播完停末帧；
 ## 经档案 stand_pool 随机抽取，与静态 Stand1 对比验收）
 const ANIM_IDLE_SPEAR_V2 := "idle_spear_v2"
 const ANIM_IDLE_SPEAR_V3 := "idle_spear_v3"
@@ -17,11 +17,11 @@ const ANIM_WALK := "walk"
 const ANIM_RUN := "run"
 const ANIM_ATTACK := "attack"
 ## 剑士攻击池第二式（Swordwrath-Attack2 真数据，Hit@0.9 与 Attack1@1.0 略异；
-## 池随机抽取，消费见兵种档案 attack_pool——机制同矛士 9f 攻击池）
+## 池随机抽取，消费见兵种档案 attack_pool——机制同矛士攻击池）
 const ANIM_ATTACK_2 := "attack_2"
 ## 各武器专属攻击动画（转译自解包 Spine 数据，见 tools/baking/spine_import.gd）
 const ANIM_ATTACK_SPEAR := "attack_spear"
-## 9f 矛士攻击池候选（Spearton-Attack2/3 戳刺变体，经档案 attack_pool 随机抽取）
+## 矛士攻击池候选（Spearton-Attack2/3 戳刺变体，经档案 attack_pool 随机抽取）
 const ANIM_ATTACK_SPEAR_2 := "attack_spear_2"
 const ANIM_ATTACK_SPEAR_3 := "attack_spear_3"
 ## 玩家蓄力投矛表现（Spearton-Throw 1.733s 真数据，S1b）：矛已出手纯表现无结算

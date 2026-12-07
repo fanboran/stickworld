@@ -3,7 +3,7 @@
 > 2026-08-31 定稿，2026-09-01 结构重排。兵种 AI 复刻工作的**唯一计划文档**，新对话从这里接续。
 > 配套状态记录：[`待办事项.md`](待办事项.md)。工作方式：**全程 Vibe Coding**，估算口径 = 会话轮次（非人天），见 §七。
 >
-> **编号约定**：批次 ID（6/5/9/2/7a/7b/7c/10/11a~e/12）为历史沿用锚点（待办/CHANGELOG 引用它们），**不再改动**；执行先后用 P1~P13 表示。§二.9 = 批次 9 缺陷清单，§三 = AI 覆盖率审计，§四 = 全模块对账。
+> **编号约定**：批次 ID（6/5/9/2/7a/7b/7c/10/11a~e/12）为历史沿用锚点，**不再改动**；执行先后用 P1~P13 表示。§三 = AI 覆盖率审计，§四 = 全模块对账。
 
 ---
 
@@ -11,12 +11,12 @@
 
 | 顺序 | 批次 ID | 内容 | 估算（轮次） | 状态 |
 |---|---|---|---|---|
-| P1 | 9 | 观察场反馈缺陷清单（六轮验收积累，详表 §二 P1） | 余 1 | **23 项已修 ✅**（9d 并入 P5；9h/9j/9k/9s/9u 于 2026-09-30 观察场 AI 修复批），待修 9t |
-| P2 | 11a | Ai 基类补全簇（y 对齐 6 函数 + 统一 Face + IsUnderThreat 真值；含 9p 首个消费者） | 1.5 | **已完成 ✅**（2026-09-01，含 9f/9p/9r 同轮修） |
-| P3 | 9q | 小鬼脚对齐随 body_scale（可与 P2 同轮顺手修） | 0.3 | **已完成 ✅**（2026-09-01） |
+| P1 | 9 | 观察场反馈缺陷清单（六轮验收积累） | — | **已全部修完**；唯一尾巴=战场偶发狗叫声（音效提取错配嫌疑），归音效替换批次 |
+| P2 | 11a | Ai 基类补全簇（y 对齐 6 函数 + 统一 Face + IsUnderThreat 真值；含弓手 y 对齐首个消费者） | 1.5 | **已完成 ✅**（2026-09-01，含矛士攻击池/弓手 y 对齐/站姿池同轮修） |
+| P3 | — | 小鬼脚对齐随 body_scale（可与 P2 同轮顺手修） | 0.3 | **已完成 ✅**（2026-09-01） |
 | P4 | 11b | Formation 列队形（row/col 阵列 + 落点稳定 + 追赶状态） | 1.5 | **已完成 ✅**（2026-09-01） |
-| P5 | 2 | 数值校准（对表解包/wiki；含 11d 射速系） | 2 | **已完成 ✅**（2026-09-02，wiki 真值落表 + 9d + 11d；录屏实测抽查待用户验收） |
-| P6 | 7c+11c | TeamAi 逐函数直译（21 函数，含 9i+ 溃逃增强） | 2.5 | **已完成 ✅**（2026-09-03，21 函数直译 + 9i+ 五项增强 + 3 套件 30 用例） |
+| P5 | 2 | 数值校准（对表解包/wiki；含 11d 射速系） | 2 | **已完成 ✅**（2026-09-02，wiki 真值落表 + 射速校核 + 11d；录屏实测抽查待用户验收） |
+| P6 | 7c+11c | TeamAi 逐函数直译（21 函数，含溃逃增强） | 2.5 | **已完成 ✅**（2026-09-03，21 函数直译 + 五项增强 + 3 套件 30 用例） |
 | P7 | 7b | 祭司 Meric 兵种+治疗 | 1.5 | **已完成 ✅**（2026-09-03，MericAi 3 函数直译 + HEAL 持续回复 + 后排站位 + L2 降级通用动画 + 12 用例套件） |
 | P8 | 7a | 巨人兵种+抓掷（含 GutSpinner 投射物） | — | 删批 |
 | P9 | 10 | 物品栏系统（BG3/MC 式；热键核心已落地） | 2~3 | 核心 ✅，UI 待开工 |
@@ -27,11 +27,11 @@
 | ✅ | 6 | 编队动态跟队（锚定 + 前队接敌后队支援） | 2 | **已完成待复验** |
 | ✅ | 5 | 盾姿态分层动画（端盾行军/待命/三连刺 + 持盾减速） | 1.5 | **已完成待复验** |
 | 挂起 | 11e | 玩法依赖簇（Zombie/Statue/Barricade/CastleArcher/Miner 路障） | — | 挂[复刻缺口总账](审计/总账/翻译缺口总账.md)缓 |
-| 随手 | — | 矛兵一次性掷矛（`EnableASingleSpearThrow`，复用箭矢投射物） | 0.5 | 挂 9f/5 复验后 |
+| 随手 | — | 矛兵一次性掷矛（`EnableASingleSpearThrow`，复用箭矢投射物） | 0.5 | 挂矛士攻击池/盾姿态复验后 |
 
 **合计约 14.5~17 轮**（不含 P12/P13）。执行顺序 = 表中 P1 → P13 自上而下。
 
-> **🔻 下一上下文开工指引（2026-09-03 P7 收尾）**：P7（批次 7b 祭司 Meric 兵种+治疗）已完成——MericAi 3 函数（Update/CanAttack/UpdateTarget）逐函数直译落 `behavior_heal.gd`（无桩），WeaponMount 治疗 3 方法（can_cast_heal/cast_heal/is_casting_heal）+ 3 字段直译，StatusEffects HEAL 类型 + `_apply_hot` 正向结算（禁入 DamagePipeline），TargetFinder.find_weakest_ally 血量最低友军筛选（含自身），后排站位（is_rear_line + FormationSystem 尾列取向），kite 撤而不打，施法停移。**L2 降级**：Spine 源数据 `[meric].txt` 缺失，祭司用通用动画（治疗功能不受阻），weapon_mericstaff.tscn 复用 magicstaff 贴图。12 用例单元套件全过（test_meric_heal），既有 25 套件零回归，battle_sim 扩展 2 场景 + heal_cast 指标采样。覆盖率 53%→**55%**（MericAi 0%→**100%**，见 §三）。**关键 BUG 修复**：ai_controller `_try_combat` 缩进错位致全单位 idle（已修）。P8（批次 7a 巨人）已删批。**每轮改完更新 §三 覆盖数**。
+> **🔻 下一上下文开工指引（2026-09-03 P7 收尾）**：P7（批次 7b 祭司 Meric 兵种+治疗）已完成——MericAi 3 函数（Update/CanAttack/UpdateTarget）逐函数直译落 `behavior_heal.gd`（无桩），WeaponMount 治疗 3 方法（can_cast_heal/cast_heal/is_casting_heal）+ 3 字段直译，StatusEffects HEAL 类型 + `_apply_hot` 正向结算（禁入 DamagePipeline），TargetFinder.find_weakest_ally 血量最低友军筛选（含自身），后排站位（is_rear_line + FormationSystem 尾列取向），kite 撤而不打，施法停移。**L2 降级**：Spine 源数据 `[meric].txt` 缺失，祭司用通用动画（治疗功能不受阻），weapon_mericstaff.tscn 已用 meric 真贴图（extract_weapons.gd）。12 用例单元套件全过（test_meric_heal），既有 25 套件零回归，battle_sim 扩展 2 场景 + heal_cast 指标采样。覆盖率 53%→**55%**（MericAi 0%→**100%**，见 §三）。**关键 BUG 修复**：ai_controller `_try_combat` 缩进错位致全单位 idle（已修）。P8（批次 7a 巨人）已删批。**每轮改完更新 §三 覆盖数**。
 
 ---
 
@@ -39,47 +39,16 @@
 
 ### P1 · 批次 9：观察场反馈缺陷清单（2026-08-31~09-01 六轮验收积累）
 
-#### 已修摘要（16 项 ✅）
-
-| 项 | 一句话 | 关键实现 |
-|---|---|---|
-| 9a 暂停只停位移、肢体还动 | TimeManager 门禁补全 | rig `set_anim_paused` + 箭矢/武器挂载门禁 + batch_runner 隔离 |
-| 9b 后队全员卡死 | 前队接敌 → 后队越过 gap 推进支援 | `_update_squad_follow` 锚点改前队质心、不带 hold |
-| 9c 弓箭贴地小半圆插前线 | GROUND_DROP=屏幕 y 深度误判 | 解算飞行时间 t + 瞄准点地面线，落点=目标脚下 |
-| 9e 法师无爆炸 | `_cast_magic` 延迟直结无 AOE/FX | `spell_aoe_radius`(90) 溅射+击晕（dump `CastStun/StunOpponents/unitsToDamage` 真值）；命中粒子不发射——逐击反馈走动画/红闪/血条/飘字，粒子只在死亡等低频节点（口径见 `modules/fx/scripts/fx_library.gd` 头注） |
-| 9g 反向拉弓 | 风筝撤退朝向翻转 | 实体 `face_towards` + 开火前 `_face_target()` |
-| 9i 怯战者后排站死 | 战斗中士气永不恢复 + 溃逃贴墙 | 脱火 ≥3s 半速恢复 + retreat 方向夹紧可走带 |
-| 9l 法师召唤无上限 | 每 12s 无条件召 2 只 | 按施法者跟踪存活 ≤ summon_count（对齐 dump `minions/IsAtMaxMinions`） |
-| 9m 尸体永存 | 只禁碰撞不清理 | 停留 4s → 1.2s 淡出移除（fadeOutOver 语义） |
-| 9n 召唤位置/体型 | 二维指向向量跑纵深；体型未做 | 面朝方向（facing ±x）正前方 72px + 纵深排开；`body_scale` 档案字段 |
-| 9o 主控走 A | 攻击动画锁死移动 + walk/run 覆盖拉弓 | 远程不锁移动 + attacking 动画保护 + 主控攻速 ×1.3（dump 真值） |
-| 9f 矛兵攻击不是戳刺 | 无盾矛攻只有 Attack1 横扫观感 | 攻击池 `Spearton-Attack1/2/3` 随机混出（Hit 事件 @0.87/0.93/0.93s 真值导入） |
-| 9p 弓手朝纵深正上目标照射 | y 偏移大时照出手=故意射空 | 11a y 对齐簇首个消费者：档案 `y_aim_tolerance`，射程内 \|Δy\| 超阈值先 y 走位不出手 |
-| 9q 小鬼垂直坐标偏上 | body_scale 缩 rig 但 foot_offset 未随缩放 | `_foot_offset_base` 基准 + `_apply_scale` 重算 foot_offset/Collider/命中框 y 全随 body_scale |
-| 9r 矛士站姿仍不对 | 静态 Stand1 观感不符 | 站姿池 `Into-Stand1/2`"落定成站姿"随机抽取（visual_controller `_pick_idle_variant`） |
-| 6 编队跟队 | （上一批次，已并入本清单联动） | 锚定字段 + hold_on_arrive + follow_order 标记 |
-| 5 盾姿态 | （上一批次，已并入本清单联动） | block_walk/crouch/block_attack_1~3 + 持盾减速 |
-
-#### 待修（7 项，按批次归属；9s 并入 9k 计）
-
-| 项 | 根因 | 修法 | 归属 |
-|---|---|---|---|
-| ~~9d 弓手射速不科学~~ | cooldown 1.35s（剑对齐值）未对 SWL 弓手攻速真值；冷却与动画时长无约束 | **已修 ✅（2026-09-02，P5）**：per-weapon 冷却（弓 2.0/矛 2.0/法 7.0）+ 冷却≥命中帧检查；顺手修"冷却≤命中帧重挥自打断"边界 bug | **P5（2）** |
-| 9h 卡死复验 | 9b 修后若仍现全员卡死 | **已修**：O(1) 看门狗（2s 净位移<12px → 重进 attack 重选 + 分离推力，无意图自动豁免） | 已修 ✅ |
-| 9i+ 溃逃保真度增强 | 逃开后再战/保持招架/沿敌人垂直位游走/前排怯战试探接敌/包抄 | 并入 7c（姿态机天然覆盖"何时再战"） | **P6（7c）** |
-| 9j 脱战回血（MOBA 延迟血条） | 无 HP 恢复机制、血条无渐补表现 | 脱战 5s 后回、上限 25% max_hp；血条绿色延迟残影（复用 trail）；dump 依据 `healthRegenPerSecondWhenUserControlled` | **P1 内** |
-| 9k 群体避让 + 空挥 | 无 RTS 让路；近战无友军遮挡判定（隔队友出刀/对空气挥刀）；避战扎堆 | **已修（让路+空挥半）**：横向绕行分量（实体链+sim 链，守"分离力不推散队形"红线）+ 出手前命中帧预测门槛；友军遮挡射线/攻击名额对表/挥空率统计为余项。9k-2（避战扎堆）语义随裁决【删溃逃、立避战】升级：旧"溃逃扎堆"消失（溃逃退役），避战=RA 压制式战术脱离（[12-游戏AI系统](../设计/系统/12-游戏AI系统.md) §2.1 的 C6 概率调制撤退：三因子掷骰 → seek_cover/fallback 短距脱离 + 被打还手，绝不走向地图边缘） | 半修 ✅ 余项 P1 |
-| 9s 剑士接近战对空气挥刀 | 接近中目标移速超命中帧二次确认窗口；can_attack 可打断尾段提前出手 | **已修**：出手前命中帧预测门槛 `_strike_will_land`（外推目标位置，观察场 sim 即时结算环境自适应不拦；结算帧 1.25× 射程二次确认保留为收招兜底） | 已修 ✅（遮挡射线余项随 9k） |
-| 9t 战场狗叫声（用户验收 2026-09-05） | 游戏内偶发狗叫。声音选择机制 = weapon_mount.gd `SFX_PATHS` 事件→路径映射表，音频由 `tools/ai/extract_swl_sfx.py` 从 SWL 资产批量提取入库（b16b4e5 冻结批次）；**代码层无狗叫逻辑，嫌疑是某 wav 内容与文件名错配**（提取索引错位） | 人耳逐个试听 headbutt / bodyfall_a-c / thump_a-b / clang_a-b 定位错配文件 → 重提取或换源；长期：素材替换清单补「试听验收」列 | **P1 内** |
-| 9u 弓箭手不放箭（用户验收 2026-09-05） | 弓箭手的箭用不了。放箭链 = AI 决策 → WeaponMount 弓 attack → attack_bow 动画 Hit 事件（无元数据时 0.5s 兜底延迟）→ spawn arrow。**静态审查线索**（2026-09-05，未复现定位）：在途战斗性能修改（工作区未提交批次）四条链路嫌疑——① AI 半频化（AI 决策 30Hz 传 2×delta，开火节拍/风窗计时错拍，**嫌疑最大**）② target_finder `_collect_enemies` 网格预筛路径（query_neighbors 316px 半径，静态审查未见明显 bug，需实测目标获取）③ battle_instance `get_alive_enemies_of` 存活缓存帧过滤时机 ④ stickman_entity.tscn collision_mask 改动（与箭矢无关，**已排除**） | 观察场 48 人预设盯弓箭手复现 → 调试 HUD（9h 资产）看 target/attack 状态 → 按嫌疑链排查；快速验证 ①：临时 `_ai_rate_div=1` 对照。**归属：战斗性能批次的回归修复，与该在途修改同会话处理** | **已修（根因实证 2026-09-30）**：①持瞄重置对拍（换靶只重绑不清持瞄进度）②y 门槛无限禁射（`y_aim_grace` 1.5s 超窗放行）③换靶振荡（集火滞回 `target_switch_ratio` 0.6） | 已修 ✅ |
+- 缺陷清单共 23 项，已于 2026-09-30 前全部修完（逐项明细见 git 历史）。
+- 唯一尾巴：战场偶发狗叫声（2026-09-05 用户验收）——代码层无狗叫逻辑，嫌疑为某 wav 内容与文件名错配（提取索引错位）。人耳逐个试听 headbutt / bodyfall_a-c / thump_a-b / clang_a-b 定位错配文件 → 重提取或换源；归音效替换批次。
 
 ### P2 · 批次 11a：Ai 基类补全簇（~1.5 轮）✅ 2026-09-01 完成
 
-- **范围**（原版函数清单见 §三 逐簇对账）：y 对齐 6 函数语义化（`AdjustGoalYToMoveTowardsTarget` 系，替换纯随机漂移；首个消费者 = 9p 弓手 y 对齐出手）+ 统一 `Face` 调用 + `IsUnderThreat` 真值化 + `IsTargetReallyClose` + `DetermineXRunPower`。
-- **顺手修**：9f/9r（矛士戳刺与站姿增量导入）。
-- **完成情况**：y 对齐 6 函数直译落 `behavior_attack.gd`（`_should_adjust_y_towards_target` / `_determine_y_component` / `_apply_y_walk` 等，档案新增 `y_align_x_range` / `y_align_early` / `y_align_strength` / `y_aim_tolerance`）；`face_target`/`face_position` 统一入口落 `behavior_base.gd`；`_is_under_threat`（THREAT_RANGE 内存活敌人）落 `ai_controller.gd` 作为溃逃前置真值；9f 攻击池 `Attack1/2/3`、9r 站姿池 `Into-Stand1/2` 增量导入（`spine_import.gd`）+ 档案 `attack_pool`/`stand_pool` + `visual_controller` 随机抽取。**battle_sim 回归零 ERROR，6 场景全部正常收敛**（attack 占比 91%+，弓矛单挑交战距离中位 312px）。
+- **范围**（原版函数清单见 §三 逐簇对账）：y 对齐 6 函数语义化（`AdjustGoalYToMoveTowardsTarget` 系，替换纯随机漂移；首个消费者 = 弓手 y 对齐出手）+ 统一 `Face` 调用 + `IsUnderThreat` 真值化 + `IsTargetReallyClose` + `DetermineXRunPower`。
+- **顺手修**：矛士戳刺与站姿增量导入。
+- **完成情况**：y 对齐 6 函数直译落 `behavior_attack.gd`（`_should_adjust_y_towards_target` / `_determine_y_component` / `_apply_y_walk` 等，档案新增 `y_align_x_range` / `y_align_early` / `y_align_strength` / `y_aim_tolerance`）；`face_target`/`face_position` 统一入口落 `behavior_base.gd`；`_is_under_threat`（THREAT_RANGE 内存活敌人）落 `ai_controller.gd` 作为溃逃前置真值；攻击池 `Attack1/2/3`、站姿池 `Into-Stand1/2` 增量导入（`spine_import.gd`）+ 档案 `attack_pool`/`stand_pool` + `visual_controller` 随机抽取。**battle_sim 回归零 ERROR，6 场景全部正常收敛**（attack 占比 91%+，弓矛单挑交战距离中位 312px）。
 
-### P3 · 批次 9q：小鬼脚对齐（~0.3 轮）✅ 2026-09-01 完成
+### P3 · 小鬼脚对齐（~0.3 轮）✅ 2026-09-01 完成
 
 - `_apply_scale`/foot_offset 乘 body_scale；出生 y 以法师脚部 y 为基准。验收：小鬼脚落地、不悬空。
 - **完成情况**：`stickman_entity.gd` 新增 `_foot_offset_base`（body_scale=1 基准，_ready 从 marker 计算一次），`_apply_scale` 重算 `foot_offset` 并同步缩放 Collider 尺寸/位置与命中框 y——全部消费点（地面带约束/出生日/存档对齐）读缩放后真值。
@@ -93,22 +62,22 @@
 ### P5 · 批次 2：数值校准（2 轮）✅ 2026-09-02 完成
 
 - **数据源**：①SWL wiki（namu，当前版 Normal 模式面板值）②dump 字段语义核对（`legacy_AI_classes.cs`：MissingArrowsTolerance/NextGaussian/attackSpeedModifier 等）③录屏实测抽查**待用户验收**。
-- **改动点**：数值表进 `config/units/stickmen.tres`（或扩展 BalanceConfig）；镜像局接近五五开、10v10 时长量级合理；含 11d（ArcherAi `MissingArrowsTolerance` + `NextGaussian(min,max)` 三参版）与 9d（射速）。
+- **改动点**：数值表进 `config/units/stickmen.tres`（或扩展 BalanceConfig）；镜像局接近五五开、10v10 时长量级合理；含 11d（ArcherAi `MissingArrowsTolerance` + `NextGaussian(min,max)` 三参版）与射速校准。
 - **风险**：wiki 与实测有出入 → 以仿真表现仲裁，贴近原版观感不迷信单一来源。
-- **完成情况**：`stickmen.tres` 新增 6 行 SWL 校准 def（剑 80HP/12伤/1.0s冷却/125金、矛 440/15/2.0s/500、弓 70/10+爆头加值22=32/2.0s/300、矿工 100/10/0.8s/150、法师 150/50爆炸/7.0s/1200+召唤冷却档案 12s→**5.0s** 对齐 wiki、巨人 1000/25/2.5s/1500 留 P8 消费）；[weapon_mount.gd](../../stick-world/modules/units/scripts/entity/weapon_mount.gd) 新增 `WEAPON_DEF_ID` 映射 + `_apply_balance_calibration` 整行读取覆盖（HP 首次装载校准、换武器不动当前 HP；`_ready` 改 deferred 完整 reload 让场景预置武器也吃校准）。**9d**：per-weapon 冷却取代全局 1.35s + `_check_cooldown_vs_anim` 检查项（硬约束=冷却≥命中帧；软提示=冷却<动画全长依赖打断语义，剑士 1.0s vs 1.33s 原版同款）；**顺手修边界 bug**——冷却 ≤ 命中帧时长时每次重挥都在命中帧结算前打断自己（can_attack 增补"上一击未挥到命中帧不许重挥"门禁，1剑v1剑 45s 打不死 → 10.25s 收敛）。**11d**：`MissingArrowsTolerance` 直译（档案 `missing_arrows_tolerance` BOW=10 待实测校准；`_arrows_wasted` 门禁：目标在飞箭伤害估计超"击杀所需+容忍"不出手；`incoming_arrow_damage` 发射登记/箭矢终态扣减）+ `NextGaussian(mean,std,min,max)` 三参版直译（Box-Muller+区间重掷/钳制，`_fire_arrow` 散布改走该入口 ±2σ 截断）。验收：battle_sim 6 场景全收敛——1剑v1剑 10.25s、10剑v10剑 15.25s、10剑v20剑 9.25s、1矛v1剑 14.25s（矛克剑✓）、1弓v1矛 33.25s（矛克弓✓）、镜像混编 45s 拉锯 16/20 存活（矛 440HP 坦克肉度原版感）；run_all 全量绿。
+- **完成情况**：`stickmen.tres` 新增 6 行 SWL 校准 def（剑 80HP/12伤/1.0s冷却/125金、矛 440/15/2.0s/500、弓 70/10+爆头加值22=32/2.0s/300、矿工 100/10/0.8s/150、法师 150/50爆炸/7.0s/1200+召唤冷却档案 12s→**5.0s** 对齐 wiki、巨人 1000/25/2.5s/1500 留 P8 消费）；[weapon_mount.gd](../../stick-world/modules/units/scripts/entity/weapon_mount.gd) 新增 `WEAPON_DEF_ID` 映射 + `_apply_balance_calibration` 整行读取覆盖（HP 首次装载校准、换武器不动当前 HP；`_ready` 改 deferred 完整 reload 让场景预置武器也吃校准）。**射速校准**：per-weapon 冷却取代全局 1.35s + `_check_cooldown_vs_anim` 检查项（硬约束=冷却≥命中帧；软提示=冷却<动画全长依赖打断语义，剑士 1.0s vs 1.33s 原版同款）；**顺手修边界 bug**——冷却 ≤ 命中帧时长时每次重挥都在命中帧结算前打断自己（can_attack 增补"上一击未挥到命中帧不许重挥"门禁，1剑v1剑 45s 打不死 → 10.25s 收敛）。**11d**：`MissingArrowsTolerance` 直译（档案 `missing_arrows_tolerance` BOW=10 待实测校准；`_arrows_wasted` 门禁：目标在飞箭伤害估计超"击杀所需+容忍"不出手；`incoming_arrow_damage` 发射登记/箭矢终态扣减）+ `NextGaussian(mean,std,min,max)` 三参版直译（Box-Muller+区间重掷/钳制，`_fire_arrow` 散布改走该入口 ±2σ 截断）。验收：battle_sim 6 场景全收敛——1剑v1剑 10.25s、10剑v10剑 15.25s、10剑v20剑 9.25s、1矛v1剑 14.25s（矛克剑✓）、1弓v1矛 33.25s（矛克弓✓）、镜像混编 45s 拉锯 16/20 存活（矛 440HP 坦克肉度原版感）；run_all 全量绿。
 
 ### P6 · 批次 7c+11c：TeamAi 逐函数直译（2.5 轮）✅
 
-- **范围**：原版 `TeamAi` 21 函数**逐函数直译**（不做概念近似）：`StanceUpdate` / `BalanceOfPowers` + `BalanceOfPowersRatio` 真值公式 / `ShouldAttack/ShouldDefend` / `ShouldGarrison` + Garrison 系 5 函数 / `BuildUnitsUpdate`（桩，依赖经济系统联动）/ `EnemyArmyIsCloseToUs` / `CompareUnitTypes` / 3 桩函数（Barricade/Statue/Desperation）。含 9i+ 溃逃增强五项。
+- **范围**：原版 `TeamAi` 21 函数**逐函数直译**（不做概念近似）：`StanceUpdate` / `BalanceOfPowers` + `BalanceOfPowersRatio` 真值公式 / `ShouldAttack/ShouldDefend` / `ShouldGarrison` + Garrison 系 5 函数 / `BuildUnitsUpdate`（桩，依赖经济系统联动）/ `EnemyArmyIsCloseToUs` / `CompareUnitTypes` / 3 桩函数（Barricade/Statue/Desperation）。含溃逃增强五项。
 - **约束**：与 TacticalOrders 优先级调和（玩家手动号令 > 姿态自动切换）；滞回防抖。
-- **验收**：3 套件 30 用例全过（姿态机/号令守卫/9i+ 增强）；battle_sim 姿态序列采样就位（`_team_ai` 变体场景 + `stance_summary` 汇总）；§三 覆盖数 TeamAi 0%→100%（含桩）。
+- **验收**：3 套件 30 用例全过（姿态机/号令守卫/溃逃增强）；battle_sim 姿态序列采样就位（`_team_ai` 变体场景 + `stance_summary` 汇总）；§三 覆盖数 TeamAi 0%→100%（含桩）。
 
 ### P7 · 批次 7b：祭司 Meric（1.5 轮）✅ 2026-09-03 完成
 
 - **资产**：`[meric].txt` 5 动画全齐（Heal1/Heal2/Stand/Walk/Death）——**L2 降级**：Spine 源数据缺失，祭司用通用动画上线，治疗功能不受阻。
 - **改动点**：导入映射 + 兵种数据（后排站位、无近战）+ 治疗 AI（选血量最低友军、Heal1/2 随机、持续回复走 StatusEffects HealOverTime）。
 - **验收**：观察场加 1-2 祭司，前排存活时长显著延长。
-- **完成情况**：MericAi 3 函数（Update/CanAttack/UpdateTarget）逐函数直译落 [behavior_heal.gd](../../stick-world/modules/units/scripts/ai/behavior_heal.gd)（无桩，全部数值经档案 `_p()` 读取标注待实测校准）；WeaponMount 治疗 3 方法（can_cast_heal/cast_heal/is_casting_heal）+ 3 字段直译；StatusEffects HEAL 类型 + `_apply_hot` 正向结算（禁入 DamagePipeline，heal() 正向入口，minf max_hp 钳制）；TargetFinder.find_weakest_ally 血量最低友军筛选（hp_ratio 升序+距离次键，含自身可自疗）；后排站位（StickmanEntity.is_rear_line + FormationSystem 尾列取向分组）；kite 撤而不打（档案 kite_range/kite_run）；施法停移（ai_stop + cast_heal）。EventBus.heal_cast 信号可观测。**L2 降级**：`[meric].txt` 不存在 → 祭司用通用动画，weapon_mericstaff.tscn 复用 magicstaff 贴图。12 用例单元套件（test_meric_heal）全过，既有 25 套件零回归。battle_sim 扩展 2 场景（8矛2祭_v_8矛 / 8矛2祭_v_镜像）+ heal_cast 指标采样，8 既有场景零回归。battle_arena 预设 1/3 加祭司。**关键 BUG 修复**：ai_controller `_try_combat` 中 `return false` 缩进错位致全单位 idle+dazed（已修）。覆盖率 53%→55%（MericAi 0%→100%，见 §三）。**待验收**：6.2 观察场人工验收（7 观察项+4 仲裁项，需用户游戏内确认）。
+- **完成情况**：MericAi 3 函数（Update/CanAttack/UpdateTarget）逐函数直译落 [behavior_heal.gd](../../stick-world/modules/units/scripts/ai/behavior_heal.gd)（无桩，全部数值经档案 `_p()` 读取标注待实测校准）；WeaponMount 治疗 3 方法（can_cast_heal/cast_heal/is_casting_heal）+ 3 字段直译；StatusEffects HEAL 类型 + `_apply_hot` 正向结算（禁入 DamagePipeline，heal() 正向入口，minf max_hp 钳制）；TargetFinder.find_weakest_ally 血量最低友军筛选（hp_ratio 升序+距离次键，含自身可自疗）；后排站位（StickmanEntity.is_rear_line + FormationSystem 尾列取向分组）；kite 撤而不打（档案 kite_range/kite_run）；施法停移（ai_stop + cast_heal）。EventBus.heal_cast 信号可观测。**L2 降级**：`[meric].txt` 不存在 → 祭司用通用动画，weapon_mericstaff.tscn 已用 meric 真贴图（extract_weapons.gd）。12 用例单元套件（test_meric_heal）全过，既有 25 套件零回归。battle_sim 扩展 2 场景（8矛2祭_v_8矛 / 8矛2祭_v_镜像）+ heal_cast 指标采样，8 既有场景零回归。battle_arena 预设 1/3 加祭司。**关键 BUG 修复**：ai_controller `_try_combat` 中 `return false` 缩进错位致全单位 idle+dazed（已修）。覆盖率 53%→55%（MericAi 0%→100%，见 §三）。**待验收**：6.2 观察场人工验收（7 观察项+4 仲裁项，需用户游戏内确认）。
 
 ### P8 · 批次 7a：巨人+抓掷（2.5~3 轮，风险项）
 
@@ -145,7 +114,7 @@
 
 #### 批次 6：编队动态跟队（2 轮）——✅ 2026-09-01
 
-- **改动点**：[formation_system.gd](../../stick-world/modules/formation/scripts/formation_system.gd) 加 `follow_squad_id`/`follow_gap` 锚定字段；0.5s tick 落点 = 前队质心 − 行进方向 × gap；前队全灭解除锚定；**前队接敌 → 后队越过 gap 推进支援**（9b 补丁）；[battle_arena.gd](../../stick-world/tests/dev/battle_arena.gd) 三班接线（矛先锋 ADVANCE_ALL，剑锚矛 gap150，火锚剑 gap150）；behavior_move `hold_on_arrive` 驻留 + 号令 `follow_order` 来源标记。
+- **改动点**：[formation_system.gd](../../stick-world/modules/formation/scripts/formation_system.gd) 加 `follow_squad_id`/`follow_gap` 锚定字段；0.5s tick 落点 = 前队质心 − 行进方向 × gap；前队全灭解除锚定；**前队接敌 → 后队越过 gap 推进支援**；[battle_arena.gd](../../stick-world/tests/dev/battle_arena.gd) 三班接线（矛先锋 ADVANCE_ALL，剑锚矛 gap150，火锚剑 gap150）；behavior_move `hold_on_arrive` 驻留 + 号令 `follow_order` 来源标记。
 - **验收**：三班纵深推进；前队接敌后后队推进支援；formation 套件回归绿。
 
 #### 批次 5：盾姿态分层动画（1.5 轮）——✅ 2026-09-01
@@ -155,7 +124,7 @@
 
 #### 掷矛（0.5 轮）
 
-- `SpeartonAi.EnableASingleSpearThrow` 直译，复用箭矢投射物——挂 9f/5 复验后做。
+- `SpeartonAi.EnableASingleSpearThrow` 直译，复用箭矢投射物——挂矛士攻击池/盾姿态复验后做。
 
 ---
 
@@ -191,7 +160,7 @@
 | 编队结构 | Formation 类 7 函数（UNITS_PER_COLUMN/ROW_GAP/formationOrder/FilterDownARandomRow/ShouldSwitchUnitsInFormation/Add/Remove） | formation_system 槽位制（11b）：`slots` 成员↔槽位双射 + 增减员全量重算（Add/Remove 直译）+ 贪心换位近者填前排（ShouldSwitch 直译）+ 列随减员收缩（FilterDown 等价）；`get_squad_dest("formation")` 前列贴锚/后列退 ROW_GAP；常量 UNITS_PER_COLUMN=3/ROW_GAP=56 待实测校准 | ✅ |
 | 举盾 | UpdateBlock / UpdateBlockWhenInFormation | behavior_move._update_formation_block + attack._update_arrow_threat_block | ✅ |
 | 接近/走 A | RunToTarget / ShouldRunToTarget / IsTargetReallyClose / RunTowardsEnemyPosition / MoveToMiddleOfTheMap / MoveToWaypoint / SetWaypoint / AtWaypoint | behavior_attack 接近段 + 号令 move + engage_in_range（11a：`IsTargetReallyClose` 独立阈值已补；waypoint 系未做） | ◐ |
-| y 走位 | personalityControlledY / AdjustGoalYToMoveTowardsTarget / DetermineYComponentWhenRunningToTarget / CanAdjustYPositionOnly / ShouldAdjustYPositionTowardsTarget / CanWalkTowardsTarget / IsCloseEnoughToAdjustYTowardsTarget | behavior_attack y 对齐 6 函数直译（11a：替换纯随机漂移；档案 y_align_* 四参；9p `y_aim_tolerance` 为首个消费者） | ✅ |
+| y 走位 | personalityControlledY / AdjustGoalYToMoveTowardsTarget / DetermineYComponentWhenRunningToTarget / CanAdjustYPositionOnly / ShouldAdjustYPositionTowardsTarget / CanWalkTowardsTarget / IsCloseEnoughToAdjustYTowardsTarget | behavior_attack y 对齐 6 函数直译（11a：替换纯随机漂移；档案 y_align_* 四参；`y_aim_tolerance` 为首个消费者） | ✅ |
 | 绕障 | RestrictTargetSpotWhenBehindWall / AdjustXSoWeDontRunToBehindWall / AdjustPositionOffStatue / IsMovingPastStatue / DetermineGoalYToAvoidStatue | （无城墙/雕像玩法；掩体仅 seek_cover） | ❌（玩法依赖） |
 | 预判 | PredictedPosition | 箭矢 ARROW_LEAD_FACTOR 移动预判 | ◐ |
 | 目标 | UpdateTarget / IsValidForForwardOnlyTarget / OnlyTargetsUnitsForward / InAgroRange / CanAttack / AiDistance | TargetFinder.find_target + 射程/集火（前向限制/威胁分级部分缺失） | ◐ |
@@ -215,7 +184,7 @@
 
 ### 结论
 
-- **AI 行为层真实覆盖率 ≈ 55%（严格）/ 59%（含近似）**（P7 完成后：MericAi 3 函数逐函数直译 3✅ 无桩，HEAL 持续回复 + 后排站位 + kite 撤而不打 + L2 降级通用动画；P6 TeamAi 21 函数 17✅+4 桩◐，9i+ 五项增强全开关默认关零回归）——缺口集中在**整类**（Giant/Zombie）与**簇**（绕障），不是零散函数。
+- **AI 行为层真实覆盖率 ≈ 55%（严格）/ 59%（含近似）**（P7 完成后：MericAi 3 函数逐函数直译 3✅ 无桩，HEAL 持续回复 + 后排站位 + kite 撤而不打 + L2 降级通用动画；P6 TeamAi 21 函数 17✅+4 桩◐，溃逃增强五项全开关默认关零回归）——缺口集中在**整类**（Giant/Zombie）与**簇**（绕障），不是零散函数。
 - 消解路径：P8（Giant 整类）已删批，GiantAi 维持缺口。
 
 ---

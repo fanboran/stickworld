@@ -156,7 +156,7 @@ func _handle_deceleration(delta: float) -> void:
 
 ## AI 驱动移动：根据 _ai_move_dir 处理加速/减速/动画，复用与玩家输入相同的物理逻辑。
 ## 移动方向叠加群体分离（防叠人/1字长蛇，行业 soft-body separation 简化版）
-## 与友军让路绕行（9k，仅非战斗态——见 _yield_enabled）。意图归零时清让路缓存
+## 与友军让路绕行（仅非战斗态——见 _yield_enabled）。意图归零时清让路缓存
 ##（接近槽位/到位后绕行分量归零）。
 func _handle_ai_input(delta: float) -> void:
 	var dir: Vector2 = _entity._ai_move_dir
@@ -207,7 +207,7 @@ func _apply_cohesion(dir: Vector2) -> Vector2:
 
 
 ## 群体分离：扫描附近过近的单位（地图空间网格邻域查询），距离越近推力越强，
-## 叠加到移动方向（RTS 单位移动标准做法）。9k 群体让路：友军挡在移动意图
+## 叠加到移动方向（RTS 单位移动标准做法）。群体让路：友军挡在移动意图
 ## 方向上时叠加横向绕行分量，纵队蛇形穿过友军密集区而非顶着分离力对顶。
 ## 静态分离（soft-body 位置修正）已随固体碰撞语义退役（裁决#40b：任何单位
 ## 不被其他单位位移——SWL Unit.PushApart 基类为空方法，翻译档 §7.1.2）。

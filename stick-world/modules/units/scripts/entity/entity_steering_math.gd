@@ -13,7 +13,7 @@ static func sep_ellipse_d(offset: Vector2, rx: float, ry: float) -> float:
 	return sqrt(ex * ex + ey * ey)
 
 
-## 由挡路累计（强度 mag / 左右偏向 side）解出横向绕行分量（9k）。
+## 由挡路累计（强度 mag / 左右偏向 side）解出横向绕行分量。
 ## 不变式红线（formation_spacing.gd"分离力对抗槽位"教训）：本分量只在
 ## "有移动意图 + 挡路者是友军 + 友军在意图方向锥面内"时产生（调用方保证）；
 ## 方向取意图向的垂直向——与目标方向点乘恒 0，不减速不顶牛；权重随

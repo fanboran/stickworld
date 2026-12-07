@@ -10,7 +10,7 @@ extends BehaviorBase
 ##
 ## 拉开足够距离或超时后 finish（回 attack）。
 ##
-## 9i+ 增强（P6 批次 7c，design §2.1.3.6 #2/#3，档案开关默认关 = 零回归）：
+## 避战增强（P6 批次 7c，design §2.1.3.6 #2/#3，档案开关默认关 = 零回归）：
 ##   - 保持招架（retreat_keep_block）：持盾兵种撤退全程举盾，finish/死亡/战斗结束还原
 ##   - 垂直位游走（rout_strafe_enabled）：撤退叠加垂直于敌我连线的横向分量，消除贴边零位移
 ##     （键名沿用，语义随裁决改为"避战横向游走"）
@@ -38,7 +38,7 @@ var _timer: float = 0.0
 var _retreat_dir: Vector2 = Vector2.LEFT
 ## 兵种行为档案（enter 时按武器类型解析）
 var _profile: Dictionary = {}
-## 9i+ 保持招架：enter 时举盾标记，finish/exit 时还原（先例 behavior_seek_cover._set_blocking）
+## 保持招架：enter 时举盾标记，finish/exit 时还原（先例 behavior_seek_cover._set_blocking）
 var _keep_block_active: bool = false
 ## A3 撤退档（withdraw）：回己方锚点/集结点（方向固定锚点，抵达带或超时收束）
 var _withdraw: bool = false
@@ -81,7 +81,7 @@ func enter(previous: String, params: Dictionary) -> void:
 	if _withdraw:
 		var to_anchor: Vector2 = _withdraw_anchor - entity.global_position
 		_retreat_dir = to_anchor.normalized() if to_anchor.length() > 0.1 else Vector2.LEFT
-	# 9i+ 保持招架：持盾兵种（profile 有 block_walk_anim）且开关开 → 撤退全程举盾
+	# 保持招架：持盾兵种（profile 有 block_walk_anim）且开关开 → 撤退全程举盾
 	_keep_block_active = false
 	if bool(_profile.get("retreat_keep_block", false)) and not String(_profile.get("block_walk_anim", "")).is_empty():
 		_set_blocking(true)
@@ -144,7 +144,7 @@ func update(delta: float) -> void:
 	# 的收敛兜底随溃逃退役删除（战斗收敛 = 歼灭 / duration_limit 超时判），
 	# 双向夹死 → finish 交还决策（还击/重新掷骰）
 	var move_dir := _retreat_dir
-	# 9i+ 垂直位游走：叠加垂直于敌我连线的横向分量（指向可走带中心侧），消除贴边零位移
+	# 垂直位游走：叠加垂直于敌我连线的横向分量（指向可走带中心侧），消除贴边零位移
 	if bool(_profile.get("rout_strafe_enabled", false)) and enemy != null and is_instance_valid(enemy):
 		move_dir = _apply_strafe(move_dir, enemy)
 	var gy: float = float(entity.get("ground_y")) if "ground_y" in entity else 0.0
@@ -176,7 +176,7 @@ func update(delta: float) -> void:
 func exit(next: String) -> void:
 	# 避战行为态清位（幂等；enter 置位——裁决【删溃逃、立避战】）
 	_set_disengaging(false)
-	# 9i+ 保持招架还原兜底（finish 路径已调 _finish_with_block_restore，此处防异常切行为残留）
+	# 保持招架还原兜底（finish 路径已调 _finish_with_block_restore，此处防异常切行为残留）
 	if _keep_block_active:
 		_set_blocking(false)
 		_keep_block_active = false
@@ -257,7 +257,7 @@ func _compute_retreat_dir() -> void:
 	_retreat_dir = away.normalized() if away.length() > 0.1 else Vector2.LEFT
 
 
-## 9i+ 垂直位游走：在撤退方向上叠加垂直于敌我连线的横向分量。
+## 垂直位游走：在撤退方向上叠加垂直于敌我连线的横向分量。
 ## 横向指向可走带中心侧（y 中点方向），消除贴边 >2s 零位移（design §2.1.3.6 #3）。
 func _apply_strafe(retreat_dir: Vector2, enemy: Node) -> Vector2:
 	var to_enemy: Vector2 = enemy.global_position - entity.global_position
@@ -274,7 +274,7 @@ func _apply_strafe(retreat_dir: Vector2, enemy: Node) -> Vector2:
 	return (retreat_dir + perp * strength).normalized()
 
 
-## finish 并还原举盾态（9i+ 保持招架收尾）
+## finish 并还原举盾态（保持招架收尾）
 func _finish_with_block_restore() -> void:
 	if _keep_block_active:
 		_set_blocking(false)

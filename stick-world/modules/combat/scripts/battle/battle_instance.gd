@@ -467,7 +467,7 @@ func enable_team_ai(faction: int, overrides: Dictionary = {}) -> void:
 	_team_ai[faction] = tai
 
 
-## 姿态机查询（单位级 9i+ 消费端经 entity.get_battle_instance() duck 调用；未注册返回 null）
+## 姿态机查询（单位级姿态消费端经 entity.get_battle_instance() duck 调用；未注册返回 null）
 func get_team_ai(faction: int) -> Variant:
 	return _team_ai.get(faction, null)
 

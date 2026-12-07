@@ -371,7 +371,7 @@ func update(delta: float) -> void:
 			entity.ai_move(away, _pv_kite_run)
 		# 风筝还击（SWL 弓手边撤边射）：前摇/弹道与移动解耦（延迟结算计时独立），
 		# 冷却好就边跑边放——不再被追着跑还不还手（远程弹道解算自带目标预判，
-		# 不做 9s 出手预测门槛——那道门只拦近战空挥）
+		# 不做出手预测门槛——那道门只拦近战空挥）
 		if dist <= attack_range and weapon != null and _w_can_attack \
 				and weapon.can_attack() and not _arrows_wasted(_target, weapon):
 			_face_target()  # 回头面向目标开火（否则背身拉弓）
@@ -775,7 +775,7 @@ func _determine_x_run_power(desired_pos: Vector2, attack_range: float) -> float:
 	return clampf(dx / maxf(attack_range * 1.5, 1.0), 0.0, 1.0)
 
 
-## 近战出手预判门（9s _strike_will_land/_hit_frame_seconds）已随裁决#32 删：
+## 近战出手预判门（_strike_will_land/_hit_frame_seconds）已随裁决#32 删：
 ## SWL/SW3 出手只有冷却门，命中帧自检射程（weapon_mount._do_strike 的
 ## 结算帧检查即 SW3 HitUpdate.InRangeForHit 等价物），出手不做移动预判——
 ## 预判门在追击混战里退化成"目标在动就永不出手"= 射程内站桩不打的主闸

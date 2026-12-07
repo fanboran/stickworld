@@ -271,7 +271,7 @@ func _apply_stance_anim(kind: String) -> void:
 		if kind == "walk":
 			rig.set_state_anim("walk", "walk")
 		elif kind == "idle":
-			# 9r：收盾恢复站姿从兵种站姿池重挑（与 play() 进待机的挑选逻辑一致）
+			# 收盾恢复站姿从兵种站姿池重挑（与 play() 进待机的挑选逻辑一致）
 			rig.set_state_anim("idle", _pick_idle_variant())
 
 
@@ -324,7 +324,7 @@ func get_stance_anims() -> Dictionary:
 	return {"walk": "", "idle": ""}
 
 
-## 挑选站姿变体（9r 站姿池直译）：档案 stand_pool 非空时随机抽取（如矛士
+## 挑选站姿变体（站姿池直译）：档案 stand_pool 非空时随机抽取（如矛士
 ## Into-Stand1/2"落定成站姿"），空池回落武器默认站姿（剑士 Stand1/2 变体池）。
 func _pick_idle_variant() -> String:
 	var wt: int = _weapon_type()
@@ -335,7 +335,7 @@ func _pick_idle_variant() -> String:
 
 
 ## 播放攻击动画（盾姿态分层入口）：举盾走持盾攻击池（Spearton-Block-Attack1/2/3
-## 三连刺）；非举盾走档案 attack_pool（9f 矛士 Attack1/2/3 戳刺混出）；
+## 三连刺）；非举盾走档案 attack_pool（矛士 Attack1/2/3 戳刺混出）；
 ## 两池皆空/收盾恢复武器基础攻击动画。
 func play_attack(anim_name: String, blocking: bool) -> void:
 	var variant: String = anim_name

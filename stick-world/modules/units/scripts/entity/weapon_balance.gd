@@ -4,7 +4,7 @@ extends RefCounted
 ## 职责（触发时机不变，仍由 WeaponMount._reload_weapons 尾部调用）：
 ## - apply(mount)：按武器类型从 BalanceConfig 读 SWL 真值覆盖 mount @export 默认
 ##   （P5 批次 2）+ 全局手感调参（balance.variables 弹道/格挡/HITSTOP/击退）
-##   + 冷却 vs 攻击动画的约束校验告警（9d 检查项）；
+##   + 冷却 vs 攻击动画的约束校验告警（冷却-动画约束检查项）；
 ## - check_cooldown_vs_anim(mount)：冷却 ≥ 命中帧硬约束 / 冷却 < 动画全长软提示。
 ##
 ## 纪律：读 BalanceConfig 写回 mount 字段；状态（_hp_calibrated 等）留在 mount。
@@ -140,7 +140,7 @@ static func _tuned(by_id: Dictionary, id: String, fallback: float) -> float:
 	return float(v) if (v is float or v is int) else fallback
 
 
-## 9d 检查项：冷却与攻击动画的约束校验。
+## 冷却与攻击动画的约束校验。
 ## 硬约束：冷却 ≥ 命中帧时间（否则动画没挥到命中帧就重挥，永远打不出伤害）；
 ## 软提示：冷却 < 动画全长为原版合法语义——命中帧后尾段可被打断
 ## （AnimationCancelFraction；原版剑士攻速 1.0/s vs 攻击动画 1.33s 即同款）。

@@ -251,7 +251,7 @@ func _physics_tick(delta: float) -> void:
 	# 落地判定（两条路径）：
 	# ① 抛物线解算模式（solve_time>0）：飞满解算时间后沿弹道继续下落，越过
 	#    瞄准点地面线即插——落点≈目标脚下，miss 自然插在敌阵（修复"低于出射点
-	#    500px 才插地=贴地小半圆插前线"观感 bug，2026-09-01 观察场反馈 9c）
+	#    500px 才插地=贴地小半圆插前线"观感 bug，2026-09-01 观察场反馈）
 	# ② 旧调用（solve_time=0）：下落段低于出射点 GROUND_DROP，或兜底寿命到
 	var landed: bool = false
 	if _solve_time > 0.0:

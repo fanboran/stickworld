@@ -123,7 +123,7 @@ var map_left: float = 0.0
 ## X 活动范围右边界（由 MapInstance 注入）
 var map_right: float = 8192.0
 ## 脚部到节点原点的 Y 偏移（_ready 从模型 marker 动态计算 × body_scale——
-## 9q：缩放单位（如 minidon 0.65×）的脚必须随体型上移，否则悬空 ≈0.35×脚距。
+## 缩放单位（如 minidon 0.65×）的脚必须随体型上移，否则悬空 ≈0.35×脚距。
 ## 基准值存 _foot_offset_base，_apply_scale 时重算；全部消费点（地面带约束/
 ## 出生日/存档对齐）直接读本字段即得缩放后真值）
 var foot_offset: float = 45.0
@@ -415,7 +415,7 @@ func _ready() -> void:
 		_ai_rate_div = 2
 		_sep_rate_div = 2
 	# 从模型 marker 动态计算 foot_offset 基准（适配不同参考系）；
-	# 实际 foot_offset = 基准 × body_scale（_apply_scale 内重算，9q）
+	# 实际 foot_offset = 基准 × body_scale（_apply_scale 内重算）
 	_foot_offset_base = _scale_rig._calculate_foot_offset()
 	foot_offset = _foot_offset_base
 	# 碰撞基准捕获（方法体在 entity_scale_rig.gd；时序：foot_offset 后、_apply_scale 前）
@@ -559,7 +559,7 @@ func _physics_tick(delta: float) -> void:
 			velocity = prev_velocity * TimeManager.speed_factor()
 		move_and_slide()
 		velocity = prev_velocity
-	# 脱战回血（9j）：脱离火线 5s 后 HP 缓慢恢复（上限 25% max_hp；接管单位走接管慢回）
+	# 脱战回血：脱离火线 5s 后 HP 缓慢恢复（上限 25% max_hp；接管单位走接管慢回）
 	_regen.tick_rest_hp_recovery(delta)
 	# 击退冲量衰减（衰减常量在 entity_death.gd，与 battle_sim.KNOCKBACK_DECAY 同值纪律）
 	if _knockback_velocity != Vector2.ZERO:

@@ -26,13 +26,13 @@ var _range_base_size: Vector2 = Vector2.ZERO
 var _collider_base_x: float = 0.0
 ## Range 原始 X 偏移（缩放后，朝右时基准；_apply_scale 时乘以 _facing 镜像）
 var _range_base_x: float = 0.0
-## Range 基准 Y 偏移（BASE_SCALE 后、body_scale=1.0 基线；9q y 偏移随体型缩放）
+## Range 基准 Y 偏移（BASE_SCALE 后、body_scale=1.0 基线；y 偏移随体型缩放）
 var _range_base_y: float = 0.0
 ## Hitbox 子 CollisionShape2D 原始尺寸（受击判定，与 Collider 同步缩放）
 var _hitbox_base_size: Vector2 = Vector2.ZERO
 ## Hitbox 子 CollisionShape2D 原始 X 偏移（缩放后，朝右时基准；_apply_scale 时乘以 _facing 镜像）
 var _hitbox_base_x: float = 0.0
-## Hitbox 基准 Y 偏移（BASE_SCALE 后基线；9q y 偏移随体型缩放）
+## Hitbox 基准 Y 偏移（BASE_SCALE 后基线；y 偏移随体型缩放）
 var _hitbox_base_y: float = 0.0
 
 ## markers 同步脏标记（性能）：markers_parent 与 rig 同父（RigHost/OutlineGroup），
@@ -125,7 +125,7 @@ func _apply_scale() -> void:
 	# rig 局部缩放变了 → markers 同步置脏（_sync_markers_transform 只在脏时写，
 	# 免每物理帧 200 单位 × 全局矩阵读写的纯浪费，见该函数注释）
 	_markers_dirty = true
-	# 9q：foot_offset 随体型重算（缩放单位脚随体型上移；消费点全部读本字段）
+	# foot_offset 随体型重算（缩放单位脚随体型上移；消费点全部读本字段）
 	_entity.foot_offset = _entity._foot_offset_base * _entity.body_scale
 	# 同步缩放 Collider shape（Collider 不在 rig 层级下，不受 rig.scale 影响）
 	if _collider_base_size != Vector2.ZERO:

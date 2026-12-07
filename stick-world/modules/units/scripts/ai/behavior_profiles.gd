@@ -90,9 +90,9 @@ const BASELINE: Dictionary = {
 	"block_idle_anim": "",                  ## 持盾待命动画（空=无）
 	"block_attack_pool": [],                ## 持盾攻击动画池（举盾时随机抽取，如三连刺）
 	"block_move_mult": 1.0,                 ## 持盾移速倍率（举盾行军更沉稳）
-	"attack_pool": [],                      ## 攻击动画池（9f：非举盾攻击随机抽取；空=只用武器基础攻击动画。动画名对齐 stickman_anims）
-	"stand_pool": [],                       ## 站姿变体池（9r：进待机随机抽取；空=武器默认站姿。动画名对齐 stickman_anims）
-	# ── 9i+ 避战保真增强（P6 批次 7c：能力开关，默认全关 = 零回归；
+	"attack_pool": [],                      ## 攻击动画池（非举盾攻击随机抽取；空=只用武器基础攻击动画。动画名对齐 stickman_anims）
+	"stand_pool": [],                       ## 站姿变体池（进待机随机抽取；空=武器默认站姿。动画名对齐 stickman_anims）
+	# ── 避战保真增强（P6 批次 7c：能力开关，默认全关 = 零回归；
 	#    裁决【删溃逃、立避战】后键名沿用、语义改为避战——"溃逃"退役）──
 	# 消费函数与降级路径：开关关 → 既有行为。
 	# 全部只改走位/决策取向，不触碰选目标、出手、伤害管线。数值均待实测校准。
@@ -104,7 +104,7 @@ const BASELINE: Dictionary = {
 	# 均无方法体：healAmount/healCooldown 字段名真值存在，数值全部语义推断（待实测校准）。
 	"heal_enabled": false,                  ## 治疗能力开关（MericAi 直译消费端 behavior_heal）
 	"heal_amount": 0.0,                     ## 单次治疗总量（HP 点，dump healAmount 字段名真值；HOT 均分到 tick）
-	"heal_cooldown": 0.0,                   ## 治疗冷却（s，dump healCooldown 字段名真值；MERIC 档须 ≥ 施法动画时长，9d 同款校验）
+	"heal_cooldown": 0.0,                   ## 治疗冷却（s，dump healCooldown 字段名真值；MERIC 档须 ≥ 施法动画时长，冷却≥命中帧同款校验）
 	"heal_range": 0.0,                      ## 治疗射程（px，语义推断待实测校准）
 	"heal_duration": 0.0,                   ## HOT 持续时长（s，总量均分 per_tick）
 	"heal_scan_interval": 0.5,              ## 治疗目标扫视周期（s，MericAi.UpdateTarget 节流推断）
@@ -116,7 +116,7 @@ const BASELINE: Dictionary = {
 	                                        ##   开闸走 .tres 生效层（RWR 方差比 0.5×节拍 0.3 → 保守可取 0.1，待实测校准）：
 	                                        ##   代码基线被 test_ai_spawn_jitter「缺载兜底 0.3」与 test_ai_param_panel
 	                                        ##   「baseline.decision_variance = 0（零回归）」双锁锁定，基线翻非零必挂测试）
-	# ── 9h 卡死看门狗（消费点 ai_controller._watchdog_tick，O(1) 无扫描；
+	# ── 卡死看门狗（消费点 ai_controller._watchdog_tick，O(1) 无扫描；
 	#    默认开——对齐"有移动意图却钉死不动"的观察场主诉，关 = 既有无看门狗语义）──
 	"stuck_watchdog_enabled": true,         ## 卡死看门狗总开关
 	"stuck_watchdog_window": 2.0,           ## 判定窗口（s，任务书区间 1.5~2.5 取中，待实测校准）
@@ -173,9 +173,9 @@ const CLASS_PROFILES: Dictionary = {
 		"block_idle_anim": "block_crouch",
 		"block_attack_pool": ["block_attack_1", "block_attack_2", "block_attack_3"],
 		"block_move_mult": 0.8,
-		# 9f：戳刺攻击池（Attack1 横扫观感 + Attack2/3 戳刺，随机混出对比）
+		# 戳刺攻击池（Attack1 横扫观感 + Attack2/3 戳刺，随机混出对比）
 		"attack_pool": ["attack_spear", "attack_spear_2", "attack_spear_3"],
-		# 9r：站姿候选池（Into-Stand1/2"落定成站姿"，与静态 Stand1 对比验收）
+		# 站姿候选池（Into-Stand1/2"落定成站姿"，与静态 Stand1 对比验收）
 		"stand_pool": ["idle_spear_v2", "idle_spear_v3"],
 	},
 	BOW: {
@@ -215,7 +215,7 @@ const CLASS_PROFILES: Dictionary = {
 		# P7 批次 7b 祭司（SWL Meric）：本地无 wiki 真值，全推断初值待实测校准（决策点 7）
 		"heal_enabled": true,
 		"heal_amount": 30.0,          ## 单次治疗总量（HP 点，待实测校准）
-		"heal_cooldown": 3.0,         ## 治疗冷却 ≥ 施法动画时长（heal_meric_* 全长实测后校准，9d 同款硬约束）
+		"heal_cooldown": 3.0,         ## 治疗冷却 ≥ 施法动画时长（heal_meric_* 全长实测后校准，冷却≥命中帧同款硬约束）
 		"heal_range": 400.0,          ## 治疗射程（px，语义推断待实测校准）
 		"heal_duration": 3.0,         ## HOT 持续（s，总量均分 per_tick = amount × TICK / duration）
 		"heal_scan_interval": 0.5,    ## 目标扫视周期（s）

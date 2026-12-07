@@ -76,7 +76,7 @@ func _spawn_minidons(count: int) -> Array:
 	if h.entity != null and h.entity.has_method("get_facing"):
 		facing = float(h.entity.get_facing())
 	var spawned: Array = []
-	# 9q：出生 y 以施法者**脚部** y 为基准（root 参考系不随 body_scale 对齐，
+	# 出生 y 以施法者**脚部** y 为基准（root 参考系不随 body_scale 对齐，
 	# 缩放单位的脚部必须按 foot_offset 换算——foot_offset 已随 body_scale 缩放）
 	var caster_foot: float = float(h.entity.get("foot_offset")) if "foot_offset" in h.entity else 0.0
 	var feet_y: float = h.entity.global_position.y + caster_foot
@@ -88,7 +88,7 @@ func _spawn_minidons(count: int) -> Array:
 		if e.has_method("set_body_scale"):
 			e.set_body_scale(h._p("summon_body_scale", 0.65))
 		var lateral_y: float = (float(i) - (count - 1) * 0.5) * 44.0
-		# 9q：护卫脚落在"法师脚部 y + 纵深排开"上，root 反推（护卫自身 foot_offset 已随缩放）
+		# 护卫脚落在"法师脚部 y + 纵深排开"上，root 反推（护卫自身 foot_offset 已随缩放）
 		var e_foot: float = float(e.get("foot_offset")) if "foot_offset" in e else 0.0
 		e.global_position = Vector2(h.entity.global_position.x + facing * 72.0,
 				feet_y + lateral_y - e_foot)

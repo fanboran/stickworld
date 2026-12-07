@@ -67,7 +67,7 @@ SWL 骨架 100 动画全集（翻译档 §4 为当时僵尸骨架的 93 动画�
 
 | SWL 动画 | 本作对应 | 消费方式 |
 |---|---|---|
-| Swordwrath-Attack2 | `attack_2` | 剑士攻击池（档案 `attack_pool` 与 Attack1 随机混出，矛士 9f 池同款） |
+| Swordwrath-Attack2 | `attack_2` | 剑士攻击池（档案 `attack_pool` 与 Attack1 随机混出，矛士攻击池同款） |
 | Spearton-Run | `run_spear` | 武器分型 run 换装（`WEAPON_RUN_ANIM[1]`，run_bow 同款） |
 | Spearton-Throw | `attack_spear_throw` | 玩家蓄力投矛表现（`weapon_mount.throw_spear_manual`，站定播放，纯表现无结算） |
 

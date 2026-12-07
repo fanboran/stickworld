@@ -54,6 +54,7 @@ extends Node
 ##   squad_follow_director.gd   编队动态跟队（锚定落点维持/号令下发/锚定链防环）
 ##   squad_report_hooks.gd      信息上报挂点（§4.4 contact/casualty 上报 + 征用互斥）
 ##   squad_snapshot.gd          跨图快照/恢复 + BalanceConfig 装载收敛（load_overrides/几何数值校准）
+##   squad_phase_orders.gd      相位计划号令域（触发/节拍/角色分派取数）
 ##   squad_cohesion.gd          班内一次性归队状态机（SWL 滞回+节流；常量在 api.gd）
 ##   squad_platoon.gd           排聚合层（创建/任命/查询/解散/指挥链缺口核对）
 ##   squad_fireteam.gd          火力组（班内指挥分组：创建/查询/解散/空组清扫）
@@ -117,6 +118,7 @@ const ScriptSquadAuthorityMarket := preload("res://modules/formation/scripts/squ
 const ScriptSquadFollowDirector := preload("res://modules/formation/scripts/squad_follow_director.gd")
 const ScriptSquadReportHooks := preload("res://modules/formation/scripts/squad_report_hooks.gd")
 const ScriptSquadSnapshot := preload("res://modules/formation/scripts/squad_snapshot.gd")
+const ScriptSquadPhaseOrders := preload("res://modules/formation/scripts/squad_phase_orders.gd")
 const ScriptSquadCohesion := preload("res://modules/formation/scripts/squad_cohesion.gd")
 const ScriptBattleLine := preload("res://modules/formation/scripts/battle_line.gd")
 ## 拆分助手（三层拆分补齐：状态留本类，逻辑进助手，持宿主回引；助手经 _init 装配）
@@ -178,6 +180,7 @@ var _squad_decision_timer: float = 0.0
 ## MEDIUM 自主档伤亡上报阈值（存活比跌破沿判定，§4.4）；常规走 balance.variables 行覆盖
 var _casualty_report_threshold: float = 0.30
 ## 拆分助手实例（_init 装配；状态留本类，逻辑见各助手文件头注释）
+var _phase_orders = null       ## 相位计划号令域（触发/节拍/角色分派取数）
 var _authority = null          ## 权威值评分内核（评分/滞回/参数装载/扫描节拍）
 var _authority_market = null   ## 权威值择班市场（§权威值自主跳槽）
 var _follow_director = null    ## 编队动态跟队（锚定跟随）
@@ -198,6 +201,7 @@ var _battle_lines: Dictionary = {}
 
 func _init() -> void:
 	# 拆分助手装配（须在 _init 运行期绑定 self，不用引用 self 的字段初始化器）
+	_phase_orders = ScriptSquadPhaseOrders.new(self)
 	_authority = ScriptSquadAuthority.new(self)
 	_authority_market = ScriptSquadAuthorityMarket.new(self)
 	_follow_director = ScriptSquadFollowDirector.new(self)
@@ -1059,19 +1063,10 @@ func _apply_balance_tuning() -> void:
 
 # ──────────────────── A5 小队相位计划（设计文档12号 C8）────────────────────────────────
 # CoH squadai 相位计划的宿主落点（角色分派 + 交替掩护跃进 + 接敌反应）：计划逻辑全在
-# squad_phase_plan.gd（RefCounted 纯逻辑），本系统只做参数装载/号令触发/节拍驱动/查询出口。
-# 触发点（最小侵入）：TacticalOrders 下发号令后回查通知——ADVANCE_ALL/SPRINT 激活计划，
-# 其余号令撤销；缺省 phase_plan_enabled=false 零回归，config/ai/squad_phase_plan.tres 配置化。
-
-## 小队相位计划脚本（同模块 command/，显式 preload 惯例）
-const ScriptSquadPhasePlan := preload("res://modules/formation/scripts/squad_phase_plan.gd")
-## 推进类号令枚举值（相位计划激活判定用；tactics TacticalOrders.OrderType 直取，
-## 显式 preload 走 tactics/api.gd 契约出口）
-const ScriptTacticalOrders: GDScript = preload("res://modules/tactics/api.gd").Orders
-const ADVANCE_ORDER_TYPES: Array = [
-	ScriptTacticalOrders.OrderType.ADVANCE_ALL,
-	ScriptTacticalOrders.OrderType.SPRINT,
-]
+# squad_phase_plan.gd（RefCounted 纯逻辑），宿主只留状态字段；参数装载/号令触发/节拍
+# 驱动/查询出口在拆分助手 squad_phase_orders.gd。触发点（最小侵入）：TacticalOrders
+# 下发号令后回查通知——ADVANCE_ALL/SPRINT 激活计划，其余号令撤销；缺省
+# phase_plan_enabled=false 零回归，config/ai/squad_phase_plan.tres 配置化。
 
 ## 活跃相位计划：squad_id -> SquadPhasePlan（计划随小队消亡由节拍侧惰性清理）
 var _squad_phase_plans: Dictionary = {}
@@ -1081,155 +1076,61 @@ var _phase_plan_params: Dictionary = {}
 var _phase_plan_timer: float = 0.0
 
 
-## 装载相位计划参数（setup 调用）：代码默认 ← BalanceConfig ai.squad_phase_plan.global
-## 行覆盖（只认默认键防错字；缺载安全回退代码默认）。循环内核见 squad_snapshot.load_overrides。
+## 装载相位计划参数（setup 调用）。方法体在拆分助手 squad_phase_orders.gd。
 func _load_phase_plan_params() -> void:
-	_phase_plan_params = ScriptSquadSnapshot.load_overrides(
-			ScriptSquadPhasePlan.DEFAULTS.duplicate(true), "ai.squad_phase_plan.global")
+	_phase_orders.load_phase_plan_params()
 
 
-## 测试/调参出口：合并覆盖相位计划参数（不改 BalanceConfig）。
+## 测试/调参出口：合并覆盖相位计划参数（不改 BalanceConfig）。方法体在拆分助手 squad_phase_orders.gd。
 func set_phase_plan_params(params: Dictionary) -> void:
-	for k in params.keys():
-		if _phase_plan_params.has(k):
-			_phase_plan_params[k] = params[k]
+	_phase_orders.set_phase_plan_params(params)
 
 
-## 号令通知（TacticalOrders.issue 下发成功后回查调用，A5 触发点）：推进类号令
-## （ADVANCE_ALL/SPRINT）激活/重定该小队相位计划；其余号令撤销计划——计划不得与
-## 号令打架。开关关闭 / 非战斗小队 / 小队不存在：静默忽略（零回归闸门）。
+## 号令通知（TacticalOrders.issue 下发成功后回查调用，A5 触发点）。方法体在
+## 拆分助手 squad_phase_orders.gd，签名与行为逐位不变。
 func notify_squad_order(order_type: int, squad_id: String, target_pos: Vector2) -> void:
-	if not bool(_phase_plan_params.get("phase_plan_enabled", false)):
-		return
-	if not _squads.has(squad_id) or not is_combat_squad(squad_id):
-		return
-	if order_type in ADVANCE_ORDER_TYPES:
-		_activate_phase_plan(squad_id, target_pos)
-	else:
-		_deactivate_phase_plan(squad_id)
+	_phase_orders.notify_squad_order(order_type, squad_id, target_pos)
 
 
-## 组织号令通知（TacticalOrders.issue_to_org 受理后回查调用）：解析挂在该组织
-## 树下的全部战斗 L1 小队，逐队转发 notify_squad_order（编制=原子，整编制入计划）。
+## 组织号令通知（TacticalOrders.issue_to_org 受理后回查调用）。方法体在拆分助手
+## squad_phase_orders.gd，签名与行为逐位不变。
 func notify_org_order(order_type: int, org_root_id: String, target_pos: Vector2) -> void:
-	if not bool(_phase_plan_params.get("phase_plan_enabled", false)):
-		return
-	if org_root_id.is_empty():
-		return
-	for squad_id_v in _squads.keys():
-		var squad_id := str(squad_id_v)
-		if not is_combat_squad(squad_id):
-			continue
-		if _org_root_of_squad(squad_id) == org_root_id:
-			notify_squad_order(order_type, squad_id, target_pos)
+	_phase_orders.notify_org_order(order_type, org_root_id, target_pos)
 
 
-## 激活（或重定）小队相位计划。跟随玩家/锚定跟队的小队不激活——成员号令
-## 已分别归 BehaviorFollow / 跟队 tick 决策，相位计划不得抢决策权。
+## 激活（或重定）小队相位计划。方法体在拆分助手 squad_phase_orders.gd。
 func _activate_phase_plan(squad_id: String, target: Vector2) -> void:
-	var squad: Dictionary = _squads.get(squad_id, {})
-	if squad.is_empty():
-		return
-	if squad.get("follow_player", false):
-		return
-	if String(squad.get("follow_squad_id", "")) != "":
-		return
-	var plan: Variant = _squad_phase_plans.get(squad_id)
-	if plan == null:
-		plan = ScriptSquadPhasePlan.new()
-		plan.setup(self, _phase_plan_params)
-		_squad_phase_plans[squad_id] = plan
-	plan.activate(squad_id, target)
+	_phase_orders.activate_phase_plan(squad_id, target)
 
 
-## 撤销小队相位计划（号令改向/小队消亡；成员在途号令不回收，与 deactivate 语义一致）。
+## 撤销小队相位计划（号令改向/小队消亡）。方法体在拆分助手 squad_phase_orders.gd。
 func _deactivate_phase_plan(squad_id: String) -> void:
-	var plan: Variant = _squad_phase_plans.get(squad_id)
-	if plan != null:
-		plan.deactivate()
-	_squad_phase_plans.erase(squad_id)
+	_phase_orders.deactivate_phase_plan(squad_id)
 
 
-## 相位计划节拍驱动（_process 调用）：按 phase_tick_interval 累积推进全部活跃计划；
-## 小队已消亡的计划惰性清理（解散路径零新增挂点）。
+## 相位计划节拍驱动（_process 调用）。方法体在拆分助手 squad_phase_orders.gd。
 func _tick_phase_plans(delta: float) -> void:
-	if _squad_phase_plans.is_empty():
-		return
-	if not bool(_phase_plan_params.get("phase_plan_enabled", false)):
-		return
-	_phase_plan_timer += delta
-	var beat: float = maxf(float(_phase_plan_params.get("phase_tick_interval", 0.5)), 0.05)
-	if _phase_plan_timer < beat:
-		return
-	_phase_plan_timer = 0.0
-	for squad_id_v in _squad_phase_plans.keys().duplicate():
-		var squad_id := str(squad_id_v)
-		var plan: Variant = _squad_phase_plans[squad_id]
-		if plan == null or not _squads.has(squad_id):
-			_squad_phase_plans.erase(squad_id)
-			continue
-		plan.tick(beat)
-		# 计划自身完成（末跳到位 deactivate）→ 从宿主注销
-		if not plan.is_active():
-			_squad_phase_plans.erase(squad_id)
+	_phase_orders.tick_phase_plans(delta)
 
 
-## 小队编队槽位快照（相位计划角色分派取数口，11b 槽位基建复用）。
+## 小队编队槽位快照（相位计划角色分派取数口）。方法体在拆分助手 squad_phase_orders.gd。
 func get_squad_slots(squad_id: String) -> Dictionary:
-	if not _squads.has(squad_id):
-		return {}
-	return (_squads[squad_id].get("slots", {}) as Dictionary).duplicate()
+	return _phase_orders.get_squad_slots(squad_id)
 
 
-## 小队锚信息（相位计划角色分派取数口）：{"centroid", "facing"}，见 _squad_anchor。
+## 小队锚信息（相位计划角色分派取数口）。方法体在拆分助手 squad_phase_orders.gd。
 func get_squad_anchor(squad_id: String) -> Dictionary:
-	return _squad_anchor(squad_id)
+	return _phase_orders.get_squad_anchor(squad_id)
 
 
-## 单位素质代理（角色分派·素质维【提案/待定】）：max_hp 简单代理优先（耐久=素质），
-## 无健康组件回退武器档位权重，再回退 1.0 平权。仅作分派排序，不参与任何数值结算。
+## 单位素质代理（角色分派·素质维）。方法体在拆分助手 squad_phase_orders.gd。
 func get_unit_quality(u: Node) -> float:
-	if u == null or not is_instance_valid(u):
-		return 1.0
-	if u.has_method("get_health"):
-		var h: Node = u.get_health()
-		if h != null and is_instance_valid(h) and "max_hp" in h:
-			return float(h.get("max_hp"))
-	if u.has_method("get_weapon"):
-		var w: Node = u.get_weapon()
-		if w != null and is_instance_valid(w) and "weapon_type" in w:
-			return float(QUALITY_WEAPON_TIER.get(int(w.get("weapon_type")), 1.0))
-	return 1.0
+	return _phase_orders.get_unit_quality(u)
 
 
-## 武器档位素质权重（max_hp 代理缺失时的回退序；对齐 unit_weights 语义的简化镜像，
-## 【提案/待定】待素质档案定稿后替换）
-const QUALITY_WEAPON_TIER: Dictionary = {
-	0: 1.0,   ## SWORD
-	1: 2.0,   ## SPEAR
-	2: 1.5,   ## BOW
-	3: 0.5,   ## PICKAXE
-	4: 2.5,   ## STAFF
-	5: 1.0,   ## MERIC
-}
-
-
-## 小队所在组织树根 id（组织号令的编制解析用；沿 parent_org 上溯上限防环，
-## org_api 缺失/查询失败返回 "" 按散兵口径不入编制组）。
+## 小队所在组织树根 id（组织号令的编制解析用）。方法体在拆分助手 squad_phase_orders.gd。
 func _org_root_of_squad(squad_id: String) -> String:
-	if _org_api == null or not _org_api.has_method("get_organization"):
-		return ""
-	var cur := squad_id
-	for _i in 8:
-		var info: Dictionary = _org_api.get_organization(cur)
-		if not info.get("ok", false):
-			return ""
-		var data: Dictionary = info.get("data", {})
-		var parent := String(data.get("parent_org", ""))
-		if parent.is_empty():
-			return String(data.get("id", cur))
-		cur = parent
-	return cur
+	return _phase_orders.org_root_of_squad(squad_id)
 
 
 # ──────────────────── A9+ 权威值自主跳槽（R4 行为落地：择班的市场调节）────────────────────

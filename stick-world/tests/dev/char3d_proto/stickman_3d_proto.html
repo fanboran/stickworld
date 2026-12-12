@@ -625,9 +625,9 @@
     } else if (subAction === 'clerk') {
       // char.facing = +PI/2 时 right = (-1, 0, 0)，故右手 shO 在 -X 侧，左手 shI 在 +X 侧
       const ph = t % 7.5, deskY = 0.96, deskZ = 0.08;
-      if (ph < 2.8) { leanFwd = 0.20; headLookLocal = v3(1.0, -0.48, 0.05); handIWorld = v3(0.20, deskY+0.04, deskZ-0.02); handOWorld = v3(-0.06+Math.sin(t*14)*0.045, deskY+0.06, deskZ+Math.cos(t*9)*0.025); char.prop = { type: 'quill' }; }
-      else if (ph < 4.8) { leanFwd = 0.06; headLookLocal = v3(1.6, 0.05, 0); handIWorld = v3(0.20, deskY+0.04, deskZ); handOWorld = v3(-0.26+Math.sin(t*11)*0.12, deskY+0.44, deskZ+0.04); }
-      else { const push = Math.sin(smoothstep(4.8, 7.2, ph)*Math.PI); leanFwd = 0.12+push*0.20; headLookLocal = v3(1.4, -0.20, 0); handIWorld = v3(0.16, deskY+0.05, deskZ+push*0.22); handOWorld = v3(-0.16, deskY+0.05, deskZ+push*0.22); char.prop = { type: 'scroll', push }; }
+      if (ph < 2.8) { leanFwd = 0.16; headLookLocal = v3(1.0, -0.42, 0.05); handIWorld = v3(0.22, deskY+0.04, deskZ-0.02); handOWorld = v3(-0.08+Math.sin(t*14)*0.045, deskY+0.06, deskZ+Math.cos(t*9)*0.025); char.prop = { type: 'quill' }; }
+      else if (ph < 4.8) { leanFwd = 0.04; headLookLocal = v3(1.6, 0.05, 0); handIWorld = v3(0.22, deskY+0.04, deskZ); handOWorld = v3(-0.34+Math.sin(t*11)*0.10, deskY+0.38, deskZ-0.06); }
+      else { const push = Math.sin(smoothstep(4.8, 7.2, ph)*Math.PI); leanFwd = 0.10+push*0.16; headLookLocal = v3(1.4, -0.18, 0); handIWorld = v3(0.18, deskY+0.05, deskZ+push*0.22); handOWorld = v3(-0.18, deskY+0.05, deskZ+push*0.22); char.prop = { type: 'scroll', push }; }
     }
 
     const pelvisY = baseGroundY + (HIP_GROUND_PX + 11.5) * PX2M + pelvisDrop + breath * 0.5;
@@ -640,11 +640,19 @@
     const d3 = norm(toWorld(v3(Math.sin(leanFwd*1.2), Math.cos(leanFwd*1.2), leanSide)));
     const neck = add(upper_torso, mul(d3, 31.0 * PX2M + breath));
     const headLook = norm(toWorld(headLookLocal));
-    const head = add(neck, add(toWorld(v3(4.8 * PX2M, 11.1 * PX2M, 0)), mul(headLook, 0.015)));
+    const isFrontClerk = (subAction === 'clerk');
+    const head = isFrontClerk
+      ? add(neck, add(toWorld(v3(0.0, 17.5 * PX2M, 0)), mul(headLook, 0.015)))
+      : add(neck, add(toWorld(v3(4.8 * PX2M, 11.1 * PX2M, 0)), mul(headLook, 0.015)));
 
     const hipR = rotY(right, pelvisTwist), shR = rotY(right, chestTwist);
     const hipO = add(pelvis, mul(hipR, SKEL.hipHalfZ)), hipI = add(pelvis, mul(hipR, -SKEL.hipHalfZ));
-    const shO = add(neck, mul(shR, SKEL.shHalfZ)), shI = add(neck, mul(shR, -SKEL.shHalfZ));
+    // 正身（前台办事员）专用肩膀：从锁骨处（upper_torso 偏上）向身体两侧展开 0.09m，留出清晰脖子，绝不从嘴巴里长胳膊
+    const shAnchor = isFrontClerk
+      ? v3(lerp(upper_torso.x, neck.x, 0.30), lerp(upper_torso.y, neck.y, 0.30), lerp(upper_torso.z, neck.z, 0.30))
+      : neck;
+    const shSpan = isFrontClerk ? 0.090 : SKEL.shHalfZ;
+    const shO = add(shAnchor, mul(shR, shSpan)), shI = add(shAnchor, mul(shR, -shSpan));
 
     const kneePole = add(fwd, v3(0, 0.12, 0));
     const legO = solveTwoBoneIK(hipO, ankleO, SKEL.thigh, SKEL.shin, kneePole);
@@ -663,8 +671,14 @@
       }
     }
 
-    const armO = solveTwoBoneIK(shO, handOWorld, SKEL.uArm, SKEL.fArm, add(mul(fwd, -0.9), add(mul(shR, 0.3), v3(0, -0.15, 0))));
-    const armI = solveTwoBoneIK(shI, handIWorld, SKEL.uArm, SKEL.fArm, add(mul(fwd, -0.9), add(mul(shR, -0.3), v3(0, -0.15, 0))));
+    const elbowPoleO = isFrontClerk
+      ? add(mul(shR, 0.85), add(mul(fwd, -0.30), v3(0, -0.25, 0)))
+      : add(mul(fwd, -0.9), add(mul(shR, 0.3), v3(0, -0.15, 0)));
+    const elbowPoleI = isFrontClerk
+      ? add(mul(shR, -0.85), add(mul(fwd, -0.30), v3(0, -0.25, 0)))
+      : add(mul(fwd, -0.9), add(mul(shR, -0.3), v3(0, -0.15, 0)));
+    const armO = solveTwoBoneIK(shO, handOWorld, SKEL.uArm, SKEL.fArm, elbowPoleO);
+    const armI = solveTwoBoneIK(shI, handIWorld, SKEL.uArm, SKEL.fArm, elbowPoleI);
 
     const tp = char.targetPose;
     tp.pelvis = pelvis; tp.lower_torso = lower_torso; tp.chest_mid = chest_mid; tp.upper_torso = upper_torso; tp.neck = neck; tp.head = head;
@@ -750,6 +764,9 @@
       { name: 'armI',  kind: 'limb',  pts: [p.shoulderI, p.elbowI, p.handI], col: showGroups ? '#d97706' : colBack },
       { name: 'armO',  kind: 'limb',  pts: [p.shoulderO, p.elbowO, p.handO], col: showGroups ? '#e11d48' : colMain },
     ];
+    if (len(sub(p.shoulderO, p.shoulderI)) > 0.04) {
+      groups.splice(3, 0, { name: 'clavicle', kind: 'torso', pts: [p.shoulderI, p.shoulderO], col: showGroups ? '#475569' : colMain });
+    }
 
     const projGroups = groups.map(g => {
       const pts2d = g.pts.map(pt => projectOrtho(pt, camVec, w, h));

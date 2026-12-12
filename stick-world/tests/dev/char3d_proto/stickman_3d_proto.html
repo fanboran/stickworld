@@ -80,7 +80,7 @@
         </div>
       </div>
       <div class="p-2 rounded-lg border border-[var(--border)] bg-[var(--card)] flex flex-col gap-1.5">
-        <div class="font-medium text-[var(--foreground)]">👀 行走急停环顾</div>
+        <div class="font-medium text-[var(--foreground)]">🚶 闲逛观察/沉思</div>
         <div class="flex gap-1">
           <button data-mode="idle" data-source="proc" class="mode-btn flex-1 px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] transition">程序化</button>
           <button data-mode="idle" data-source="ai" class="mode-btn flex-1 px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] transition">AI 动捕</button>
@@ -201,23 +201,23 @@
     neck:        fromLegacy2D(17.90, -90.60,  0.0),
     head:        fromLegacy2D(22.70,-101.70,  0.0),
     // Outer arm (back-side in side view)
-    shoulderO:   fromLegacy2D(17.90, -90.60,  0.062),
-    elbowO:      fromLegacy2D(-16.80,-36.70,  0.062),
-    handO:       fromLegacy2D(-19.90, 12.00,  0.062),
+    shoulderO:   fromLegacy2D(17.90, -90.60,  0.010),
+    elbowO:      fromLegacy2D(-16.80,-36.70,  0.045),
+    handO:       fromLegacy2D(-19.90, 12.00,  0.050),
     // Inner arm (front-reaching in side view)
-    shoulderI:   fromLegacy2D(17.90, -90.60, -0.062),
-    elbowI:      fromLegacy2D(19.00, -26.50, -0.062),
-    handI:       fromLegacy2D(52.80,   8.70, -0.062),
+    shoulderI:   fromLegacy2D(17.90, -90.60, -0.010),
+    elbowI:      fromLegacy2D(19.00, -26.50, -0.045),
+    handI:       fromLegacy2D(52.80,   8.70, -0.050),
     // Outer leg (front leg in side view)
-    hipO:        fromLegacy2D(0.00,    0.00,  0.045),
-    kneeO:       fromLegacy2D(25.40,  60.90,  0.045),
-    ankleO:      fromLegacy2D(28.30, 129.80,  0.045),
-    toeO:        fromLegacy2D(39.30, 129.80,  0.045),
+    hipO:        fromLegacy2D(0.00,    0.00,  0.008),
+    kneeO:       fromLegacy2D(25.40,  60.90,  0.030),
+    ankleO:      fromLegacy2D(28.30, 129.80,  0.034),
+    toeO:        fromLegacy2D(39.30, 129.80,  0.034),
     // Inner leg (back leg in side view)
-    hipI:        fromLegacy2D(0.00,    0.00, -0.045),
-    kneeI:       fromLegacy2D(-4.80,  65.80, -0.045),
-    ankleI:      fromLegacy2D(-21.70,132.70, -0.045),
-    toeI:        fromLegacy2D(-10.70,132.50, -0.045),
+    hipI:        fromLegacy2D(0.00,    0.00, -0.008),
+    kneeI:       fromLegacy2D(-4.80,  65.80, -0.030),
+    ankleI:      fromLegacy2D(-21.70,132.70, -0.034),
+    toeI:        fromLegacy2D(-10.70,132.50, -0.034),
   };
 
   const SKEL = {
@@ -228,8 +228,8 @@
     foot:  11.0 * PX2M,
     uArm:  64.0 * PX2M,
     fArm:  49.0 * PX2M,
-    hipHalfZ: 0.045,
-    shHalfZ: 0.062,
+    hipHalfZ: 0.008,
+    shHalfZ: 0.010,
   };
 
   // --- Stairs Geometry ---
@@ -436,8 +436,29 @@
       char.pos.x = tx;
       subAction = Math.abs(moveSpeed) > 0.08 ? 'loco_walk' : 'idle';
     } else if (mode === 'idle') {
-      char.pos.x = lerp(char.pos.x, 0, dt * 6); char.pos.z = lerp(char.pos.z, 0, dt * 6);
-      targetFacing = 0.22; subAction = 'idle';
+      const cyc = char.modeTime % 12.0;
+      let tx = char.pos.x, tz = char.pos.z;
+      if (cyc < 2.6) {
+        const u = smoothstep(0.0, 2.5, cyc);
+        tx = lerp(-0.75, 0.72, u); tz = lerp(-0.14, 0.22, u);
+        targetFacing = 0.24;
+        subAction = (cyc < 2.45) ? 'loco_walk' : 'idle_think';
+      } else if (cyc < 6.0) {
+        tx = 0.72; tz = 0.22;
+        targetFacing = 0.18;
+        subAction = 'idle_think';
+      } else if (cyc < 8.8) {
+        const u = smoothstep(6.0, 8.7, cyc);
+        tx = lerp(0.72, -0.75, u); tz = lerp(0.22, -0.14, u);
+        targetFacing = Math.PI - 0.18;
+        subAction = (cyc < 8.55) ? 'loco_walk' : 'idle_scratch';
+      } else {
+        tx = -0.75; tz = -0.14;
+        targetFacing = Math.PI + 0.15;
+        subAction = 'idle_scratch';
+      }
+      moveSpeed = Math.hypot(tx - char.pos.x, tz - char.pos.z) / Math.max(dt, 0.001);
+      char.pos.x = tx; char.pos.z = tz;
     } else if (mode === 'smith') {
       char.pos.x = lerp(char.pos.x, -0.48, dt * 6); char.pos.z = lerp(char.pos.z, 0.04, dt * 6);
       targetFacing = -0.18; subAction = 'smith';
@@ -517,8 +538,8 @@
       const liftBase = lerp(0.11, 0.24, rf);
       const calcAnk = (phase, side) => {
         const s = Math.sin(phase), swing = Math.max(0, Math.cos(phase));
-        const fx = char.pos.x + fwd.x * (s * stride) + right.x * (SKEL.hipHalfZ * side);
-        const fz = char.pos.z + fwd.z * (s * stride) + right.z * (SKEL.hipHalfZ * side);
+        const fx = char.pos.x + fwd.x * (s * stride) + right.x * (0.034 * side);
+        const fz = char.pos.z + fwd.z * (s * stride) + right.z * (0.034 * side);
         const gy = sampleGroundY(fx, fz, activeMode) + SKEL.limbR;
         const ahead = sampleGroundY(fx + fwd.x * 0.25, fz + fwd.z * 0.25, activeMode) + SKEL.limbR;
         return v3(fx, gy + swing * (liftBase + Math.max(0, ahead - gy) * 1.15), fz);
@@ -532,8 +553,8 @@
       leanFwd = lerp(0.14, 0.34, rf) + clamp((aheadY - baseGroundY) * 0.55, -0.12, 0.25);
     } else {
       // Exact legacy stance offset
-      const aO = add(char.pos, toWorld(v3(28.3 * PX2M, 0, SKEL.hipHalfZ)));
-      const aI = add(char.pos, toWorld(v3(-21.7 * PX2M, 0, -SKEL.hipHalfZ)));
+      const aO = add(char.pos, toWorld(v3(28.3 * PX2M, 0, 0.034)));
+      const aI = add(char.pos, toWorld(v3(-21.7 * PX2M, 0, -0.034)));
       aO.y = sampleGroundY(aO.x, aO.z, activeMode) + SKEL.limbR;
       aI.y = sampleGroundY(aI.x, aI.z, activeMode) + SKEL.limbR;
       ankleO = aO; ankleI = aI;
@@ -543,16 +564,41 @@
     const breath = Math.sin(t * 2.4) * 0.011;
     let chestTwist = -pelvisTwist * 1.1;
 
-    if (subAction === 'idle') {
-      leanSide = Math.sin(t * 0.9) * 0.04;
-      leanFwd = 0.16 + Math.sin(t * 1.3) * 0.02;
-      const lc = (t * 0.55) % 4.0;
-      let yawL = 0, pitchL = 0;
-      if (lc < 1.2) { yawL = smoothstep(0.1, 0.7, lc) * 0.85; pitchL = 0.14; }
-      else if (lc < 2.6) { yawL = lerp(0.85, -0.9, smoothstep(1.2, 2.0, lc)); pitchL = -0.08; }
-      else { yawL = lerp(-0.9, 0.1, smoothstep(2.6, 3.5, lc)); pitchL = Math.sin(lc * 3) * 0.09; }
-      chestTwist = yawL * 0.30;
-      headLookLocal = v3(Math.cos(yawL) * 1.6, pitchL, Math.sin(yawL) * 1.6);
+    if (subAction === 'idle' || subAction === 'idle_think' || subAction === 'idle_scratch') {
+      leanSide = Math.sin(t * 1.1) * 0.04;
+      leanFwd = 0.14 + Math.sin(t * 1.4) * 0.025;
+      const headAnchor = add(char.pos, v3(0, baseGroundY + 1.56, 0));
+      if (subAction === 'idle_think') {
+        const u = smoothstep(2.5, 3.3, char.modeTime % 12.0) * (1.0 - smoothstep(5.4, 5.95, char.modeTime % 12.0));
+        const lookY = Math.sin(t * 1.8) * 0.35;
+        chestTwist = 0.18 * u;
+        leanFwd = 0.18 + 0.06 * u;
+        headLookLocal = v3(1.5, -0.25 + Math.sin(t * 2.1) * 0.12, lookY);
+        if (u > 0.05) {
+          // 右手托下巴沉思，左手叉腰
+          const chinPos = add(headAnchor, toWorld(v3(0.14, -0.14, 0.04)));
+          const restO = add(char.pos, toWorld(v3(0.10, 0.85, 0.10)));
+          handOWorld = v3(lerp(restO.x, chinPos.x, u), lerp(restO.y, chinPos.y, u), lerp(restO.z, chinPos.z, u));
+          const hipPos = add(char.pos, toWorld(v3(-0.04, 0.96, -0.14)));
+          const restI = add(char.pos, toWorld(v3(0.12, 0.84, -0.10)));
+          handIWorld = v3(lerp(restI.x, hipPos.x, u), lerp(restI.y, hipPos.y, u), lerp(restI.z, hipPos.z, u));
+        }
+      } else if (subAction === 'idle_scratch') {
+        const u = smoothstep(8.7, 9.4, char.modeTime % 12.0) * (1.0 - smoothstep(11.3, 11.9, char.modeTime % 12.0));
+        const scr = Math.sin(t * 14.0) * 0.025 * u;
+        chestTwist = -0.15 * u;
+        headLookLocal = v3(1.4, 0.15 + Math.sin(t * 1.7) * 0.12, Math.cos(t * 1.3) * 0.45);
+        if (u > 0.05) {
+          // 右手抬起挠后脑勺/头顶，左手自然垂落
+          const headTop = add(headAnchor, toWorld(v3(-0.04 + scr, 0.12 + scr * 0.5, 0.05)));
+          const restO = add(char.pos, toWorld(v3(0.08, 0.86, 0.10)));
+          handOWorld = v3(lerp(restO.x, headTop.x, u), lerp(restO.y, headTop.y, u), lerp(restO.z, headTop.z, u));
+          handIWorld = add(char.pos, toWorld(v3(0.06, 0.82, -0.11)));
+        }
+      } else {
+        chestTwist = Math.sin(t * 1.2) * 0.16;
+        headLookLocal = v3(1.5, Math.sin(t * 1.5) * 0.10, Math.sin(t * 1.1) * 0.65);
+      }
     } else if (subAction === 'smith') {
       const anvilPos = v3(char.mode === 'tour' ? -0.58 : 0.08, 0.64, 0.02);
       const period = 1.15, cyc = Math.floor(t / period), u = (t % period) / period;
@@ -577,10 +623,11 @@
       if (char.bubbleTimer > 0.12) { char.bubbleTimer = 0; spawnBubble(handOWorld); }
       char.prop = { type: 'bottle' };
     } else if (subAction === 'clerk') {
+      // char.facing = +PI/2 时 right = (-1, 0, 0)，故右手 shO 在 -X 侧，左手 shI 在 +X 侧
       const ph = t % 7.5, deskY = 0.96, deskZ = 0.08;
-      if (ph < 2.8) { leanFwd = 0.22; headLookLocal = v3(1.0, -0.52, 0.05); handIWorld = v3(-0.20, deskY+0.04, deskZ-0.04); handOWorld = v3(0.06+Math.sin(t*14)*0.045, deskY+0.06, deskZ-0.02+Math.cos(t*9)*0.025); char.prop = { type: 'quill' }; }
-      else if (ph < 4.8) { leanFwd = 0.06; headLookLocal = v3(1.6, 0.05, 0); handIWorld = v3(-0.22, deskY+0.04, deskZ); handOWorld = v3(0.26+Math.sin(t*11)*0.13, deskY+0.44, deskZ-0.06); }
-      else { const push = Math.sin(smoothstep(4.8, 7.2, ph)*Math.PI); leanFwd = 0.12+push*0.20; headLookLocal = v3(1.4, -0.20, 0); handIWorld = v3(-0.16, deskY+0.05, deskZ+push*0.22); handOWorld = v3(0.16, deskY+0.05, deskZ+push*0.22); char.prop = { type: 'scroll', push }; }
+      if (ph < 2.8) { leanFwd = 0.20; headLookLocal = v3(1.0, -0.48, 0.05); handIWorld = v3(0.20, deskY+0.04, deskZ-0.02); handOWorld = v3(-0.06+Math.sin(t*14)*0.045, deskY+0.06, deskZ+Math.cos(t*9)*0.025); char.prop = { type: 'quill' }; }
+      else if (ph < 4.8) { leanFwd = 0.06; headLookLocal = v3(1.6, 0.05, 0); handIWorld = v3(0.20, deskY+0.04, deskZ); handOWorld = v3(-0.26+Math.sin(t*11)*0.12, deskY+0.44, deskZ+0.04); }
+      else { const push = Math.sin(smoothstep(4.8, 7.2, ph)*Math.PI); leanFwd = 0.12+push*0.20; headLookLocal = v3(1.4, -0.20, 0); handIWorld = v3(0.16, deskY+0.05, deskZ+push*0.22); handOWorld = v3(-0.16, deskY+0.05, deskZ+push*0.22); char.prop = { type: 'scroll', push }; }
     }
 
     const pelvisY = baseGroundY + (HIP_GROUND_PX + 11.5) * PX2M + pelvisDrop + breath * 0.5;
@@ -752,7 +799,7 @@
         // If this is a foreground limb (closer than torso), draw crisp separation outline ONLY on its free segment
         // (trimmed away from shoulder/hip root by 1.35 * rPx so shoulder & hip sockets remain 100% seamless!)
         if (g.kind === 'limb' && g.depth < torsoDepth - 0.005 && outlinePx > 0.05) {
-          const freePts = trimStartOfChain(g.pts2d, g.rPx * 1.45);
+          const freePts = trimStartOfChain(g.pts2d, g.rPx * 1.65);
           if (freePts.length >= 2) {
             strokeChainPts(freePts, g.rPx * 2 + outlinePx * 2, outlineCol);
           }
@@ -856,7 +903,7 @@
     ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
 
     const isAI = char.source === 'ai';
-    const followX = (isAI || char.mode === 'tour' || char.mode === 'stairs' || char.mode === 'slide')
+    const followX = (isAI || char.mode === 'tour' || char.mode === 'stairs' || char.mode === 'slide' || char.mode === 'idle')
       ? lerp(cam.target.x, char.pos.x * (isAI ? 0.85 : 0.6), 0.08)
       : lerp(cam.target.x, 0.06, 0.1);
     cam.target.x = followX;
@@ -876,6 +923,13 @@
 
     const drawList = [];
 
+    if (!isAI && char.mode === 'idle') {
+      // 右侧木箱 + 左侧木桩路牌，供闲逛停步观察
+      drawBox3D(1.32, 0.28, 0.30, 0.52, 0.56, 0.52, '#b08659', '#8c6640', '#705131', camVec, w, h, drawList);
+      drawBox3D(1.26, 0.68, 0.28, 0.28, 0.24, 0.28, '#c2996b', '#9e764d', '#7d5b3a', camVec, w, h, drawList);
+      drawBox3D(-1.35, 0.65, -0.18, 0.12, 1.30, 0.12, '#7d5a3a', '#63452b', '#4f3722', camVec, w, h, drawList);
+      drawBox3D(-1.35, 1.18, -0.18, 0.62, 0.36, 0.08, '#c7a47a', '#a8845c', '#876745', camVec, w, h, drawList);
+    }
     if (!isAI && (char.mode === 'stairs' || char.mode === 'tour')) {
       for (let i = 0; i < STAIR_STEPS; i++) {
         const sx = STAIR_X0 + (i + 0.5) * STEP_W, sh = (i + 1) * STEP_H;

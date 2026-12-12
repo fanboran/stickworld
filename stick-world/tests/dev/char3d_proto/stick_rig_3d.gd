@@ -30,8 +30,8 @@ const SHIN_LEN: float = 69.0 * PX2M
 const FOOT_LEN: float = 11.0 * PX2M
 const UPPER_ARM_LEN: float = 64.0 * PX2M
 const FOREARM_LEN: float = 49.0 * PX2M
-const HIP_HALF_Z: float = 0.045
-const SHOULDER_HALF_Z: float = 0.062
+const HIP_HALF_Z: float = 0.008
+const SHOULDER_HALF_Z: float = 0.010
 
 ## 管状网格截面分辨率（12 边 × 5 条连续肢体 + 1 球头，单角色仅 ~500 三角面）
 const RADIAL_SEGS: int = 12
@@ -58,19 +58,19 @@ static func get_legacy_rest_pose() -> Dictionary:
 		"neck": legacy_2d_to_3d(17.90, -90.60, 0.0),
 		"head": legacy_2d_to_3d(22.70, -101.70, 0.0),
 		"shoulder_o": legacy_2d_to_3d(17.90, -90.60, SHOULDER_HALF_Z),
-		"elbow_o": legacy_2d_to_3d(-16.80, -36.70, SHOULDER_HALF_Z),
-		"hand_o": legacy_2d_to_3d(-19.90, 12.00, SHOULDER_HALF_Z),
+		"elbow_o": legacy_2d_to_3d(-16.80, -36.70, 0.045),
+		"hand_o": legacy_2d_to_3d(-19.90, 12.00, 0.050),
 		"shoulder_i": legacy_2d_to_3d(17.90, -90.60, -SHOULDER_HALF_Z),
-		"elbow_i": legacy_2d_to_3d(19.00, -26.50, -SHOULDER_HALF_Z),
-		"hand_i": legacy_2d_to_3d(52.80, 8.70, -SHOULDER_HALF_Z),
+		"elbow_i": legacy_2d_to_3d(19.00, -26.50, -0.045),
+		"hand_i": legacy_2d_to_3d(52.80, 8.70, -0.050),
 		"hip_o": legacy_2d_to_3d(0.00, 0.00, HIP_HALF_Z),
-		"knee_o": legacy_2d_to_3d(25.40, 60.90, HIP_HALF_Z),
-		"ankle_o": legacy_2d_to_3d(28.30, 129.80, HIP_HALF_Z),
-		"toe_o": legacy_2d_to_3d(39.30, 129.80, HIP_HALF_Z),
+		"knee_o": legacy_2d_to_3d(25.40, 60.90, 0.030),
+		"ankle_o": legacy_2d_to_3d(28.30, 129.80, 0.034),
+		"toe_o": legacy_2d_to_3d(39.30, 129.80, 0.034),
 		"hip_i": legacy_2d_to_3d(0.00, 0.00, -HIP_HALF_Z),
-		"knee_i": legacy_2d_to_3d(-4.80, 65.80, -HIP_HALF_Z),
-		"ankle_i": legacy_2d_to_3d(-21.70, 132.70, -HIP_HALF_Z),
-		"toe_i": legacy_2d_to_3d(-10.70, 132.50, -HIP_HALF_Z),
+		"knee_i": legacy_2d_to_3d(-4.80, 65.80, -0.030),
+		"ankle_i": legacy_2d_to_3d(-21.70, 132.70, -0.034),
+		"toe_i": legacy_2d_to_3d(-10.70, 132.50, -0.034),
 	}
 
 

@@ -10,7 +10,7 @@
 - 视角：**纯正面 + 俯角 20° 微俯视**（禁止水平偏航）；总览配图可 34°。
 - 比例：门高 150px、单层檐高 195~215px、1 格 ≈ 0.42m、火柴人 130px。
 - **现状基线**（别重复造）：材质库 36 key；**19 装配器**（house/townhouse/barn/cottage/tavern/bakery/shop/guildhall/hayloft/smithy1~4/rowhouse/chapel/church→cathedral/tower/gatehouse/lighthouse/windmill/shelter/stable→barn，另 well/market_stall 走道具聚簇）；**60 道具**；城市布局器 4 档；地面 shader 已有 4 带（草皮/土路/石板/农田）。
-- **最高优先级** = 已被下游占位、等真 def 的：`city_layout.LANDMARK_DEFS` 里 **market / smith / dock / barracks / warehouse** 与 `BUILDING_MOTIFS` 里 **academy / farm / grand_hall / manor / stone_warehouse**（城镇生成管线批次 2 明写"placeholder 待 A 线真 def 替换"）。
+- **最高优先级** = 已被下游占位、等真 def 的：`city_layout.LANDMARK_DEFS` 里 **market / smith / dock / barracks / warehouse** 与 `BUILDING_MOTIFS` 里 **academy / farm / grand_hall / manor / stone_warehouse**（placeholder 待 A 线真 def 替换）。
 
 ---
 
@@ -36,7 +36,7 @@
 | **浴场 bathhouse** | 民生 | 8/12 | 砖石+拱窗+烟囱、檐下晾布、水槽与木管引水 | **提案**（无 GDD 出处） |
 | **酒窖/地窖 cellar** | 生产 | 4/8 | 半地下、石券门洞、外露通风管+侧躺酒桶堆 | **提案**（无 GDD 出处） |
 | **墓园 cemetery** | 信仰·公共 | 4/8 | 矮石墙围栏+墓碑群+小礼拜堂，柏树点缀 | 主线 §7.4（丧尸化）衍生；**提案** |
-| **shelter/stable/hayloft 独立化** | 生产 | 见各自 | 消"深色木板墙连排读作黑盒子"，各出装配器 | 交接档 §三.1（已列待办） |
+| **shelter/stable/hayloft 独立化** | 生产 | 见各自 | 消"深色木板墙连排读作黑盒子"，各出装配器 | 待办 |
 | **异族风格变体层** | 变体 | 沿用各档 | 火山红岩/雪原木石/沙漠土坯/林地木骨/海岛桩屋；**L1 家园区统一不换皮** | 世界观 §2.1/§6；小镇生活 §二/§五 |
 
 ---

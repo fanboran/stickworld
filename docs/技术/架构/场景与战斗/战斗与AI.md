@@ -37,11 +37,14 @@ StickmanRig 的 TwoBoneIK 修改器有两层强约束，破坏任意一层都会
 
 ```gdscript
 # StickmanEntity 字段
-var ground_y: float = 300.0       # 地面顶部 Y（由 MapInstance.spawn_entity 注入）
-var ground_bottom: float = 1024.0 # 地面底部 Y（火柴人可走区域底部）
+var ground_y: float = 450.0       # 地面顶部 Y（由 MapInstance.spawn_entity 注入）
+var ground_bottom: float = 882.0  # 地面底部 Y（火柴人可走区域底部）
 var map_left: float = 0.0         # X 活动范围左边界
-var map_right: float = 2048.0     # X 活动范围右边界
-var foot_offset: float = 30.0     # 脚部到节点原点的偏移（CollisionShape2D 半高）
+var map_right: float = 8192.0     # X 活动范围右边界
+var foot_offset: float = 45.0     # 脚部到节点原点的偏移（由骨架 marker 实算 × body_scale）
+```
+
+> HD-2D 图以 `_origin_space` 模式注入（视觉脚线 = 原点）：行走带 `[ground_y, ground_bottom]` 直接约束原点，不再内收 `foot_offset`；坡/路缘高度差由 `Hd2dMapBase.screen_y_to_ground_y` 与 3D 地面采样承担。
 
 func _physics_process(delta):
     # ... 输入处理（WASD 上下左右）...
@@ -70,7 +73,6 @@ func _physics_process(delta):
 - 设计时在地图场景中绘制，覆盖悬崖边缘/高楼边界/断崖
 - 运行时不可见，调试模式显示为**蓝色半透明矩形**（详见 [UI.md](UI.md) §10.5）
 - 适用场景：悬崖边缘、高楼堡垒边缘、断崖、任何"角色不能御空而行"的边界
-- **不适用于山坡**（山坡走 `SlopeMap` 独立逻辑，详见 [地图与场景图.md](地图与场景图.md) §3.1）
 
 **建筑级 PassageBarrier（建筑本体不可通行）**：
 - 位于每个建筑场景的 `PassageBarrier` 子节点下（详见 [建筑与聚落.md](建筑与聚落.md) §4.3）
@@ -102,19 +104,14 @@ func _is_in_passage_barrier() -> bool:
     ...
 ```
 
-**与 SlopeMap 的关系**：
-- WalkBarrier/PassageBarrier 是"矩形区域阻挡"的轻量方案，适用于 VillageMap 等水平卷轴地图
-- SlopeMap 走独立逻辑，不用 WalkBarrier（坡面是连续的 Y 变化，不是矩形阻挡）
-
 **火柴人之间的碰撞**：
 - `StickmanEntity` 的 `collision_layer = 2`，`collision_mask = 3`（layer 1 + layer 2）
 - 火柴人与地形障碍（layer 1）和其他火柴人（layer 2）都会发生物理碰撞
 - 工地临时障碍（建造中）挂在 `WalkBarrier` 下，与建筑完工后的 `PassageBarrier` 使用完全相同的 size/position（从建筑场景模板读取），确保障碍切换无缝
 
-**寻路避障（方案已定 2026-08：局部避障 + 简单 A\*）**：
-- 当前火柴人直线走向目标，遇到障碍被硬弹回，在障碍边缘卡死（待实现）
-- 方案：平时**局部避障（raycast + 切线滑动 + separation 分离）**，契合模拟 Tag / RimWorld pawn 移动模型；障碍复杂/密集时用**简单 A\* 网格**兜底，两者结合
-- P0 收口执行计划（2026-08）见 git 历史 §13.4
+**寻路避障（现行：局部避障，不做 A\*）**：
+- 平时**局部避障**：`BehaviorMove` 内嵌 `steering_wall_avoid.gd`，用扫描探测 + 切向滑动 + 短时绕行意向 + 卡住升级上报（`behavior_move.gd` 的 `_wall_avoid.update/steer`，详见 §7.2.4）；障碍复杂/密集时以"目标不可达上报 + AI 换目标"收口，不铺 A* 网格
+- 战斗类导航叠加遇阻接战（§7.2.3）：路径上的敌方单位由战斗行为处理，静态墙由避障组件处理
 
 #### 7.1.3 User Control 接口
 
@@ -327,16 +324,9 @@ modules/units/scripts/ai/（✅=已实现注册，📋=设计未实现）
 
 `StickmanState` 已有 `autonomy_level` 字段，AIController 读取它决定能否自主行动。
 
-> **实现状态**：决策优先级当前**确定性硬编码**（压制避战 > 命令覆盖 > 战斗 > 跟随 > work > idle），见 `ai_controller.gd _make_decision`，计划抽成 `.tres` 数据驱动；单位级强制溃逃链已随裁决【删溃逃、立避战】删除（避战行为态经 `AIController.is_disengaging()` 查询）；§7.4 概率钩子**已退役**（裁决#31-#32：SWL/SW3 无此机制，键位全清——见本节）。
+> **实现状态**：决策优先级当前**确定性硬编码**（压制避战 > 命令覆盖 > 战斗 > 跟随 > work > idle），见 `ai_controller.gd _make_decision`，计划抽成 `.tres` 数据驱动；避战行为态经 `AIController.is_disengaging()` 查询。
 
-### 7.4 行为层概率钩子（已退役）
-
-概率钩子族（擅自冲锋/犹豫/规避小跳/包抄掷骰）已随裁决#31-#32 整体删除——
-SWL/SW3 dump 均无此类机制（legacy `Ai` 基类方法表逐项核对：真货 = 跑走切换
-DetermineXRunPower/风筝 ShouldKite/y 对齐 6 函数/持瞄 isAiming/脱靶容忍
-MissingArrowsTolerance；伪 = 犹豫/规避/包抄，RWR 血统自创）。随机站停/侧移
-是「接敌不打/绕行」观感的直接来源。现存随机性仅剩 SWL 真货族：拉弓高斯持瞄
-（`ArcherAi.GenerateNextShotRandomness`）、y 个性漂移带（`personalityControlledY`）。
+### 7.4 卡死看门狗
 
 **卡死看门狗**：`ai_controller._watchdog_tick` O(1)（只记上次采样位置 + 计时，零扫描零分配）——有移动意图（>10px/s）但窗口 2s 内净位移 <12px 判卡死，处置 = 重进 attack（enter 清目标/持瞄，下一拍重选）+ 0.25s 随机方向分离推力；无移动意图自动清零豁免（站桩输出/压制/硬直/待命不误伤）。档案键 `stuck_watchdog_*` 五键（12-游戏AI系统.md §7.3）。
 
@@ -387,7 +377,7 @@ battle_arena.tscn (战场场景)         ← 渲染战场、地形、掩体
 多个 StickmanEntity                  ← 参战单位
 ```
 
-**为什么这样**：城镇被袭变战场时，**不切场景**——当前 `VillageMap` 挂载一个 `battle_instance` 即可，建筑继续显示（且可被破坏）。`battle_instance` 是纯数据+逻辑，挂在任何 Map 上都行。
+**为什么这样**：城镇被袭变战场时，**不切场景**——当前聚落图挂载一个 `battle_instance` 即可，建筑继续显示（且可被破坏）。`battle_instance` 是纯数据+逻辑，挂在任何 Map 上都行。
 
 `MapInstance.BattleAnchor` 节点就是 `battle_instance` 的挂载点。无战斗时为空。
 

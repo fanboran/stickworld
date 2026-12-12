@@ -10,6 +10,7 @@ buildings/
 ├── placeholder.tscn           草棚外壳（房屋类建筑共用，宽 16 格，可拉伸宽度）
 ├── thatch_hut.gd              草棚专属脚本（@tool extends BuildingExterior，茅草调色板）
 ├── building_exterior.gd       建筑外观装配基类（草棚外壳几何 + 纹理生成，材质由子类调色板提供）
+├── barracks / warehouse / smithy_lv1~4 / stone_warehouse / manor / timber_cottage / grand_hall 各自外壳场景（同模式）
 ├── wall_tier1.tscn            低矮土墙（tier1，不能站人）
 ├── wall_tier2.tscn            标准城墙（tier2，可以站人）
 ├── wall_tier3.tscn            大型城墙（tier3，可放器械）
@@ -17,12 +18,11 @@ buildings/
 └── reference/                 铁匠铺 Lv1~4 设计参考纹理（手工绘制的目标效果图）
 ```
 
-> **材质/模块分离（仅房屋类）**：房屋类建筑（民居/兵营/仓库/铁匠铺等 def）共用 `placeholder.tscn` 草棚外壳，
-> 材质（调色板）与功能模块（内部/工作位/交互区）由 def 数据驱动（后续扩展）。
+> **材质/模块分离（仅房屋类）**：房屋类建筑（民居/兵营/仓库/铁匠铺等 def）共用草棚外壳或各自专用外壳场景，
+> 材质（调色板）与功能模块（内部/工作位/交互区）由 def 数据驱动。
 > **城墙/城门等其他类建筑仍是耦合模式**（场景内手绘 Polygon2D + Building 基类，不走外壳分离）。
 >
-> 早期的 `warehouse.tscn/.gd`、`barracks.tscn/.gd`、`smithy_lv1.tscn/.gd` 独立场景（AI 复制粘贴改名占位符）已删除，
-> 对应 def 在 `building_gen/api.gd` 中映射到草棚外壳。`bld_` 前缀已彻底移除。
+> 房屋类 def 在 `building_gen/api.gd` 中映射到对应外壳场景；`bld_` 前缀已不用。
 
 ## 命名约定
 
@@ -37,6 +37,3 @@ buildings/
 | `building.gd`（Building 基类） | 共享逻辑，所有建筑共用 | `../scripts/building.gd` |
 
 场景专属脚本跟随场景存放（Godot 场景驱动惯例），保证目录自包含、拖入即用；共享逻辑统一在 `scripts/`。
-
-> `building_snap.gd`（编辑器吸附工具）**保留**，配合预览场景做场景搭建/测试（tscn 存储废弃前仍需要）；
-> `smithy_preview/reference` 预览场景已归档至 `../archive/`（仍可加载使用）。

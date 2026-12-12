@@ -1076,9 +1076,7 @@ config/
 | 数据流与存储             | [`docs/技术/架构/数据与契约/数据流全景.md`](file:///f:/VSCode/stickworld/docs/技术/架构/数据与契约/数据流全景.md)                 |
 | 存储架构               | [`docs/技术/架构/数据与契约/存储架构设计.md`](file:///f:/VSCode/stickworld/docs/技术/架构/数据与契约/存储架构设计.md)               |
 | 开发规范               | [`docs/技术/规范/开发指南.md`](file:///f:/VSCode/stickworld/docs/技术/规范/开发指南.md)                   |
-| 建筑系统教程             | [`docs/技术/教程/建筑系统教程.md`](file:///f:/VSCode/stickworld/docs/技术/教程/建筑系统教程.md)               |
 | 项目进度               | [`docs/项目/归档/项目进度-2026-09.md`](file:///f:/VSCode/stickworld/docs/项目/归档/项目进度-2026-09.md)                         |
-| GDD vs 实现差异        | [`docs/项目/审计/专项/GDD与实现差异分析.md`](file:///f:/VSCode/stickworld/docs/项目/审计/专项/GDD与实现差异分析.md)         |
 | 全项目审计快照           | [`docs/项目/归档/审计快照-2026-08-30.md`](file:///f:/VSCode/stickworld/docs/项目/归档/审计快照-2026-08-30.md) |
 | 贡献指南               | [`docs/CONTRIBUTING.md`](file:///f:/VSCode/stickworld/docs/CONTRIBUTING.md)               |
 | 文档总索引              | [`docs/README.md`](file:///f:/VSCode/stickworld/docs/README.md)                           |

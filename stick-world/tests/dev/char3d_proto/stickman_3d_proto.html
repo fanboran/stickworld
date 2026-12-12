@@ -641,18 +641,13 @@
     const neck = add(upper_torso, mul(d3, 31.0 * PX2M + breath));
     const headLook = norm(toWorld(headLookLocal));
     const isFrontClerk = (subAction === 'clerk');
-    const head = isFrontClerk
-      ? add(neck, add(toWorld(v3(0.0, 17.5 * PX2M, 0)), mul(headLook, 0.015)))
-      : add(neck, add(toWorld(v3(4.8 * PX2M, 11.1 * PX2M, 0)), mul(headLook, 0.015)));
+    const head = add(neck, add(toWorld(v3(4.8 * PX2M, 11.1 * PX2M, 0)), mul(headLook, 0.015)));
 
     const hipR = rotY(right, pelvisTwist), shR = rotY(right, chestTwist);
     const hipO = add(pelvis, mul(hipR, SKEL.hipHalfZ)), hipI = add(pelvis, mul(hipR, -SKEL.hipHalfZ));
-    // 正身（前台办事员）专用肩膀：从锁骨处（upper_torso 偏上）向身体两侧展开 0.09m，留出清晰脖子，绝不从嘴巴里长胳膊
-    const shAnchor = isFrontClerk
-      ? v3(lerp(upper_torso.x, neck.x, 0.30), lerp(upper_torso.y, neck.y, 0.30), lerp(upper_torso.z, neck.z, 0.30))
-      : neck;
+    // 正身（前台办事员）保持原 neck 高度，仅将左右肩向身体两侧展开 0.090m
     const shSpan = isFrontClerk ? 0.090 : SKEL.shHalfZ;
-    const shO = add(shAnchor, mul(shR, shSpan)), shI = add(shAnchor, mul(shR, -shSpan));
+    const shO = add(neck, mul(shR, shSpan)), shI = add(neck, mul(shR, -shSpan));
 
     const kneePole = add(fwd, v3(0, 0.12, 0));
     const legO = solveTwoBoneIK(hipO, ankleO, SKEL.thigh, SKEL.shin, kneePole);

@@ -436,26 +436,37 @@
       char.pos.x = tx;
       subAction = Math.abs(moveSpeed) > 0.08 ? 'loco_walk' : 'idle';
     } else if (mode === 'idle') {
-      const cyc = char.modeTime % 12.0;
+      const cyc = char.modeTime % 18.0;
       let tx = char.pos.x, tz = char.pos.z;
       if (cyc < 2.6) {
         const u = smoothstep(0.0, 2.5, cyc);
         tx = lerp(-0.75, 0.72, u); tz = lerp(-0.14, 0.22, u);
         targetFacing = 0.24;
-        subAction = (cyc < 2.45) ? 'loco_walk' : 'idle_think';
-      } else if (cyc < 6.0) {
+        subAction = (cyc < 2.45) ? 'loco_walk' : 'idle';
+      } else if (cyc < 6.8) {
         tx = 0.72; tz = 0.22;
         targetFacing = 0.18;
-        subAction = 'idle_think';
-      } else if (cyc < 8.8) {
-        const u = smoothstep(6.0, 8.7, cyc);
-        tx = lerp(0.72, -0.75, u); tz = lerp(0.22, -0.14, u);
-        targetFacing = Math.PI - 0.18;
-        subAction = (cyc < 8.55) ? 'loco_walk' : 'idle_scratch';
+        // 仅在 4.2~5.8s 偶尔短暂托下巴思考一下，其余时间自然观察
+        subAction = (cyc >= 4.2 && cyc < 5.8) ? 'idle_think' : 'idle';
+      } else if (cyc < 9.5) {
+        const u = smoothstep(6.8, 9.4, cyc);
+        tx = lerp(0.72, -0.10, u); tz = lerp(0.22, -0.04, u);
+        targetFacing = Math.PI;
+        subAction = (cyc < 9.3) ? 'loco_walk' : 'idle';
+      } else if (cyc < 11.4) {
+        tx = -0.10; tz = -0.04;
+        targetFacing = 0.65;
+        subAction = 'idle';
+      } else if (cyc < 13.6) {
+        const u = smoothstep(11.4, 13.5, cyc);
+        tx = lerp(-0.10, -0.75, u); tz = lerp(-0.04, -0.14, u);
+        targetFacing = Math.PI - 0.15;
+        subAction = (cyc < 13.4) ? 'loco_walk' : 'idle';
       } else {
         tx = -0.75; tz = -0.14;
         targetFacing = Math.PI + 0.15;
-        subAction = 'idle_scratch';
+        // 仅在 15.0~16.6s 偶尔短暂挠一下头，其余时间自然站立观察
+        subAction = (cyc >= 15.0 && cyc < 16.6) ? 'idle_scratch' : 'idle';
       }
       moveSpeed = Math.hypot(tx - char.pos.x, tz - char.pos.z) / Math.max(dt, 0.001);
       char.pos.x = tx; char.pos.z = tz;
@@ -569,7 +580,8 @@
       leanFwd = 0.14 + Math.sin(t * 1.4) * 0.025;
       const headAnchor = add(char.pos, v3(0, baseGroundY + 1.56, 0));
       if (subAction === 'idle_think') {
-        const u = smoothstep(2.5, 3.3, char.modeTime % 12.0) * (1.0 - smoothstep(5.4, 5.95, char.modeTime % 12.0));
+        const cm = char.modeTime % 18.0;
+        const u = smoothstep(4.2, 4.65, cm) * (1.0 - smoothstep(5.35, 5.8, cm));
         const lookY = Math.sin(t * 1.8) * 0.35;
         chestTwist = 0.18 * u;
         leanFwd = 0.18 + 0.06 * u;
@@ -584,7 +596,8 @@
           handIWorld = v3(lerp(restI.x, hipPos.x, u), lerp(restI.y, hipPos.y, u), lerp(restI.z, hipPos.z, u));
         }
       } else if (subAction === 'idle_scratch') {
-        const u = smoothstep(8.7, 9.4, char.modeTime % 12.0) * (1.0 - smoothstep(11.3, 11.9, char.modeTime % 12.0));
+        const cm = char.modeTime % 18.0;
+        const u = smoothstep(15.0, 15.45, cm) * (1.0 - smoothstep(16.15, 16.6, cm));
         const scr = Math.sin(t * 14.0) * 0.025 * u;
         chestTwist = -0.15 * u;
         headLookLocal = v3(1.4, 0.15 + Math.sin(t * 1.7) * 0.12, Math.cos(t * 1.3) * 0.45);
@@ -624,10 +637,10 @@
       char.prop = { type: 'bottle' };
     } else if (subAction === 'clerk') {
       // char.facing = +PI/2 时 right = (-1, 0, 0)，故右手 shO 在 -X 侧，左手 shI 在 +X 侧
-      const ph = t % 7.5, deskY = 0.96, deskZ = 0.08;
-      if (ph < 2.8) { leanFwd = 0.16; headLookLocal = v3(1.0, -0.42, 0.05); handIWorld = v3(0.22, deskY+0.04, deskZ-0.02); handOWorld = v3(-0.08+Math.sin(t*14)*0.045, deskY+0.06, deskZ+Math.cos(t*9)*0.025); char.prop = { type: 'quill' }; }
-      else if (ph < 4.8) { leanFwd = 0.04; headLookLocal = v3(1.6, 0.05, 0); handIWorld = v3(0.22, deskY+0.04, deskZ); handOWorld = v3(-0.34+Math.sin(t*11)*0.10, deskY+0.38, deskZ-0.06); }
-      else { const push = Math.sin(smoothstep(4.8, 7.2, ph)*Math.PI); leanFwd = 0.10+push*0.16; headLookLocal = v3(1.4, -0.18, 0); handIWorld = v3(0.18, deskY+0.05, deskZ+push*0.22); handOWorld = v3(-0.18, deskY+0.05, deskZ+push*0.22); char.prop = { type: 'scroll', push }; }
+      const ph = t % 10.5, deskY = 0.96, deskZ = 0.08;
+      if (ph < 5.8) { leanFwd = 0.16; headLookLocal = v3(1.0, -0.42, 0.05); handIWorld = v3(0.22, deskY+0.04, deskZ-0.02); handOWorld = v3(-0.08+Math.sin(t*14)*0.045, deskY+0.06, deskZ+Math.cos(t*9)*0.025); char.prop = { type: 'quill' }; }
+      else if (ph < 7.4) { leanFwd = 0.04; headLookLocal = v3(1.6, 0.05, 0); handIWorld = v3(0.22, deskY+0.04, deskZ); handOWorld = v3(-0.34+Math.sin(t*11)*0.10, deskY+0.38, deskZ-0.06); }
+      else { const push = Math.sin(smoothstep(7.4, 10.2, ph)*Math.PI); leanFwd = 0.10+push*0.16; headLookLocal = v3(1.4, -0.18, 0); handIWorld = v3(0.18, deskY+0.05, deskZ+push*0.22); handOWorld = v3(-0.18, deskY+0.05, deskZ+push*0.22); char.prop = { type: 'scroll', push }; }
     }
 
     const pelvisY = baseGroundY + (HIP_GROUND_PX + 11.5) * PX2M + pelvisDrop + breath * 0.5;
@@ -785,44 +798,36 @@
       ctx.fill();
     }
 
-    // 2. Depth-sorted core fill: shoulder/hip/neck/head fuse 100% seamlessly;
-    //    only the free portion of foreground limbs crossing in front of torso/other limbs gets crisp separation outline!
-    const renderItems = [
-      ...projGroups.map(g => ({ depth: g.depth, type: g.kind, g })),
-      { depth: headDepth, type: 'head' },
-    ];
+    // 2. Depth-sorted core fill for limbs/torso, then head always rendered on top as highest layer
+    const renderItems = projGroups.map(g => ({ depth: g.depth, type: g.kind, g }));
     renderItems.sort((a, b) => b.depth - a.depth);
 
     const torsoDepth = projGroups.find(g => g.name === 'torso').depth;
 
     for (const item of renderItems) {
-      if (item.type === 'head') {
-        ctx.beginPath(); ctx.arc(headP.x, headP.y, headRPx, 0, Math.PI * 2);
-        ctx.fillStyle = showGroups ? '#7c3aed' : colMain; ctx.fill();
-        if (shadeStrength > 0.02) {
-          ctx.save();
-          ctx.beginPath(); ctx.arc(headP.x, headP.y, headRPx, 0, Math.PI * 2); ctx.clip();
-          ctx.beginPath(); ctx.arc(headP.x - headRPx * 0.28, headP.y - headRPx * 0.28, headRPx * 0.72, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(130, 142, 170, ${(0.22 * shadeStrength).toFixed(2)})`; ctx.fill();
-          ctx.restore();
-        }
-      } else {
-        const g = item.g;
-        // If this is a foreground limb (closer than torso), draw crisp separation outline ONLY on its free segment
-        // (trimmed away from shoulder/hip root by 1.35 * rPx so shoulder & hip sockets remain 100% seamless!)
-        if (g.kind === 'limb' && g.depth < torsoDepth - 0.005 && outlinePx > 0.05) {
-          const freePts = trimStartOfChain(g.pts2d, g.rPx * 1.65);
-          if (freePts.length >= 2) {
-            strokeChainPts(freePts, g.rPx * 2 + outlinePx * 2, outlineCol);
-          }
-        }
-        // Full continuous limb/torso core fill
-        strokeChainPts(g.pts2d, g.rPx * 2, g.col);
-        if (shadeStrength > 0.02) {
-          const hiPts = g.pts2d.map(pt => ({ x: pt.x - g.rPx * 0.22, y: pt.y - g.rPx * 0.18 }));
-          strokeChainPts(hiPts, g.rPx * 0.68, `rgba(130, 142, 170, ${(0.22 * shadeStrength).toFixed(2)})`);
+      const g = item.g;
+      if (g.kind === 'limb' && g.depth < torsoDepth - 0.005 && outlinePx > 0.05) {
+        const freePts = trimStartOfChain(g.pts2d, g.rPx * 1.65);
+        if (freePts.length >= 2) {
+          strokeChainPts(freePts, g.rPx * 2 + outlinePx * 2, outlineCol);
         }
       }
+      strokeChainPts(g.pts2d, g.rPx * 2, g.col);
+      if (shadeStrength > 0.02) {
+        const hiPts = g.pts2d.map(pt => ({ x: pt.x - g.rPx * 0.22, y: pt.y - g.rPx * 0.18 }));
+        strokeChainPts(hiPts, g.rPx * 0.68, `rgba(130, 142, 170, ${(0.22 * shadeStrength).toFixed(2)})`);
+      }
+    }
+
+    // 头部始终置于最高图层（直接实心覆盖在所有肢体之上，保持头颈零接缝且不被手臂遮挡）
+    ctx.beginPath(); ctx.arc(headP.x, headP.y, headRPx, 0, Math.PI * 2);
+    ctx.fillStyle = showGroups ? '#7c3aed' : colMain; ctx.fill();
+    if (shadeStrength > 0.02) {
+      ctx.save();
+      ctx.beginPath(); ctx.arc(headP.x, headP.y, headRPx, 0, Math.PI * 2); ctx.clip();
+      ctx.beginPath(); ctx.arc(headP.x - headRPx * 0.28, headP.y - headRPx * 0.28, headRPx * 0.72, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(130, 142, 170, ${(0.22 * shadeStrength).toFixed(2)})`; ctx.fill();
+      ctx.restore();
     }
   }
 

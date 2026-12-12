@@ -813,8 +813,16 @@
 
     for (const item of renderItems) {
       const g = item.g;
-      if (g.kind === 'limb' && g.depth < torsoDepth - 0.005 && outlinePx > 0.05) {
-        const freePts = trimStartOfChain(g.pts2d, g.rPx * 1.45);
+      if (g.name === 'torso' && outlinePx > 0.05) {
+        // 躯干中段（避开底端胯根与顶端肩根）画白边，使下垂到腹部的内侧胳膊清晰分离，同时肩根部融为一体
+        let tPts = trimStartOfChain(g.pts2d, g.rPx * 1.45);
+        tPts = trimStartOfChain([...tPts].reverse(), g.rPx * 2.0).reverse();
+        if (tPts.length >= 2) {
+          strokeChainPts(tPts, g.rPx * 2 + outlinePx * 2, outlineCol);
+        }
+      } else if (g.kind === 'limb' && g.depth < torsoDepth - 0.005 && outlinePx > 0.05) {
+        const trimMult = (g.name === 'armO') ? 2.5 : 1.45;
+        const freePts = trimStartOfChain(g.pts2d, g.rPx * trimMult);
         if (freePts.length >= 2) {
           strokeChainPts(freePts, g.rPx * 2 + outlinePx * 2, outlineCol);
         }
@@ -838,7 +846,7 @@
       hctx.clearRect(0, 0, w, h);
       hctx.globalCompositeOperation = 'source-over';
       hctx.lineCap = 'round'; hctx.lineJoin = 'round';
-      const hiCol = `rgba(138, 152, 182, ${(0.28 * shadeStrength).toFixed(2)})`;
+      const hiCol = `rgba(155, 168, 200, ${(0.58 * shadeStrength).toFixed(2)})`;
       for (const g of projGroups) {
         if (g.pts2d.length < 2) continue;
         hctx.beginPath(); hctx.moveTo(g.pts2d[0].x, g.pts2d[0].y);
@@ -850,7 +858,7 @@
 
       // 用整体剪影向右下偏移抠除内部，只保留合并轮廓左上角一体化高光带
       const refR = projGroups[0] ? projGroups[0].rPx : 8;
-      const ox = refR * 0.28, oy = refR * 0.22;
+      const ox = refR * 0.42, oy = refR * 0.34;
       hctx.globalCompositeOperation = 'destination-out';
       for (const g of projGroups) {
         if (g.pts2d.length < 2) continue;

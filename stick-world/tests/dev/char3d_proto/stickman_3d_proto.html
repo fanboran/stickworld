@@ -45,9 +45,7 @@
         </div>
       </div>
       <div class="absolute bottom-3 right-3 flex gap-1.5 text-xs">
-        <button data-cam="side" class="cam-btn px-2 py-1 rounded bg-black/65 text-white hover:bg-black/80 backdrop-blur-sm">正侧正交（1:1 校验）</button>
-        <button data-cam="iso" class="cam-btn px-2 py-1 rounded bg-black/55 text-white/90 hover:bg-black/80 backdrop-blur-sm">标准等距视角</button>
-        <button data-cam="close" class="cam-btn px-2 py-1 rounded bg-black/55 text-white/90 hover:bg-black/80 backdrop-blur-sm">等距特写</button>
+        <button data-cam="side" class="cam-btn px-2 py-1 rounded bg-black/65 text-white hover:bg-black/80 backdrop-blur-sm">正侧正交</button>
       </div>
     </div>
 
@@ -662,9 +660,10 @@
     const isFrontClerk = (subAction === 'clerk');
     const head = add(neck, add(toWorld(v3(4.8 * PX2M, 11.1 * PX2M, 0)), mul(headLook, 0.015)));
 
-    const hipR = rotY(right, pelvisTwist), shR = rotY(right, chestTwist);
+    const hipR = isFrontClerk ? rotY(right, pelvisTwist) : v3(0, 0, 1);
+    const shR  = isFrontClerk ? rotY(right, chestTwist)  : v3(0, 0, 1);
     const hipO = add(pelvis, mul(hipR, SKEL.hipHalfZ)), hipI = add(pelvis, mul(hipR, -SKEL.hipHalfZ));
-    // 正身（前台办事员）保持原 neck 高度，仅将左右肩向身体两侧展开 0.090m
+    // 正身（前台办事员）保持原 neck 高度，仅将左右肩向身体两侧展开 0.090m；侧身强制垂直于屏幕
     const shSpan = isFrontClerk ? 0.090 : SKEL.shHalfZ;
     const shO = add(neck, mul(shR, shSpan)), shI = add(neck, mul(shR, -shSpan));
 
@@ -782,16 +781,18 @@
       groups.splice(3, 0, { name: 'clavicle', kind: 'torso', pts: [p.shoulderI, p.shoulderO], col: showGroups ? '#475569' : colMain });
     }
 
+    const isFrontClerk = (char.mode === 'clerk' && char.source !== 'ai');
+    const torsoRawDepth = dot(sub(mul(groups.find(g => g.name === 'torso').pts.reduce((a, b) => add(a, b), v3()), 0.2), camVec.pos), camVec.forward);
+    const fixedOrder = { armI: 0.20, legI: 0.10, torso: 0.0, clavicle: 0.0, legO: -0.10, armO: -0.20 };
     const projGroups = groups.map(g => {
       const pts2d = g.pts.map(pt => projectOrtho(pt, camVec, w, h));
       const avg = mul(g.pts.reduce((a, b) => add(a, b), v3()), 1 / g.pts.length);
-      const depth = dot(sub(avg, camVec.pos), camVec.forward);
+      const depth = isFrontClerk ? dot(sub(avg, camVec.pos), camVec.forward) : (torsoRawDepth + (fixedOrder[g.name] || 0));
       return { ...g, pts2d, depth, rPx: Math.max(1.5, SKEL.limbR * pts2d[0].scale) };
     });
 
     const headP = projectOrtho(p.head, camVec, w, h);
     const headRPx = Math.max(2, SKEL.headR * headP.scale);
-    const headDepth = dot(sub(p.head, camVec.pos), camVec.forward) - 0.02;
 
     // 1. Unified Outer Silhouette Outline (covers entire body, torso, head, limbs seamlessly!)
     if (outlinePx > 0.05) {
@@ -819,20 +820,50 @@
         }
       }
       strokeChainPts(g.pts2d, g.rPx * 2, g.col);
-      if (shadeStrength > 0.02) {
-        const hiPts = g.pts2d.map(pt => ({ x: pt.x - g.rPx * 0.22, y: pt.y - g.rPx * 0.18 }));
-        strokeChainPts(hiPts, g.rPx * 0.68, `rgba(130, 142, 170, ${(0.22 * shadeStrength).toFixed(2)})`);
-      }
     }
 
     // 头部始终置于最高图层（直接实心覆盖在所有肢体之上，保持头颈零接缝且不被手臂遮挡）
     ctx.beginPath(); ctx.arc(headP.x, headP.y, headRPx, 0, Math.PI * 2);
     ctx.fillStyle = showGroups ? '#7c3aed' : colMain; ctx.fill();
-    if (shadeStrength > 0.02) {
+
+    // 3. 一体化高光融合：将全部黑色芯合并为单一剪影后再切出左上受光面，彻底消除关节与根部双高光割裂
+    if (shadeStrength > 0.02 && !showGroups) {
+      if (!window._stickHlCanvas) window._stickHlCanvas = document.createElement('canvas');
+      const hc = window._stickHlCanvas;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const cw = Math.round(w * dpr), ch = Math.round(h * dpr);
+      if (hc.width !== cw || hc.height !== ch) { hc.width = cw; hc.height = ch; }
+      const hctx = hc.getContext('2d');
+      hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      hctx.clearRect(0, 0, w, h);
+      hctx.globalCompositeOperation = 'source-over';
+      hctx.lineCap = 'round'; hctx.lineJoin = 'round';
+      const hiCol = `rgba(138, 152, 182, ${(0.28 * shadeStrength).toFixed(2)})`;
+      for (const g of projGroups) {
+        if (g.pts2d.length < 2) continue;
+        hctx.beginPath(); hctx.moveTo(g.pts2d[0].x, g.pts2d[0].y);
+        for (let i = 1; i < g.pts2d.length; i++) hctx.lineTo(g.pts2d[i].x, g.pts2d[i].y);
+        hctx.strokeStyle = hiCol; hctx.lineWidth = g.rPx * 2; hctx.stroke();
+      }
+      hctx.beginPath(); hctx.arc(headP.x, headP.y, headRPx, 0, Math.PI * 2);
+      hctx.fillStyle = hiCol; hctx.fill();
+
+      // 用整体剪影向右下偏移抠除内部，只保留合并轮廓左上角一体化高光带
+      const refR = projGroups[0] ? projGroups[0].rPx : 8;
+      const ox = refR * 0.28, oy = refR * 0.22;
+      hctx.globalCompositeOperation = 'destination-out';
+      for (const g of projGroups) {
+        if (g.pts2d.length < 2) continue;
+        hctx.beginPath(); hctx.moveTo(g.pts2d[0].x + ox, g.pts2d[0].y + oy);
+        for (let i = 1; i < g.pts2d.length; i++) hctx.lineTo(g.pts2d[i].x + ox, g.pts2d[i].y + oy);
+        hctx.strokeStyle = '#000'; hctx.lineWidth = g.rPx * 2; hctx.stroke();
+      }
+      hctx.beginPath(); hctx.arc(headP.x + ox, headP.y + oy, headRPx, 0, Math.PI * 2);
+      hctx.fillStyle = '#000'; hctx.fill();
+
       ctx.save();
-      ctx.beginPath(); ctx.arc(headP.x, headP.y, headRPx, 0, Math.PI * 2); ctx.clip();
-      ctx.beginPath(); ctx.arc(headP.x - headRPx * 0.28, headP.y - headRPx * 0.28, headRPx * 0.72, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(130, 142, 170, ${(0.22 * shadeStrength).toFixed(2)})`; ctx.fill();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(hc, 0, 0);
       ctx.restore();
     }
   }
@@ -1095,15 +1126,12 @@
         ? 'mode-btn flex-1 px-2 py-1 rounded border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-medium transition'
         : 'mode-btn flex-1 px-2 py-1 rounded border border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)] transition';
     });
-    if (m === 'stand') setCamPreset('side');
-    else setCamPreset('iso');
+    setCamPreset('side');
   }
   modeBtns.forEach(btn => btn.addEventListener('click', () => setMode(btn.dataset.mode, btn.dataset.source || 'proc')));
 
   function setCamPreset(preset) {
-    if (preset === 'side')  { cam.yaw = 0.0;  cam.pitch = 0.0;  cam.orthoSize = 1.65; cam.target = v3(0.06, 0.88, 0); }
-    if (preset === 'iso')   { cam.yaw = 0.52; cam.pitch = 0.42; cam.orthoSize = 2.30; cam.target = v3(0.0, 0.88, 0); }
-    if (preset === 'close') { cam.yaw = 0.45; cam.pitch = 0.25; cam.orthoSize = 1.35; cam.target = v3(0.0, 0.96, 0); }
+    if (preset === 'side') { cam.yaw = 0.0; cam.pitch = 0.0; cam.orthoSize = (char.mode === 'stand' ? 1.65 : 2.10); cam.target = v3(0.06, 0.88, 0); }
   }
   document.querySelectorAll('.cam-btn').forEach(b => b.addEventListener('click', () => setCamPreset(b.dataset.cam)));
   document.getElementById('btnResetCam').addEventListener('click', () => setCamPreset('side'));

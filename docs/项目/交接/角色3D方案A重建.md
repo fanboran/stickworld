@@ -33,6 +33,7 @@
 - `stick_rig_3d.gd` —— 1:1 换算自 `SKELETON_DATA` 的 6 组连续平滑管状 3D 火柴人宿主 + 临界阻尼弹簧惯性混合
 - `kimodo_motion_player.gd` —— 通用 30Hz 3D 关节 JSON 动作播放器（HY-Motion 与 Kimodo 导出格式完全通用）
 - `char3d_proto_showcase.tscn` / `char3d_proto_showcase.gd` —— 正交/等距独立演示舞台，放进 `kimodo_clips/*.json` 按 F6 自动加载播放按钮
+- `stickman_3d_proto.html` —— 可直接在浏览器双击打开的交互式 3D 正交等距无缝轮廓预览页（含 1:1 原版轮廓叠影校验）
 
 ### 2. Colab 批量动捕生成管线（`stick-world/tools/animation/`）
 - `hy_motion_colab_batch.ipynb`（**主用，免登录免审核**）—— 自动适配 T4 15GB（4-bit NF4 量化 Qwen3-8B）/ A100，内置 6 条真人动捕 Prompt，直接从 `keypoints3d` 按标准 SMPL-H 22 关节重定向导出 `hy_motion_clips.zip`

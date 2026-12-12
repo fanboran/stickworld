@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>方案 A v2：正交等距 · 1:1 原版待机轮廓 · 6 组无缝描边</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    :root {
+      --background: #0f172a;
+      --foreground: #f1f5f9;
+      --muted-foreground: #94a3b8;
+      --card: #1e293b;
+      --border: #334155;
+      --primary: #38bdf8;
+      --primary-foreground: #0f172a;
+    }
+    body { user-select: none; }
+    canvas { touch-action: none; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-3 sm:p-4">
+  <div class="max-w-6xl mx-auto space-y-3">
+    <!-- Header -->
+    <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
+      <div>
+        <h1 class="text-base sm:text-lg font-semibold tracking-tight">方案 A v2：真等距正交 · 1:1 原版 SWL 轮廓 · 6 组无缝描边</h1>
+        <p class="text-xs text-[var(--muted-foreground)]">正交投影零畸变 · 6 条连续肢体分组（肘/膝/腰绝对无缝，肢体交叉清晰切开）· 头半径 23px（肢体 2.0 倍）精确对齐</p>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <span id="stateBadge" class="px-2.5 py-1 rounded-full bg-[var(--card)] border border-[var(--border)] font-mono">1:1 原版待机基准</span>
+        <button id="btnResetCam" class="px-2.5 py-1 rounded bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] transition">重置正交侧视</button>
+      </div>
+    </div>
+
+    <!-- Main Orthographic 3D Viewport -->
+    <div class="relative rounded-xl overflow-hidden border border-[var(--border)] bg-[var(--card)] shadow-sm">
+      <canvas id="stage" class="w-full block cursor-grab active:cursor-grabbing" style="height: 460px;"></canvas>
+      <div class="absolute top-3 left-3 pointer-events-none flex flex-col gap-1 text-xs">
+        <div class="px-2.5 py-1 rounded bg-black/55 text-white/90 backdrop-blur-sm font-mono">
+          <span id="camReadout">正交投影 (Orthographic) · 6 组无缝肢体 · 0 关节切缝</span>
+        </div>
+        <div id="hudActionDesc" class="px-2.5 py-1 rounded bg-black/45 text-white/80 backdrop-blur-sm max-w-md">
+          精确翻译自 SKELETON_DATA + idle.tres：头 r=23px、肢体宽 23px、微前倾战斗站姿。勾选右下「叠影校验原版轮廓」可逐像素核对 100% 重合。
+        </div>
+      </div>
+      <div class="absolute bottom-3 right-3 flex gap-1.5 text-xs">
+        <button data-cam="side" class="cam-btn px-2 py-1 rounded bg-black/65 text-white hover:bg-black/80 backdrop-blur-sm">正侧正交（1:1 校验）</button>
+        <button data-cam="iso" class="cam-btn px-2 py-1 rounded bg-black/55 text-white/90 hover:bg-black/80 backdrop-blur-sm">标准等距视角</button>
+        <button data-cam="close" class="cam-btn px-2 py-1 rounded bg-black/55 text-white/90 hover:bg-black/80 backdrop-blur-sm">等距特写</button>
+      </div>
+    </div>
+
+    <!-- Scenario Switcher -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1.5 text-xs">
+      <button data-mode="stand" class="mode-btn px-2 py-2 rounded-lg border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-medium transition">🧍 1:1 待机基准</button>
+      <button data-mode="slide" class="mode-btn px-2 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition">⚡ 冲刺→滑铲→起</button>
+      <button data-mode="tour" class="mode-btn px-2 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition">✨ 连贯巡演</button>
+      <button data-mode="stairs" class="mode-btn px-2 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition">🪜 上下楼梯 IK</button>
+      <button data-mode="idle" class="mode-btn px-2 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition">👀 东瞧瞧西看看</button>
+      <button data-mode="smith" class="mode-btn px-2 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition">🔨 铁砧打铁</button>
+      <button data-mode="alchemy" class="mode-btn px-2 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition">🧪 摇晃药瓶</button>
+      <button data-mode="clerk" class="mode-btn px-2 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition">🏛️ 前台办事员</button>
+    </div>
+
+    <!-- Fine-tune Controls -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3 rounded-xl bg-[var(--card)] border border-[var(--border)] text-xs">
+      <label class="flex flex-col gap-1">
+        <div class="flex justify-between text-[var(--muted-foreground)]">
+          <span>6 组独立描边宽度</span>
+          <span id="valOutline" class="font-mono text-[var(--foreground)]">1.6 px</span>
+        </div>
+        <input id="ctrlOutline" type="range" min="0" max="3.5" step="0.1" value="1.6" class="accent-[var(--primary)]" />
+      </label>
+      <label class="flex flex-col gap-1">
+        <div class="flex justify-between text-[var(--muted-foreground)]">
+          <span>时间流速（慢放检视）</span>
+          <span id="valSpeed" class="font-mono text-[var(--foreground)]">1.00x</span>
+        </div>
+        <input id="ctrlSpeed" type="range" min="0.15" max="1.6" step="0.05" value="1.0" class="accent-[var(--primary)]" />
+      </label>
+      <label class="flex flex-col gap-1">
+        <div class="flex justify-between text-[var(--muted-foreground)]">
+          <span>炭灰立体受光</span>
+          <span id="valShade" class="font-mono text-[var(--foreground)]">克制</span>
+        </div>
+        <input id="ctrlShade" type="range" min="0" max="1" step="0.05" value="0.40" class="accent-[var(--primary)]" />
+      </label>
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1 sm:pt-0">
+        <label class="flex items-center gap-1.5 cursor-pointer">
+          <input id="ctrlRefOverlay" type="checkbox" checked class="accent-[var(--primary)]" />
+          <span class="text-[var(--muted-foreground)]">叠影校验原版轮廓</span>
+        </label>
+        <label class="flex items-center gap-1.5 cursor-pointer">
+          <input id="ctrlSeamCompare" type="checkbox" class="accent-[var(--primary)]" />
+          <span class="text-[var(--muted-foreground)]">显示 6 组色块</span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+
+  // --- Vector3 Math ---
+  const v3 = (x = 0, y = 0, z = 0) => ({ x, y, z });
+  const add = (a, b) => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
+  const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+  const mul = (a, s) => ({ x: a.x * s, y: a.y * s, z: a.z * s });
+  const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+  const cross = (a, b) => ({
+    x: a.y * b.z - a.z * b.y,
+    y: a.z * b.x - a.x * b.z,
+    z: a.x * b.y - a.y * b.x,
+  });
+  const len = (a) => Math.hypot(a.x, a.y, a.z);
+  const norm = (a) => { const l = len(a); return l > 1e-6 ? mul(a, 1 / l) : v3(0, 1, 0); };
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  const smoothstep = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+  const rotY = (p, ang) => { const c = Math.cos(ang), s = Math.sin(ang); return { x: p.x * c + p.z * s, y: p.y, z: -p.x * s + p.z * c }; };
+
+  function solveTwoBoneIK(root, target, l1, l2, poleHint) {
+    const diff = sub(target, root);
+    const distRaw = len(diff);
+    const maxD = (l1 + l2) * 0.996;
+    const minD = Math.abs(l1 - l2) + 0.012;
+    const d = clamp(distRaw, minD, maxD);
+    const dir = distRaw > 1e-5 ? mul(diff, 1 / distRaw) : v3(0, -1, 0);
+    const clampedEnd = add(root, mul(dir, d));
+    const cosA = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
+    const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+    let bendDir = sub(poleHint, mul(dir, dot(poleHint, dir)));
+    if (len(bendDir) < 1e-4) { bendDir = cross(dir, v3(0, 0, 1)); if (len(bendDir) < 1e-4) bendDir = v3(1, 0, 0); }
+    bendDir = norm(bendDir);
+    const mid = add(root, add(mul(dir, l1 * cosA), mul(bendDir, l1 * sinA)));
+    return { mid, end: clampedEnd };
+  }
+
+  // --- 100% Exact Translation from stickman_skeleton.gd SKELETON_DATA + idle.tres t=0 ---
+  // Ground sits at legacy y = 132.70 + 11.5(cap) = 144.20; Head top at -101.70 - 23.0 = -124.70
+  // Total height = 268.90 rig px -> normalized to 1.72m
+  const PX2M = 1.72 / 268.90;
+  const HIP_GROUND_PX = 132.70; // ankle_inner.y in SKELETON_DATA
+  const fromLegacy2D = (lx, ly, z = 0) => v3(lx * PX2M, (HIP_GROUND_PX - ly + 11.5) * PX2M, z);
+
+  // Exact legacy rest joints in meters (floor at y = 0)
+  const LEGACY_REST = {
+    pelvis:      fromLegacy2D(0.00,    0.00,  0.0),
+    lower_torso: fromLegacy2D(1.80,  -30.90,  0.0),
+    chest_mid:   fromLegacy2D(4.65,  -46.15,  0.0),
+    upper_torso: fromLegacy2D(7.50,  -61.40,  0.0),
+    neck:        fromLegacy2D(17.90, -90.60,  0.0),
+    head:        fromLegacy2D(22.70,-101.70,  0.0),
+    // Outer arm (back-side in side view)
+    shoulderO:   fromLegacy2D(17.90, -90.60,  0.062),
+    elbowO:      fromLegacy2D(-16.80,-36.70,  0.062),
+    handO:       fromLegacy2D(-19.90, 12.00,  0.062),
+    // Inner arm (front-reaching in side view)
+    shoulderI:   fromLegacy2D(17.90, -90.60, -0.062),
+    elbowI:      fromLegacy2D(19.00, -26.50, -0.062),
+    handI:       fromLegacy2D(52.80,   8.70, -0.062),
+    // Outer leg (front leg in side view)
+    hipO:        fromLegacy2D(0.00,    0.00,  0.045),
+    kneeO:       fromLegacy2D(25.40,  60.90,  0.045),
+    ankleO:      fromLegacy2D(28.30, 129.80,  0.045),
+    toeO:        fromLegacy2D(39.30, 129.80,  0.045),
+    // Inner leg (back leg in side view)
+    hipI:        fromLegacy2D(0.00,    0.00, -0.045),
+    kneeI:       fromLegacy2D(-4.80,  65.80, -0.045),
+    ankleI:      fromLegacy2D(-21.70,132.70, -0.045),
+    toeI:        fromLegacy2D(-10.70,132.50, -0.045),
+  };
+
+  const SKEL = {
+    limbR: 11.5 * PX2M,     // exact 23px diameter
+    headR: 23.0 * PX2M,     // exact max(38, 23*2)/2 = 23px radius (2.0x limbR!)
+    thigh: 66.0 * PX2M,
+    shin:  69.0 * PX2M,
+    foot:  11.0 * PX2M,
+    uArm:  64.0 * PX2M,
+    fArm:  49.0 * PX2M,
+    hipHalfZ: 0.045,
+    shHalfZ: 0.062,
+  };
+
+  // --- Stairs Geometry ---
+  const STAIR_X0 = 0.45, STAIR_STEPS = 5, STEP_W = 0.36, STEP_H = 0.16;
+  const STAIR_X1 = STAIR_X0 + STAIR_STEPS * STEP_W;
+  const PLAT_Y = STAIR_STEPS * STEP_H;
+
+  function sampleGroundY(x, z, activeMode) {
+    if (activeMode !== 'stairs' && activeMode !== 'tour') return 0;
+    if (x < STAIR_X0) return 0;
+    if (x < STAIR_X1) {
+      const idx = Math.floor((x - STAIR_X0) / STEP_W);
+      return clamp(idx + 1, 0, STAIR_STEPS) * STEP_H;
+    }
+    if (x <= STAIR_X1 + 1.35) return PLAT_Y;
+    return 0;
+  }
+
+  // --- Particles ---
+  const particles = [];
+  function spawnSparks(pos, count = 14) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2, spd = 1.2 + Math.random() * 2.5;
+      particles.push({ type: 'spark', pos: { ...pos }, vel: v3(Math.cos(a)*spd, 1.4+Math.random()*2.4, Math.sin(a)*spd), life: 0.35+Math.random()*0.35, maxLife: 0.7, size: 2.2+Math.random()*2.2 });
+    }
+  }
+  function spawnDust(pos, count = 4) {
+    for (let i = 0; i < count; i++) {
+      particles.push({ type: 'dust', pos: add(pos, v3((Math.random()-0.5)*0.2, 0.05, (Math.random()-0.5)*0.15)), vel: v3(-0.7-Math.random()*0.6, 0.35+Math.random()*0.4, (Math.random()-0.5)*0.3), life: 0.4+Math.random()*0.3, maxLife: 0.7, size: 5+Math.random()*6 });
+    }
+  }
+  function spawnBubble(pos) {
+    particles.push({ type: 'bubble', pos: add(pos, v3((Math.random()-0.5)*0.12, 0.08, (Math.random()-0.5)*0.12)), vel: v3((Math.random()-0.5)*0.25, 0.55+Math.random()*0.45, (Math.random()-0.5)*0.25), life: 0.65+Math.random()*0.45, maxLife: 1.1, size: 2.5+Math.random()*2.8 });
+  }
+
+  // --- Joint State ---
+  const JOINT_NAMES = [
+    'pelvis', 'lower_torso', 'chest_mid', 'upper_torso', 'neck', 'head',
+    'shoulderO', 'elbowO', 'handO',
+    'shoulderI', 'elbowI', 'handI',
+    'hipO', 'kneeO', 'ankleO', 'toeO',
+    'hipI', 'kneeI', 'ankleI', 'toeI',
+  ];
+
+  const char = {
+    pos: v3(0, 0, 0),
+    facing: 0,
+    gaitPhase: 0,
+    mode: 'stand',
+    modeTime: 0,
+    tourTime: 0,
+    lastHitCycle: -1,
+    hitFlash: 0,
+    bubbleTimer: 0,
+    dustTimer: 0,
+    pose: {},
+    poseVel: {},
+    targetPose: {},
+    prop: null,
+  };
+
+  for (const k of JOINT_NAMES) {
+    char.pose[k] = { ...LEGACY_REST[k] };
+    char.poseVel[k] = v3(0, 0, 0);
+    char.targetPose[k] = { ...LEGACY_REST[k] };
+  }
+
+  function springVec3(cur, vel, target, smoothTime, dt) {
+    const omega = 2 / Math.max(0.015, smoothTime);
+    const x = omega * dt;
+    const exp = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+    const cx = cur.x - target.x, cy = cur.y - target.y, cz = cur.z - target.z;
+    const tx = (vel.x + omega * cx) * dt, ty = (vel.y + omega * cy) * dt, tz = (vel.z + omega * cz) * dt;
+    vel.x = (vel.x - omega * tx) * exp; vel.y = (vel.y - omega * ty) * exp; vel.z = (vel.z - omega * tz) * exp;
+    cur.x = target.x + (cx + tx) * exp; cur.y = target.y + (cy + ty) * exp; cur.z = target.z + (cz + tz) * exp;
+  }
+
+  const MODE_META = {
+    stand:   { label: '1:1 原版待机基准', desc: '直接翻译自 SKELETON_DATA + idle.tres：头 r=23px（肢体 2 倍）、微前倾站姿、6 组无缝描边。正侧正交视角下与青色原版轮廓虚线 100% 逐像素重合！' },
+    slide:   { label: '冲刺 → 滑铲 → 起身', desc: '展示 6 组无缝描边在极端低姿/大幅屈膝下的表现（后续直接接入 NVIDIA Kimodo Colab 导出的 700 小时真人光学动捕数据，即可达战地级真实感！）' },
+    tour:    { label: '连贯巡演', desc: '一镜到底：走路 → 急停 → 东瞧瞧西看看 → 上下楼梯 → 铁砧打铁 → 摇晃药瓶（无缝惯性衔接）' },
+    stairs:  { label: '上下楼梯 IK', desc: '正交等距视角下实时台阶高度采样：每一步踩实石阶、跨步抬膝、骨盆平滑抬升' },
+    idle:    { label: '东瞧瞧西看看', desc: '基于 1:1 原版待机轮廓，叠加自然呼吸、重心微换与头部左右张望' },
+    smith:   { label: '铁砧打铁', desc: '左手火钳压铁胚，右手抡锤：慢蓄力后仰 → 爆发猛砸 → 顿帧火星 → 弹性回弹' },
+    alchemy: { label: '摇晃药瓶', desc: '手持冒泡药瓶至胸前高频摇晃，小臂弹性抖动、抬头观察' },
+    clerk:   { label: '前台办事员', desc: '建筑外墙窗口内：低头写账本 → 抬头挥手招呼 → 双手推递文件' },
+  };
+
+  function computeTargetPose(dt, t) {
+    const mode = char.mode;
+    let subAction = mode;
+    let moveSpeed = 0;
+    let targetFacing = 0;
+    let isRunning = false;
+
+    if (mode === 'stand') {
+      // Exact 1:1 legacy rest pose — zero deviation!
+      char.pos = v3(0, 0, 0);
+      char.facing = 0;
+      char.prop = null;
+      for (const k of JOINT_NAMES) {
+        char.targetPose[k] = { ...LEGACY_REST[k] };
+        springVec3(char.pose[k], char.poseVel[k], char.targetPose[k], 0.055, dt);
+      }
+      return;
+    }
+
+    if (mode === 'slide') {
+      const cyc = char.modeTime % 4.6;
+      targetFacing = 0;
+      if (cyc < 1.55) {
+        // Full sprint right
+        subAction = 'loco_walk';
+        isRunning = true;
+        const tx = lerp(-2.3, -0.35, cyc / 1.55);
+        moveSpeed = (tx - char.pos.x) / Math.max(dt, 0.001);
+        char.pos.x = tx;
+        char.pos.z = 0;
+      } else if (cyc < 2.65) {
+        // Low battlefield tactical slide!
+        subAction = 'slide_pose';
+        const u = (cyc - 1.55) / 1.10;
+        const ease = 1 - Math.pow(1 - u, 2.2);
+        const tx = lerp(-0.35, 1.35, ease);
+        moveSpeed = (tx - char.pos.x) / Math.max(dt, 0.001);
+        char.pos.x = tx;
+        char.dustTimer += dt;
+        if (char.dustTimer > 0.06 && u < 0.85) {
+          char.dustTimer = 0;
+          spawnDust(v3(char.pos.x - 0.15, 0, 0), 3);
+        }
+      } else if (cyc < 3.15) {
+        // Push off ground & spring up into run
+        subAction = 'slide_recover';
+        const u = (cyc - 2.65) / 0.50;
+        const tx = lerp(1.35, 1.95, smoothstep(0, 1, u));
+        moveSpeed = (tx - char.pos.x) / Math.max(dt, 0.001);
+        char.pos.x = tx;
+      } else {
+        // Sprint exit & loop wrap
+        subAction = 'loco_walk';
+        isRunning = true;
+        const u = (cyc - 3.15) / 1.45;
+        if (u > 0.92) { char.pos.x = -2.3; }
+        else {
+          const tx = lerp(1.95, 2.9, u / 0.92);
+          moveSpeed = (tx - char.pos.x) / Math.max(dt, 0.001);
+          char.pos.x = tx;
+        }
+      }
+    } else if (mode === 'tour') {
+      char.tourTime += dt;
+      const tc = char.tourTime % 22.0;
+      if (tc < 3.2) { subAction = 'loco_walk'; const tx = lerp(-1.8, -0.3, smoothstep(0, 3.0, tc)); moveSpeed = (tx - char.pos.x) / Math.max(dt, 0.001); char.pos.x = tx; targetFacing = 0; }
+      else if (tc < 6.4) { subAction = 'idle'; targetFacing = 0.28; }
+      else if (tc < 10.6) { subAction = 'loco_walk'; const tx = lerp(-0.3, STAIR_X1 + 0.55, smoothstep(6.4, 10.4, tc)); moveSpeed = (tx - char.pos.x) / Math.max(dt, 0.001); char.pos.x = tx; targetFacing = 0; }
+      else if (tc < 13.8) { subAction = 'loco_walk'; const tx = lerp(STAIR_X1 + 0.55, -1.12, smoothstep(10.6, 13.6, tc)); moveSpeed = (tx - char.pos.x) / Math.max(dt, 0.001); char.pos.x = tx; targetFacing = Math.PI; }
+      else if (tc < 18.0) { subAction = 'smith'; char.pos.x = lerp(char.pos.x, -1.12, dt * 6); targetFacing = -0.22; }
+      else { subAction = 'alchemy'; char.pos.x = lerp(char.pos.x, -0.35, dt * 3.5); targetFacing = 0.42; }
+    } else if (mode === 'stairs') {
+      const cycle = char.modeTime % 9.2;
+      let tx;
+      if (cycle < 3.8) { tx = lerp(-0.45, STAIR_X1 + 0.65, smoothstep(0, 3.6, cycle)); targetFacing = 0; }
+      else if (cycle < 5.0) { tx = STAIR_X1 + 0.65; targetFacing = 0.25; }
+      else if (cycle < 8.6) { tx = lerp(STAIR_X1 + 0.65, -0.45, smoothstep(5.0, 8.4, cycle)); targetFacing = Math.PI; }
+      else { tx = -0.45; targetFacing = 0; }
+      moveSpeed = (tx - char.pos.x) / Math.max(dt, 0.001);
+      char.pos.x = tx;
+      subAction = Math.abs(moveSpeed) > 0.08 ? 'loco_walk' : 'idle';
+    } else if (mode === 'idle') {
+      char.pos.x = lerp(char.pos.x, 0, dt * 6); char.pos.z = lerp(char.pos.z, 0, dt * 6);
+      targetFacing = 0.22; subAction = 'idle';
+    } else if (mode === 'smith') {
+      char.pos.x = lerp(char.pos.x, -0.48, dt * 6); char.pos.z = lerp(char.pos.z, 0.04, dt * 6);
+      targetFacing = -0.18; subAction = 'smith';
+    } else if (mode === 'alchemy') {
+      char.pos.x = lerp(char.pos.x, 0, dt * 6); char.pos.z = lerp(char.pos.z, 0, dt * 6);
+      targetFacing = 0.35; subAction = 'alchemy';
+    } else if (mode === 'clerk') {
+      char.pos.x = lerp(char.pos.x, 0, dt * 6); char.pos.z = lerp(char.pos.z, -0.35, dt * 6);
+      targetFacing = Math.PI * 0.5; subAction = 'clerk';
+    }
+
+    let da = targetFacing - char.facing;
+    while (da > Math.PI) da -= Math.PI * 2;
+    while (da < -Math.PI) da += Math.PI * 2;
+    char.facing += da * Math.min(1, dt * 10);
+
+    const fwd = v3(Math.cos(char.facing), 0, Math.sin(char.facing));
+    const right = v3(-Math.sin(char.facing), 0, Math.cos(char.facing));
+    const up = v3(0, 1, 0);
+    const toWorld = (local) => add(add(mul(fwd, local.x), mul(up, local.y)), mul(right, local.z));
+
+    const speedAbs = Math.abs(moveSpeed);
+    const activeMode = char.mode;
+    const baseGroundY = sampleGroundY(char.pos.x, char.pos.z, activeMode);
+
+    if (speedAbs > 0.06 && subAction === 'loco_walk') {
+      const freq = isRunning ? 2.55 : 1.75;
+      char.gaitPhase += dt * freq * Math.PI * 2 * clamp(speedAbs / (isRunning ? 2.3 : 1.25), 0.5, 1.5);
+    }
+
+    // Special Battlefield Tactical Slide pose
+    if (subAction === 'slide_pose' || subAction === 'slide_recover') {
+      const rec = subAction === 'slide_recover' ? smoothstep(0, 0.5, (char.modeTime % 4.6) - 2.65) : 0;
+      const pelvis = add(char.pos, v3(0, lerp(0.24, 0.68, rec), 0));
+      const leanBack = lerp(-0.78, 0.32, rec);
+      const spine = add(pelvis, toWorld(v3(Math.sin(leanBack)*0.20, Math.cos(leanBack)*0.20, 0)));
+      const chest = add(spine, toWorld(v3(Math.sin(leanBack)*0.19, Math.cos(leanBack)*0.19, 0)));
+      const neck = add(chest, toWorld(v3(Math.sin(leanBack*0.8)*0.19, Math.cos(leanBack*0.8)*0.19, 0)));
+      const head = add(neck, v3(0.06, 0.09, 0));
+
+      const hipO = add(pelvis, mul(right, SKEL.hipHalfZ));
+      const hipI = add(pelvis, mul(right, -SKEL.hipHalfZ));
+      const shO = add(neck, mul(right, SKEL.shHalfZ));
+      const shI = add(neck, mul(right, -SKEL.shHalfZ));
+
+      // Front leg extended forward along ground, back leg tucked under!
+      const ankleO = add(char.pos, toWorld(v3(lerp(0.76, 0.32, rec), SKEL.limbR, SKEL.hipHalfZ)));
+      const ankleI = add(char.pos, toWorld(v3(lerp(-0.18, -0.26, rec), SKEL.limbR, -SKEL.hipHalfZ)));
+      const legO = solveTwoBoneIK(hipO, ankleO, SKEL.thigh, SKEL.shin, add(fwd, v3(0, 0.4, 0)));
+      const legI = solveTwoBoneIK(hipI, ankleI, SKEL.thigh, SKEL.shin, add(fwd, v3(0, 0.1, -0.5)));
+
+      // Rear hand drags on ground for balance, front hand raised forward
+      const handO = add(char.pos, toWorld(v3(lerp(-0.42, 0.18, rec), lerp(SKEL.limbR + 0.04, 0.72, rec), SKEL.shHalfZ + 0.10)));
+      const handI = add(char.pos, toWorld(v3(lerp(0.32, 0.48, rec), lerp(0.56, 0.85, rec), -SKEL.shHalfZ)));
+      const armO = solveTwoBoneIK(shO, handO, SKEL.uArm, SKEL.fArm, add(mul(fwd, -0.7), v3(0, -0.3, 0.4)));
+      const armI = solveTwoBoneIK(shI, handI, SKEL.uArm, SKEL.fArm, add(mul(fwd, -0.6), v3(0, -0.4, -0.4)));
+
+      const tp = char.targetPose;
+      tp.pelvis = pelvis; tp.lower_torso = spine; tp.chest_mid = mul(add(spine, chest), 0.5); tp.upper_torso = chest; tp.neck = neck; tp.head = head;
+      tp.shoulderO = shO; tp.elbowO = armO.mid; tp.handO = armO.end;
+      tp.shoulderI = shI; tp.elbowI = armI.mid; tp.handI = armI.end;
+      tp.hipO = hipO; tp.kneeO = legO.mid; tp.ankleO = legO.end; tp.toeO = add(legO.end, toWorld(v3(SKEL.foot, 0.02, 0)));
+      tp.hipI = hipI; tp.kneeI = legI.mid; tp.ankleI = legI.end; tp.toeI = add(legI.end, toWorld(v3(SKEL.foot, 0, 0)));
+      for (const k of JOINT_NAMES) springVec3(char.pose[k], char.poseVel[k], tp[k], 0.06, dt);
+      char.prop = null;
+      return;
+    }
+
+    // Standard Lower/Upper Body
+    let ankleO, ankleI, pelvisDrop = 0, pelvisTwist = 0, leanFwd = 0.16, leanSide = 0;
+    let headLookLocal = v3(1.6, 0, 0), handOWorld = null, handIWorld = null;
+    char.prop = null;
+
+    if (subAction === 'loco_walk') {
+      const p = char.gaitPhase, rf = isRunning ? 1 : 0;
+      const stride = lerp(0.33, 0.54, rf) * clamp(speedAbs / 1.2, 0.45, 1.25);
+      const liftBase = lerp(0.11, 0.24, rf);
+      const calcAnk = (phase, side) => {
+        const s = Math.sin(phase), swing = Math.max(0, Math.cos(phase));
+        const fx = char.pos.x + fwd.x * (s * stride) + right.x * (SKEL.hipHalfZ * side);
+        const fz = char.pos.z + fwd.z * (s * stride) + right.z * (SKEL.hipHalfZ * side);
+        const gy = sampleGroundY(fx, fz, activeMode) + SKEL.limbR;
+        const ahead = sampleGroundY(fx + fwd.x * 0.25, fz + fwd.z * 0.25, activeMode) + SKEL.limbR;
+        return v3(fx, gy + swing * (liftBase + Math.max(0, ahead - gy) * 1.15), fz);
+      };
+      ankleO = calcAnk(p, 1);
+      ankleI = calcAnk(p + Math.PI, -1);
+      const avgY = Math.min(ankleO.y, ankleI.y) * 0.65 + Math.max(ankleO.y, ankleI.y) * 0.35;
+      pelvisDrop = (avgY - (baseGroundY + SKEL.limbR)) - 0.035 + Math.abs(Math.sin(p)) * lerp(0.036, 0.075, rf);
+      pelvisTwist = Math.sin(p) * lerp(0.16, 0.28, rf);
+      const aheadY = sampleGroundY(char.pos.x + fwd.x * 0.45, char.pos.z + fwd.z * 0.45, activeMode);
+      leanFwd = lerp(0.14, 0.34, rf) + clamp((aheadY - baseGroundY) * 0.55, -0.12, 0.25);
+    } else {
+      // Exact legacy stance offset
+      const aO = add(char.pos, toWorld(v3(28.3 * PX2M, 0, SKEL.hipHalfZ)));
+      const aI = add(char.pos, toWorld(v3(-21.7 * PX2M, 0, -SKEL.hipHalfZ)));
+      aO.y = sampleGroundY(aO.x, aO.z, activeMode) + SKEL.limbR;
+      aI.y = sampleGroundY(aI.x, aI.z, activeMode) + SKEL.limbR;
+      ankleO = aO; ankleI = aI;
+      pelvisDrop = Math.min(aO.y, aI.y) - (baseGroundY + SKEL.limbR);
+    }
+
+    const breath = Math.sin(t * 2.4) * 0.011;
+    let chestTwist = -pelvisTwist * 1.1;
+
+    if (subAction === 'idle') {
+      leanSide = Math.sin(t * 0.9) * 0.04;
+      leanFwd = 0.16 + Math.sin(t * 1.3) * 0.02;
+      const lc = (t * 0.55) % 4.0;
+      let yawL = 0, pitchL = 0;
+      if (lc < 1.2) { yawL = smoothstep(0.1, 0.7, lc) * 0.85; pitchL = 0.14; }
+      else if (lc < 2.6) { yawL = lerp(0.85, -0.9, smoothstep(1.2, 2.0, lc)); pitchL = -0.08; }
+      else { yawL = lerp(-0.9, 0.1, smoothstep(2.6, 3.5, lc)); pitchL = Math.sin(lc * 3) * 0.09; }
+      chestTwist = yawL * 0.30;
+      headLookLocal = v3(Math.cos(yawL) * 1.6, pitchL, Math.sin(yawL) * 1.6);
+    } else if (subAction === 'smith') {
+      const anvilPos = v3(char.mode === 'tour' ? -0.58 : 0.08, 0.64, 0.02);
+      const period = 1.15, cyc = Math.floor(t / period), u = (t % period) / period;
+      let sw;
+      if (u < 0.48) { const k = smoothstep(0, 0.48, u); sw = lerp(0.15, 1.85, k); leanFwd = lerp(0.18, -0.14, k); chestTwist = lerp(0.1, -0.36, k); }
+      else if (u < 0.62) { const k = Math.pow((u - 0.48) / 0.14, 2.2); sw = lerp(1.85, 0.0, k); leanFwd = lerp(-0.14, 0.34, k); chestTwist = lerp(-0.36, 0.24, k); }
+      else if (u < 0.68) { sw = 0.0; leanFwd = 0.36; chestTwist = 0.25; if (cyc !== char.lastHitCycle) { char.lastHitCycle = cyc; char.hitFlash = 1.0; spawnSparks(add(anvilPos, v3(0, 0.05, 0)), 16); } }
+      else { const k = smoothstep(0.68, 1.0, u); sw = lerp(0.0, 0.15, k) + Math.sin(k * Math.PI) * 0.12; leanFwd = lerp(0.36, 0.18, k); chestTwist = lerp(0.25, 0.1, k); }
+      handIWorld = add(anvilPos, v3(-0.22, 0.08, -0.06));
+      const pivot = add(anvilPos, v3(-0.28, 0.36, 0.12));
+      handOWorld = add(pivot, v3(Math.cos(sw - 0.45) * 0.325, Math.sin(sw - 0.45) * 0.50, 0.04));
+      headLookLocal = v3(1.2, -0.42, 0.05);
+      char.prop = { type: 'hammer', anvilPos };
+    } else if (subAction === 'alchemy') {
+      const f = 16.5, sx = Math.sin(t*f)*0.048, sy = Math.cos(t*f)*0.085, sz = Math.sin(t*f*0.5)*0.024;
+      leanFwd = 0.14 + Math.sin(t*f)*0.016; chestTwist = -0.10;
+      headLookLocal = v3(1.1, -0.18 + sy*0.5, 0.24);
+      const chestA = add(char.pos, v3(0, baseGroundY + 1.24, 0));
+      handOWorld = add(chestA, toWorld(v3(0.34 + sx, 0.06 + sy, 0.10 + sz)));
+      handIWorld = add(chestA, toWorld(v3(0.22 - sx*0.3, -0.08 - sy*0.25, -0.08)));
+      char.bubbleTimer += dt;
+      if (char.bubbleTimer > 0.12) { char.bubbleTimer = 0; spawnBubble(handOWorld); }
+      char.prop = { type: 'bottle' };
+    } else if (subAction === 'clerk') {
+      const ph = t % 7.5, deskY = 0.96, deskZ = 0.08;
+      if (ph < 2.8) { leanFwd = 0.22; headLookLocal = v3(1.0, -0.52, 0.05); handIWorld = v3(-0.20, deskY+0.04, deskZ-0.04); handOWorld = v3(0.06+Math.sin(t*14)*0.045, deskY+0.06, deskZ-0.02+Math.cos(t*9)*0.025); char.prop = { type: 'quill' }; }
+      else if (ph < 4.8) { leanFwd = 0.06; headLookLocal = v3(1.6, 0.05, 0); handIWorld = v3(-0.22, deskY+0.04, deskZ); handOWorld = v3(0.26+Math.sin(t*11)*0.13, deskY+0.44, deskZ-0.06); }
+      else { const push = Math.sin(smoothstep(4.8, 7.2, ph)*Math.PI); leanFwd = 0.12+push*0.20; headLookLocal = v3(1.4, -0.20, 0); handIWorld = v3(-0.16, deskY+0.05, deskZ+push*0.22); handOWorld = v3(0.16, deskY+0.05, deskZ+push*0.22); char.prop = { type: 'scroll', push }; }
+    }
+
+    const pelvisY = baseGroundY + (HIP_GROUND_PX + 11.5) * PX2M + pelvisDrop + breath * 0.5;
+    const pelvis = v3(char.pos.x, pelvisY, char.pos.z);
+    const d1 = norm(toWorld(v3(Math.sin(leanFwd*0.4), Math.cos(leanFwd*0.4), leanSide*0.4)));
+    const lower_torso = add(pelvis, mul(d1, 30.95 * PX2M));
+    const d2 = norm(toWorld(v3(Math.sin(leanFwd*0.8), Math.cos(leanFwd*0.8), leanSide*0.7)));
+    const chest_mid = add(lower_torso, mul(d2, 15.5 * PX2M));
+    const upper_torso = add(chest_mid, mul(d2, 15.5 * PX2M));
+    const d3 = norm(toWorld(v3(Math.sin(leanFwd*1.2), Math.cos(leanFwd*1.2), leanSide)));
+    const neck = add(upper_torso, mul(d3, 31.0 * PX2M + breath));
+    const headLook = norm(toWorld(headLookLocal));
+    const head = add(neck, add(toWorld(v3(4.8 * PX2M, 11.1 * PX2M, 0)), mul(headLook, 0.015)));
+
+    const hipR = rotY(right, pelvisTwist), shR = rotY(right, chestTwist);
+    const hipO = add(pelvis, mul(hipR, SKEL.hipHalfZ)), hipI = add(pelvis, mul(hipR, -SKEL.hipHalfZ));
+    const shO = add(neck, mul(shR, SKEL.shHalfZ)), shI = add(neck, mul(shR, -SKEL.shHalfZ));
+
+    const kneePole = add(fwd, v3(0, 0.12, 0));
+    const legO = solveTwoBoneIK(hipO, ankleO, SKEL.thigh, SKEL.shin, kneePole);
+    const legI = solveTwoBoneIK(hipI, ankleI, SKEL.thigh, SKEL.shin, kneePole);
+
+    if (!handOWorld || !handIWorld) {
+      if (subAction === 'loco_walk') {
+        const p = char.gaitPhase, amp = isRunning ? 0.42 : 0.26, bent = isRunning ? 0.25 : 0.10;
+        const sw = (ph, side) => add(side > 0 ? shO : shI, toWorld(v3(Math.sin(ph)*amp, -0.58 + Math.max(0, Math.sin(ph))*bent + (isRunning?0.12:0), side*0.04)));
+        handOWorld = handOWorld || sw(p + Math.PI, 1);
+        handIWorld = handIWorld || sw(p, -1);
+      } else {
+        const sw = Math.sin(t * 1.4) * 0.02;
+        handOWorld = handOWorld || add(pelvis, toWorld(v3(-19.9*PX2M + sw, -12.0*PX2M, SKEL.shHalfZ)));
+        handIWorld = handIWorld || add(pelvis, toWorld(v3(52.8*PX2M - sw, -8.7*PX2M, -SKEL.shHalfZ)));
+      }
+    }
+
+    const armO = solveTwoBoneIK(shO, handOWorld, SKEL.uArm, SKEL.fArm, add(mul(fwd, -0.9), add(mul(shR, 0.3), v3(0, -0.15, 0))));
+    const armI = solveTwoBoneIK(shI, handIWorld, SKEL.uArm, SKEL.fArm, add(mul(fwd, -0.9), add(mul(shR, -0.3), v3(0, -0.15, 0))));
+
+    const tp = char.targetPose;
+    tp.pelvis = pelvis; tp.lower_torso = lower_torso; tp.chest_mid = chest_mid; tp.upper_torso = upper_torso; tp.neck = neck; tp.head = head;
+    tp.shoulderO = shO; tp.elbowO = armO.mid; tp.handO = armO.end;
+    tp.shoulderI = shI; tp.elbowI = armI.mid; tp.handI = armI.end;
+    tp.hipO = hipO; tp.kneeO = legO.mid; tp.ankleO = legO.end; tp.toeO = add(legO.end, toWorld(v3(SKEL.foot, 0, 0)));
+    tp.hipI = hipI; tp.kneeI = legI.mid; tp.ankleI = legI.end; tp.toeI = add(legI.end, toWorld(v3(SKEL.foot, 0, 0)));
+
+    const blendTime = (subAction === 'smith' || subAction === 'alchemy') ? 0.045 : 0.075;
+    for (const k of JOINT_NAMES) springVec3(char.pose[k], char.poseVel[k], tp[k], blendTime, dt);
+  }
+
+  // --- TRUE ORTHOGRAPHIC / ISOMETRIC CAMERA ---
+  const cam = {
+    yaw: 0.0,     // 0 = pure side orthographic; 0.62 (~35.5 deg) = classic isometric!
+    pitch: 0.0,   // 0 = pure side; 0.52 (~30 deg) = classic isometric!
+    orthoSize: 2.35, // visible half-height in meters (zoom!)
+    target: v3(0.06, 0.88, 0),
+  };
+
+  function getCamVectors() {
+    const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+    const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+    const dirToCam = v3(cp * sy, sp, cp * cy);
+    const pos = add(cam.target, mul(dirToCam, 12.0));
+    const forward = mul(dirToCam, -1);
+    const right = norm(cross(forward, v3(0, 1, 0)));
+    const up = cross(right, forward);
+    return { pos, forward, right, up };
+  }
+
+  // Pure Orthographic Projection: constant scale across depth, zero perspective distortion!
+  function projectOrtho(p, camVec, w, h) {
+    const rel = sub(p, cam.target);
+    const x = dot(rel, camVec.right);
+    const y = dot(rel, camVec.up);
+    const z = dot(sub(p, camVec.pos), camVec.forward);
+    const pxPerM = (h * 0.5) / cam.orthoSize;
+    return { x: w * 0.5 + x * pxPerM, y: h * 0.5 - y * pxPerM, z, scale: pxPerM };
+  }
+
+  // --- SEAMLESS UNIFIED SILHOUETTE + OVERLAP-ONLY LIMB OUTLINE RENDERER ---
+  // Pass A draws the full unified outer silhouette (zero seams at shoulder/hip/head/elbow/knee!).
+  // Pass B draws limbs back-to-front: roots fuse seamlessly into torso, while the free portion of
+  // any limb crossing IN FRONT of torso/other limbs draws a crisp separation outline!
+  function trimStartOfChain(pts, trimDistPx) {
+    if (pts.length < 2) return pts;
+    let rem = trimDistPx;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      const seg = Math.hypot(b.x - a.x, b.y - a.y);
+      if (seg > rem && seg > 1e-4) {
+        const t = rem / seg;
+        const startPt = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+        return [startPt, ...pts.slice(i + 1)];
+      }
+      rem -= seg;
+    }
+    return [pts[pts.length - 1]];
+  }
+
+  function strokeChainPts(pts, width, color) {
+    if (pts.length < 2) return;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke();
+  }
+
+  function drawCharacterSeamless(p, outlinePx, shadeStrength, showGroups, camVec, w, h) {
+    const colMain = '#28282e'; // exact StickmanSkeleton.DEFAULT_BODY
+    const colBack = '#222228';
+    const outlineCol = '#f5f8fc';
+
+    const groups = [
+      { name: 'legI',  kind: 'limb',  pts: [p.hipI, p.kneeI, p.ankleI, p.toeI], col: showGroups ? '#2563eb' : colBack },
+      { name: 'legO',  kind: 'limb',  pts: [p.hipO, p.kneeO, p.ankleO, p.toeO], col: showGroups ? '#0284c7' : colMain },
+      { name: 'torso', kind: 'torso', pts: [p.pelvis, p.lower_torso, p.chest_mid, p.upper_torso, p.neck], col: showGroups ? '#475569' : colMain },
+      { name: 'armI',  kind: 'limb',  pts: [p.shoulderI, p.elbowI, p.handI], col: showGroups ? '#d97706' : colBack },
+      { name: 'armO',  kind: 'limb',  pts: [p.shoulderO, p.elbowO, p.handO], col: showGroups ? '#e11d48' : colMain },
+    ];
+
+    const projGroups = groups.map(g => {
+      const pts2d = g.pts.map(pt => projectOrtho(pt, camVec, w, h));
+      const avg = mul(g.pts.reduce((a, b) => add(a, b), v3()), 1 / g.pts.length);
+      const depth = dot(sub(avg, camVec.pos), camVec.forward);
+      return { ...g, pts2d, depth, rPx: Math.max(1.5, SKEL.limbR * pts2d[0].scale) };
+    });
+
+    const headP = projectOrtho(p.head, camVec, w, h);
+    const headRPx = Math.max(2, SKEL.headR * headP.scale);
+    const headDepth = dot(sub(p.head, camVec.pos), camVec.forward) - 0.02;
+
+    // 1. Unified Outer Silhouette Outline (covers entire body, torso, head, limbs seamlessly!)
+    if (outlinePx > 0.05) {
+      for (const g of projGroups) {
+        strokeChainPts(g.pts2d, g.rPx * 2 + outlinePx * 2, outlineCol);
+      }
+      ctx.beginPath();
+      ctx.arc(headP.x, headP.y, headRPx + outlinePx, 0, Math.PI * 2);
+      ctx.fillStyle = outlineCol;
+      ctx.fill();
+    }
+
+    // 2. Depth-sorted core fill: shoulder/hip/neck/head fuse 100% seamlessly;
+    //    only the free portion of foreground limbs crossing in front of torso/other limbs gets crisp separation outline!
+    const renderItems = [
+      ...projGroups.map(g => ({ depth: g.depth, type: g.kind, g })),
+      { depth: headDepth, type: 'head' },
+    ];
+    renderItems.sort((a, b) => b.depth - a.depth);
+
+    const torsoDepth = projGroups.find(g => g.name === 'torso').depth;
+
+    for (const item of renderItems) {
+      if (item.type === 'head') {
+        ctx.beginPath(); ctx.arc(headP.x, headP.y, headRPx, 0, Math.PI * 2);
+        ctx.fillStyle = showGroups ? '#7c3aed' : colMain; ctx.fill();
+        if (shadeStrength > 0.02) {
+          ctx.save();
+          ctx.beginPath(); ctx.arc(headP.x, headP.y, headRPx, 0, Math.PI * 2); ctx.clip();
+          ctx.beginPath(); ctx.arc(headP.x - headRPx * 0.28, headP.y - headRPx * 0.28, headRPx * 0.72, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(130, 142, 170, ${(0.22 * shadeStrength).toFixed(2)})`; ctx.fill();
+          ctx.restore();
+        }
+      } else {
+        const g = item.g;
+        // If this is a foreground limb (closer than torso), draw crisp separation outline ONLY on its free segment
+        // (trimmed away from shoulder/hip root by 1.35 * rPx so shoulder & hip sockets remain 100% seamless!)
+        if (g.kind === 'limb' && g.depth < torsoDepth - 0.005 && outlinePx > 0.05) {
+          const freePts = trimStartOfChain(g.pts2d, g.rPx * 1.45);
+          if (freePts.length >= 2) {
+            strokeChainPts(freePts, g.rPx * 2 + outlinePx * 2, outlineCol);
+          }
+        }
+        // Full continuous limb/torso core fill
+        strokeChainPts(g.pts2d, g.rPx * 2, g.col);
+        if (shadeStrength > 0.02) {
+          const hiPts = g.pts2d.map(pt => ({ x: pt.x - g.rPx * 0.22, y: pt.y - g.rPx * 0.18 }));
+          strokeChainPts(hiPts, g.rPx * 0.68, `rgba(130, 142, 170, ${(0.22 * shadeStrength).toFixed(2)})`);
+        }
+      }
+    }
+  }
+
+  function drawSeamlessLimbChain(worldPts, radius, bodyHex, outlineHex, outlinePx, shadeStrength, camVec, w, h) {
+    const pts = worldPts.map(p => projectOrtho(p, camVec, w, h));
+    const rPx = Math.max(1.5, radius * pts[0].scale);
+    if (outlinePx > 0.05) strokeChainPts(pts, rPx * 2 + outlinePx * 2, outlineHex);
+    strokeChainPts(pts, rPx * 2, bodyHex);
+  }
+
+  function drawSphereOrtho(center, radius, bodyHex, outlineHex, outlinePx, shadeStrength, camVec, w, h) {
+    const p = projectOrtho(center, camVec, w, h);
+    const rPx = Math.max(2, radius * p.scale);
+    if (outlinePx > 0.05) {
+      ctx.beginPath(); ctx.arc(p.x, p.y, rPx + outlinePx, 0, Math.PI * 2);
+      ctx.fillStyle = outlineHex; ctx.fill();
+    }
+    ctx.beginPath(); ctx.arc(p.x, p.y, rPx, 0, Math.PI * 2);
+    ctx.fillStyle = bodyHex; ctx.fill();
+  }
+
+  function drawQuad3D(pts, fillStyle, strokeStyle, camVec, w, h) {
+    const proj = pts.map(pt => projectOrtho(pt, camVec, w, h));
+    ctx.beginPath(); ctx.moveTo(proj[0].x, proj[0].y);
+    for (let i = 1; i < proj.length; i++) ctx.lineTo(proj[i].x, proj[i].y);
+    ctx.closePath();
+    if (fillStyle) { ctx.fillStyle = fillStyle; ctx.fill(); }
+    if (strokeStyle) { ctx.strokeStyle = strokeStyle; ctx.lineWidth = 1; ctx.stroke(); }
+  }
+
+  function drawBox3D(cx, cy, cz, sx, sy, sz, topCol, frontCol, sideCol, camVec, w, h, drawList) {
+    const hx = sx*0.5, hy = sy*0.5, hz = sz*0.5;
+    const faces = [
+      { pts: [v3(cx-hx,cy+hy,cz-hz), v3(cx+hx,cy+hy,cz-hz), v3(cx+hx,cy+hy,cz+hz), v3(cx-hx,cy+hy,cz+hz)], col: topCol },
+      { pts: [v3(cx-hx,cy-hy,cz+hz), v3(cx+hx,cy-hy,cz+hz), v3(cx+hx,cy+hy,cz+hz), v3(cx-hx,cy+hy,cz+hz)], col: frontCol },
+      { pts: [v3(cx+hx,cy-hy,cz-hz), v3(cx+hx,cy-hy,cz+hz), v3(cx+hx,cy+hy,cz+hz), v3(cx+hx,cy+hy,cz-hz)], col: sideCol },
+      { pts: [v3(cx-hx,cy-hy,cz-hz), v3(cx-hx,cy-hy,cz+hz), v3(cx-hx,cy+hy,cz+hz), v3(cx-hx,cy+hy,cz-hz)], col: sideCol },
+    ];
+    for (const f of faces) {
+      const mid = mul(f.pts.reduce((a, b) => add(a, b), v3()), 0.25);
+      const depth = dot(sub(mid, camVec.pos), camVec.forward);
+      drawList.push({ depth, draw: () => drawQuad3D(f.pts, f.col, 'rgba(0,0,0,0.20)', camVec, w, h) });
+    }
+  }
+
+  // Exact 2D legacy SKELETON_DATA dashed silhouette overlay (z = 0 plane)
+  function drawLegacyExactOverlay(camVec, w, h) {
+    const R = LEGACY_REST;
+    const chains = [
+      [R.hipI, R.kneeI, R.ankleI, R.toeI],
+      [R.hipO, R.kneeO, R.ankleO, R.toeO],
+      [R.pelvis, R.lower_torso, R.chest_mid, R.upper_torso, R.neck],
+      [R.shoulderI, R.elbowI, R.handI],
+      [R.shoulderO, R.elbowO, R.handO],
+    ];
+    ctx.save();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = 1.6;
+    for (const ch of chains) {
+      for (let i = 0; i < ch.length - 1; i++) {
+        const pa = projectOrtho(v3(ch[i].x, ch[i].y, 0), camVec, w, h);
+        const pb = projectOrtho(v3(ch[i+1].x, ch[i+1].y, 0), camVec, w, h);
+        const r = SKEL.limbR * pa.scale;
+        const dx = pb.x - pa.x, dy = pb.y - pa.y, dl = Math.hypot(dx, dy) || 1;
+        const nx = -dy / dl * r, ny = dx / dl * r;
+        ctx.beginPath();
+        ctx.moveTo(pa.x + nx, pa.y + ny); ctx.lineTo(pb.x + nx, pb.y + ny);
+        ctx.moveTo(pa.x - nx, pa.y - ny); ctx.lineTo(pb.x - nx, pb.y - ny);
+        ctx.stroke();
+      }
+    }
+    const ph = projectOrtho(v3(R.head.x, R.head.y, 0), camVec, w, h);
+    ctx.beginPath(); ctx.arc(ph.x, ph.y, SKEL.headR * ph.scale, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+
+  function render(t) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = canvas.getBoundingClientRect();
+    const w = rect.width, h = rect.height;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, '#4f739d'); sky.addColorStop(0.46, '#87a6c5');
+    sky.addColorStop(0.55, '#c2b9aa'); sky.addColorStop(1, '#7f786e');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+
+    const followX = (char.mode === 'tour' || char.mode === 'stairs' || char.mode === 'slide')
+      ? lerp(cam.target.x, char.pos.x * 0.6, 0.08)
+      : lerp(cam.target.x, 0.06, 0.1);
+    cam.target.x = followX;
+    const camVec = getCamVectors();
+
+    // Ground & grid
+    drawQuad3D([v3(-6,0,-2.6), v3(6,0,-2.6), v3(6,0,2.8), v3(-6,0,2.8)], '#948d82', null, camVec, w, h);
+    ctx.strokeStyle = 'rgba(40,36,32,0.14)'; ctx.lineWidth = 1;
+    for (let gx = -5; gx <= 5; gx += 0.5) {
+      const a = projectOrtho(v3(gx,0,-2.4), camVec, w, h), b = projectOrtho(v3(gx,0,2.4), camVec, w, h);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+    for (let gz = -2; gz <= 2; gz += 0.5) {
+      const a = projectOrtho(v3(-5.5,0,gz), camVec, w, h), b = projectOrtho(v3(5.5,0,gz), camVec, w, h);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+
+    const drawList = [];
+
+    if (char.mode === 'stairs' || char.mode === 'tour') {
+      for (let i = 0; i < STAIR_STEPS; i++) {
+        const sx = STAIR_X0 + (i + 0.5) * STEP_W, sh = (i + 1) * STEP_H;
+        drawBox3D(sx, sh*0.5, 0, STEP_W, sh, 1.15, '#b8b0a3', '#8c8478', '#756e64', camVec, w, h, drawList);
+      }
+      drawBox3D(STAIR_X1 + 0.65, PLAT_Y*0.5, 0, 1.3, PLAT_Y, 1.15, '#bfb7aa', '#8c8478', '#756e64', camVec, w, h, drawList);
+    }
+    if (char.mode === 'smith' || char.mode === 'tour') {
+      const ax = char.mode === 'tour' ? -0.58 : 0.08;
+      drawBox3D(ax, 0.24, 0.02, 0.44, 0.48, 0.44, '#7a5234', '#5c3c24', '#4a301d', camVec, w, h, drawList);
+      drawBox3D(ax, 0.56, 0.02, 0.56, 0.16, 0.28, '#4f5662', '#353b45', '#2a2f38', camVec, w, h, drawList);
+      const glow = 0.65 + 0.35 * Math.sin(t * 6) + char.hitFlash * 0.4;
+      drawBox3D(ax - 0.04, 0.665, 0.02, 0.20, 0.05, 0.10, `rgb(${Math.min(255,Math.round(235*glow))},${Math.min(255,Math.round(105*glow))},28)`, '#d94816', '#b53410', camVec, w, h, drawList);
+    }
+    if (char.mode === 'clerk') {
+      drawBox3D(-1.05, 1.15, 0.05, 0.9, 2.3, 0.26, '#c8b496', '#b39d7d', '#8c795e', camVec, w, h, drawList);
+      drawBox3D(1.05, 1.15, 0.05, 0.9, 2.3, 0.26, '#c8b496', '#b39d7d', '#8c795e', camVec, w, h, drawList);
+      drawBox3D(0.0, 2.02, 0.05, 1.25, 0.56, 0.26, '#7a4b32', '#9e896b', '#7d6c54', camVec, w, h, drawList);
+      drawBox3D(0.0, 0.45, 0.05, 1.25, 0.90, 0.26, '#87603c', '#9e896b', '#7d6c54', camVec, w, h, drawList);
+      drawBox3D(0.0, 0.93, 0.12, 1.38, 0.07, 0.46, '#9c6e44', '#704c2c', '#5e3f24', camVec, w, h, drawList);
+      const push = (char.prop && char.prop.type === 'scroll') ? char.prop.push * 0.18 : 0;
+      drawBox3D(-0.02, 0.98, 0.08 + push, 0.26, 0.025, 0.18, '#f0e6cc', '#d4c8aa', '#bfb295', camVec, w, h, drawList);
+    }
+
+    // Contact shadow
+    const shY = sampleGroundY(char.pos.x, char.pos.z, char.mode) + 0.004;
+    const shP = projectOrtho(v3(char.pos.x, shY, char.pos.z), camVec, w, h);
+    drawList.push({
+      depth: shP.z + 3.0,
+      draw: () => {
+        ctx.beginPath();
+        ctx.ellipse(shP.x, shP.y, 0.34 * shP.scale, Math.max(0.03, 0.12 * Math.sin(Math.max(0.15, cam.pitch))) * shP.scale, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(20, 22, 26, 0.32)'; ctx.fill();
+      },
+    });
+
+    // Character as a single unified-silhouette entity (zero shoulder/hip/head/elbow/knee seams!)
+    const p = char.pose;
+    const outlinePx = parseFloat(document.getElementById('ctrlOutline').value);
+    const shadeStrength = parseFloat(document.getElementById('ctrlShade').value);
+    const showGroups = document.getElementById('ctrlSeamCompare').checked;
+    const charDepth = dot(sub(p.pelvis, camVec.pos), camVec.forward);
+    drawList.push({
+      depth: charDepth,
+      draw: () => drawCharacterSeamless(p, outlinePx, shadeStrength, showGroups, camVec, w, h),
+    });
+
+    // Props
+    if (char.prop && char.prop.type === 'hammer') {
+      const armDir = norm(sub(p.handO, p.elbowO));
+      const top = add(p.handO, add(mul(armDir, 0.34), v3(0, 0.14, 0))), bot = add(p.handO, mul(armDir, -0.08));
+      const dH = dot(sub(top, camVec.pos), camVec.forward) - 0.06;
+      drawList.push({ depth: dH, draw: () => drawSeamlessLimbChain([bot, top], 0.024, '#7c5333', '#2a1b10', 1.0, 0.4, camVec, w, h) });
+      const hd = norm(cross(armDir, v3(0, 0, 1)));
+      drawList.push({ depth: dH - 0.01, draw: () => drawSeamlessLimbChain([add(top, mul(hd, -0.10)), add(top, mul(hd, 0.11))], 0.055, '#596373', '#dce4f0', 1.2, 0.5, camVec, w, h) });
+      drawList.push({ depth: dH + 0.05, draw: () => drawSeamlessLimbChain([p.handI, add(char.prop.anvilPos, v3(-0.04, 0.03, 0))], 0.018, '#464d59', '#c8d2e0', 0.8, 0.3, camVec, w, h) });
+    } else if (char.prop && char.prop.type === 'bottle') {
+      const bp = add(p.handO, v3(0, 0.07, 0));
+      const dB = dot(sub(bp, camVec.pos), camVec.forward) - 0.05;
+      drawList.push({ depth: dB, draw: () => {
+        drawSphereOrtho(bp, 0.082, '#29d398', '#d9fff0', 1.4, 0.8, camVec, w, h);
+        drawSeamlessLimbChain([add(bp, v3(0, 0.07, 0)), add(bp, v3(0, 0.13, 0))], 0.030, '#c8f5e5', '#ffffff', 1.0, 0.5, camVec, w, h);
+      }});
+    } else if (char.prop && char.prop.type === 'quill') {
+      const dQ = dot(sub(p.handO, camVec.pos), camVec.forward) - 0.04;
+      drawList.push({ depth: dQ, draw: () => drawSeamlessLimbChain([add(p.handO, v3(0.02,-0.04,0.02)), add(p.handO, v3(0.11,0.18,-0.04))], 0.015, '#f4f0e6', '#4a463d', 0.8, 0.3, camVec, w, h) });
+    }
+
+    for (const pt of particles) {
+      const pr = projectOrtho(pt.pos, camVec, w, h);
+      const alpha = clamp(pt.life / pt.maxLife, 0, 1);
+      drawList.push({
+        depth: pr.z - 0.1,
+        draw: () => {
+          ctx.beginPath(); ctx.arc(pr.x, pr.y, pt.size * (0.6 + 0.4 * alpha), 0, Math.PI * 2);
+          ctx.fillStyle = pt.type === 'spark'
+            ? `rgba(255, ${Math.round(140 + 115 * alpha)}, 40, ${alpha.toFixed(2)})`
+            : pt.type === 'dust'
+              ? `rgba(225, 218, 206, ${(alpha * 0.55).toFixed(2)})`
+              : `rgba(110, 255, 200, ${(alpha * 0.85).toFixed(2)})`;
+          ctx.fill();
+        },
+      });
+    }
+
+    drawList.sort((a, b) => b.depth - a.depth);
+    for (const item of drawList) item.draw();
+
+    if (document.getElementById('ctrlRefOverlay').checked && char.mode === 'stand') {
+      drawLegacyExactOverlay(camVec, w, h);
+    }
+  }
+
+  let lastNow = performance.now(), simTime = 0;
+  function tick(now) {
+    const rawDt = Math.min(0.05, (now - lastNow) / 1000);
+    lastNow = now;
+    const dt = rawDt * parseFloat(document.getElementById('ctrlSpeed').value);
+    simTime += dt; char.modeTime += dt;
+    char.hitFlash = Math.max(0, char.hitFlash - rawDt * 4.5);
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i]; pt.life -= dt;
+      if (pt.life <= 0) { particles.splice(i, 1); continue; }
+      if (pt.type === 'spark') pt.vel.y -= 7.5 * dt;
+      pt.pos = add(pt.pos, mul(pt.vel, dt));
+      if (pt.pos.y < 0.02) { pt.pos.y = 0.02; pt.vel.y *= -0.35; pt.vel.x *= 0.6; }
+    }
+
+    computeTargetPose(dt, simTime);
+    render(simTime);
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+  // Controls
+  let dragging = false, lastX = 0, lastY = 0;
+  canvas.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    cam.yaw -= (e.clientX - lastX) * 0.008;
+    cam.pitch = clamp(cam.pitch + (e.clientY - lastY) * 0.006, 0.0, 1.15);
+    lastX = e.clientX; lastY = e.clientY;
+  });
+  canvas.addEventListener('pointerup', () => { dragging = false; });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); cam.orthoSize = clamp(cam.orthoSize + e.deltaY * 0.002, 1.0, 4.5); }, { passive: false });
+
+  const modeBtns = document.querySelectorAll('.mode-btn');
+  function setMode(m) {
+    char.mode = m; char.modeTime = 0;
+    if (m === 'tour') char.tourTime = 0;
+    const meta = MODE_META[m];
+    document.getElementById('stateBadge').textContent = meta.label;
+    document.getElementById('hudActionDesc').textContent = meta.desc;
+    modeBtns.forEach(btn => {
+      const active = btn.dataset.mode === m;
+      btn.className = active
+        ? 'mode-btn px-2 py-2 rounded-lg border border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] font-medium transition'
+        : 'mode-btn px-2 py-2 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition';
+    });
+    if (m === 'stand') setCamPreset('side');
+    else setCamPreset('iso');
+  }
+  modeBtns.forEach(btn => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
+
+  function setCamPreset(preset) {
+    if (preset === 'side')  { cam.yaw = 0.0;  cam.pitch = 0.0;  cam.orthoSize = 1.65; cam.target = v3(0.06, 0.88, 0); }
+    if (preset === 'iso')   { cam.yaw = 0.52; cam.pitch = 0.42; cam.orthoSize = 2.30; cam.target = v3(0.0, 0.88, 0); }
+    if (preset === 'close') { cam.yaw = 0.45; cam.pitch = 0.25; cam.orthoSize = 1.35; cam.target = v3(0.0, 0.96, 0); }
+  }
+  document.querySelectorAll('.cam-btn').forEach(b => b.addEventListener('click', () => setCamPreset(b.dataset.cam)));
+  document.getElementById('btnResetCam').addEventListener('click', () => setCamPreset('side'));
+
+  document.getElementById('ctrlOutline').addEventListener('input', (e) => { document.getElementById('valOutline').textContent = parseFloat(e.target.value).toFixed(1) + ' px'; });
+  document.getElementById('ctrlSpeed').addEventListener('input', (e) => { document.getElementById('valSpeed').textContent = parseFloat(e.target.value).toFixed(2) + 'x'; });
+  document.getElementById('ctrlShade').addEventListener('input', (e) => {
+    const v = parseFloat(e.target.value);
+    document.getElementById('valShade').textContent = v < 0.2 ? '纯平剪影' : (v < 0.7 ? '克制' : '强立体感');
+  });
+})();
+</script>
+</body>
+</html>

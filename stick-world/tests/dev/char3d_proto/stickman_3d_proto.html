@@ -814,14 +814,14 @@
     for (const item of renderItems) {
       const g = item.g;
       if (g.name === 'torso' && outlinePx > 0.05) {
-        // 躯干中段（避开底端胯根与顶端肩根）画白边，使下垂到腹部的内侧胳膊清晰分离，同时肩根部融为一体
+        // 躯干中段（底端避开胯根、顶端从肩根再下滑至 2.8*rPx）画白边，分离下垂到腹部的内侧胳膊
         let tPts = trimStartOfChain(g.pts2d, g.rPx * 1.45);
-        tPts = trimStartOfChain([...tPts].reverse(), g.rPx * 2.0).reverse();
+        tPts = trimStartOfChain([...tPts].reverse(), g.rPx * 2.8).reverse();
         if (tPts.length >= 2) {
           strokeChainPts(tPts, g.rPx * 2 + outlinePx * 2, outlineCol);
         }
       } else if (g.kind === 'limb' && g.depth < torsoDepth - 0.005 && outlinePx > 0.05) {
-        const trimMult = (g.name === 'armO') ? 2.5 : 1.45;
+        const trimMult = (g.name === 'armO') ? 2.5 : (g.name === 'legO' ? 2.8 : 1.45);
         const freePts = trimStartOfChain(g.pts2d, g.rPx * trimMult);
         if (freePts.length >= 2) {
           strokeChainPts(freePts, g.rPx * 2 + outlinePx * 2, outlineCol);

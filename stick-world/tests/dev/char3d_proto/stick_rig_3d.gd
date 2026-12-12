@@ -30,8 +30,8 @@ const SHIN_LEN: float = 69.0 * PX2M
 const FOOT_LEN: float = 11.0 * PX2M
 const UPPER_ARM_LEN: float = 64.0 * PX2M
 const FOREARM_LEN: float = 49.0 * PX2M
-const HIP_HALF_Z: float = 0.045
-const SHOULDER_HALF_Z: float = 0.062
+const HIP_HALF_Z: float = 0.036
+const SHOULDER_HALF_Z: float = 0.072
 
 ## 管状网格截面分辨率（12 边 × 5 条连续肢体 + 1 球头，单角色仅 ~500 三角面）
 const RADIAL_SEGS: int = 12

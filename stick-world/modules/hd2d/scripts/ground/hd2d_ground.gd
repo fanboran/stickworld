@@ -204,18 +204,16 @@ func _add_damp_patches(wx: float) -> void:
 	_dress().add_damp_patches(wx)
 
 
-## 中心广场铺装（创始人：#2 唯一合法的大空隙）：连续楼排前方的大块铺装，从路肩
-## 外缘铺到 plan.plaza.front_z——铺在路面带之上（y 比路面 / 脏旧层高、比门前径低，
-## 不抬升行走面也不盖门前径），用干净方板 flagstone + 比街面更亮的 tint 读出
-## 「这里是广场」；该段楼 setback 已加大（city_gen_plot / _apply_plots），广场在楼前
-## 而不是楼间。
+## 中心广场铺装（创始人：#2 唯一合法的大空隙）：该段楼 setback 已加大
+## （city_gen_plot / _apply_plots），台面石板本身已在楼前扩宽成广场腹地；
+## 路缘下方仍属车行石板路带，不再把台面亮米色 flagstone 硬贴到灰石路面上。
 func _add_plaza(x0: float, x1: float, z_front: float) -> void:
 	var width: float = x1 - x0
 	var depth: float = z_front - w.BAND_SIDEWALK.y
 	if width <= 0.1 or depth <= 0.1:
 		return
-	_add_ground_plane_at("flagstone_128.png", (x0 + x1) * 0.5, width,
-		w.BAND_SIDEWALK.y, z_front, 0.028, 3.2, Color(1.10, 1.05, 0.96))
+	# 路面带保持统一石板路材质，避免在路面上切出一块亮色台面贴片。
+	return
 
 
 ## 原天空贴图剪影板：复用 2D 游戏的 assets/sky/*（SkyDecor 同源），两张不透明

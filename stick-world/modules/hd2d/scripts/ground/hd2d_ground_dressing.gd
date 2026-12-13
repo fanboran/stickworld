@@ -32,12 +32,12 @@ func _add_kerb_contact(wx: float) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = pm
 	mi.position = Vector3(0.0, 0.033, (z0 + z1) * 0.5)
-	mi.rotation = Vector3(deg_to_rad(-90.0), 0, 0)
+	mi.rotation = Vector3.ZERO
 	var m := ShaderMaterial.new()
 	m.shader = KERB_CONTACT_SHADER
 	m.set_shader_parameter("z0", z0)
 	m.set_shader_parameter("z1", z1)
-	m.set_shader_parameter("contact_color", Color(0.02, 0.02, 0.03, 0.15))
+	m.set_shader_parameter("contact_color", Color(0.02, 0.02, 0.03, 0.18))
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.name = "KerbContact"
@@ -47,8 +47,8 @@ func _add_kerb_contact(wx: float) -> void:
 ## 路缘脚碎石/泥垢：断续小片（不是一条连续土带），沿路缘外缘随机分布，
 ## 让"台面—路缘—路面"的分界有沉积物与磨损，而不是刀切直线。
 func _add_kerb_gutter(wx: float, cuts: Array, rng: RandomNumberGenerator) -> void:
-	var tex: Texture2D = w._tex_abs_soft(w._temp + w.GROUND_DIR + "rammed_earth_128.png")
-	if tex == null:
+	var mask: Texture2D = w._tex_abs_soft(w._temp + w.GROUND_DIR + "wear_mask.png")
+	if mask == null:
 		return
 	var x: float = -wx + 1.0
 	while x < wx - 1.0:
@@ -57,24 +57,25 @@ func _add_kerb_gutter(wx: float, cuts: Array, rng: RandomNumberGenerator) -> voi
 			if x > float(c[0]) - 1.5 and x < float(c[1]) + 1.5:
 				in_cut = true
 				break
-		if not in_cut and rng.randf() < 0.72:
-			var pw: float = rng.randf_range(1.2, 3.8)
-			var pd: float = rng.randf_range(0.7, 1.6)
-			var pz: float = w.BAND_SIDEWALK.y + rng.randf_range(0.05, 0.9)
+		if not in_cut and rng.randf() < 0.65:
+			var pw: float = rng.randf_range(1.2, 3.4)
+			var pd: float = rng.randf_range(0.5, 1.2)
+			var pz: float = w.BAND_SIDEWALK.y + rng.randf_range(0.15, 0.75)
 			var pm := PlaneMesh.new()
 			pm.size = Vector2(pw, pd)
 			var mi := MeshInstance3D.new()
 			mi.mesh = pm
-			mi.position = Vector3(x + rng.randf_range(-0.5, 0.5), 0.026, pz)
-			mi.rotation = Vector3(deg_to_rad(-90.0), rng.randf_range(-0.5, 0.5), 0.0)
+			mi.position = Vector3(x + rng.randf_range(-0.5, 0.5), 0.029, pz)
+			mi.rotation = Vector3(0.0, rng.randf_range(-0.4, 0.4), 0.0)
 			var gm := StandardMaterial3D.new()
-			gm.albedo_texture = tex
-			gm.albedo_color = Color(rng.randf_range(0.52, 0.68), rng.randf_range(0.48, 0.62),
-					rng.randf_range(0.40, 0.52))
-			gm.roughness = 0.98
+			gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			gm.albedo_texture = mask
+			gm.albedo_color = Color(rng.randf_range(0.24, 0.34), rng.randf_range(0.23, 0.31),
+					rng.randf_range(0.20, 0.27), 0.32)
 			gm.uv1_triplanar = true
 			gm.uv1_world_triplanar = true
-			gm.uv1_scale = Vector3.ONE / rng.randf_range(3.5, 6.0)
+			gm.uv1_scale = Vector3.ONE / rng.randf_range(4.0, 6.5)
 			gm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 			mi.material_override = gm
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

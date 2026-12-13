@@ -491,7 +491,7 @@ open_modal(node) / close_all_modals()
 
 > **实现**：`modules/world/ui/npc_dialogue_panel.gd`（`NpcDialoguePanel extends StickWindow`），
 > 服务 `world/scripts/street_dialogue_service.gd`；数据与状态旗标见
-> [城街人物与新手提示.md](城街人物与新手提示.md)。
+> [17-单位基础属性.md](../../../设计/系统/17-单位基础属性.md)。
 
 - **形态**：StickWindow FLOATING（与聚落管理面板同族：非模态、无全屏遮罩、可拖、ESC 关）。
   内容 = 一句身份介绍 + 抬头状态行 + 2~4 行状态台词（引文块自动换行）+ 只读声明与关闭按钮。

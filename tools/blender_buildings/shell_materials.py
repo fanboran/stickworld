@@ -97,31 +97,28 @@ SHELL_MATERIALS = {
         build_materials={"brick": 10, "tile": 4, "lime": 2},
         desc="红砖墙+白石腰线 / 陶瓦顶",
     ),
-    # 乱石琢石（城镇主流，19 §5.7）：主墙 = 样例材质 A（暖米白石灰岩，一张贴图 2.45 米 → 每层约 49 cm、
-    # 块宽 34~83 cm），腰线 / 勒脚 / 檐口压条 / 山墙压顶 = 材质 B（蓝灰挑檐扁石）。尺度换算
-    # 1 px ≈ 1.31 cm：腰线 66 px = 0.86 米、外扩 17 px = 22 厘米；檐口压条 10 px = 0.14 米；勒脚 9 px = 12 厘米。
+    # 乱石琢石（城镇主流，19 §5.7）：Nano Banana 写实 PBR 暖灰石灰岩主墙 + 蓝灰扁石收边/腰线/隅石，
+    # 尺度与石砖/红砖族对齐，勒脚 22px 扎实落地，腰线 22px 适度外挑 8px（避免整层厚的夸张蓝灰横板）。
     "rubble": dict(
         max_floors=4, min_floors=1,
         walls="limestone", roof="slate", frame=None,
-        # 窗框深木、券石/窗台用蓝灰石（与腰线同料）：同料石框贴在浅米墙上读不出洞边
-        # （stone 族用白石框是同一个道理）；拱形几何不动，只换料
-        win_frame="timber", win_layout="stone",
+        # 窗框深木、券石/窗台用蓝灰石（与腰线/隅石同料）；逐开间开窗避免宽墙中段大片死白
+        win_frame="timber", win_layout="single",
         win_ground="stone_arch", win_upper="stone_arch",
         win_lintel="bluestone", win_trim="bluestone",
         win_sill="bluestone", win_lip="bluestone",
         door_sill="bluestone",
-        footing="bluestone", footing_h=9.0, footing_side_out=0.0, wt=28.0,
-        # 层高 = 楼板到楼板：腰线（66）挂在下一层顶部，其下要装得下整扇拱窗（窗台 62 + 矩形段 77 +
-        # 拱头 37 = 176）再留余量 → 66 + 176 + 15 = 257；首层比标准层高 10（同石砖族 215 / 205 的关系）
-        storeys=(267.0, 257.0, 257.0, 257.0), rise=110.0,
+        footing="bluestone", footing_h=22.0, footing_side_out=0.0, wt=28.0,
+        # 层高与石砖/红砖族和谐对齐，且给二层拱窗顶留出干净石壁余量
+        storeys=(230.0, 228.0, 228.0, 228.0), rise=110.0,
         win_scale=0.95, upper_win_scale=0.9,
-        quoins=None, belt="bluestone", belt_h=66.0, belt_out=17.0, belt_side_out=0.0, jetty=0.0,
-        rake="bluestone", cornice="bluestone", cornice_h=10.0,
-        # 烟囱通体主墙同料、蓝灰压顶（样例塔顶烟囱的做法）；壁柱蓝灰石（与窗台/腰线同料）
+        quoins=None, belt="bluestone", belt_h=22.0, belt_out=8.0, belt_side_out=0.0, jetty=0.0,
+        rake="bluestone", cornice="bluestone", cornice_h=12.0,
+        # 烟囱通体主墙同料、蓝灰压顶；壁柱蓝灰石
         chimney_mat="limestone", chimney_cap="bluestone", pilaster="bluestone",
         roof_thickness=14.0, roof_cap=(28.0, 12.0), roof_board=8.0,
         build_materials={"stone": 10, "lime": 2},
-        desc="乱石琢石+蓝灰腰线 / 石板顶",
+        desc="乱石琢石+蓝灰腰线与隅石 / 石板顶",
     ),
     # 玻璃花房 / 炼金温室（PB-12f）：**锻铁骨架 + 铅条玻璃**。墙与顶都是 leaded 玻璃
     # （`glass_lead`：菱形铅条分格、透光），木骨换成 `iron`——竖棂 / 横带 / 斜撑全是铁件；

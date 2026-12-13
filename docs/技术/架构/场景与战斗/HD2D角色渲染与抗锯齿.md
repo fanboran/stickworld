@@ -1,6 +1,6 @@
 # HD-2D 角色渲染：描边/血条与抗锯齿
 
-> 关节烘焙路线（`modules/hd2d/scripts/char_rig_3d.gd` → `char_direct_buckets.gd` → `char_joint_atlas.gd`/`char_bar_atlas.gd`）的观感口径文档：四个渲染桶的深度/排序语义、血条 HUD 层裁定、以及全链抗锯齿（AA）分析。渲染路线与剩余观感批次见 `docs/项目/交接/战场观感重构-进度与交接.md`。
+> 关节烘焙路线（`modules/hd2d/scripts/char_rig_3d.gd` → `char_direct_buckets.gd` → `char_joint_atlas.gd`/`char_bar_atlas.gd`）的观感口径文档：四个渲染桶的深度/排序语义、血条 HUD 层裁定、以及全链抗锯齿（AA）分析。
 
 ---
 

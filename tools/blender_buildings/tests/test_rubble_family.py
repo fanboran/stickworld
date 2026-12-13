@@ -60,10 +60,10 @@ class MixedMaterialPlanTests(unittest.TestCase):
         return layer_materials.plan(mats, len(mats), rows[mats[0]], mats[0])
 
     def test_rubble_below_carry_band_size(self):
-        """乱石在下、木在上：第 2 层地面的腰线取自乱石行——蓝灰扁石 + 66 / 17；乱石无隅石。"""
+        """乱石在下、木在上：第 2 层地面的腰线取自乱石行——蓝灰扁石 + 22 / 8；乱石不出隅石。"""
         p = self._plan(["rubble", "wood"])
         self.assertEqual(p["belt_row"](1),
-                         {"belt": "bluestone", "belt_h": 66.0, "belt_out": 17.0, "belt_side_out": 0.0})
+                         {"belt": "bluestone", "belt_h": 22.0, "belt_out": 8.0, "belt_side_out": 0.0})
         self.assertIsNone(p["quoins"])
         self.assertIsNone(p["quoins_h"])
         self.assertEqual(p["materials"], ("rubble", "wood"))
@@ -72,7 +72,7 @@ class MixedMaterialPlanTests(unittest.TestCase):
         """两层乱石再压木：两道腰线都是蓝灰带尺寸；屋顶行是木（木行没写檐口压条 → 不出）。"""
         p = self._plan(["rubble", "rubble", "wood"])
         for i in (1, 2):
-            self.assertEqual(p["belt_row"](i), {"belt": "bluestone", "belt_h": 66.0, "belt_out": 17.0,
+            self.assertEqual(p["belt_row"](i), {"belt": "bluestone", "belt_h": 22.0, "belt_out": 8.0,
                                                 "belt_side_out": 0.0}, i)
         self.assertNotIn("cornice", p["roof_row"])
         self.assertEqual(p["storeys"], tuple(shell_materials.SHELL_MATERIALS["rubble"]["storeys"][:2])

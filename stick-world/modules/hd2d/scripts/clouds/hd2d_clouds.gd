@@ -80,7 +80,7 @@ func place(world: Node3D) -> void:
 	rng.seed = 20260915
 	for i in w.CLOUD_POOL:
 		var scale_f: float = rng.randf_range(0.7, 1.3)
-		var tex: Texture2D = await _bake_cloud_texture([5, 5, 5, 4][i % 4], scale_f, i)
+		var tex: Texture2D = await _bake_cloud_texture(5, scale_f, i)
 		if tex == null:
 			continue
 		var sp := Sprite2D.new()

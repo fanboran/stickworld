@@ -175,6 +175,22 @@ func slot_rows(base: int, xfs: Array, cols: Array, cuss: Array, n: int,
 			_cus_cache[idx] = cus
 		k += 2
 
+
+## 槽位连续批量写（单桶直通，步长=1；程序化火柴人专用）
+func slot_rows_dense(base: int, xfs: Array, cols: Array, cuss: Array, n: int) -> void:
+	for i in n:
+		var idx := base + i
+		mm.set_instance_transform(idx, xfs[i])
+		var col: Color = cols[i]
+		if _col_cache[idx] != col:
+			mm.set_instance_color(idx, col)
+			_col_cache[idx] = col
+		var cus: Color = cuss[i]
+		if cus != CUSTOM_SKIP and _cus_cache[idx] != cus:
+			mm.set_instance_custom_data(idx, cus)
+			_cus_cache[idx] = cus
+
+
 ## 尾部清隐（宿主全写完后调：本帧未写的旧行退化隐形——零面积三角形；
 ## 整帧零写入时游标也要复位，否则上帧旧行残留可见）
 func end_tick() -> void:

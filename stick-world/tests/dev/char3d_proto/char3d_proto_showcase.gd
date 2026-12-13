@@ -1,154 +1,112 @@
 extends Node3D
-## 方案 A v2 演示舞台（正交/等距投影 + 6 组无缝描边 + 1:1 原版待机基准 + Kimodo 动作直读）。
+## 程序化 3D 火柴人演示与性能测试台（直接实例化主线 proc_stick_buckets + proc_stick_host）。
 ##
-## 打开本场景按 F6 即可运行；支持鼠标左键拖拽旋转等距视角、滚轮缩放、顶部按钮切换。
-## 若 stick-world/tests/dev/char3d_proto/kimodo_clips/ 下存在 Colab 导出的 *.json 动捕文件，
-## 顶部会自动出现对应动作按钮，直接用真人光学动捕数据驱动 6 组无缝 3D 火柴人！
+## 打开 char3d_proto_showcase.tscn 按 F6 运行：
+## - 默认正交 26° 俯角展示 1 个主线程序化火柴人，支持切换网页全部程序化动作与游戏战斗动作；
+## - 支持「200 人同屏压测」按钮直接校验单 MultiMesh 桶的帧率与内存表现。
 
-const RIG_SCRIPT: GDScript = preload("res://tests/dev/char3d_proto/stick_rig_3d.gd")
-const KIMODO_PLAYER_SCRIPT: GDScript = preload("res://tests/dev/char3d_proto/kimodo_motion_player.gd")
-const CLIPS_DIR: String = "res://tests/dev/char3d_proto/kimodo_clips"
+const BUCKETS_SCRIPT := preload("res://modules/hd2d/scripts/char_stage/proc_stick_buckets.gd")
+const HOST_SCRIPT := preload("res://modules/hd2d/scripts/char_stage/proc_stick_host.gd")
 
-var _rig: StickRig3DProto
-var _kimodo: KimodoMotionPlayerProto
-var _cam: Camera3D
-var _cam_yaw: float = 0.0
-var _cam_pitch: float = 0.0
-var _ortho_size: float = 3.2
-var _cam_target := Vector3(0.06, 0.88, 0.0)
-var _dragging: bool = false
-var _active_clip: String = ""
+const TILT_DEG := 26.0
+const DEMO_ANIMS: PackedStringArray = [
+	"idle", "walk", "run", "slide", "work_hammer", "work_shake", "clerk",
+	"attack", "attack_spear", "attack_bow", "block", "hit", "dead",
+]
+
+var _buckets: Node = null
+var _hosts: Array[Node3D] = []
+var _cam: Camera3D = null
+var _ortho_size := 10.0
+var _active_anim := "idle"
+var _anim_seq := 0
+var _crowd_on := false
 
 
 func _ready() -> void:
-	_setup_environment()
-	_rig = RIG_SCRIPT.new()
-	add_child(_rig)
-	_kimodo = KIMODO_PLAYER_SCRIPT.new()
-	var loaded: PackedStringArray = _scan_kimodo_clips()
-	_setup_ui(loaded)
+	_setup_env()
+	_buckets = BUCKETS_SCRIPT.new()
+	add_child(_buckets)
+	_spawn_demo_hosts(1)
+	_setup_ui()
 
 
-func _setup_environment() -> void:
+func _setup_env() -> void:
 	var env_node := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.50, 0.62, 0.76)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.75, 0.78, 0.85)
-	env.ambient_light_energy = 0.45
 	env_node.environment = env
 	add_child(env_node)
 
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-42.0, -30.0, 0.0)
-	sun.light_energy = 1.1
-	sun.shadow_enabled = true
-	add_child(sun)
-
-	# 真正的正交/等距投影相机（零透视畸变）+ 深度跳变无接缝描边后处理
 	_cam = Camera3D.new()
 	_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	_cam.size = _ortho_size
+	_cam.rotation = Vector3(deg_to_rad(-TILT_DEG), 0.0, 0.0)
+	_cam.position = Vector3(0.0, 14.0, 26.0)
 	add_child(_cam)
-
-	var post_quad := MeshInstance3D.new()
-	var qm := QuadMesh.new()
-	qm.size = Vector2(2.0, 2.0)
-	post_quad.mesh = qm
-	post_quad.extra_cull_margin = 16384.0
-	var post_mat := ShaderMaterial.new()
-	post_mat.shader = load("res://tests/dev/char3d_proto/stick_depth_outline.gdshader")
-	post_quad.material_override = post_mat
-	_cam.add_child(post_quad)
 
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(16.0, 10.0)
+	plane.size = Vector2(60.0, 40.0)
 	ground.mesh = plane
 	var g_mat := StandardMaterial3D.new()
 	g_mat.albedo_color = Color(0.58, 0.55, 0.51)
-	g_mat.roughness = 0.92
+	g_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ground.material_override = g_mat
 	add_child(ground)
 
 
-func _scan_kimodo_clips() -> PackedStringArray:
-	var names := PackedStringArray()
-	if not DirAccess.dir_exists_absolute(CLIPS_DIR):
-		return names
-	var d := DirAccess.open(CLIPS_DIR)
-	if d == null:
-		return names
-	d.list_dir_begin()
-	var fn: String = d.get_next()
-	while not fn.is_empty():
-		if not d.current_is_dir() and fn.ends_with(".json"):
-			var cname: String = fn.get_basename()
-			if _kimodo.load_clip_file(CLIPS_DIR.path_join(fn), cname):
-				names.append(cname)
-		fn = d.get_next()
-	d.list_dir_end()
-	return names
+func _spawn_demo_hosts(count: int) -> void:
+	for h in _hosts:
+		if is_instance_valid(h):
+			h.queue_free()
+	_hosts.clear()
+	var cols := maxi(1, int(ceil(sqrt(float(count)))))
+	for i in count:
+		var h: Node3D = HOST_SCRIPT.new()
+		add_child(h)
+		h.build(self, _buckets, _active_anim, TILT_DEG)
+		var gx := (float(i % cols) - float(cols - 1) * 0.5) * 2.2
+		var gz := (float(i / cols) - float(count / cols) * 0.5) * 1.8
+		h.set_world_pos(gx, gz, false, 1.0, 0.0)
+		_hosts.append(h)
+	_ortho_size = 10.0 if count == 1 else 36.0
+	_cam.size = _ortho_size
 
 
-func _setup_ui(kimodo_clips: PackedStringArray) -> void:
+func _setup_ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	var bar := HBoxContainer.new()
-	bar.position = Vector2(16.0, 16.0)
+	var bar := HFlowContainer.new()
+	bar.position = Vector2(12.0, 12.0)
+	bar.size = Vector2(1000.0, 120.0)
 	layer.add_child(bar)
-
-	_add_btn(bar, "1:1 待机基准", func() -> void: _active_clip = ""; _set_cam(0.0, 0.0, 3.2))
-	_add_btn(bar, "标准等距视角", func() -> void: _set_cam(0.52, 0.42, 4.0))
-	_add_btn(bar, "正侧正交", func() -> void: _set_cam(0.0, 0.0, 3.2))
-	for cname: String in kimodo_clips:
-		_add_btn(bar, "Kimodo: " + cname, func() -> void:
-			_active_clip = cname
-			_kimodo.play(cname, true)
-			_set_cam(0.52, 0.42, 4.2)
+	for a in DEMO_ANIMS:
+		var b := Button.new()
+		b.text = a
+		b.pressed.connect(func() -> void:
+			_active_anim = a
+			_anim_seq += 1
+			for h in _hosts:
+				h.set_anim(a, _anim_seq, "")
 		)
-
-
-func _add_btn(parent: Control, label: String, cb: Callable) -> void:
-	var b := Button.new()
-	b.text = label
-	b.pressed.connect(cb)
-	parent.add_child(b)
-
-
-func _set_cam(yaw: float, pitch: float, ortho_sz: float) -> void:
-	_cam_yaw = yaw
-	_cam_pitch = pitch
-	_ortho_size = ortho_sz
-
-
-func _process(delta: float) -> void:
-	var dt: float = minf(delta, 0.05)
-	if not _active_clip.is_empty() and _kimodo.has_clip(_active_clip):
-		_kimodo.step(_rig, dt, Vector3.ZERO, 0.065)
-	else:
-		var rest: Dictionary = StickRig3DProto.get_legacy_rest_pose()
-		for j: String in StickRig3DProto.JOINTS:
-			_rig.target_pose[j] = rest[j]
-		_rig.apply_pose_inertial(0.06, dt)
-
-	_cam.size = _ortho_size
-	var cp: float = cos(_cam_pitch)
-	var dir := Vector3(cp * sin(_cam_yaw), sin(_cam_pitch), cp * cos(_cam_yaw))
-	_cam.look_at_from_position(_cam_target + dir * 12.0, _cam_target, Vector3.UP)
+		bar.add_child(b)
+	var crowd_btn := Button.new()
+	crowd_btn.text = "切换 200 人压测"
+	crowd_btn.pressed.connect(func() -> void:
+		_crowd_on = not _crowd_on
+		_spawn_demo_hosts(200 if _crowd_on else 1)
+	)
+	bar.add_child(crowd_btn)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_LEFT:
-			_dragging = mb.pressed
-		elif mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-			_ortho_size = clampf(_ortho_size - 0.3, 1.5, 8.0)
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_ortho_size = clampf(_ortho_size - 1.2, 4.0, 50.0)
+			_cam.size = _ortho_size
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			_ortho_size = clampf(_ortho_size + 0.3, 1.5, 8.0)
-	elif event is InputEventMouseMotion and _dragging:
-		var mm := event as InputEventMouseMotion
-		_cam_yaw -= mm.relative.x * 0.008
-		_cam_pitch = clampf(_cam_pitch + mm.relative.y * 0.006, 0.0, 1.15)
+			_ortho_size = clampf(_ortho_size + 1.2, 4.0, 50.0)
+			_cam.size = _ortho_size

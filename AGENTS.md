@@ -55,7 +55,7 @@
 
 ### 项目文档导航（新会话入口）
 
-本项目是一个**实时 3D 风格化写实西幻火柴人国度模拟器**。留在当前仓库演进，核心采用 **Rust (`bevy_ecs`) 单机确定性模拟核心 + `gdext` 桥接 + Godot 4 Forward+ 实时 3D 表现层 + 内置生图直驱 AI 资产工厂**，并保留与性能优化既有的 `world_map` 世界地图成果。
+本项目是一个**HD-2D 实时 3D 风格化写实西幻火柴人国度模拟器**（实时 3D 西幻场景/建筑/光影景深 + 正侧纯程序化解析 SDF 火柴人 + 2D 大世界战略图）。留在当前仓库演进，核心采用 **Rust (`bevy_ecs`) 单机确定性模拟核心 + `gdext` 桥接 + Godot 4 Forward+ 实时 3D 表现层 + 内置生图直驱 AI 资产工厂**，并在既有资产基础上做帕累托演进。
 
 **按需读取以下入口文档**：
 
@@ -66,21 +66,25 @@
 | **查工程拓扑、三条流水线与 M0~M5 制作路线** | `docs/项目/工业化制作流程.md` |
 | **查核心玩法与各子系统规格** | `docs/设计/核心玩法-组织构筑与汇报.md` · `docs/设计/系统/README.md`（01~20） |
 | **起名/改数值前必读（描述性称谓 + GBA 不膨胀口径）** | `docs/设计/命名与数值口径.md` |
-| **查 UI 视觉语言与双层架构（组织专属面板 × BG3×RTS×Blender 底栏）** | `docs/设计/UI/01-设计语言.md`（01~04） |
-| **查保留并优化的大世界战略图（world_map）架构** | `docs/技术/架构/世界与战略图/战略图架构.md` · `世界地图数据流.md` |
+| **查 UI 视觉语言与双层架构（原 UI 体系帕累托升级）** | `docs/设计/UI/01-设计语言.md`（01~04）· `docs/技术/UI/README.md` |
+| **查 2D 大世界战略图（world_map）架构** | `docs/技术/架构/世界与战略图/战略图架构.md` · `世界地图数据流.md` |
+| **查现役技术架构基线与 3D 建筑/契约文档** | `docs/技术/架构/README.md` |
 | **查音乐与音效规范** | `docs/设计/音乐/README.md` · `docs/技术/架构/音乐系统.md` · `docs/技术/音频/` |
 | **查对标神作的代码级逆向资料（SWL/CoH/RWR/WorldBox）** | `docs/项目/审计/`（保留的全部逆向笔记与翻译缺口总账） |
 | **查独立放置小游戏线** | `docs/设计/放置小游戏设计文档.md` · `docs/项目/交接/放置小游戏.md` |
 
-### 架构核心原则（Rust 模拟 × Godot 4 实时 3D × AI 资产工厂）
+### 架构核心原则（Rust 模拟 × Godot 4 HD-2D 实时 3D × 既有资产帕累托演进）
 
 1. **模拟与表现物理隔离**：
    - `sim/`（Rust Workspace + `bevy_ecs`）是唯一玩法真相源，零 Godot 依赖、单机确定性、编译期 crate 边界强制解耦，支持 `sim_cli` 无头秒级跑玩法断言与百年演化压测；
-   - `stick-world/`（Godot 4 Forward+）经 `gdext` 极薄桥接只消费紧凑 SoA 渲染差量并回传玩家意图指令，不存任何玩法真相；
-   - `tools/assets_pipeline/`（AI 工业资产工厂）以内置生图能力直驱 5 通道 PBR（Base Color / Metric Depth / Surface Normals / 16-bit Height / Roughness）与精品纹章/图章产出，配合 Blender Python + AI 3D 构件导出 `.glb`。
-2. **保留与清理边界**：
-   - 保留并性能优化既有满意的 `stick-world/modules/world_map` 与经典图标/音频资产；
-   - 随 M0~M3 推进逐步清理占 824M 的旧 `modules/hd2d` 烘焙卡图与旧 GDScript 过渡模块，绝不维持双套兼容中间态。
+   - `stick-world/`（Godot 4 Forward+ HD-2D 实时 3D 表现层 + 2D 战略图）经 `gdext` 极薄桥接只消费紧凑 SoA 渲染差量并回传玩家意图指令，不存任何玩法真相；
+   - AI 资产工厂以内置生图能力（Nano Banana）直驱 5 通道 PBR（Base Color / Metric Depth / Surface Normals / 16-bit Height / Roughness）与精品纹章/图章产出，并与既有 `tools/blender_buildings/` 3D 建模库融合导出 `.glb`。
+2. **四大既有资产库帕累托演进（不删旧资产、新方案占优后再逐批替换）**：
+   - **`tools/blender_buildings/` 3D 建筑与道具库**：完整保留其 70+ 建模模块、室内家具/道具/城墙与单测，原地升级 AI 5 通道 PBR 材质并改末端出口为直出 `.glb`；占 823M 的旧 2D 烘焙成品图（`modules/hd2d/assets/tex/`）仅在实时 3D 方案画质/帧率/体积全面超越后逐批清理；
+   - **纯程序化解析 SDF 3D 火柴人**：完整保留并复用主线已打磨完毕的 `modules/hd2d/shaders/char3d_proc_capsule.gdshader` 与 `modules/hd2d/scripts/char_stage/proc_stick_*.gd`（迁出独立，不重造骨骼）；
+   - **既有 UI 体系（`core/ui_framework` + `modules/ui_global` + `docs/技术/UI/`）**：保留全部既有设计与工程积累，原地帕累托升级视觉质感与「组织专属面板 × BG3×RTS×Blender 自定义底栏」；
+   - **2D 大世界战略图（`modules/world_map`）与经典图标/音频**：保持 2D 战略图形态，只做空间瘦身与 60fps 性能优化。
+   - **文档先立后破**：技术架构与教程文档必须在新模块替代文档落地后再逐份替换，不提前删空现役技术基线。
 3. **战略图数据 submodule（`stickworld-mapdata`）**：
    - `stick-world/config/strategic_map` 为独立 git submodule，换设备克隆后按 `git submodule update --init -- stick-world/config/strategic_map` 初始化；两仓联动改动时分别提交并 bump 主仓指针。
    - 不再初始化或维护已废弃的旧建筑烘焙卡子模块。

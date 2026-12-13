@@ -167,9 +167,10 @@ def ground_layout(m, W, bays, plinth_h, door_w, ground, storey_h, win_group=1):
             by_kind["gate"].append(("gate", x, gw, DOOR_SILL, DOOR_SILL + DOOR_H + 20.0))
             gaps.append((x - gw / 2.0 - 8.0, x + gw / 2.0 + 8.0))
         elif g == "forge":
-            fw = min(86.0, W * 0.36)
-            fz0 = plinth_h + 26.0
-            by_kind["forge"].append(("forge", x, fw, fz0, fz0 + 104.0))
+            fw = min(104.0, bw * 0.82)
+            fz0 = plinth_h
+            by_kind["forge"].append(("forge", x, fw, fz0, fz0 + DOOR_H + 14.0))
+            gaps.append((x - fw / 2.0 - 6.0, x + fw / 2.0 + 6.0))
         elif g == "stall":
             # 一整开间洞：勒脚顶到墙顶（檐枋盖住最上 18px）——该开间的前墙整片不落笔
             stall_holes.append((x, bw, plinth_h, plinth_h + storey_h))
@@ -235,14 +236,23 @@ def ground_pre(b, W, plinth_h, door_w, items, yf0):
                          "stone_dark", bevel=B.BEV_BIG)
             B.step_stone(b, w=w + 40.0, depth=30.0, h=10.0, x=x, y=yf0 - 22.0)
         elif kind == "forge":
-            # 炉体（火光从炉口可见；不再叠实心暗腔块，避免挡火）
-            B.forge(b, x=x, y=yf0 + 58.0, z=plinth_h, w=min(64.0, w * 0.82),
-                    d=44.0, body_h=62.0, flue_h=40.0)
-            # 炉口石槛/过梁
-            b.box_bottom((w + 18.0, 12.0, 10.0), (x, yf0 - 3.0), z0 - 10.0,
+            # 落地敞口锻造间：深腔暗石背墙/地坪/侧壁（防透空）+ 炉体 + 蓝灰/深石粗过梁
+            alc_d = 76.0
+            alc_h = z1 - z0
+            b.box_bottom((w + 16.0, alc_d + 16.0, max(10.0, z0 + 4.0)),
+                         (x, yf0 + alc_d * 0.5 - 8.0), 0.0, "stone_dark",
+                         bevel=B.BEV_SMALL)
+            b.box_bottom((w + 16.0, 14.0, alc_h + 12.0), (x, yf0 + alc_d),
+                         max(0.0, z0 - 6.0), "stone_dark", bevel=B.BEV_SMALL)
+            for sx in (-1.0, 1.0):
+                b.box_bottom((12.0, alc_d, alc_h + 6.0),
+                             (x + sx * (w * 0.5 + 4.0), yf0 + alc_d * 0.5),
+                             max(0.0, z0 - 6.0), "stone_dark", bevel=B.BEV_SMALL)
+            B.forge(b, x=x, y=yf0 + 50.0, z=z0, w=min(64.0, w * 0.68),
+                    d=44.0, body_h=68.0, flue_h=max(40.0, alc_h - 68.0))
+            b.box_bottom((w + 24.0, 16.0, 16.0), (x, yf0 - 4.0), z1,
                          "stone_dark", bevel=B.BEV_MID)
-            b.box_bottom((w + 22.0, 14.0, 14.0), (x, yf0 - 3.0), z1,
-                         "stone_dark", bevel=B.BEV_MID)
+            B.step_stone(b, w=w + 28.0, depth=24.0, h=10.0, x=x, y=yf0 - 16.0)
 
 
 #: 石造立面（门框取窗框料、门扇带铁件）：石砖 / 砖 / 乱石琢石

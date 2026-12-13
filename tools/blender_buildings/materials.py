@@ -26,13 +26,12 @@ key 家族（个数以 `_BUILDERS` / `ORDER` 为准；`ORDER` 即注册顺序，
 * **倒角磨白层**（五轮追加，非新 key）：`EDGE_WEAR` 登记的 key 会用 Attribute
   节点读几何属性 `edge`（倒角面 = 1），在倒角带混入磨白/掉漆/抛光金属色 —— EEVEE
   下替代 Cycles `Bevel` 节点。属性缺失时掩码恒 0 → **既有 key 行为逐像素不变**。
-* **贴图材质 2**（乱石琢石族 `rubble`）：`limestone`（暖米白石灰岩 = 主墙）/
-  `bluestone`（蓝灰挑檐扁石 = 腰线 / 勒脚 / 檐口压条 / 窗台券石）——全库仅有的两个**贴图**材质：贴图由
-  `masonry_bake/hand_stone.py` 按创始人给的砖石材质样例的调色板/层数生成（平涂手绘；层高统一
-  49 cm / 2.45 m 五层，层缝落在 `k·H/5`，供 `course_fit.py` 做 V 向整数层拟合；旧写实 PBR 版
-  `bake.js` / `pbr_stone.js` 留档），见 `MASONRY_TEX` 一节，这里只取坐标、接通道，不在节点里
-  另造一套石头。画风按创始人 2026-12-01 的裁决走**平涂手绘**：只接 albedo + 轻 AO（AO 缝暗面亮，
-  别把方向写反——反过来会把缝提亮、整墙压灰），不接法线/粗糙度贴图（`MASONRY_FLAT`）。
+* **贴图材质 2**（乱石琢石族 `rubble`）：`limestone`（暖灰石灰岩 = 主墙）/
+  `bluestone`（蓝灰挑檐扁石 = 腰线 / 勒脚 / 檐口压条 / 窗台券石）——全库仅有的两个**贴图**材质：
+  源图存于 `masonry_bake/src/`（Nano Banana 工业级无缝 PBR 石材贴图），经 `masonry_bake/build_pbr_maps.py`
+  生成全套四通道贴图（albedo / normal / roughness / ao）并按块宽档平铺输出至 `masonry_bake/out/`，
+  见 `MASONRY_TEX` 一节；`MASONRY_FLAT = False` 启用完整 PBR（albedo × AO + normal + roughness），
+  使乱石琢石族与全城其他 PBR 建筑画风统一（旧手绘平涂脚本 `hand_stone.py` 与 `pbr_stone.js` 留档）。
 
 尺度契约（本轮重定标，一切 feature 尺寸都必须走这里的换算）
 --------------------------------------------------------
@@ -3595,20 +3594,15 @@ MASONRY_TEX = {
 MASONRY_WIDTH_CLASSES = (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 21)
 #: 贴图目录（本文件同级的 masonry_bake/out/）
 MASONRY_TEX_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'masonry_bake', 'out')
-#: 手绘平涂风（创始人 2026-12-01「贴图画风扁平化到和其他建筑一样」）：只留 albedo（自带的深缝
-#: 就是描边）+ 轻 AO，不接法线与粗糙度贴图——写实的凹凸/反射是「出戏」主因；粗糙度取常数、
-#: 高光压低，读成手绘平涂而不是 PBR 石墙。
-MASONRY_FLAT = True
-#: AO 乘进基色的力度（手绘平涂口径：缝底压到 ~0.39、缝外 1.0，乘 0.35 后最深
-#: 约 0.79——缝线在 1x 仍读得出，又不把整墙压灰）
+#: 启用完整 PBR 管线（albedo × AO + normal + roughness），使乱石琢石族与全城其他 PBR 建筑画风统一。
+MASONRY_FLAT = False
+#: AO 乘进基色的力度（平涂回退模式保留常数）
 MASONRY_FLAT_AO_MIX = 0.35
 MASONRY_FLAT_ROUGH = 0.86
-#: AO 乘进 Base Color 的力度（0 = 不乘，1 = 按贴图全压）。样例里 aoMap 只压间接光；乘基色会把
-#: 直射光一起压暗，整墙发灰——取 0.7：缝底与凹石读得出，凸凹靠它分明（卡面没有真置换）。
-MASONRY_AO_MIX = 0.7
-#: 法线贴图 xy 偏离的预放大。样例实景给墙的 normalScale = normalStrength(2.30) × 0.88 ≈ 2.0；
-#: Blender 的 Normal Map 节点 Strength 只能在 0~1 里「取多少贴图」，放大要在喂进去之前做。
-MASONRY_NORMAL_K = 2.0
+#: AO 乘进 Base Color 的力度（Nano Banana PBR 源图已带自然灰缝层次，取 0.45 增强立体感而不发灰）。
+MASONRY_AO_MIX = 0.45
+#: 法线贴图 xy 偏离的预放大（配合多尺度切线法线，取 1.4 在正交日光下立体清晰不爆噪）。
+MASONRY_NORMAL_K = 1.4
 #: 缺图提示只打一次（同一进程里多个探针各建一遍节点图，别刷屏）
 _TEX_WARNED = set()
 
@@ -4071,6 +4065,8 @@ def _get_group(key, force=False):
 def _instance(key, name=None, scale=1.0, tint=(1.0, 1.0, 1.0), wear=0.5):
     ng = _get_group(key)
     m = bpy.data.materials.new(name or ("mat_" + key))
+    if hasattr(m, "use_nodes") and not m.use_nodes:
+        m.use_nodes = True
     nt = m.node_tree
     nt.nodes.clear()
     g = nt.nodes.new('ShaderNodeGroup')

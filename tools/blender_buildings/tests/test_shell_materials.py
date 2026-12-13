@@ -94,10 +94,10 @@ class RubbleRowTests(unittest.TestCase):
             self.assertEqual(self.m[key], "bluestone", key)
 
     def test_band_sizes(self):
-        """蓝灰腰带 66 px 高（0.86 米）、外扩 17 px（22 厘米）；檐口压条 10 px（0.14 米）；勒脚 9 px（12 厘米）。"""
-        self.assertEqual((self.m["belt_h"], self.m["belt_out"]), (66.0, 17.0))
-        self.assertEqual(self.m["cornice_h"], 10.0)
-        self.assertEqual(self.m["footing_h"], 9.0)
+        """蓝灰腰带 22 px 高、外扩 8 px；檐口压条 12 px；勒脚 22 px（与石砖族同口径扎实落地）。"""
+        self.assertEqual((self.m["belt_h"], self.m["belt_out"]), (22.0, 8.0))
+        self.assertEqual(self.m["cornice_h"], 12.0)
+        self.assertEqual(self.m["footing_h"], 22.0)
 
     def test_no_quoins_single_storey_allowed(self):
         """不出隅石、不外挑；单层起、四层封顶；石板顶。"""

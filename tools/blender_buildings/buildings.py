@@ -4647,75 +4647,145 @@ SMITHY3_TIERS = {
 
 
 def assemble_smithy3(width_cells=8):
-    """铁匠工坊（室内化）：石砌墙 + 板岩顶 + 高侧窗/铁栅侧窗 + **落地石烟囱** + 晾铁架。
+    """石造铁匠工坊（对照早期铁匠铺参考图 smithy_lv3.png）：
+    暖灰石灰岩主墙（limestone PBR）+ 蓝灰挑檐扁石女儿墙/窗券（bluestone PBR）。
 
-    与 `smithy1` / `smithy2` 的差异（≥2 项肉眼可辨）：
-    ① 完全室内化：石砌四面墙 + 板岩顶 + 门（棚子 → 房子）；
-    ② 落地石烟囱（山墙端、穿前坡泛水），与 smithy2 的"双铁管"是两种语言；
-    ③ 侧窗带**铁栅**（工坊的防盗窗，走窗表 `side` 档 + bars 覆写）；
-    ④ 立面挂**晾铁架**（横杆 + 吊钩 + 挂着的铁件）。
+    建筑结构：
+    ① 首层左侧敞口锻造棚洞（石柱支承 + 暗壁深腔 + 锻炉/火光/直立铁烟管 + 淬火桶 + 工作台）；
+    ② 首层右侧封闭石室 + 拱形铁栅高窗（蓝灰石券石与窗台）；
+    ③ 首层顶整段蓝灰石挑檐女儿墙（带阶梯垛口起伏，兼作二层平台边檐）；
+    ④ 二层退台收窄的石灰岩小楼 + 居中拱窗 + 蓝灰石檐带 + 阶梯式石垛顶与烟囱。
     """
     t = SMITHY3_TIERS[width_cells]
     W = width_cells * CELL
     D, plinth_h, wall_h, rise = t["D"], t["plinth"], t["wall"], t["rise"]
     wt, door_w = t["wt"], t["door_w"]
-    over = eave_over(W)
-    eave = plinth_h + wall_h
     yf = -D / 2.0
-    bays = bays_of(width_cells)
-    dx, wins = bay_openings(W, bays, "pitch", door_w=door_w, door_bay=0,
-                            floor_z=plinth_h)
-    side_w = win_rect("side", bay_w=D, floor_z=plinth_h, over=dict(bars=True))
-    side_w["u"] = -D * 0.10
+    yb = D / 2.0
+
+    # 首层分两区：左约 58% 敞口锻造间，右约 42% 封闭石室
+    pillar_w = 34.0
+    room_w = round(W * 0.40)
+    bay_x0 = -W / 2.0 + pillar_w
+    bay_x1 = W / 2.0 - room_w
+    bay_w = bay_x1 - bay_x0
+    bay_cx = (bay_x0 + bay_x1) * 0.5
+    room_cx = W / 2.0 - room_w * 0.5
+
+    # 首层高（略加厚以承托蓝灰女儿墙平台）
+    f1_h = max(wall_h, 196.0)
+    parapet_z = plinth_h + f1_h
+    parapet_h = 36.0
+    # 二层退台石楼（宽约 58%，居中偏左，与 smithy_lv3 参考图一致）
+    f2_w = round(W * 0.58)
+    f2_d = round(D * 0.72)
+    f2_cx = -W * 0.02
+    f2_yc = D * 0.08
+    f2_yf = f2_yc - f2_d * 0.5
+    f2_z0 = parapet_z + parapet_h * 0.65
+    f2_h = 156.0
+    f2_top = f2_z0 + f2_h
+
+    # 右侧封闭石室的拱形铁栅高窗（留出上下左右石壁余量）
+    win1 = win_rect("stone_arch", bay_w=room_w * 0.88, floor_z=plinth_h,
+                    bars=True, sill=36.0, h=64.0, w=62.0,
+                    lintel_mat="bluestone", trim_mat="bluestone",
+                    sill_mat="bluestone", lip_mat="bluestone")
+    win1["cx"] = room_cx
+    # 二层居中拱窗（稳稳落在二层蓝灰檐带下方）
+    win2 = win_rect("stone_arch", bay_w=f2_w * 0.65, floor_z=f2_z0,
+                    sill=28.0, h=52.0, w=54.0,
+                    lintel_mat="bluestone", trim_mat="bluestone",
+                    sill_mat="bluestone", lip_mat="bluestone")
+    win2["cx"] = f2_cx
 
     b = Builder("smithy3_w%d" % width_cells)
     contact_shadow(b, W, D, spread=28.0)
-    plinth(b, W, D, plinth_h, "stone_dark", 0, 0, 0,
-           gap=(dx - door_w / 2.0 - 6.0, dx + door_w / 2.0 + 6.0), lip=10.0)
-    room_shell(b, W, D, plinth_h, wall_h, wt, "stone",
-               front_openings=[(dx, door_w, DOOR_SILL, DOOR_SILL + DOOR_H)]
-                              + win_holes(wins),
-               side_openings=[(side_w["u"], side_w["ow"], side_w["z0"],
-                               side_w["z1"])])
-    door(b, h=DOOR_H, w=door_w, mat="wood_door", x=dx, y=yf, z=DOOR_SILL,
-         frame_mat="timber", frame=8.0, planks=4)
-    step_stone(b, w=door_w + 32.0, depth=26.0, h=10.0, x=dx, y=yf - 18.0)
-    for w in wins:
-        put_window(b, w, w["cx"], yf, frame_mat="timber")
-    put_window(b, side_w, side_w["u"], W / 2.0, axis="Y", face_dir=1.0,
-               frame_mat="iron")
-    iron_rack(b, 36.0, x=-W / 2.0 + 22.0, y_wall=yf, z=plinth_h + 46.0, pieces=3)
-    for sx in (-1.0, 1.0):                       # 侧墙晾铁架（"侧挂位"）
-        iron_rack_side(b, sx * (W / 2.0 + 2.0), yf + D * 0.22, plinth_h + 56.0,
-                       length=min(72.0, D * 0.45), pieces=3)
-    roof_gable(b, W, D, rise, over, "slate", z=eave, thickness=14.0,
-               mat_under="wood_dark", cap_size=(28.0, 14.0), cap_mat="stone_dark",
-               board_mat="wood_dark", board_h=9.0, ao_mat="shadow_mid")
-    gable_infill(b, W, D, rise, "stone", z=eave, thickness=14.0)
-    # ---- 落地石烟囱：山墙端（x = 外皮内 8）、穿前坡泛水、顶**冲出屋脊 10**（不出脊读不出来）
-    ch_x = W / 2.0 - 8.0
-    ch_y = -D * 0.16
-    ch_top = eave + rise + 10.0
-    ch_roof = gable_roof_z(eave, rise, D / 2.0 + over, ch_y)
-    chimney(b, t["ch_w"], 28.0, ch_top, "stone_dark", ch_x, ch_y, foot=0.0,
-            cap_mat="white_stone", cap=12.0, roof=ch_roof, skirt_h=20.0,
-            skirt_lip=8.0)
-    # 工坊家什：铁砧 + 淬火桶 + 煤堆 + 工作台
-    anvil(b, x=-W * 0.22, y=-D * 0.20, z=0.0)
-    barrel(b, x=-W * 0.38, y=D * 0.10, z=0.0, r=15.0, h=42.0, lid=True)
-    b.box_bottom((40.0, 26.0, 15.0), (W * 0.22, D * 0.24), 0.0, "stone_dark")
-    bench(b, x=W * 0.30, y=-D * 0.06, z=0.0, w=64.0, d=30.0, h=50.0)
+
+    # 1. 基础勒脚（右侧石室与左侧石柱下落蓝灰石勒脚，敞口锻造间留平地石板）
+    b.box_bottom((W, D, plinth_h), (0.0, 0.0), 0.0, "bluestone", bevel=BEV_MID)
+
+    # 2. 首层主体：
+    #    - 左端承重石柱
+    b.box_bottom((pillar_w, D, f1_h), (-W / 2.0 + pillar_w * 0.5, 0.0),
+                 plinth_h, "limestone", bevel=BEV_MID)
+    #    - 敞口锻造间背墙与顶板（深腔暗石壁，凸显火光）
+    b.box_bottom((bay_w + 8.0, wt, f1_h), (bay_cx, yb - wt * 0.5),
+                 plinth_h, "stone_dark", bevel=BEV_SMALL)
+    b.box_bottom((bay_w + 8.0, D - wt, 18.0), (bay_cx, -wt * 0.5),
+                 parapet_z - 18.0, "stone_dark", bevel=BEV_SMALL)
+    #    - 右侧封闭石室（留拱窗洞）
+    b.box_bottom((room_w, wt, f1_h), (room_cx, yb - wt * 0.5),
+                 plinth_h, "limestone", bevel=BEV_SMALL)
+    b.box_bottom((wt, D, f1_h), (bay_x1 + wt * 0.5, 0.0),
+                 plinth_h, "limestone", bevel=BEV_SMALL)
+    b.box_bottom((wt, D, f1_h), (W / 2.0 - wt * 0.5, 0.0),
+                 plinth_h, "limestone", bevel=BEV_SMALL)
+    wall_panel(b, room_w, f1_h, wt, "limestone",
+               x=room_cx, y=yf + wt * 0.5, z=plinth_h,
+               openings=[(0.0, win1["ow"], win1["z0"], win1["z1"])])
+    put_window(b, win1, room_cx, yf, frame_mat="timber")
+
+    # 3. 锻造间内景家什（对照参考图：左淬火桶、中锻炉+直立铁烟管、右木工作台）
+    forge_x = bay_cx - bay_w * 0.04
+    forge(b, x=forge_x, y=yf + D * 0.54, z=plinth_h,
+          w=min(66.0, bay_w * 0.52), d=48.0, body_h=72.0,
+          flue_h=f1_h - 72.0)
+    barrel(b, x=bay_x0 + min(26.0, bay_w * 0.20), y=yf + D * 0.36,
+           z=plinth_h, r=16.0, h=46.0, lid=True)
+    bench(b, x=bay_x1 - min(34.0, bay_w * 0.24), y=yf + D * 0.34,
+          z=plinth_h, w=min(54.0, bay_w * 0.42), d=28.0, h=44.0)
+
+    # 4. 首层顶蓝灰石挑檐女儿墙（整宽外挑，带轻微错落石垛口）
+    b.box_bottom((W + 18.0, D + 22.0, parapet_h), (0.0, -3.0),
+                 parapet_z - 4.0, "bluestone", bevel=BEV_MID)
+    # 平台顶板（防透视漏缝）
+    b.box_bottom((W, D, 12.0), (0.0, 0.0), parapet_z + parapet_h - 14.0,
+                 "stone_dark", bevel=BEV_SMALL)
+
+    # 5. 二层退台石灰岩小楼 + 居中拱窗
+    b.box_bottom((f2_w, wt, f2_h), (f2_cx, f2_yc + f2_d * 0.5 - wt * 0.5),
+                 f2_z0, "limestone", bevel=BEV_SMALL)
+    b.box_bottom((wt, f2_d, f2_h), (f2_cx - f2_w * 0.5 + wt * 0.5, f2_yc),
+                 f2_z0, "limestone", bevel=BEV_SMALL)
+    b.box_bottom((wt, f2_d, f2_h), (f2_cx + f2_w * 0.5 - wt * 0.5, f2_yc),
+                 f2_z0, "limestone", bevel=BEV_SMALL)
+    wall_panel(b, f2_w, f2_h, wt, "limestone",
+               x=f2_cx, y=f2_yf + wt * 0.5, z=f2_z0,
+               openings=[(0.0, win2["ow"], win2["z0"], win2["z1"])])
+    put_window(b, win2, f2_cx, f2_yf, frame_mat="timber")
+    # 二层顶蓝灰石檐带 + 阶梯式石垛压顶（对照 smithy_lv3.png 剪影）
+    b.box_bottom((f2_w + 14.0, f2_d + 14.0, 18.0), (f2_cx, f2_yc),
+                 f2_top, "bluestone", bevel=BEV_MID)
+    b.box_bottom((f2_w, f2_d, 10.0), (f2_cx, f2_yc),
+                 f2_top + 12.0, "stone_dark", bevel=BEV_SMALL)
+    # 顶部三段阶梯石垛（中央高起，左右递落）
+    merlon_z = f2_top + 18.0
+    b.box_bottom((f2_w * 0.44, 24.0, 38.0), (f2_cx, f2_yf + 14.0),
+                 merlon_z, "limestone", bevel=BEV_MID)
+    b.box_bottom((f2_w * 0.24, 22.0, 22.0), (f2_cx - f2_w * 0.36, f2_yf + 14.0),
+                 merlon_z, "limestone", bevel=BEV_MID)
+    b.box_bottom((f2_w * 0.24, 22.0, 22.0), (f2_cx + f2_w * 0.36, f2_yf + 14.0),
+                 merlon_z, "limestone", bevel=BEV_MID)
+    # 左侧后方升起的石烟囱（接锻炉烟道）
+    ch_x = forge_x
+    ch_y = f2_yc + f2_d * 0.16
+    ch_top = merlon_z + 44.0
+    chimney(b, t["ch_w"], 28.0, ch_top, "limestone", ch_x, ch_y,
+            foot=parapet_z, cap_mat="bluestone", cap=12.0,
+            roof=f2_top + 18.0, skirt_h=14.0, skirt_lip=6.0)
 
     ob = b.to_object()
+    total_h = ch_top + 12.0
     spec = _mk("smithy3", width_cells, {
-        "depth": D, "plinth_h": plinth_h, "wall_h": wall_h, "eave_h": eave,
-        "rise": rise, "total_h": ch_top + 12.0, "overhang": over, "roof_t": 14.0,
-        "storey_h": [wall_h], "door": (door_w, DOOR_H), "door_x": dx, "bays": bays,
-        "window": (wins[0]["ow"], wins[0]["oh"], wins[0]["z0"] - plinth_h) if wins else None,
-        "chimneys": [{"x": ch_x, "y": ch_y, "roof": ch_roof, "top": ch_top + 12.0,
-                      "foot": 0.0, "w": t["ch_w"], "d": 28.0}],
-        "iron_rack": True,
-        "material": "石砌 / 板岩顶 + 铁栅侧窗 + 晾铁架"})
+        "depth": D, "plinth_h": plinth_h, "wall_h": f1_h, "eave_h": parapet_z,
+        "rise": total_h - parapet_z, "total_h": total_h, "overhang": 9.0, "roof_t": 18.0,
+        "storey_h": [f1_h, f2_h], "door": (door_w, DOOR_H), "door_x": bay_cx, "bays": 2,
+        "window": (win1["ow"], win1["oh"], win1["z0"] - plinth_h),
+        "chimneys": [{"x": ch_x, "y": ch_y, "roof": f2_top + 18.0, "top": total_h,
+                      "foot": parapet_z, "w": t["ch_w"], "d": 28.0}],
+        "iron_rack": False,
+        "material": "石灰岩琢石 + 蓝灰石挑檐女儿墙 / 敞口锻造间 + 二层退台石楼"})
     return ob, spec
 
 

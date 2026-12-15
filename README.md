@@ -212,4 +212,4 @@ bash stick-world/tests/run_all.sh
 
 **流程与协作**
 
-- [CONTRIBUTING](docs/CONTRIBUTING.md)（开发规范）· [AGENTS.md](AGENTS.md)（AI 辅助开发主规则：架构规范/文档导航/核心指令）· [待办事项](docs/项目/待办事项.md) · [编辑器工具索引](docs/技术/编辑器工具索引.md)（addons/ + tools/ 全部脚本）
+- [CONTRIBUTING](docs/CONTRIBUTING.md)（首次初始化与操作手册，日常不读）· [AGENTS.md](AGENTS.md)（AI 辅助开发主规则：架构规范/文档导航/核心指令）· [待办事项](docs/项目/待办事项.md) · [编辑器工具索引](docs/技术/编辑器工具索引.md)（addons/ + tools/ 全部脚本）

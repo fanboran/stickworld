@@ -12,6 +12,7 @@
 - UI 布局单一真相源：场景是唯一布局真相源，禁止 `Control.new()` 当 UI 根（会丢 anchor 致控件静默不可见）；代码建控件走 `UIKit.full_rect()` / `widget()`，见 `docs/技术/架构/场景与战斗/UI.md`。
 - **文字最少化（核心约束，创始人 2026-11-29）**：能用布局、图形、颜色、位置、动效说清的不写文字；文字只留名称、数字、状态词与必须说明的操作后果；说明性长句与重复界面已画出来的文案不进界面，判据见 `docs/设计/UI/01-设计语言.md` §1.7。
 - **原型转正门槛**：新模块/原型进生产链路前五查——①无条件 print 清零（诊断走 `STICK_*` 门控或 `push_warning/push_error`）；②客户/截图/对照实验工装隔离在 `tools/dev/`、`tests/dev/`；③static var 逐处注释生命周期，autoload 登记 `docs/技术/架构/数据与契约/自动加载依赖.md`；④对外交互只经 `api.gd`；⑤过 `python tools/file_size_ratchet.py`。
+- 新增功能带自动化测试；改存档 schema 走迁移链并补 fixture。
 - **「重置」就是从零重做（创始人 2026-11-28 纠正）**：创始人说重置、系统性重做，旧产物一律当占位——不保留、不当参考，账本上的「定稿」不是不能动的理由（要留什么由他说）。交给子代理的事诉求原样转交、让它自己排批，主会话不往中间塞审批节点；他指定过的人选与做法，不拿来再问。
 
 ### 工位与协作
@@ -60,14 +61,23 @@
 - 给创始人的产物写完整绝对路径并直接嵌图；呈报形态＝文档/截图，不要求实机操作；**验收不设阻塞队列**（沉默=通过、指正=返工），需定方向的决策走[待办事项](docs/项目/待办事项.md) `ADR`。
 - 有尾巴不推进的移[缓期与悬置任务](docs/项目/交接/缓期与悬置任务.md)。
 
-### 项目入口（按需读取，不预加载）
+### 项目入口
+
+**每次会话按需读取（不预加载）**：
 
 - 当前状态：[活跃任务登记](docs/项目/交接/活跃任务登记.md) → [架构升级与M0](docs/项目/交接/架构升级与M0.md)
 - 设计总纲：[全景设计宪章](docs/设计/全景设计宪章.md)（总览索引：[游戏设计文档](docs/设计/游戏设计文档.md)）
 - 计划与阶段：[工业化制作流程](docs/项目/工业化制作流程.md)（三轨、M0~M5、性能门槛）
 - 文档地图：[docs/README.md](docs/README.md)；技术地图：[docs/技术/架构/README.md](docs/技术/架构/README.md)
 - 待办唯一入口：[待办事项](docs/项目/待办事项.md)
-- 开发规范：[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)
+
+**仅首次拉取 / 换设备**：
+
+- [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)（环境初始化、分支/worktree、子模块操作；一次性，日常不读）
+
+**独立线**：
+
+- 放置小游戏：[设计文档](docs/设计/放置小游戏设计文档.md) · [交接档](docs/项目/交接/放置小游戏.md)；工程 `stick-minigame/`
 
 ### 架构边界
 
@@ -75,14 +85,7 @@
 - 依赖只允许高层→低层：L0 `core/` → L1 基础设施（items/ui_global/fx/texture_gen/building_gen/environment/hd2d/stick_rig）→ L2 玩法（combat/formation/tactics/units/construction/organization/economy/resources/inventory/player_control/world_map/debug_gui/town_life/logistics/skill/achievement/blueprint）→ L3 组装（world 唯一 composition root）。
 - 改跨模块结构后跑 `python tools/audit_deps.py`（零环；跨模块 preload 仅限 `api.gd` 或行内 `audit-exempt`+理由）。
 - 模块内单文件四角色：编排根/宿主、子域助手、纯算法 static 库、开发工装（只准 `tools/dev/`、`tests/dev/`）；单次新增逻辑预计 >100 行且功能域可命名，当场拆子域助手；跑 `python tools/file_size_ratchet.py`（≥400 行拆或入册）。
-- 目录树、core/modules 标准结构与详细分层说明见 `docs/CONTRIBUTING.md`。
 
 ### 子模块
 
 - `stick-world/config/strategic_map`（战略图数据）与 `stick-world/modules/hd2d/assets/tex/proto25d/composed`（组合建筑卡）都是独立仓库：改动在子模块内提交，主仓同步 bump 指针，两仓都要提交；初始化、免网络拉取与 `.gitattributes` 纪律见 `docs/CONTRIBUTING.md`。
-
-### 放置小游戏（stick-minigame）
-
-- AI 全权立项（总策划/主程）：产品与工程决策自行裁决落档，只有「提案/待定」的世界观/命名/商业化与需创始人账号/付费/资质的事呈报。
-- 精力 80/20：八成在界面清晰度、操作反馈、核心循环爽点；战斗只做「一键出征、几十秒看完或跳过」的压缩版，配平守定性口径。
-- 真相源：[设计文档](docs/设计/放置小游戏设计文档.md)；工程 `stick-minigame/`；接手先读其 README 与[交接档](docs/项目/交接/放置小游戏.md)。

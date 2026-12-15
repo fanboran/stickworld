@@ -37,6 +37,15 @@ python tools/assets_pipeline/ingest_batch.py \
 
 脚本行为：图片原样复制到 `originals/`（压缩包额外保留到 `source/`）；生成批次登记（尺寸、模式、字节、sha256）；同批次内容不一致时拒绝覆盖，内容一致时幂等通过。脚本只依赖 Python 标准库，Pillow 可用时额外记录尺寸/模式。
 
+## 2×2 网格切图
+
+```bash
+.venv/Scripts/python.exe -I tools/assets_pipeline/slice_icon_grid.py \
+  --source <网格目录|zip> --out temp/imagegen/<批次>_128
+```
+
+输入文件名约定 `序号_名1_名2_名3_名4_2x2.png`（按左上/右上/左下/右下次序）；每格按 alpha 包围盒裁切、统一留白居中、LANCZOS 缩到 128×128 RGBA。切图结果先作候选审阅，通过后再复制进正式 icons。
+
 ## 批次登记模板
 
 ```text

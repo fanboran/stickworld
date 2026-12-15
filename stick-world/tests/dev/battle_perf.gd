@@ -318,7 +318,7 @@ func _census_walk(node: Node, counts: Dictionary) -> void:
 		elif vis and node is Polygon2D:
 			counts["Polygon2D"] = int(counts.get("Polygon2D", 0)) + 1
 	if node.has_method("set_chars_visible") and node is Node3D:
-		# 键名 frozen：配套 tools/perf/battle_draws.sh 按此键读取
-		counts["char_rig_3d_hosts"] = int(counts.get("char_rig_3d_hosts", 0)) + 1
+		# 键名 frozen：配套 stick-world/tools/perf/battle_draws.sh 按此键读取
+		counts["proc_stick_hosts"] = int(counts.get("proc_stick_hosts", 0)) + 1
 	for c in node.get_children():
 		_census_walk(c, counts)

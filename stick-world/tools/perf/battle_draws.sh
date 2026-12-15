@@ -48,7 +48,7 @@ for combo in "${MATRIX[@]}"; do
     LINE="$(STICK_DEV_QUIET=1 bash "$STICK_WORLD/../tools/dev/shot.sh" "${ARGS[@]}" 2>&1 | grep '^\[PERF\]' | tail -1)" || true
     if [[ -z "$LINE" ]]; then echo "  !! 无 [PERF] 输出"; continue; fi
     get() { sed -n "s/.*\"$1\": \([^,}]*\).*/\1/p" <<<"$LINE" | tail -1; }
-    CENSUS_CH="$(grep -o '"char_rig_3d_hosts": [0-9]*' <<<"$LINE" | grep -o '[0-9]*$')"
+    CENSUS_CH="$(grep -o '"proc_stick_hosts": [0-9]*' <<<"$LINE" | grep -o '[0-9]*$')"
     CENSUS_MM="$(grep -o '"MultiMeshInstance3D": [0-9]*' <<<"$LINE" | grep -o '[0-9]*$')"
     CENSUS_MI="$(grep -o '"MeshInstance3D": [0-9]*' <<<"$LINE" | grep -o '[0-9]*$')"
     CENSUS_L2="$(grep -o '"Line2D": [0-9]*' <<<"$LINE" | grep -o '[0-9]*$')"

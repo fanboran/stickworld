@@ -62,7 +62,7 @@ def parse_battle_render(text: str):
     preset = _metric(line, "preset")
     if preset is not None:
         extra["preset"] = preset
-    for key in ("char_rig_3d_hosts", "MultiMeshInstance3D", "MeshInstance3D", "Line2D"):
+    for key in ("proc_stick_hosts", "MultiMeshInstance3D", "MeshInstance3D", "Line2D"):
         v = _metric(line, key)
         if v is not None:
             extra[key] = v

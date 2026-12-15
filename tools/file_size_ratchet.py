@@ -80,7 +80,6 @@ SIZE_BASELINE = {
     "modules/formation/ui/formation_panel.gd": 424,
     "modules/formation/ui/squad_card.gd": 633,
     "modules/fx/scripts/crystal_sparkles.gd": 519,
-    "modules/hd2d/scripts/char_rig_3d.gd": 762,
     "modules/hd2d/scripts/hd2d_world.gd": 911,
     # 入册理由：后景排布域本体（布局/手摆三排落位、地标槽、补缝、墙前留白夹紧）——
     # 选卡/落位/补缝口径必须在一处收口；墙前留白判据与整卡宽度夹紧同批入册。

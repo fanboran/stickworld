@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """色板验收贴图 v2：纹章墙（3D 模板→滤镜预演：受光渐变/三层描边/铆钉/飘带/纸纹）"""
-import math, random
+import math, os, random
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageOps
+
+OUT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "temp", "palette_review_v2.png"))
 
 SS = 2
 W, H = 1600 * SS, 1250 * SS
@@ -197,5 +199,6 @@ random.seed(42)
 noise = Image.effect_noise((W // 4, H // 4), 18).resize((W, H)).filter(ImageFilter.GaussianBlur(1))
 img = Image.composite(Image.new("RGB", (W, H), (255, 255, 255)), img, noise.point(lambda v: max(0, v - 252) * 2))
 img = img.resize((1600, 1250), Image.LANCZOS)
-img.save("temp/palette_review_v2.png")
-print("saved temp/palette_review_v2.png")
+os.makedirs(os.path.dirname(OUT), exist_ok=True)
+img.save(OUT)
+print("saved", OUT)

@@ -7,7 +7,7 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-BASE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "temp"))
+BASE = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "temp"))
 ICON_DIR = os.path.join(BASE, "icons")
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 

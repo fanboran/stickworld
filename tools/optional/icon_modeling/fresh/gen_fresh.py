@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""母题库批量渲染：MOTIFS 注册表 × 3 尺寸 × 双 pass（ID/shade），产物到 <仓库根>/temp/。
+"""母题库批量渲染：MOTIFS 注册表 × 3 尺寸 × 双 pass（ID/shade），产物到 <仓库根>/temp/fresh/。
 用法:
-  blender -b --factory-startup -P gen_motifs.py                 # 全量（约 64 枚 × 6 渲）
-  blender -b --factory-startup -P gen_motifs.py -- axe bell     # 只渲指定母题（tag 或 name）
+  blender -b --factory-startup -P gen_fresh.py                 # 全量（注册表全部 × 3 尺寸 × 双 pass）
+  blender -b --factory-startup -P gen_fresh.py -- barrel helmet # 只渲指定母题（tag 或 name）
 单枚失败不中断批次，结尾汇总；退出码 1 = 有失败。
 setup/fit_ortho 与 gen_icon_v9.py 逐字一致（验证过的基准），勿单改一处。"""
 import bpy, math, os, sys, traceback
@@ -10,8 +10,9 @@ from mathutils import Vector
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SCRIPT_DIR)
-OUT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", "..", "temp"))
-import motifs as M
+OUT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", "..", "..", "..", "temp", "fresh"))
+os.makedirs(OUT, exist_ok=True)
+import motifs_fresh as M
 
 
 def flat_mat(name, color):

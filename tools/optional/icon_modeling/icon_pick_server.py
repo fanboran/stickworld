@@ -3,8 +3,8 @@
 在页上选了什么，自动存成 <仓库根>/temp/icon_pick.json（主会话直接读这个文件）。
 
 用法:
-  python tools/icon_pipeline/icon_pick_server.py                 # 默认端口 8766，旧版参照 main
-  python tools/icon_pipeline/icon_pick_server.py --port 8799 --old afae0ba2
+  python tools/optional/icon_modeling/icon_pick_server.py                 # 默认端口 8766，旧版参照 main
+  python tools/optional/icon_modeling/icon_pick_server.py --port 8799 --old afae0ba2
 打开 http://127.0.0.1:8766/ 。出了新一批成品后，页上点「出了新成品，刷新页面」（或访问 /?fresh=1）重生成。
 与 review_server.py 的分工：那个是建模验收（逐枚满意与否），这个是新旧取舍（哪枚保留旧版）。"""
 import argparse

@@ -1,7 +1,7 @@
 # 建筑生成管线 v3——写实 PBR（Blender 3D）
 
 > v2（Godot 2D 手绘笔触）**废弃**：用 2D 程序化绘制（polyline + CPU 噪点纹理）模拟材质存在天花板，做不出砖石/茅草/木料的物理真实感。
-> v3 改用项目既有的 **Blender 管线**（与 `tools/icon_pipeline` 同构的生产纪律），用 PBR 材质 + 真实光照渲染正面立面。
+> v3 改用项目既有的 **Blender 管线**（与可选图标建模模块 `tools/optional/icon_modeling` 同构的生产纪律），用 PBR 材质 + 真实光照渲染正面立面。
 > v2 可复用部分：建筑谱系清单与宽度约束（单位宽度 4 格 = 128px 的整数倍）、布局元数据契约（PNG + JSON）、验收工具形态（拼页/街景/确定性）。
 
 ---
@@ -21,7 +21,7 @@
 | 材质真实感 | 上限低（自绘线条 + 噪点） | Blender 节点材质（Brick/Noise/Wave/Voronoi + Bump/Displacement）＝ 工业级 |
 | 光照 | 无（假阴影） | 真实太阳光 + 环境光 + 阴影 + 间接光 |
 | 体积感 | 平面剪影 | 真实几何厚度、出檐、凹凸 |
-| 复用 | — | 与 `tools/icon_pipeline` 同构（注册表 + 多 pass + 拼页验收 + 网页 review） |
+| 复用 | — | 与 `tools/optional/icon_modeling` 同构（注册表 + 多 pass + 拼页验收 + 网页 review） |
 
 ### 1.3 与 v2 的资产关系
 

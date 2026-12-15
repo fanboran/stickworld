@@ -10,8 +10,8 @@
 
 ## 范围
 
-- 图标库的**全部母题**：`tools/icon_pipeline/motifs.py` 注册表里的全部，连同没走装饰器的锻造锤。五枚基本体（立方体、圆柱、圆锥、圆环、正球）本来就是占位用的几何体，不动。
-- 小游戏用到的母题**最先做、先提交一笔**；清单不用自己维护：`python tools/icon_pipeline/minigame_sheet.py` 从小游戏源码读出在用的母题并列出来。其余母题接着做完。
+- 图标库的**全部母题**：`tools/optional/icon_modeling/motifs.py` 注册表里的全部，连同没走装饰器的锻造锤。五枚基本体（立方体、圆柱、圆锥、圆环、正球）本来就是占位用的几何体，不动。
+- 小游戏用到的母题**最先做、先提交一笔**；清单不用自己维护：`python tools/optional/icon_modeling/minigame_sheet.py` 从小游戏源码读出在用的母题并列出来。其余母题接着做完。
 - 每枚的中文名不变：成品文件名就是它，正片与小游戏都按中文名取图。
 - **保留不改：齿轮**——创始人交代「旧的那个设置的齿轮挺好看的，不用改」。模型与成品保持原样；小游戏的设置钮与设置面板用的就是它。
 
@@ -42,11 +42,11 @@
 
 | 步骤 | 命令（在 worktree 根跑） | 产物 |
 |---|---|---|
-| 建模 | 在 `tools/icon_pipeline/motifs.py` 注册母题：`@motif(tag, 中文名)` 装饰一个 `build()` 函数，用文件里的 helpers（`box` `cyl` `ring` `sph` `cap` `tor` `tube` `pyramid` `crystal` `drop_mesh` `heart_mesh` `_lathe` `frustum` `blade`…）摆部件 | — |
-| 渲染 | `"F:/SteamLibrary/steamapps/common/Blender/blender.exe" -b --factory-startup -P tools/icon_pipeline/gen_motifs.py -- <英文名…>` | `temp/mot_<tag>_<64\|128\|256>_{id,shade,ink}.png` |
-| 合成 | `python tools/icon_pipeline/compose_icon_small_ui.py -- <英文名或中文名…>` | `temp/icons/<中文名>_<64\|128\|256>.png`、`temp/icon_grid_p*.png` |
-| 看小尺寸 | `python tools/icon_pipeline/minigame_sheet.py <中文名…>` | `temp/minigame_sheet/sheet_p*.png`（30/24/20/18/16 像素缩略，深色底与灰底各一行）、`rows.png`（仓库列表行仿真） |
-| 64 原生验收页 | `python tools/icon_pipeline/accept_sheet.py` | `temp/accept_p*.png` |
+| 建模 | 在 `tools/optional/icon_modeling/motifs.py` 注册母题：`@motif(tag, 中文名)` 装饰一个 `build()` 函数，用文件里的 helpers（`box` `cyl` `ring` `sph` `cap` `tor` `tube` `pyramid` `crystal` `drop_mesh` `heart_mesh` `_lathe` `frustum` `blade`…）摆部件 | — |
+| 渲染 | `"F:/SteamLibrary/steamapps/common/Blender/blender.exe" -b --factory-startup -P tools/optional/icon_modeling/gen_motifs.py -- <英文名…>` | `temp/mot_<tag>_<64\|128\|256>_{id,shade,ink}.png` |
+| 合成 | `python tools/optional/icon_modeling/compose_icon_small_ui.py -- <英文名或中文名…>` | `temp/icons/<中文名>_<64\|128\|256>.png`、`temp/icon_grid_p*.png` |
+| 看小尺寸 | `python tools/optional/icon_modeling/minigame_sheet.py <中文名…>` | `temp/minigame_sheet/sheet_p*.png`（30/24/20/18/16 像素缩略，深色底与灰底各一行）、`rows.png`（仓库列表行仿真） |
+| 64 原生验收页 | `python tools/optional/icon_modeling/accept_sheet.py` | `temp/accept_p*.png` |
 | 入库 | 把 `temp/icons/` 的成品拷到 `stick-world/assets/icons/`（同名覆盖） | 正片图标库 |
 
 - 渲染命令只认英文名（tag 去掉 `mot_` 前缀）或 tag；合成命令英文名、中文名都认。渲染两枚约十秒。
@@ -68,7 +68,7 @@
 
 ## 交付物
 
-1. `tools/icon_pipeline/motifs.py`：全部母题重写；函数头一行注释写画的是什么。
+1. `tools/optional/icon_modeling/motifs.py`：全部母题重写；函数头一行注释写画的是什么。
 2. `stick-world/assets/icons/`：全部母题的 64 与 256 两档成品（同名覆盖）。
 3. [图标清单与缺口](../../技术/UI/图标清单与缺口.md)：全部母题登记为重置版——旧的「定稿」标记指向的成品已不存在，一律作废，改成「重置版·待创始人看」；总量与缺口节跟着改。
 4. 报告 `docs/项目/交接/图标整体重置建模报告.md`（把现在的 `放置小游戏图标建模报告.md` 改名重写，提交）：每枚画的是什么（一句话）、你自己看不过的、对照表的**完整 Windows 绝对路径**；有「某处用某枚母题不合适」这类映射建议也写在这里（映射代码归主会话改）。

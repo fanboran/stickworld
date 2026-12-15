@@ -2,8 +2,9 @@ class_name StickIcons
 extends RefCounted
 ## 图标注册表 —— 图标管线成品的运行时取图入口。
 ##
-## 管线：3D 渲染 → LUT 量化到 CONTENT_PALETTE（§2.6）→ 描边/超分 → 64px 成品，
-## 文件名即中文母题名（`assets/icons/<名>_64.png`，产自 tools/icon_pipeline）。
+## 来源：图标库成品由可选图标建模模块 tools/optional/icon_modeling（3D 渲染 → LUT 量化到
+## CONTENT_PALETTE（§2.6）→ 描边/超分 → 64px 成品）或 AI 生图派生入库；
+## 文件名即中文母题名（`assets/icons/<名>_64.png`）。
 ## 本表只做两件事：语义 id → 母题名映射 + 带缓存的取图；缺图回退 null 并告警一次。
 ##
 ## 用法：`icon.texture = StickIcons.tex(&"短剑")`；HUD 快捷栏/资源条/工作区按钮
@@ -11,7 +12,7 @@ extends RefCounted
 
 const DIR := "res://assets/icons/"
 
-## 语义 id → 母题名（母题名 = 管线成品文件名，不含尺寸后缀）。
+## 语义 id → 母题名（母题名 = 成品文件名，不含尺寸后缀）。
 ## 只登记跨模块复用的固定语义；场景级映射写在各场景数据表。
 const SEMANTIC: Dictionary = {
 	&"res_gold": &"金币",

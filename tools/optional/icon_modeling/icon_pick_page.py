@@ -6,14 +6,14 @@
 三个选项——用新版 / 保留旧版 / 都不行再改。
 
 两种开法：
-  本地服务（推荐）：python tools/icon_pipeline/icon_pick_server.py → http://127.0.0.1:8766/
+  本地服务（推荐）：python tools/optional/icon_modeling/icon_pick_server.py → http://127.0.0.1:8766/
       选择自动存成 <仓库根>/temp/icon_pick.json，主会话直接读文件。
-  离线网页：python tools/icon_pipeline/icon_pick_page.py → temp/icon_pick.html
+  离线网页：python tools/optional/icon_modeling/icon_pick_page.py → temp/icon_pick.html
       成品全嵌在网页里；选择只记在浏览器本地，靠「复制清单」带回来（file:// 下存储与剪贴板受浏览器限制）。
 
 用法:
-  python tools/icon_pipeline/icon_pick_page.py                      # 旧版取 main，出 temp/icon_pick.html
-  python tools/icon_pipeline/icon_pick_page.py --old afae0ba2 --out temp/pick.html"""
+  python tools/optional/icon_modeling/icon_pick_page.py                      # 旧版取 main，出 temp/icon_pick.html
+  python tools/optional/icon_modeling/icon_pick_page.py --old afae0ba2 --out temp/pick.html"""
 import argparse
 import base64
 import io
@@ -23,12 +23,12 @@ import re
 import subprocess
 import sys
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 MG = os.path.join(ROOT, "stick-minigame")
 SRC = os.path.join(MG, "src")
 LIB_REL = "stick-world/assets/icons"
 LIB = os.path.join(ROOT, *LIB_REL.split("/"))
-MOTIFS_REL = "tools/icon_pipeline/motifs.py"
+MOTIFS_REL = "tools/optional/icon_modeling/motifs.py"
 # 控制台默认是 GBK，中文会炸；reconfigure 就地换编码，
 # 不用 TextIOWrapper 包 buffer——旧壳被回收时会顺带关掉底层流
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")

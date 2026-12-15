@@ -17,7 +17,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 ICON_DIR = os.path.join(ROOT, "temp", "icons")
 RESULT = os.path.join(ROOT, "temp", "review_result.json")
 BUILD = str(int(time.time()))   # cache-busting：每次重启换图片 URL 版本

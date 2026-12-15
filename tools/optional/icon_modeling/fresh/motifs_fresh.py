@@ -2,9 +2,9 @@
 """母题库注册表（11-构筑谱系 §4.2：游戏内元素 + 可爱元素，可爱优先于庄重）。
 
 每个母题 = 一个 build 函数（用 helpers 摆基本体）+ 元数据。三份消费者：
-  - gen_motifs.py（Blender 内）：调 build() 渲染双 pass 到 <仓库根>/temp/
-  - compose_icon_small_ui.py（系统 Python）：读元数据（tag/label/fake/name）进 TAGS
-  - 未来 Godot 接入：按 name 取 temp/icons/<name>_<size>.png
+  - gen_fresh.py（Blender 内）：调 build() 渲染双 pass 到 <仓库根>/temp/fresh/
+  - compose_fresh.py（系统 Python）：读元数据（tag/label/fake/name）进 TAGS
+  - 入库：把 temp/fresh/icons/<name>_<size>.png 拷到 stick-world/assets/icons/
 
 建模纪律（v9 教训，必须遵守）：
   - 锥体禁用（极点棱纹）——仅允许 4 棱「刻意棱面」用法（帐篷/塔顶，不平滑着色）
@@ -27,7 +27,7 @@ Q 版通则（本轮全库从零重写）：主要体块占画幅 40~60%，关�
 色带家族（pid → cel 家族，与 compose RAMPS 对齐）：
   0红→最亮灰金属 1绿→中灰金属 2蓝→暗灰金属 3黄→木棕 4品红→红
   5青→叶绿 6白→米白 7黑→墨炭 8橙→金 9藏青→蓝
-注：亮度以 compose_icon_small_ui.py 的 RAMPS 为准（0 最亮、1 次之、2 最暗、7 近黑）。
+注：亮度以 compose_fresh.py 的 RAMPS 为准（0 最亮、1 次之、2 最暗、7 近黑）。
 """
 import math
 

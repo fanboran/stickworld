@@ -1,9 +1,11 @@
 ---
 name: icon-modeling
-description: 从零设计/重做 Q 版三渲二图标（Blender → cel 合成）的设计语言与工位流程——可识别性、材质色、不穿模、64px 自检、批量交付。创始人要求重做图标、不要锚旧版、或新增图标母题时使用。
+description: 可选/低频：从零设计/重做 Q 版三渲二图标（Blender → cel 合成）的设计语言与工位流程——可识别性、材质色、不穿模、64px 自检、批量交付。需要精确 3D 物件、AI 出图不可用、补旧母题，或创始人明确要求用 Blender 重做图标时使用；图标主线为 AI 生图。
 ---
 
 # 图标建模（从零 Q 版三渲二）
+
+> **定位**：可选/低频的 Blender 三渲二建模工作流；图标主线是 AI 生图（[概念设计工作流](../../../docs/技术/教程/概念设计工作流.md)）。模块入口、目录与完整命令见 [tools/optional/icon_modeling/README.md](../../../tools/optional/icon_modeling/README.md)。
 
 ## 开工前（按顺序）
 
@@ -21,8 +23,8 @@ description: 从零设计/重做 Q 版三渲二图标（Blender → cel 合成�
 
 ## 管线
 
-- 从零批次：`tools/icon_pipeline/fresh/`——`motifs_fresh.py`（只放 helper 与新母题，不继承旧 build 函数）→ `gen_fresh.py`（Blender 渲染）→ `compose_fresh.py`（cel 合成三档 + 网格图）。
-- 补库/改单枚：`tools/icon_pipeline/motifs.py` → `gen_motifs.py` → `compose_icon_small_ui.py`。
+- 从零批次：`tools/optional/icon_modeling/fresh/`——`motifs_fresh.py`（只放 helper 与新母题，不继承旧 build 函数）→ `gen_fresh.py`（Blender 渲染）→ `compose_fresh.py`（cel 合成三档 + 网格图）。
+- 补库/改单枚：`tools/optional/icon_modeling/motifs.py` → `gen_motifs.py` → `compose_icon_small_ui.py`。
 - 渲染命令、相机约定、helper 与产物路径见设计语言文档 §三。
 
 ## 交付

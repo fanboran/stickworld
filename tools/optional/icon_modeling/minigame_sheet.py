@@ -11,8 +11,8 @@
 库里没有成品的标「矢量」（代码画的顶位）或「占位」（手绘方框写首字）。
 
 用法:
-  python tools/icon_pipeline/minigame_sheet.py              # 全部
-  python tools/icon_pipeline/minigame_sheet.py 原木 铁锭     # 只看指定母题"""
+  python tools/optional/icon_modeling/minigame_sheet.py              # 全部
+  python tools/optional/icon_modeling/minigame_sheet.py 原木 铁锭     # 只看指定母题"""
 import io
 import os
 import re
@@ -20,7 +20,7 @@ import sys
 
 from PIL import Image, ImageDraw, ImageFont
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 MG = os.path.join(ROOT, "stick-minigame")
 SRC = os.path.join(MG, "src")
 LIB = os.path.join(ROOT, "stick-world", "assets", "icons")

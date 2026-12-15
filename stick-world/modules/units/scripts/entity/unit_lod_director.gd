@@ -3,7 +3,7 @@ extends Node
 const StickProf := preload("res://core/services/stick_prof.gd")
 ## 战斗级单位 LOD 调度器 —— 按相机距离给参战单位分档节流表现层。
 ##
-## 背景：48v48 混战的主渲染成本在每单位的动画处理（AnimationTree 采样 ~21 条
+## 背景：大规模混战的主渲染成本在每单位的动画处理（AnimationTree 采样 ~21 条
 ## 骨骼轨道 + 4×TwoBoneIK + ProceduralOverlay 每帧叠加 + 血条每帧重绘）。
 ## 本调度器以 10Hz 重算每单位的三档归属，实体侧 set_perf_tier 据此降低
 ## 动画/叠加/血条更新频率、隐藏离屏单位，物理与战斗逻辑不受影响。
@@ -51,7 +51,7 @@ const RETIER_INTERVAL: float = 0.1
 ## 步进又永不低于带底（旧 panic 阶梯 10Hz 底的 3 倍步进粗糙度是「移动
 ## 不自然」放大器；实测 30→10Hz 只省 ~0.8ms/帧，得不偿失——本机制取两者平
 ## 衡：每 ~1s 收敛一次刻率，恢复工程档在 fps≥30 自然发生）。
-## 密度扩展带（规模化批）：N > DENSITY_MASS（96v96 大战场）带底降到
+## 密度扩展带（规模化批）：N > DENSITY_MASS（大规模战场）带底降到
 ## TICKS_FLOOR_MASS——低帧时每帧物理步数 = tps/fps 与 8 取小，2fps 下 20Hz
 ## 意味着每帧 8 步 × 全场实体 tick，帧时被步数放大锁死在幻灯片区；带底降
 ## 档换渲染帧率（12Hz 步进粗糙度由「位置写回逐帧 + 渲染插值」兜底平滑，
@@ -63,7 +63,7 @@ const TICKS_FLOOR_MASS: int = 12
 const HZ_T0_SPARSE: float = 60.0  ## N ≤ 24：全速（与未接入 LOD 等价）
 const HZ_T0_MID: float = 30.0     ## 25 ≤ N ≤ 48
 const HZ_T0_DENSE: float = 20.0   ## 49 ≤ N ≤ 96
-const HZ_T0_MASS: float = 15.0    ## N > 96（96v96 大战场）：步进配合逐单位相位错开（rig 侧）
+const HZ_T0_MASS: float = 15.0    ## N > 96（大规模战场）：步进配合逐单位相位错开（rig 侧）
 const DENSITY_SPARSE: int = 24
 const DENSITY_DENSE: int = 48
 const DENSITY_MASS: int = 96

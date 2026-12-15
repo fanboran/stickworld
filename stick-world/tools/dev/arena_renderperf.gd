@@ -14,7 +14,7 @@ var _t0: float = 0.0
 var _prev_usec: int = 0
 var _win_ms: PackedFloat32Array = PackedFloat32Array()
 var _hosts: Array = []
-## 揭幕等待上限（墙钟秒）：低帧档按帧数等不可达——96 档 2-7fps 下 4200 帧
+## 揭幕等待上限（墙钟秒）：低帧档按帧数等不可达——低帧档下 4200 帧
 ## = 10 分钟以上，boot 遮罩撤除实际只需 ~30-60s 墙钟
 const COVER_WAIT_SECS := 90.0
 

@@ -239,7 +239,7 @@ func _physics_tick(delta: float) -> void:
 		if tai != null:
 			tai.tick(sim)
 	# 胜负清点节流（战斗性能优化）：全灭判定每 0.5s 一次足够——
-	# 此前每物理帧两次 O(n) 存活扫描，196 人混战纯浪费
+	# 此前每物理帧两次 O(n) 存活扫描，大规模混战纯浪费
 	_victory_check_timer -= sim
 	if _victory_check_timer <= 0.0:
 		_victory_check_timer = 0.5

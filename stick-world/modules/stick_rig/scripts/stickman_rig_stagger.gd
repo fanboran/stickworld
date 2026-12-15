@@ -15,7 +15,7 @@ extends RefCounted
 const StickProf := preload("res://core/services/stick_prof.gd")
 
 ## 分桶阈值：fps < K4 → 4 桶、fps < K2 → 2 桶，否则关闭。阈值取「幻灯片区」
-## 下沿：48v48 可玩基线（fps 7~8）不受影响，96 满编（1.4fps）全档生效。
+## 下沿：常规混战（可玩帧率）不受影响，大规模满编（极低帧）全档生效。
 const STAGGER_K2_FPS: float = 6.0
 const STAGGER_K4_FPS: float = 3.0
 ## 重估间隔（s）：fps 引擎侧每秒更新，1s 重估防档位抖动

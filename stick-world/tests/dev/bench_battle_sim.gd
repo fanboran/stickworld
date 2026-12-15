@@ -1,7 +1,7 @@
 extends Node
 ## 战斗模拟热路径基准（headless 专用，无渲染噪声，非 CI 测试）。
 ##
-## 场景：96v96 混编（矛 36 / 剑 36 / 弓 24 每方），seed(4242) 固定 →
+## 场景：大型混编（兵种构成见脚本配置），seed(4242) 固定 →
 ## battle 开战 + 双侧 TeamAi 注册（不建小队：formation._process 空转，
 ## 保证模拟完全由物理 tick 驱动、黄金哈希跨运行稳定）。
 ##
@@ -144,7 +144,7 @@ func _run() -> void:
 		print("[BENCH][FATAL] 地图未加载")
 		get_tree().quit(1)
 		return
-	# 清空地图自带单位（演练只保留基准自己刷的 192 个）
+	# 清空地图自带单位（演练只保留基准脚本自己刷的单位）
 	for e in _map.get_entities():
 		if is_instance_valid(e):
 			e.queue_free()

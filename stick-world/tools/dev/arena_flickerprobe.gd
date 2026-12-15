@@ -23,7 +23,7 @@ const STEP := 1
 
 func run(_tag: String, _preset: int, _secs: int, _every: int) -> void:
 	# 硬看门狗：任何协程死亡/卡住（战斗结束场景自毁后协程静默断流）兜底退出，
-	# 防 Godot 进程滞留挂死跑批通道。低帧适配：96 档 2-7fps 下 boot + 40 帧
+	# 防 Godot 进程滞留挂死跑批通道。低帧适配：低帧档下 boot + 40 帧
 	# 回读采样按帧数等待不可达（旧 150s 窗必超时），统一按墙钟秒给足
 	get_tree().create_timer(300.0).timeout.connect(func() -> void:
 		print("[FlickerProbe] 看门狗超时强制退出")
@@ -121,7 +121,7 @@ func run(_tag: String, _preset: int, _secs: int, _every: int) -> void:
 	get_tree().quit()
 
 
-## 条件等待（墙钟秒上限）：低帧适配工位原语——96 档 2-7fps 下按帧数等待
+## 条件等待（墙钟秒上限）：低帧适配工位原语——低帧档下按帧数等待
 ## 动辄几十分钟不可达，一律按秒（timeout_secs 内条件成立返回 true）
 func _await_until(cond: Callable, timeout_secs: float) -> bool:
 	var deadline := Time.get_ticks_msec() + int(timeout_secs * 1000.0)

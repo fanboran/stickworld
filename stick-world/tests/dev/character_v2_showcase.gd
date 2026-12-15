@@ -3,7 +3,7 @@ extends Node
 ##
 ## 这不是 AI 自检用的帧条：每个行为一个目录的连续 PNG，交给
 ## tools/animation/make_action_gifs.py 拼成可直接点开看的 GIF。
-## 同时跑 196 单位战场，实测内核耗时、绘制命令数与帧时间。
+## 同时跑大规模单位战场，实测内核耗时、绘制命令数与帧时间。
 ##
 ## 用法：
 ##   bash tools/dev/shot.sh res://tests/dev/character_v2_showcase.tscn -- \
@@ -152,7 +152,7 @@ func _source_of(id: int) -> String:
 	return str(_table.source_of(id))
 
 
-## 196 单位战场：一个 CanvasItem 画全场，测 CPU 姿态求值与绘制命令数。
+## 大规模单位战场：一个 CanvasItem 画全场，测 CPU 姿态求值与绘制命令数。
 func _run_crowd() -> void:
 	_viewport.size = CROWD_CELL
 	_render.position = Vector2.ZERO
@@ -182,7 +182,7 @@ func _run_crowd() -> void:
 		_crowd_soa.set_action(u, act, act == attack_id)
 		_crowd_soa.speed[u] = 320.0 if act == run_id else 160.0
 	_render.kernel = _crowd_kernel
-	# 纯 CPU 姿态求值耗时（196 单位 / 固定步）
+	# 纯 CPU 姿态求值耗时（大规模单位 / 固定步）
 	for _w in 30:
 		_crowd_kernel.tick_once()
 	var t0: int = Time.get_ticks_usec()
@@ -216,7 +216,7 @@ func _run_crowd() -> void:
 		"canvas_items": 1,
 		"shot": ProjectSettings.globalize_path(shot),
 	}
-	# 1024 单位纯内核压测：远景 LOD 降频后是否仍在线性预算内。
+	# 更大规模纯内核压测：远景 LOD 降频后是否仍在线性预算内。
 	var big_soa = SoA.new(1024)
 	var big_kernel = Kernel.new()
 	big_kernel.setup(_table, big_soa)

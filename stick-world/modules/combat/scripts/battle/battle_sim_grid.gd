@@ -21,7 +21,7 @@ var siege_host: Node = null
 ## cell key(Vector2i) → Array[int]（sid 列表，普通 Array 引用语义）
 var _grid: Dictionary = {}
 ## 存活位图（每物理帧一次 is_dead 快照）：逐邻居存活检查从 Node 方法调用降为
-## 数组索引——96v96 每刻数千次 is_dead() 反射曾是分离扫描最大固定成本
+## 数组索引——大规模混战每刻数千次 is_dead() 反射曾是分离扫描最大固定成本
 var _alive := PackedByteArray()
 var _alive_frame: int = -1
 

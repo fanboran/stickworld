@@ -128,7 +128,7 @@ func _origin_space_walk_band() -> bool:
 
 ## 获取所有 StickmanEntity。
 ## 性能（战斗优化）：每物理帧只重建一次缓存——此前每次调用都
-## entity_host.get_children() 新分配数组，196 单位混战时每帧几十次调用
+## entity_host.get_children() 新分配数组，大规模混战时每帧几十次调用
 ## 是显著的分配压力；树结构变化（spawn/queue_free）自动失效重建。
 func get_entities() -> Array:
 	if _entity_cache_frame != Engine.get_physics_frames():

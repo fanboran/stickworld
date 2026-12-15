@@ -48,7 +48,7 @@ func _init(entity: Node) -> void:
 
 ## 脚底接触阴影：径向渐变纹理压扁为椭圆，跟随 foot_offset（体型缩放同步）。
 ## 纹理全单位共享一张（静态缓存）——此前每单位运行时生成一张 GradientTexture2D，
-## 196 单位混战=196 份冗余纹理与上传
+## 大规模混战=逐单位冗余纹理与上传
 static var _contact_shadow_tex: GradientTexture2D = null
 
 
@@ -77,7 +77,7 @@ func _spawn_contact_shadow() -> void:
 	# 刀②合批：绝对 z=1（DECORATION 层——地面之上可见、建筑/单位正常遮盖，
 	# 与装饰同层但树序在后成连续段）。此前 z=-2 为相对实体 z（y 序 0~14 →
 	# 阴影实际 z 各异、交错在各单位之间）——同纹理却因渲染序列不连续无法
-	# 合批，96v96 192 个阴影 = 192 draws。
+	# 合批，大规模混战时逐单位阴影各占一次 draw。
 	spr.z_as_relative = false
 	spr.z_index = 1
 	_entity.add_child(spr)

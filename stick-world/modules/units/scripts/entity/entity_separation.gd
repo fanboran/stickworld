@@ -8,7 +8,7 @@ extends RefCounted
 ## 从不直接挪位置。
 ##
 ## 纪律：无自持实体状态，构造注入 entity 回引；分离扫描缓存（_sep_cache/
-## _yield_cache/_yield_on）按实体 AI 决策拍刷新，拍间复用（96v96 性能口径）。
+## _yield_cache/_yield_on）按实体 AI 决策拍刷新，拍间复用（大规模混战性能口径）。
 ## 让路开关读战斗实例（战斗期由分离椭圆对推开，不织行——裁决#32）。
 
 const _FormationAPI := preload("res://modules/formation/api.gd")
@@ -95,7 +95,7 @@ func _separation(dir: Vector2) -> Vector2:
 	if _entity._sim_active():
 		var result := dir
 		# 分离/让路/闸门全部 AI 决策拍重算拍间复用（_sep_cache/_yield_cache/
-		# _yield_on 注——96v96 逐 tick 全量是实体侧最大单项）
+		# _yield_on 注——大规模混战逐 tick 全量是实体侧最大单项）
 		var on_beat: bool = _entity._ai_tick_counter % _entity._ai_rate_div \
 				== _entity._ai_phase % _entity._ai_rate_div
 		if on_beat:

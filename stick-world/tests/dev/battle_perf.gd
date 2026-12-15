@@ -1,15 +1,15 @@
 extends Node
-## 战斗性能基准（dev 层）——带渲染跑 96v96 大乱斗，采样 FPS/最差帧。
+## 战斗性能采样（dev 层）——带渲染跑演练场大乱斗，采样 FPS/最差帧。
 ##
 ## 复用 battle_arena 的完整装配（GameRoot + battlefield + 编队推进互殴），
 ## 只是把观察场换成采样器：热身 8s（含刷兵级联），采样 20s，输出 JSON 后退出。
 ## 用法（不要 --headless，需要真渲染；建议加 --audio-driver Dummy 关声音降噪）：
 ##   godot --path . --resolution 1920x1080 res://tests/dev/battle_perf.tscn
 ##   godot --path . --resolution 1920x1080 res://tests/dev/battle_perf.tscn -- --preset=1
-## 预设：--preset=0 遭遇战16 / =1 密度压力48（规模化基线）/ =2 极端压力96（默认）
+## 预设：--preset=0 遭遇战16 / =1 密度压力48 / =2 极端压力96（默认；均为演练场现有档位，非固定性能指标）
 ## headless 模拟速率（无渲染噪声）：
 ##   godot --headless --path . res://tests/dev/battle_perf.tscn -- --headless-measure
-## 对比基线：git worktree 检出改动前提交跑同命令；量测规范见
+## 对比方法：git worktree 检出改动前提交跑同命令（同条件配对）；量测规范见
 ## docs/技术/规范/性能量测规范.md（通道隔离/关声音/固定分辨率）。
 
 const ArenaScene := preload("res://tests/dev/battle_arena.tscn")
@@ -44,7 +44,7 @@ var _bodies_ghost: bool = false
 var _no_ai: bool = false
 var _freeze_entities: bool = false
 var _headless_measure: bool = false
-## --preset=N：0 遭遇战16 / 1 密度压力48 / 2 极端压力96（默认 2）
+## --preset=N：0 遭遇战16 / 1 密度压力48 / 2 极端压力96（默认 2；沿用演练场档位）
 var _preset_arg: int = 2
 ## --shot-at=N：开战后 N 秒截一张附加截图（battle_perf_shot.png，默认关闭）。
 ## 验证战斗早期观感用（全员满血圆点/接阵队形等后期截图看不到的状态）

@@ -156,7 +156,7 @@ var last_advance_frame: int = -1
 ##   不可用作手动解算出口——刀③若重做代码解算，需解析解自管姿态、绕开
 ##   非持久 override，参考 docs/技术/架构/场景与战斗/战斗与AI.md §TwoBoneIK。）
 
-## ── 低帧率分桶（stagger 补偿，96 满编渲染侧墙专项；机制与收益史在
+## ── 低帧率分桶（stagger 补偿，大规模满编渲染侧墙专项；机制与收益史在
 ## stickman_rig_stagger.gd 子域——阈值常量/重估/叠加层同步都在那边）──
 var _stagger = StaggerDomain.new()   # RefCounted 子域实例（随 rig 释放）
 var _stagger_seed: int = 0
@@ -211,7 +211,7 @@ func notify_pose_dirty() -> void:
 
 
 ## 隔帧计数（战斗性能优化）：动画结束/事件检测为"越过时间点"语义，
-## 30Hz 采样不漏事件（最多晚 1 帧触发），196 单位混战省一半逐帧检测开销
+## 30Hz 采样不漏事件（最多晚 1 帧触发），大规模混战省一半逐帧检测开销
 var _tick_frame_counter: int = 0
 
 

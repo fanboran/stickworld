@@ -237,7 +237,7 @@ func register_unit(entity: Node) -> Dictionary:
 
 ## 带内槽位池分配（free 复用 O(1)；无上限——挤团一带超百单位也各占其段，
 ## buffer/instance_count 由 Buckets.grow_band 按需扩。此前 BAND_CAP=48 截断
-## 复用尾位，48v48 挤团即触发同段覆盖丢身体）
+## 复用尾位，大规模挤团即触发同段覆盖丢身体）
 func _alloc_band_idx(band: int) -> int:
 	while band >= _free_band.size():
 		_free_band.append([])

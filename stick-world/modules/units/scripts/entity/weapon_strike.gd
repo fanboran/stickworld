@@ -185,7 +185,7 @@ func do_strike() -> void:
 		EventBus.camera_shake_requested.emit(3.0 if is_crit else 2.0)
 	# 命中反馈层次（2026-11-24 可读性批）：受击点方向性火花 + 脚点尘土 +
 	# 兵器光。多目标挥击只取主目标（克制）；FxPool 内按 100ms 窗口节流，
-	# 96v96 满编下自动稀疏化，开销常量级。
+	# 大规模满编下自动稀疏化，开销常量级。
 	if not victims.is_empty() and wt != _mount.WeaponType.BOW:
 		var victim0: Node2D = victims[0] as Node2D
 		if victim0 != null and is_instance_valid(victim0):

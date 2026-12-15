@@ -22,7 +22,7 @@ const TICK_EVERY: int = 30
 const BATTLE_WALL_TIMEOUT_MS: int = 210_000
 ## 开机等待上限（帧）：battle_arena 的 boot 序列实测可到 ~30s
 const BOOT_FRAMES: int = 3600
-## 战斗硬超时（游戏秒）：注入 battle.duration_limit，48v48 大场纯歼灭打不完时
+## 战斗硬超时（游戏秒）：注入 battle.duration_limit，大规模混战纯歼灭打不完时
 ## 由 battle 自行按剩余战力收束（口径同训练侧）
 
 var _n_battles: int = 2

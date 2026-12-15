@@ -3,7 +3,7 @@ extends RefCounted
 ##
 ## 是什么：
 ##   旧路径（StickmanSkeleton.build_limbs）每单位 30 个矢量部件（约 15 段肢体 ×
-##   stroke/fill 两遍），48v48 混战 draw calls ~4100、可见单位画布成本
+##   stroke/fill 两遍），大规模混战 draw calls ~4100、可见单位画布成本
 ##   ~0.4-0.6ms。本类在骨骼（Bone2D/AnimationTree/IK/ProceduralOverlay 全部照旧）
 ##   之上加一个批渲染层：把 15 段肢体拆成 4 个 MultiMeshInstance2D 桶——
 ##     stroke_rects / stroke_caps（z=-1，描边色）+ fill_rects / fill_caps（z=0，部件原色）
@@ -435,7 +435,7 @@ var _color: Array = []  # PackedColorArray ×4
 ## 缓冲布局（temp/batch30/mm_stride_test.gd 实证，TRANSFORM_2D + use_colors）：
 ##   每实例 12 floats = [X.x, Y.x, 0, O.x, X.y, Y.y, 0, O.y, R, G, B, A]
 ##   （变换为行主 2×4 布局 + 颜色 RGBA；步长 12，整缓冲大小必须恰为 12×实例数）。
-## 注：逐实例 API（set_instance_transform_2d）实测 ~20µs/次（96 单位混战
+## 注：逐实例 API（set_instance_transform_2d）实测 ~20µs/次（大规模混战
 ## ~8000 次/帧 → proc +50ms，fps 7），弃用；遗作曾试整缓冲写但按
 ## (xx,xy,yx,yy,ox,oy) 字段序写 → 形块塌缩，实为字段序错，已破解。
 var _mm: Array = []    # MultiMesh ×4（空桶占位 null）

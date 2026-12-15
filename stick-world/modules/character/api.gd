@@ -14,7 +14,7 @@ const V2_LAYER_SCRIPT: GDScript = preload("res://modules/character/scripts/chara
 ## 渲染器不持有跨模块贴图路径（audit_deps 越界口径）。
 const RigAPI := preload("res://modules/stick_rig/api.gd")
 
-## 视觉规格只解析一次场景并缓存（否则 196 单位每帧 instantiate 会拖到 500ms）。
+## 视觉规格只解析一次场景并缓存（否则大规模单位每帧 instantiate 会拖到 500ms）。
 static var _weapon_visuals: Dictionary = {}
 
 

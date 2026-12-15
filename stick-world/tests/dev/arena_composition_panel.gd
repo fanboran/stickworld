@@ -16,7 +16,7 @@ const WEAPON_NAMES: Array = ["剑士", "矛士", "弓手", "矿工", "法师", "
 const WEAPON_COUNT: int = 6
 ## 远程兵种（弓/杖/祭司 → 远程组，对齐 battle_arena 出生分组判定）
 const RANGED_WEAPONS: Array = [2, 4, 5]
-## 编辑上限（对齐 96 档天花板；一屏战场几何有物理上限，超出拒绝并提示）
+## 编辑上限（对齐演练场既有档位；一屏战场几何有物理上限，超出拒绝并提示）
 const SQUAD_CAP: int = 8
 const ROW_CAP: int = 6
 const ROW_COUNT_CAP: int = 50

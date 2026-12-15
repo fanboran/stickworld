@@ -142,7 +142,7 @@ func _bake(specs: Array) -> void:
 		# 烘焙失败（回读 6 拍皆空图——低帧率开机时视口首渲可能持续迟到）：
 		# 清指纹 + **自动续烘**。旧实现只清指纹等「宿主下帧重报」——spawn
 		# 级联结束后再无人调 ensure，整场停在占位贴图＝全员身体团块/隐形
-		#（2026-11-22 96 档连拍实锤的间歇性 vanish，本分支补死）
+		#（2026-11-22 高密度档连拍实锤的间歇性 vanish，本分支补死）
 		_fp = ""
 		if OS.get_environment("STICK_TRACE_ATLAS") == "1":
 			print("[AtlasBake] f=%d 失败（回读空图×6），延迟续烘" % Engine.get_process_frames())

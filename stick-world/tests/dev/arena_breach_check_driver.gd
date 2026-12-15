@@ -1,5 +1,5 @@
 extends Node
-## 无头验收 driver —— 遇阻接战（局部绕行 + 打通）行为回归观察：96 人档打完为止，
+## 无头验收 driver —— 遇阻接战（局部绕行 + 打通）行为回归观察：高密度档打完为止，
 ## 确认没有行为退化（停战/僵局/全员钉死）。轮询战场双方存活数，一方归零或战斗
 ## 实例收敛即判定打完；超时未收敛按停战嫌疑报 1（需人工复查）。
 ## 用法（headless 即可，无需显示）：
@@ -23,7 +23,7 @@ func run() -> void:
 	# 等首场（默认 48 档）装配收束再切档：reload 打在分帧出生协程中段会掐断
 	# arena 的 await（一次性 process_frame 空引用报错，无害但难看）
 	await _frames(SETTLE_FRAMES)
-	# 切 96 人档（arena 自带切档 API：内置 reload，static _preset_idx 跨 reload 保持；
+	# 切高密度档（arena 自带切档 API：内置 reload，static _preset_idx 跨 reload 保持；
 	# driver 侧不可经 preloaded 脚本常量直写对方 static——解析期报"常量赋值"错）
 	arena.call("_switch_preset", PRESET_IDX)
 	await _frames(SETTLE_FRAMES)

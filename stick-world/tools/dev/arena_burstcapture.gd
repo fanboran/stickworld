@@ -10,7 +10,7 @@ const SETTLE_SECS := 5.0
 
 
 func run(_tag: String, _preset: int, _secs: int, _every: int) -> void:
-	# 低帧适配：96 档 2-7fps 下 boot + 12 帧回读按帧数等待不可达，按墙钟秒给足
+	# 低帧适配：低帧档下 boot + 12 帧回读按帧数等待不可达，按墙钟秒给足
 	get_tree().create_timer(240.0).timeout.connect(func() -> void:
 		print("[Burst] 看门狗超时强制退出")
 		get_tree().quit())

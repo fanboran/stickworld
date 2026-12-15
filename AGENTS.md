@@ -6,7 +6,7 @@
 - 环境：Godot / Blender 统一读 `GODOT_BIN` / `BLENDER_BIN`（未设时探测 `PATH`，Windows 回退 `F:\SteamLibrary\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe`）；跨设备自举见 `docs/项目/交接/架构升级与M0.md` §三。
 - **启动游戏一律静音、不上屏、不抢焦点**：能 `--headless` 就 `--headless`；必须出图一律 `bash tools/dev/shot.sh <res:// 场景>`；禁止直接起带窗 Godot（机制见 `docs/技术/教程/带窗出图.md`）。
 - **视觉批次概念先行**：新场景/材质/UI 风格批次先出概念设计并锁定目标（构图、光色、建筑语言、尺度），再进入生图与工程；概念图只作目标与验收标尺，不直接当游戏资产。流程见 `docs/技术/教程/概念设计工作流.md`。
-- **原始版本单一来源**：AI 生图输出按原始分辨率原样保留在 `stick-world/assets/_raw/视觉/<类型>/<批次>/originals/`，派生资产可重建；参考图用仓库信息最完整的原图、同类垫同类。
+- **原始版本单一来源**：AI 生图输出按原始分辨率原样保留在 `stick-world/assets/_raw/视觉/<类型>/<批次>/originals/`，派生资产可重建；参考图用仓库信息最完整的原图、同类垫同类。手动压缩包与 API 直出统一走 `tools/assets_pipeline/ingest_batch.py` 入库，下游只认批次目录。
 - **打正式包前先核导入缓存**：改过 `.import` 压缩参数后，先删 `.godot/imported/`（可连带 `.godot/exported/`）再 `--import` 重建，否则陈旧 ctex 会被打进 pck（实测虚胖 511M）。
 - 主动沟通：当任务描述不清晰或与架构原则冲突时，积极主动提问，不做危险假设。但可从系统一致性推导的实现细节（如某系统接入另一系统的方式、宏观涌现类机制的节奏）**不问创始人**——自行推导并落档；只把真正需要创始人定方向、定了会改做法的分歧拿出来问。
 - 设计先行：实现任何模块前，须先用 Read 工具读取对应的设计文档（`docs/设计/系统/<模块名>.md` ）。如果 GDD 标记了 `[待补充]`，须向用户确认。

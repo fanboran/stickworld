@@ -15,7 +15,7 @@ const MAIN_MENU_SCENE := "res://modules/ui_global/scenes/menus/main_menu.tscn"
 var _game_root: Node = null
 
 ## 功能面板入口（依赖系统未建 → 打开空面板占位；系统落地后替换为真实面板）。
-## icon = 管线母题名（StickIcons 取图）；无匹配母题的入口不挂（见图标清单与缺口文档）
+## icon = 管线母题名（StickIcons 取图）；无匹配母题的入口不挂（见 docs/技术/UI/图标生成名单.md）
 const EMPIRE_ENTRIES: Array[Dictionary] = [
 	{"id": "empire_overview", "label": "总览报表", "icon": &"账本"},
 	{"id": "tech_tree", "label": "技能台账", "icon": &"羽毛笔"},

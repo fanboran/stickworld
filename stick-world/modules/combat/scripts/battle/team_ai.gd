@@ -2,7 +2,7 @@ class_name TeamAi
 extends RefCounted
 ## 阵营 AI 姿态机 -- SWL TeamAi 逐函数直译（P6 · 批次 7c+11c）。
 ##
-## 上游：.codeartsdoer/specs/team_ai_direct/（spec/design/tasks）｜总计划：docs/项目/AI复刻执行计划.md §二 P6
+## 上游：.codeartsdoer/specs/team_ai_direct/（spec/design/tasks，历史归档走 git）
 ## 定位：每阵营一个 RefCounted 组件，挂 BattleInstance（注册制 enable_team_ai，不注册零开销），
 ## 按力量对比（BalanceOfPowers）自动切换三姿态（GARRISON/DEFEND/ATTACK），
 ## 经 TacticalOrders.issue(source_tier=1) 对本阵营战斗小队下发号令。

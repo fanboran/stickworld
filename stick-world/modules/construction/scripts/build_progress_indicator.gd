@@ -2,7 +2,6 @@ class_name BuildProgressIndicator
 extends ProgressPainter
 ## 建造中建筑头顶双进度条 -- 阶段 E 任务 E4。
 ##
-## 详见 docs/项目/P0收口执行计划.md §七.5 E.5。
 ## 上方材料条（蓝色），下方建造条（绿色），约束：建造 ≤ 材料。
 ## 由 ConstructionManager 在创建项目时实例化，挂到 map.BuildMaskLayer。
 ## 完工/取消时由 ConstructionManager 移除。

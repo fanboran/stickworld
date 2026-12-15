@@ -77,7 +77,7 @@ func _test_get_value_real() -> void:
 	_runner.assert_not_null(attack, "base_attack 应命中（修复前为 null）")
 	_runner.assert_not_null(hp, "base_hp 应命中（修复前为 null）")
 	# 数值锚点 = 战斗平衡批次重调基线（普通兵 HP40/剑伤12 = 4 刀死，
-	# 见 docs/项目/交接/战斗平衡表.md；重调数值时同步本锚点）
+	# 见 docs/技术/架构/平衡框架.md；重调数值时同步本锚点）
 	_runner.assert_equal(float(attack), 12.0, "stm_plain_001.base_attack == 12")
 	_runner.assert_equal(float(hp), 40.0, "stm_plain_001.base_hp == 40")
 

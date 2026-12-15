@@ -16,7 +16,7 @@ extends RefCounted
 ## 先例（behavior_profiles.gd）：本地常量避免跨类依赖。
 ## P5 数值校准：HP/伤害/冷却以 SWL wiki Normal 模式面板值为锚点落表，
 ## 武器挂载在 _reload_weapons 时按此映射读 BalanceConfig 覆盖 @export 默认。
-## 战斗平衡批次重调：普通兵 3~4 刀死（HP/伤害比 0.25~0.33，战斗平衡表口径）。
+## 战斗平衡批次重调：普通兵 3~4 刀死（HP/伤害比 0.25~0.33，平衡口径）。
 const WEAPON_DEF_ID: Dictionary = {
 	0: "stm_sword_001",     ## WeaponType.SWORD
 	1: "stm_spear_001",     ## WeaponType.SPEAR
@@ -58,7 +58,7 @@ static func _apply_weapon_identity(mount) -> void:
 
 ## 从 BalanceConfig 读兵种数值并覆盖（读不到/未装载保持 @export 默认，零回归）。
 ## 数据源：stickmen.tres SWL 校准行（P5 批次 2 锚点 + 战斗平衡批次重调：
-## 普通兵 3~4 刀死，HP/伤害比 0.25~0.33——见 docs/项目/交接/战斗平衡表.md）。
+## 普通兵 3~4 刀死，HP/伤害比 0.25~0.33——见 docs/技术/架构/平衡框架.md）。
 ## 整行读取（get_value(行路径) 返回行字典）——逐字段 get_value 会对缺列行刷警告。
 ## 武器身份段（射程/横扫/穿透/破甲/眩晕/击退/拒马）来自 WeaponStats 代码表，
 ## 无论 BalanceConfig 是否装载都落载（独立测试场景同样吃武器身份）。

@@ -7,7 +7,7 @@ extends Node
 ##
 ## 退出码：0 全部通过，1 有失败
 ##
-## 覆盖（任务档案 docs/项目/待办/读档完整性.md，纯逻辑层见 tests/unit/test_save_completeness.gd）：
+## 覆盖（存档契约见 docs/技术/架构/数据与契约/存储架构设计.md，纯逻辑层见 tests/unit/test_save_completeness.gd）：
 ##   1. 阵营恢复：faction_id 曾"存而不读"→ mid-session 读档经 set_faction 回填
 ##   2. 编队编制存档：班（班长/跟队链）+ 排（排长）落 world_state 表 formation 行 →
 ##      读档原位还原（组织 id 不变、成员/班长/排长换绑新实体、人员账重写为活 iid、

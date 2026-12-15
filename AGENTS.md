@@ -3,36 +3,27 @@
 - Git写中文提交信息，格式：`类型(模块): 描述`，示例：`feat(combat): 实现基础自动战斗单位AI`
 - 创始人指出执行错误纠正后先停下对齐再执行：复述理解 + 拟执行动作给创始人过目，确认后才动手；过目内容对应他所纠正/询问的事，不夹带无关项。
 - 纠正即模型对齐：创始人纠正认知/建模类错误时，默认连带审计文档与代码注释里的误导源头（带偏措辞、缺失断言）并同批修正——防同一误解在后续会话复发，不止当场改答案。
-- Godot路径：`F:\SteamLibrary\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe`（跨设备脚本优先读环境变量 `GODOT_BIN` / `BLENDER_BIN`，未设时再探测 `PATH` 或回退上述 Windows 路径；跨设备自举见 `docs/项目/交接/架构升级与M0.md` §三）
-- **启动游戏一律静音，且不得出现在屏幕上、不得抢焦点**（创始人 2026-11-23 要求）：能 `--headless` 就 `--headless`；必须出图 / 带窗自检时一律经 `bash tools/dev/shot.sh <res:// 场景>` 启动（Godot 整个进程跑在不可见桌面上：不占屏、不抢焦点、静音）——**禁止直接起带窗的 Godot**（`--position` 在单屏机器上会被引擎钳回屏内，且窗口一建出来就抢前台）。用法与机制见 `docs/技术/教程/带窗出图.md`。
-- **打正式包前先核导入缓存**：`.import` 参数（如压缩模式）变更后，`--headless --import` 不一定触发重导入，会把 `.godot/imported/` 里的陈旧 ctex 原样打进 pck（实测虚胖到 511M）——改动过压缩参数后须删 `.godot/imported/`（可连带 `.godot/exported/`）再 `--import` 重建，打出的包才真实。
+- 环境：Godot / Blender 统一读 `GODOT_BIN` / `BLENDER_BIN`（未设时探测 `PATH`，Windows 回退 `F:\SteamLibrary\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe`）；跨设备自举见 `docs/项目/交接/架构升级与M0.md` §三。
+- **启动游戏一律静音、不上屏、不抢焦点**：能 `--headless` 就 `--headless`；必须出图一律 `bash tools/dev/shot.sh <res:// 场景>`；禁止直接起带窗 Godot（机制见 `docs/技术/教程/带窗出图.md`）。
+- **打正式包前先核导入缓存**：改过 `.import` 压缩参数后，先删 `.godot/imported/`（可连带 `.godot/exported/`）再 `--import` 重建，否则陈旧 ctex 会被打进 pck（实测虚胖 511M）。
 - 主动沟通：当任务描述不清晰或与架构原则冲突时，积极主动提问，不做危险假设。但可从系统一致性推导的实现细节（如某系统接入另一系统的方式、宏观涌现类机制的节奏）**不问创始人**——自行推导并落档；只把真正需要创始人定方向、定了会改做法的分歧拿出来问。
 - 设计先行：实现任何模块前，须先用 Read 工具读取对应的设计文档（`docs/设计/系统/<模块名>.md` ）。如果 GDD 标记了 `[待补充]`，须向用户确认。
 - 文档同步：每批代码修改完成后，记得同步更新受影响的架构文档和交接文档，随本批代码一批提交。
-- UI 布局单一真相源：场景是布局唯一真相源，禁止 `Control.new()` 当 UI 根（会丢 anchor 致控件静默不可见）；代码建控件的合规出口（全屏 `full_rect()` / 角落部件 `widget()` + 槽位）见 `docs/技术/架构/场景与战斗/UI.md`。
-- **文字最少化（核心约束，创始人 2026-11-29）**：界面上能用 UI 本身（布局、图形、颜色、位置、动效）说清楚的，不用文字；文字只留给名称、数字、状态词与必须说明的操作后果。说明性长句、教程式提示、重复界面已画出来的事的文案不进界面——新界面与改过的界面都按这条过一遍，判据见 `docs/设计/UI/01-设计语言.md` §1.7。
-- **原型转正门槛**：新模块/原型场景进生产链路前五查——①无条件 print 清零（诊断一律 STICK_* 环境变量门控或 push_warning/push_error）；②CLI/截图/对照实验等工装隔离在 `tools/dev/`、`tests/dev/`；③static var 静态持有逐处注释生命周期，autoload 登记 `docs/技术/架构/数据与契约/自动加载依赖.md`；④对外交互只经模块 `api.gd`；⑤过 `python tools/file_size_ratchet.py` 行数棘轮（≥400 行拆子域助手或入册带理由）。
+- UI 布局单一真相源：场景是唯一布局真相源，禁止 `Control.new()` 当 UI 根（会丢 anchor 致控件静默不可见）；代码建控件走 `UIKit.full_rect()` / `widget()`，见 `docs/技术/架构/场景与战斗/UI.md`。
+- **文字最少化（核心约束，创始人 2026-11-29）**：能用布局、图形、颜色、位置、动效说清的不写文字；文字只留名称、数字、状态词与必须说明的操作后果；说明性长句与重复界面已画出来的文案不进界面，判据见 `docs/设计/UI/01-设计语言.md` §1.7。
+- **原型转正门槛**：新模块/原型进生产链路前五查——①无条件 print 清零（诊断走 `STICK_*` 门控或 `push_warning/push_error`）；②客户/截图/对照实验工装隔离在 `tools/dev/`、`tests/dev/`；③static var 逐处注释生命周期，autoload 登记 `docs/技术/架构/数据与契约/自动加载依赖.md`；④对外交互只经 `api.gd`；⑤过 `python tools/file_size_ratchet.py`。
+- **「重置」就是从零重做（创始人 2026-11-28 纠正）**：创始人说重置、系统性重做，旧产物一律当占位——不保留、不当参考，账本上的「定稿」不是不能动的理由（要留什么由他说）。交给子代理的事诉求原样转交、让它自己排批，主会话不往中间塞审批节点；他指定过的人选与做法，不拿来再问。
 
-### 脚手架与工位
+### 工位与协作
 
-- **脚手架先行**：凡方便施工的脚手架先建，先改工位再填内容——不要等内容堆起来再被迫补工具。
-- **工位按 AI 的最优操作方式改造**：不是迁就现状凑合用，是把调试场景、测试台、跑批脚本、验收出图链改到 AI 干活最顺手的形态；程序的各种调试场景 AI 全权管理并不断迭代优化，不需要逐次请示。
-- **工位工作量与正式内容看齐**：花在工位/脚手架上的工作量可以和正式填充内容等同，它不是二等公民——和工位斗智斗勇会极大拖累发挥，这笔账要算总账。
-- **不顺手 = 动手信号**：任何环节感到别扭（重复手搓、等待漫长、验证靠肉眼、信息拿不到），就是立刻改造工位的触发器，不许忍着。
-- **复用轮子优先**：尽可能复用现成轮子。感到不顺手时第一反应是**上网查**有没有对应的 Skill/插件/开源工具——AI 的各种插件和 Skill 加持下性能能翻很多倍，查不到再造。
-- **调研用 Explore 子代理**：联网查资料、全库搜索定位这类只读的信息搜集，交给 Explore（只读搜索型，自带 WebSearch/WebFetch）——题目拆窄、多个并行；general-purpose 是生成型代理，留给要写代码改文件的活，拿它跑调研又慢又贵。
-- **斧子与电锯**：能用代码造电锯就绝不坚持用斧子砍树；在计算机里 AI 就是上帝，一切都可以亲手改变——工具不顺手不是既定事实，是待修的缺陷，只要你想你随时可以变出电锯甚至挖掘机来增强你自己的能力。
-- 落地产物：不顺手就自建工具与 Skill 基础设施，作为 Harness 的延伸（工具脚本进 `stick-world/tools/` 并登记 `docs/技术/编辑器工具索引.md`；流程性 Runbook 进 `docs/技术/教程/`）。
-- **稳定节点即提交**：worktree 目录不进库，未提交的工作只存在于磁盘上——全仓 worktree 清扫、误删目录都会让它瞬间归零。每到一个自洽的节点（类型检查与测试全绿）就提交，不攒批；进了提交的东西存在仓库对象库里，各 worktree 共用，删目录删不掉。
-
-### 放置小游戏（stick-minigame）
-
-- 创始人授权 AI 全权立项：总策划与主程由 AI 担任。玩法范围、要不要做某项调研、技术选型、运营形态等产品与工程决策一律自行裁决并落档，不拿去问创始人；只有标「提案/待定」的世界观/命名/商业化定夺，以及要创始人本人账号、付费、办资质的事才呈报。
-- 设计真相源＝[放置小游戏设计文档](docs/设计/放置小游戏设计文档.md)；工程＝`stick-minigame/`；接手先读其 README 与[交接档](docs/项目/交接/放置小游戏.md)。
-- 精力 80/20：八成放在界面清晰度、操作反馈、核心循环爽点上；其余（战斗、底层、工装）压到两成，够用就停。排期按单位工作量的杠杆排——增量放置的成长感、工厂/自动化建设、组织（殖民地）管理与短平快的强钩子（短目标、爆发点、离线结算、解锁链）优先，要新开大系统的玩法不进本轮。战斗只做「一键出征、几十秒看完或跳过」的压缩版，配平只守定性口径，不追数值。
-- 子代理按切片使用：平行、边界清楚的大块活（独立文档、整页 UI、引导表迁移一类）交子代理并行；主会话负责定契约、给工位、验收与合流，核心模型与跨模块接口不外包。工装不顺手就自己改工位。图标的 Blender 整体重置仍按交棒书交 3D 建模子代理（[待办/图标Blender整体重置.md](docs/项目/待办/图标Blender整体重置.md)），主会话只负责启动、验收与接入。
-- **「重置」就是从零重做**（创始人 2026-11-28 纠正）：创始人说重置、系统性重做，旧产物一律当占位——不保留、不当参考，账本上的「定稿」不是不能动的理由（要留什么由他说）。图标重置头一回被做成了补缺＋返工，就是这个误会。交给子代理的事同理：诉求原样转交、让它自己排批，主会话不往中间塞审批节点；他指定过的人选与做法，不拿来再问。
-- 待办与提案只记在[待办事项](docs/项目/待办事项.md)对应行与其任务文件（放置小游戏记在「放置小游戏」行与[待办/放置小游戏.md](docs/项目/待办/放置小游戏.md)），交接档只排顺序：新想到的事项、新拟的提案当场落总账，不留在对话里——上下文一压缩，对话里的就没了。
+- **脚手架先行、按 AI 最顺手的方式改造工位**：先改工位再填内容；调试场景、测试台、跑批、验收出图链一律 AI 全权管理，不必逐次请示；工位工作量与正式内容看齐。
+- **不顺手 = 动手信号**：重复手搓、等待漫长、验证靠肉眼、信息拿不到，当场改造，不许忍着。
+- **复用轮子优先**：先上网查现成 Skill / 插件 / 开源工具，查不到再造；能用代码造电锯就绝不坚持用斧子。
+- **调研用 Explore 子代理**：联网查资料、全库搜索这类只读搜集交 Explore，题目拆窄、多个并行；general-purpose 留给写代码改文件的活。
+- **子代理按切片使用**：平行、边界清楚的大块活交子代理；主会话定契约、给工位、验收与合流，核心模型与跨模块接口不外包。
+- 自建工具进 `stick-world/tools/` 并登记 `docs/技术/编辑器工具索引.md`；流程性 Runbook 进 `docs/技术/教程/`。
+- **稳定节点即提交**：类型检查与测试全绿即提交，不攒批；worktree 目录不进库，未提交的工作只存在于磁盘上。
+- 待办与提案只记在[待办事项](docs/项目/待办事项.md)对应行与任务文件；新想到的事项、新拟的提案当场落总账，不留在对话里。
 
 ### 文档写作规范
 
@@ -59,155 +50,39 @@
 - 任何修订的内容都要直接根据内容直接修正原文，不要在原文旁边另起一行。
 - 过时的AGENTS内容记得删除。
 
-### 会话交接（长任务跨对话）
+### 会话交接
 
-- 长任务（多阶段实施类）跨多个对话会话推进。当上下文过长、判断质量可能下降时，主动建议用户开新对话，不要硬撑。
-- 交接前更新该任务的交接文档（进度 / 下一步任务分解 / 关键决策 / 新会话恢复指引）并 git 提交。
-- **合并/收线完成即停报**：分支并入 main（或把 main 收回任务分支）这类改变主线状态的动作完成后，当场汇报合并点、冲突取舍与验证结果，等创始人说「继续」再往下做；不把合并当中间步骤自动续跑。
-- 用户说「继续 <任务名>」时，先读[活跃任务登记](docs/项目/交接/活跃任务登记.md)找到对应交接档并恢复上下文，再开始干活，不重新摸底。
-- 任务分支可以用独立 worktree：`git worktree add .temp/<任务名> -b agent/<后缀>`，任务会话在对应 worktree 内干活；主工作区（仓库根）留给 `main`，禁止在主工作区checkout 任务分支（多会话并行共用仓库，占主工作区会把其他会话的提交混进自己的分支）。注意各 worktree 的 `temp/`（gitignored）互相独立，渲染产物/验收档案不共享。收线后 `git worktree remove` + 合并/删分支。**新 worktree 首跑 headless 前先拷热缓存**：从主工作区复制 `stick-world/.godot/`（gitignored，各 worktree 各自独立）——不拷则全量资产导入 10 分钟起步，测试/工装全被拖死。
-- 交接档统一放 `docs/项目/交接/`（索引＝[活跃任务登记](docs/项目/交接/活跃任务登记.md)，目录不设 README）；任务收官直接删除任务文件（git 历史）；审计报告放 `docs/项目/审计/`，使命完成（结论被吸收/整改清零）后直接删除，值得长期参考的结论并入设计或技术文档。
-- 给创始人看的产物必须给完整绝对路径：凡「需要创始人看/听/点开」的东西（渲染图、试听样带、报告、存档、可执行产物），在对话与交接文档里都要写出**完整 Windows 绝对路径并带盘符**，让他能直接粘贴进文件资源管理器跳过去。
-- 视觉产物直接贴进对话：涉及"给创始人看图"的汇报，最终消息里用 markdown 图片语法**直接嵌图**（Read 上传产生的图链或本地绝对路径），不要只给路径让他自己去开；嵌图外仍附绝对路径（对话链接会过期，路径是持久入口）。
-- 活跃任务登记独立成档：在跑任务分支、在役审计快照与正在推进的任务统一登记在 [docs/项目/交接/活跃任务登记.md](docs/项目/交接/活跃任务登记.md)；
-- **验收不设阻塞队列**：交付并线即默认通过——创始人沉默=通过、主动指正=返工；需要创始人**定方向**的决策走[待办事项](docs/项目/待办事项.md) `ADR` 节（决策≠验收）。
-- 呈报形态＝文档/截图（贴对话判读），**不要求创始人打开游戏实机操作**——实机把玩是创始人自发的，不是验收手段；交付产物必须附可直接判读的截图组或文档。
+- 长任务跨会话推进；上下文过长时主动建议开新对话，交接前更新交接档并提交。
+- **合并/收线完成即停报**：分支并入 main（或把 main 收回任务分支）后当场汇报合并点、冲突取舍与验证结果，等「继续」再往下做。
+- 「继续 <任务名>」先读[活跃任务登记](docs/项目/交接/活跃任务登记.md)找交接档恢复上下文，不重新摸底。
+- 任务分支用独立 worktree、主工作区留 `main`；新 worktree 先拷 `.godot` 热缓存。命令与子模块初始化见 `docs/CONTRIBUTING.md`。
+- 交接档统一放 `docs/项目/交接/`（索引＝活跃任务登记，目录不设 README）；收官任务直接删文件；审计报告放 `docs/项目/审计/`，使命完成即删，值得留的结论并入设计或技术文档。
+- 给创始人的产物写完整绝对路径并直接嵌图；呈报形态＝文档/截图，不要求实机操作；**验收不设阻塞队列**（沉默=通过、指正=返工），需定方向的决策走[待办事项](docs/项目/待办事项.md) `ADR`。
 - 有尾巴不推进的移[缓期与悬置任务](docs/项目/交接/缓期与悬置任务.md)。
 
-### 项目文档导航
+### 项目入口（按需读取，不预加载）
 
-本项目（stick-world）是一个火柴人大战略+组织自动化缝合怪。游戏设计文档和技术架构位于 `docs/` 目录。任何长期的信息都应该记到文档和注释里。
+- 当前状态：[活跃任务登记](docs/项目/交接/活跃任务登记.md) → [架构升级与M0](docs/项目/交接/架构升级与M0.md)
+- 设计总纲：[全景设计宪章](docs/设计/全景设计宪章.md)（总览索引：[游戏设计文档](docs/设计/游戏设计文档.md)）
+- 计划与阶段：[工业化制作流程](docs/项目/工业化制作流程.md)（三轨、M0~M5、性能门槛）
+- 文档地图：[docs/README.md](docs/README.md)；技术地图：[docs/技术/架构/README.md](docs/技术/架构/README.md)
+- 待办唯一入口：[待办事项](docs/项目/待办事项.md)
+- 开发规范：[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)
 
-**按需自行读取以下文档（不要预加载，只在实现对应模块时读取）**：
+### 架构边界
 
-| 要做什么            | 读哪个                                                     |
-| --------------- | ------------------------------------------------------- |
-| **瞬间代入当前状态与跨设备启动（新会话必读）** | `docs/项目/交接/活跃任务登记.md` → `docs/项目/交接/架构升级与M0.md` |
-| **了解完整游戏全景（最高设计总纲）** | `docs/设计/全景设计宪章.md`（总览索引见 `docs/设计/游戏设计文档.md`） |
-| **查工程拓扑、三条流水线与 M0~M5 制作路线** | `docs/项目/工业化制作流程.md` |
-| **查技术架构（模块依赖/实体/EventBus/API 契约/存储/战略图/场景图…）** | `docs/技术/架构/README.md`（架构文档地图，按场景索引全部架构文档） |
-| **查建筑管线（流程/资产/规则/HD-2D 街景）** | `docs/技术/架构/建筑管线/README.md`（管线文档导读：主规范→资产清单→地面/烘焙/内景/品控→运行时） |
-| 了解游戏整体          | `docs/设计/游戏设计文档.md`；玩法第一性模型见 [`核心玩法-组织构筑与汇报.md`](docs/设计/核心玩法-组织构筑与汇报.md) |
-| **查核心玩法（组织构筑/槽位汇报/面板跳转）** | `docs/设计/核心玩法-组织构筑与汇报.md`（细化见 [`01-组织系统.md`](docs/设计/系统/01-组织系统.md) §2.4/2.6） |
-| **起名/改数值前必读（命名风格 + 资产数值档）** | `docs/设计/命名与数值口径.md`（游戏内名词一律通用描述性称谓、禁武侠雅名；资产数值取整十不膨胀） |
-| **查 UI 设计（设计语言/界面框架/各屏规划）** | `docs/设计/UI/01-设计语言.md`（系列首篇，01~04） |
-| **查背包/物品/装备系统** | 设计定稿 `docs/设计/系统/14-背包与装备系统.md`（items 域/列表制/翻包/建筑交互/滚轮语义）；分期蓝图 `docs/技术/架构/武器装备与个人库存.md`；L1 物品域代码 `modules/items/`（README 索引） |
-| **音效（SFX）** | 事件表与播放策略 = `core/services/audio_manager.gd` 的 `SFX_EVENTS`/`SFX_POLICY`；设计口径 `docs/技术/音频/音效设计规范.md`；触发时机 `docs/技术/音频/音效触发规范.md`；来源与许可 `docs/技术/音频/音效资产登记与来源.md`；替换登记 `docs/项目/素材替换清单.md` |
-| **音乐（设计/技法/管线/运行时）** | 设计索引 `docs/设计/音乐/README.md`；运行时架构 `docs/技术/架构/音乐系统.md`；离线管线 `docs/技术/音频/音乐制作管线.md`；资产许可 `docs/技术/音频/音乐资产登记与来源.md` |
-| 实现某个系统          | `docs/设计/系统/<系统名>.md`                        |
-| 查核心实体/状态机       | `docs/技术/架构/数据与契约/核心实体与状态机.md`               |
-| 查 EventBus 信号   | `docs/技术/架构/数据与契约/系统交互与EventBus.md`           |
-| 查模块 API 规范      | `docs/技术/架构/数据与契约/模块API契约.md`                   |
-| 查模块实现状态/断链点（GDD↔代码对照） | `docs/技术/架构/数据与契约/模块依赖关系.md` |
-| 查 Autoload 依赖   | `docs/技术/架构/数据与契约/自动加载依赖.md`              |
-| 查战略图（world_map）架构 | `docs/技术/架构/世界与战略图/战略图架构.md`（模块重新设计基线） |
-| 查场景图（卷轴地图）架构 | `docs/技术/架构/场景与战斗/场景与战斗架构.md`（导读，索引各子系统）<br>↳ 宿主: [`场景宿主架构.md`](docs/技术/架构/场景与战斗/场景宿主架构.md)<br>↳ 地图/室内/旅行: [`地图与场景图.md`](docs/技术/架构/场景与战斗/地图与场景图.md)<br>↳ 建筑/聚落: [`建筑与聚落.md`](docs/技术/架构/场景与战斗/建筑与聚落.md)<br>↳ 火柴人AI/战斗: [`战斗与AI.md`](docs/技术/架构/场景与战斗/战斗与AI.md)<br>↳ UI/环境: [`UI.md`](docs/技术/架构/场景与战斗/UI.md)<br>↳ 事件信号: [`EventBus信号契约.md`](docs/技术/架构/场景与战斗/EventBus信号契约.md) |
-| 查数据流与存储方案      | `docs/技术/架构/数据与契约/数据流全景.md` |
-| 查程序化世界生成       | `docs/设计/系统/08-程序化世界生成.md` |
-| 游戏数据表           | `stick-world/config/**/*.tres` 直接编辑（Excel 管线已冻结归档至 `stick-world/tools/pipeline/archive/excel_pipeline/`，口径见 `docs/技术/教程/Excel数据管线.md`） |
-| 查编辑器工具/插件    | `docs/技术/编辑器工具索引.md`（addons/ + tools/ 全部脚本） |
-| **带窗出图 / 带窗自检** | 一律 `bash tools/dev/shot.sh <res:// 场景>`（不可见桌面，不占屏、不抢焦点、静音）；机制与坑见 `docs/技术/教程/带窗出图.md` |
-| 查 Godot 引擎 API（类参考，项目外） | `F:\VSCode\godot-docs\doc\classes\<类名>.xml`（`--doctool` 生成，版本精准；查属性/方法/信号用） |
-| 查编辑器/运行时报错    | `stick-world/tools/check_godot_errors.sh`（扫描 `user://logs/`，日志机制见 `docs/技术/教程/Godot日志与报错检测.md`） |
-| 开发规范            | `docs/CONTRIBUTING.md`                                  |
-| 有可以参考的开源项目就放到这里 | external/                                               |
+- 模块间通信走 `core/autoload/event_bus.gd` 或模块 `api.gd`；不跨模块 `get_node`、不碰非 API 内部方法。
+- 依赖只允许高层→低层：L0 `core/` → L1 基础设施（items/ui_global/fx/texture_gen/building_gen/environment/hd2d/stick_rig）→ L2 玩法（combat/formation/tactics/units/construction/organization/economy/resources/inventory/player_control/world_map/debug_gui/town_life/logistics/skill/achievement/blueprint）→ L3 组装（world 唯一 composition root）。
+- 改跨模块结构后跑 `python tools/audit_deps.py`（零环；跨模块 preload 仅限 `api.gd` 或行内 `audit-exempt`+理由）。
+- 模块内单文件四角色：编排根/宿主、子域助手、纯算法 static 库、开发工装（只准 `tools/dev/`、`tests/dev/`）；单次新增逻辑预计 >100 行且功能域可命名，当场拆子域助手；跑 `python tools/file_size_ratchet.py`（≥400 行拆或入册）。
+- 目录树、core/modules 标准结构与详细分层说明见 `docs/CONTRIBUTING.md`。
 
-> **术语提示**：「战略图」（modules/world_map，鸟瞰多边形领土，玩家不在其中）与「场景图」（modules/world 等，卷轴地图，玩家在其中）是两类不同的地图概念，详见 `docs/技术/架构/世界与战略图/世界地图数据流.md` §1。
+### 子模块
 
-### 架构演进方向（M0 起步，先立后破、既有资产帕累托升级）
+- `stick-world/config/strategic_map`（战略图数据）与 `stick-world/modules/hd2d/assets/tex/proto25d/composed`（组合建筑卡）都是独立仓库：改动在子模块内提交，主仓同步 bump 指针，两仓都要提交；初始化、免网络拉取与 `.gitattributes` 纪律见 `docs/CONTRIBUTING.md`。
 
-- **目标形态**：Godot 4 Forward+ **HD-2D 实时 3D 表现层** + **2D 大世界战略图（`world_map`）**；模拟真相留在 Godot 工程内的数据化模拟域（`BattleSim` SoA 批模拟与 `SettlementSim` 纯逻辑为基线模板），以固定步长、每域种子 RNG、固定系统顺序、快照哈希与种子回放作为确定性契约。
-- **四大既有资产库帕累托演进（不删旧资产，新方案占优后再逐批替换）**：① `tools/blender_buildings/` 3D 建筑库（升 AI PBR + 直出 `.glb`，超越旧版后再逐批替换 823M 旧 2D 烘焙成品图）；② 已打磨完毕的纯程序化解析 SDF 3D 火柴人（`char3d_proc_capsule.gdshader` + `proc_stick_*`）；③ 既有 UI 体系（`core/ui_framework` + `modules/ui_global` 原地帕累托升级）；④ 2D `world_map` 与满意图标/音频。
-- **性能预算与原生下沉**：每域建 tick/帧预算（`StickProf` + arena 探针），先做数据化与合批优化；只有超预算且优化无效的单一热域才原生下沉（GDExtension C++ 优先、Rust 可选），接口沿用现有 sim 边界，不引入第二套核心。
-- **先立后破**：以下现役 Godot 模块化原则、目录结构与子模块纪律继续生效，随 M0~M4 新模块落地后再逐项替换。
+### 放置小游戏（stick-minigame）
 
-### Godot 模块化架构原则
-
-1. **文件夹结构**：模块一级目录按功能划分（`/modules/`、`/core/`），新功能 = 新模块，互不干扰，保证高可扩展性；模块内二级目录按类型划分（scenes/、scripts/、assets/ 等），找场景去 scenes/、找脚本去 scripts/，保证高速定位。功能定边界、类型定导航，两级结合。
-2. **耦合原则**：模块间通信优先使用 `core/autoload/event_bus.gd` 的全局事件总线，或通过模块的 `api.gd` 定义信号。不要跨模块 `get_node` 或引用非 API 内部方法。
-3. **接口契约**：模块对外交互须通过其根目录下的 `api.gd` 文件。
-4. **依赖分层**：只允许高层依赖低层——L0 `core/` → L1 基础设施（items/ui_global/fx/texture_gen/building_gen/environment/hd2d/stick_rig）→ L2 玩法（combat/formation/tactics/units/construction/organization/economy/resources/inventory/player_control/world_map/debug_gui/town_life/logistics/skill/achievement/blueprint）→ L3 组装（world 唯一 composition root）。stick_rig = 火柴人唯一视觉骨架（L1），tactics = 目标选择/战术号令共享词汇（L2，零出向）；items 为物品域 L1（ItemDef/ItemContainer 列表制/ItemTransfer，零出向），inventory 为其玩家侧消费者；logistics/blueprint 两模块为程序先行骨架占位（零出向、零装配，内容待策划，见各模块 api.gd 头注）；achievement 已做实（图章墙接管顶栏、事件驱动解锁）；skill 台账已有生产消费（组织明面前提 + 训练写入，装配步 priming）；economy 为焦点聚落实体经济（生产/施工/物流/人口/组织回铸，对外 api.gd + B 键面板）；organization 内含槽位板子域（scripts/slots/，组织即制度的挂点）。改动跨模块结构后跑 `python tools/audit_deps.py` 自检（零依赖环；跨模块 preload 仅限 api.gd 或行内 `audit-exempt` 标记+理由）。架构收敛与工位工作项见 [待办事项](docs/项目/待办事项.md)「工位与工程基础」。
-5. **新代码落点约定**：模块内单文件分四角色——**编排根/宿主**（状态字典+信号+公共 API+节拍编排，不新增成块逻辑，新域只落状态字段+API 壳）/ **子域助手**（`scripts/<域>/` 目录或 `<host>_<域>.gd`，RefCounted 持宿主回引，或状态自持组件）/ **纯算法** static 库 / **开发工装**（只准 `tools/dev/` 与 `tests/dev/`）。操作判据：单文件一次新增逻辑预计超约 100 行且功能域可命名 → 当场落子域助手文件，与功能同批提交，不等审计点名（行数棘轮 `python tools/file_size_ratchet.py` 拦 ≥400 新文件与在册增行）。
-
-**解耦核心策略**：
-
-- 优先使用事件总线，而非直接方法调用
-- 每个模块只暴露一小组精心设计的公共方法和信号
-- 高层模块不直接依赖低层模块，两者依赖抽象接口
-- 同一模块所有文件物理上放在同一文件夹
-
-### 顶层目录结构
-
-> **实际 Godot 工程在 `stick-world/` 子目录**（res:// 根 = `stick-world/`）；以下结构是 `stick-world/` 内的布局，根目录仅保留 docs/、tools/、external/ 等仓库级内容。
-
-```
-/ (res://)
-├── core/                  # 核心系统与基础设施
-├── modules/               # 游戏功能模块（开发最频繁的区域）
-├── assets/                # 全局共享资源
-├── addons/                # 编辑器插件（项目自带 + 第三方），详见 docs/技术/编辑器工具索引.md
-├── tools/                 # 自定义编辑器工具与 CLI 脚本（@tool），详见 docs/技术/编辑器工具索引.md
-├── tests/                 # 自动化测试（unit/integration/smoke/dev 分层，详见 tests/README.md）
-└── docs/                  # 项目文档（指向仓库根 docs/ 的符号链接）
-```
-
-### 战略图数据 submodule（stickworld-mapdata）
-
-- `stick-world/config/strategic_map` 是独立 git 仓库的 submodule（`git@github.com:fanboran/stickworld-mapdata.git`），主仓只记录指针 commit。战略图 png/json/bin 及其 `.import` 的改动**属于 submodule 仓库**：在 submodule 内开分支提交，主仓收线时同步 bump 指针——两仓都要提交，只动一边会丢改动。
-- 新 clone / 新 worktree 里该目录默认是空的，先初始化：`git submodule update --init -- stick-world/config/strategic_map`。本地想免 SSH/网络拉取（约 541M），把 url 临时指到主工作区已有检出、单次放行 file 协议（新版 git 默认禁止本地路径 clone，不要全局放开）。用 `-c` 临时覆盖，**不写 `git config`**——子模块的 url 配置是所有 worktree 共用的，写进去会把远端地址改成本地路径：
-  ```
-  git -c protocol.file.allow=always -c submodule.stick-world/config/strategic_map.url="F:/VSCode/stickworld/stick-world/config/strategic_map" submodule update --init -- stick-world/config/strategic_map
-  ```
-  主仓 bump 了子模块指针之后，各 worktree 跟进用同一条命令去掉 `--init`。已初始化的子模块用 `submodule update` 跟进时走的是它自己的远端：新提交只在另一个本地检出里（比如在工位的子模块里做出、还没推）时，在目标检出里直接取——
-  `git -C <目标子模块路径> fetch <另一个检出的路径> <分支名>` 再 `git checkout --detach <提交>`（主工作区的检出再 `git branch -f main <提交>`）。
-- 背景（瘦身动机/历史去向）见 `docs/技术/仓库瘦身与历史去向.md`。
-
-### 建筑组合卡图 submodule（stickworld-carddata）
-
-- `stick-world/modules/hd2d/assets/tex/proto25d/composed` 是独立 git 仓库的 submodule（`git@github.com:fanboran/stickworld-carddata.git`）：块组合出来的建筑卡（三通道 PNG）、其 `.import` 与组合卡清单 `cards.json`。主仓只记录指针 commit；这些文件的改动**属于 submodule 仓库**——在 submodule 内提交，主仓收线时同步 bump 指针，两仓都要提交，只动一边会丢改动。功能卡仍在主仓的 `proto25d/cards/`。重烘后经 `tools/dev/sync_baked_cards.py` 同步进 `composed/`（按卡名含 `_c_` 分流），在 submodule 内提交，再在主仓 bump 指针。
-- 新 worktree 首次使用前初始化：`git submodule update --init -- stick-world/modules/hd2d/assets/tex/proto25d/composed`；本地免网络拉取的做法同战略图 submodule（命令里的子模块路径换成这一条）。没初始化时卡库里只有功能卡，城市与街景照常出图——读卡库的测试须在两种状态下都绿。
-- 子模块根带 `.gitattributes`（`.import` / `json` 按 LF 检出）：子模块是独立仓库，不继承主仓的行尾规则——缺了它，Windows 的 autocrlf 会把旁车检出成 CRLF，Godot 一导入重写成 LF，全部旁车假脏（内容其实相同）。新开子模块照战略图与组合卡两份带上。
-
-### 核心模块 (`core/`) 结构
-
-```
-core/
-├── autoload/              # 全局单例
-│   ├── event_bus.gd       # 全局事件总线（发布-订阅模式）
-│   ├── world_state.gd     # 全局状态容器
-│   ├── save_manager.gd    # 存档/读档服务
-│   ├── config_manager.gd  # 游戏配置管理
-│   ├── time_manager.gd    # 时间/速度管理
-│   ├── balance_config.gd  # 平衡变量加载（热重载预留）
-│   └── input_bindings.gd  # 输入绑定单一真相源（assets/config/input_actions.json → InputMap 动作注册）
-├── constants/             # L0 共享常量/词汇（world_z.gd 世界层序；placement_metrics.gd 占地带宽与落位基线回退）
-├── entities/              # 核心实体状态快照（RefCounted）
-├── ui_framework/          # L0 UI 公共层（纯布局原语与无依赖组件，零资产零模块依赖，分层契约见 core/ui_framework/README.md）
-│   ├── ui_kit.gd          # UIKit：full_rect() 全屏根 / widget() 角落部件的代码建 UI 合规出口
-│   └── components/        # progress_painter.gd 世界空间进度条 _draw 公共基类
-│                          # （视觉/主题/屏幕基类属 L1，在 modules/ui_global：sketch 手绘控件族、StickTheme/StickStyle、StickScreen/StickWindow）
-└── services/              # 抽象服务
-    ├── audio_manager.gd   # 音频管理器（在役：SFX_EVENTS/SFX_POLICY/BGM 侧链）
-    ├── music_director.gd  # 音乐导演（BGM 情境与战斗声场，autoload）
-    ├── scene_router.gd    # 场景路由服务
-    └── stick_prof.gd      # StickProf 性能采样
-```
-
-### 游戏功能模块 (`modules/`) 标准结构
-
-每个模块是一个垂直切片，自包含。以 `player_control` 为例：
-
-```
-modules/player_control/
-├── scripts/               # 模块脚本（可再按子域分组，如 ai/、map/）
-├── ui/                    # 模块专属 UI（按需）
-├── data/                  # 纯数据定义类（按需）
-└── api.gd                 # 公共接口契约（关键）
-
-# 二级类型目录可拓展：除常用类型外，可按需引入新类型，已有先例：
-#   animations/ —— 动画资源
-#   buildings/  —— 建筑类资源：建筑实例 = 场景 + 专属脚本的组合体，
-#                  抽象为一个整体存放（如 building_gen/buildings/）
-```
-
-命名规范：配置尽量放 `.tres`/`.json` 而非全堆在 `project.godot`。
+- AI 全权立项（总策划/主程）：产品与工程决策自行裁决落档，只有「提案/待定」的世界观/命名/商业化与需创始人账号/付费/资质的事呈报。
+- 精力 80/20：八成在界面清晰度、操作反馈、核心循环爽点；战斗只做「一键出征、几十秒看完或跳过」的压缩版，配平守定性口径。
+- 真相源：[设计文档](docs/设计/放置小游戏设计文档.md)；工程 `stick-minigame/`；接手先读其 README 与[交接档](docs/项目/交接/放置小游戏.md)。

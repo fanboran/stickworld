@@ -2,7 +2,6 @@ class_name BuildMenu
 extends Control
 ## 建造菜单 UI -- 阶段 E 任务 E1。
 ##
-## 详见 docs/项目/P0收口执行计划.md §七.5 E.2。
 ## EXPLORE 模式下显示"建造"按钮，点击展开建筑列表（仅已注册场景的类型）。
 ## 选中建筑类型进入选址模式：鼠标移动显示半透明 ghost 预览，左键确认建造，右键/Esc 取消。
 ## 资源不足或无场景的建筑类型灰显。由 GameRoot 在 _ready 中 set_script 装配，setup(game_root)。

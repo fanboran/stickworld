@@ -10,7 +10,7 @@ extends RefCounted
 ##   runner.run()
 ##   print(runner.summary())
 ##
-## 加固点（相对旧版，见 docs/项目/P0重审与稳定化方案.md §3.2）：
+## 加固点：
 ##   - **零断言守卫**：用例跑完 0 次断言直接判失败（防 return 静默通过）
 ##   - **async 用例内建**：add_test(name, fn, true) + run_async()，免去手动 begin/end_test 配对
 ##   - 断言 API 扩充：assert_false / assert_lt / assert_gt / assert_approx / assert_null / assert_not_null

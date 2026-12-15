@@ -36,6 +36,7 @@ gdextension_crash_on_quit.txt
 # AI 工具本地运行时产物
 **/__pycache__/
 **/*.pyc
+.venv/
 tools/godot_ai_repo/.venv/
 tools/godot_ai_repo/venv/
 tools/vector_db/chroma_db/

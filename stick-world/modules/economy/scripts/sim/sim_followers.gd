@@ -10,6 +10,8 @@ extends RefCounted
 ##
 ## 候选不是人口——未雇佣前不占床位、不参与生产；婉拒后过一段时间再来。
 
+const SimRng := preload("res://modules/economy/scripts/sim/sim_rng.gd")
+
 const CANDIDATE_INTERVAL_HOURS := 6.0
 const HIRE_BASE_COST := 24
 const HIRE_SKILL_COST := 12
@@ -99,8 +101,7 @@ static func add_renown(state, amount: int) -> void:
 static func _spawn_candidate(state, from_renown: bool) -> void:
 	state.seq["candidate"] = int(state.seq.get("candidate", 0)) + 1
 	var n := int(state.seq["candidate"])
-	var rng := RandomNumberGenerator.new()
-	rng.seed = int(state.seed) + n * 7919 + int(state.hours)
+	var rng := SimRng.follower(state.seed, n, state.hours)
 	var unique: Dictionary = UNIQUE_NPCS.get(int(state.renown_tier), {}) if from_renown else {}
 	if not unique.is_empty() and _unique_present(state, String(unique.get("id", ""))):
 		unique = {}

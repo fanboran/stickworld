@@ -75,6 +75,7 @@ var rates: Dictionary = {}
 
 const DB := preload("res://modules/economy/scripts/economy_db.gd")
 const SimResearchScript := preload("res://modules/economy/scripts/sim/sim_research.gd")
+const SnapshotScript := preload("res://modules/economy/scripts/sim/settlement_snapshot.gd")
 
 ## 解锁查询注入（API 装配时绑定 WorldState.has_unlock；单测/裸环境未注入 = 全放行）
 var unlock_checker: Callable = Callable()
@@ -266,6 +267,16 @@ func to_dict() -> Dictionary:
 	for key in SAVE_KEYS:
 		data[key] = get(key)
 	return data
+
+
+## 确定性模拟快照（模拟权威字段的冻结副本；不含呈报/派生表现字段）。
+func sim_snapshot() -> Dictionary:
+	return SnapshotScript.capture(self)
+
+
+## 模拟状态快照哈希（SHA-256 十六进制；同态同哈希，回放/种子对比用）。
+func snapshot_hash() -> String:
+	return SnapshotScript.hash_state(self)
 
 
 func from_dict(data: Dictionary) -> void:

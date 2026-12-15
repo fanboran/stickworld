@@ -24,6 +24,8 @@ modules/combat/
 │   │   ├── battle_director.gd                # BattleDirector：多战场调度（挂 GameRoot.BattleDirector；TeamAi 生产启用开关读 personality）
 │   │   ├── battle_instance.gd                # BattleInstance：单场战斗宿主（状态流转/士气事件/防集火/批模拟装配/TeamAi 注册制）
 │   │   ├── battle_sim.gd                     # BattleSim：数据化批模拟内核（SoA 扁平数组批量推进移动/分离/冷却/命中时序）
+│   │   ├── battle_sim_grid.gd                # 空间网格/存活位图子域助手（固体阻挡/邻域查询/分离推力）
+│   │   ├── battle_sim_determinism.gd         # 每域种子 RNG 派生 + 规范快照 + 快照哈希
 │   │   ├── battle_ai_director.gd             # 战场导演：2~5s 给单位打情绪标签（影响 WeaponMount 命中率/冷却）
 │   │   ├── team_ai.gd                        # TeamAi：阵营 AI 姿态机（节拍分帧/姿态决策/任务槽驱动/号令下发/效用打分接线）
 │   │   ├── team_ai_profiles.gd               # TeamAiProfiles：阵营 AI 参数档案（DEFAULTS + personality 档案合并）

@@ -32,7 +32,9 @@ economy/
 │       ├── sim_construction.gd # 环节 DAG/工种班组/落成/加层/软装
 │       ├── sim_population.gd   # 移民/离乡/人事补员/自动扩建/训练
 │       ├── sim_research.gd     # 科研院产技能（长在实验员身上）
-│       └── sim_followers.gd    # 雇佣候选 + 人望慕名来投
+│       ├── sim_followers.gd    # 雇佣候选 + 人望慕名来投
+│       ├── sim_rng.gd          # 每域种子 RNG 派生（不读全局 RNG）
+│       └── settlement_snapshot.gd # 权威状态规范快照 + SHA-256 摘要
 └── ui/                     # 管理面板（宿主 settlement_panel + 视图层，见下）
 ```
 

@@ -2,10 +2,10 @@ class_name SettlementSim
 extends RefCounted
 ## 聚落经济推进编排：reset/load_demo/advance/玩家操作入口。
 ##
-## 规则分在 scripts/sim/*.gd；本类只按 sim.js 固定顺序串起来，保持单帧职责清晰。
-## 纯逻辑，不触场景树/autoload；表现层经 api.gd / settlement_bridge.gd 消费。
+## 规则分在 scripts/sim/*.gd；本类只按 sim.js 固定顺序串起来，保持单帧职责清晰；纯逻辑，不触场景树/autoload；表现层经 api.gd 消费。
 
 const DB := preload("res://modules/economy/scripts/economy_db.gd")
+const SimRng := preload("res://modules/economy/scripts/sim/sim_rng.gd")
 const SimGearQualityScript := preload("res://modules/economy/scripts/sim/sim_gear_quality.gd")
 const SimGearIssueScript := preload("res://modules/economy/scripts/sim/sim_gear_issue.gd")
 const ROOT_ORG_ID := "o001"
@@ -62,7 +62,7 @@ static func reset(state, seed_value: int = 0, origin: String = "tribal") -> void
 		"gather": 0.8, "dept_gather": 0.4, "haul": 1.2, "craft": 0.6,
 		"uninfo": 0.5, "buffer": 40.0, "capacity": 600.0,
 	}
-	state.seed = seed_value if seed_value != 0 else randi() % 1000000
+	state.seed = seed_value if seed_value != 0 else 1  # 0 → 固定默认种子（不读全局 RNG）
 	state.auto_cooldown = 0.0
 	state.pop_cooldown = 0.0
 	state.feed = []
@@ -76,9 +76,8 @@ static func reset(state, seed_value: int = 0, origin: String = "tribal") -> void
 		state.buildings[String(def.get("id", ""))] = []
 		if origin == "tribal" and bool(def.get("prebuilt", false)):
 			_add_building_instance(state, String(def.get("id", "")))
-	# 随机初始布局：开局仓库随机落左/右翼（每局不同；seed 留档可复现）
-	var rng := RandomNumberGenerator.new()
-	rng.seed = state.seed
+	# 随机初始布局：开局仓库随机落左/右翼（布局域 RNG；seed 留档可复现）
+	var rng := SimRng.layout(state.seed)
 	var warehouse: Dictionary = state.building("warehouse", 0)
 	if not warehouse.is_empty():
 		var entry := {"type": "warehouse", "instance_id": String(warehouse.get("id", ""))}

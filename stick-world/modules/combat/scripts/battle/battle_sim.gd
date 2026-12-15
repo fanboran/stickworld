@@ -1,32 +1,10 @@
 class_name BattleSim
 extends RefCounted
-## D 刀：数据化批模拟内核 —— 参战 AI 单位的模拟状态离开场景树，进 SoA 扁平数组，
-## 系统以紧凑循环批量推进；场景树里的 StickmanEntity 降级为渲染/受击代理。
+## D 刀：数据化批模拟内核 —— 参战 AI 单位的模拟状态离开场景树，进 SoA 扁平数组，系统以紧凑循环批量推进；场景树里的 StickmanEntity 降级为渲染/受击代理。详见 docs/技术/架构/场景与战斗/确定性模拟核心.md。
 ##
-## 详见 docs/技术/架构/场景与战斗/确定性模拟核心.md。
-##
-## 迁移范围（大规模混战每刻的绝对大头）：
-##   - 移动积分 + 固体阻挡 + 边界 clamp（替代 move_and_slide：逐轴 AABB 钳边，
-##     单位=固体互不位移——SWL 同款语义，翻译档 §7.1.2；转向力椭球只弯折
-##     意图不挪位置）
-##   - 群体分离转向力（separation_push_ellipse：每刻一次网格重建 + 内联邻域
-##     循环，普通 Array 引用语义——PackedArray 存容器是值拷贝）
-##   - 击退冲量衰减
-##   - 武器冷却推进 + 命中帧（strike）计时 + 远程放箭计时（替代逐单位
-##     WeaponMount._physics_process 与 rig 动画位置轮询——sim 是时序权威，
-##     渲染侧攻击动画只是观感）
-## 不迁移（保持 Node 侧）：
-##   - AI 决策/行为状态机（低频决策，行为库与实体深度耦合）
-##   - DamagePipeline / 箭矢弹道 / 状态效果 / 存血量（低频事件链，
-##     HealthComponent 仍是血量权威）
-##   - 接管单位（玩家交互链不动，不注册 sim）
-##
-## 教训落实（§十 重开必读）：
-##   - 整链一次切换（移动+分离+冷却+命中同批循环），A/B 开关保底回退
-##   - 邻域遍历内联循环，禁止 Callable 回调
-##   - 网格 cell 用普通 Array（引用语义）
-##   - SoA 用 PackedFloat32Array/PackedInt32Array；需要引用语义的（实体表/
-##     strike 表/网格 cell）用普通 Array/Dictionary
+## 迁移范围：移动积分 + 固体阻挡 + 边界 clamp（逐轴 AABB 钳边，单位=固体互不位移，转向力椭球只弯折意图不挪位置）；群体分离转向力（separation_push_ellipse）；击退冲量衰减；武器冷却推进 + 命中帧计时 + 远程放箭计时（sim 是时序权威，渲染侧攻击动画只是观感）。
+## 不迁移（保持 Node 侧）：AI 决策/行为状态机；DamagePipeline / 箭矢弹道 / 状态效果 / 存血量（HealthComponent 仍是血量权威）；接管单位（玩家交互链不动，不注册 sim）。
+## 教训落实（§十 重开必读）：整链一次切换（移动+分离+冷却+命中同批循环），A/B 开关保底回退；邻域遍历内联循环禁 Callable 回调；网格 cell 用普通 Array（引用语义）；SoA 用 PackedFloat32Array/PackedInt32Array，需要引用语义的（实体表/strike 表/网格 cell）用普通 Array/Dictionary。
 
 ## 分离检测半径：与实体链同源（formation 模块单一真相源——批模拟不再抄副本）
 ## 椭圆双轴口径（创始人 2026-09-30 观感裁决）：横向 X / 纵深 Y（竖长卡纵深加大），
@@ -37,6 +15,7 @@ const _FormationAPI := preload("res://modules/formation/api.gd")
 ## 空间网格/存活位图子域助手（网格重建、邻域查询、椭圆分离推力、固体钳边——
 ## 状态在宿主 SoA，探查与判定归助手；见 battle_sim_grid.gd 头注）
 const ScriptSimGrid := preload("res://modules/combat/scripts/battle/battle_sim_grid.gd")
+const ScriptSimDet := preload("res://modules/combat/scripts/battle/battle_sim_determinism.gd")
 const SEPARATION_RADIUS_X: float = _FormationAPI.SEPARATION_RADIUS_X_BATTLE
 const SEPARATION_RADIUS_Y: float = _FormationAPI.SEPARATION_RADIUS_Y_BATTLE
 ## 固体碰撞箱半宽/半深（px，SWL 真值直译，翻译档 §7.1.2）：x 半宽 24（箱宽
@@ -95,10 +74,31 @@ var ground_y: float = 450.0
 var ground_bottom: float = 882.0
 ## 是否启用（A/B 开关；BattleInstance 构造时决定，运行期不变）
 var enabled: bool = true
+## 模拟域种子（确定性回放；固定整数，不读全局 RNG；0 = 默认固定种子）
+var seed: int = 0
 
 
 func _init() -> void:
 	grid = ScriptSimGrid.new(self)
+
+
+## 注入模拟种子（确定性回放；0 = 固定默认种子）
+func set_seed(value: int) -> void:
+	seed = value
+
+
+## 每域种子 RNG（不读全局 RNG；同 seed/domain/salt 同序列）
+func rng_for_domain(domain: String, salt: int = 0) -> RandomNumberGenerator:
+	return ScriptSimDet.rng_for(seed, domain, salt)
+
+
+## 规范快照（模拟权威状态）与 SHA-256 摘要（回放/调试对比）
+func snapshot() -> Dictionary:
+	return ScriptSimDet.snapshot(self)
+
+
+func snapshot_hash() -> String:
+	return ScriptSimDet.snapshot_hash(self)
 
 
 ## A/B 开关唯一裁决点：环境变量 STICK_BATTLE_SIM 优先（"0"=关/其余=开），

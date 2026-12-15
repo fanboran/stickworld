@@ -7,6 +7,7 @@ extends RefCounted
 ## static 函数，`state` 以无类型形参传入（单测可直构 SettlementState）。
 
 const DB := preload("res://modules/economy/scripts/economy_db.gd")
+const SimRng := preload("res://modules/economy/scripts/sim/sim_rng.gd")
 
 ## 技能（手艺与识字；采集三线/搬运/施工是基础行为，人人可为——裁决46）
 const ARTS: Array[String] = ["木工", "锻造", "制药", "冶炼", "识字"]
@@ -297,7 +298,7 @@ static func del_org(state, org_id: String) -> void:
 				p["slot"] = ""
 	state.orgs.erase(org_id)
 	state.order.erase(org_id)
-	for oid in state.orgs:
+	for oid in state.order:
 		for fn in (state.orgs[oid].get("slots", {}) as Dictionary):
 			if String(state.orgs[oid].slots[fn].get("institution", "")) == org_id:
 				state.orgs[oid].slots[fn]["institution"] = ""
@@ -454,9 +455,7 @@ static func crew_counts(state) -> Dictionary:
 
 
 static func _rng(state, salt: int) -> RandomNumberGenerator:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = int(state.seed) * 7919 + salt * 104729
-	return rng
+	return SimRng.person(state.seed, salt)
 
 
 static func _feed_bad(state, text: String) -> void:

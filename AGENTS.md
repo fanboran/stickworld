@@ -116,16 +116,17 @@
 
 ### 架构演进方向（M0 起步，先立后破、既有资产帕累托升级）
 
-- **目标形态**：Rust（`bevy_ecs` 单机确定性模拟核心，`sim/` 于 M0 落地）+ `gdext` 桥接 + Godot 4 Forward+ **HD-2D 实时 3D 表现层** + **2D 大世界战略图（`world_map`）** + 内置生图直驱 AI 5 通道 PBR 与精品纹章/图章。
+- **目标形态**：Godot 4 Forward+ **HD-2D 实时 3D 表现层** + **2D 大世界战略图（`world_map`）**；模拟真相留在 Godot 工程内的数据化模拟域（`BattleSim` SoA 批模拟与 `SettlementSim` 纯逻辑为基线模板），以固定步长、每域种子 RNG、固定系统顺序、快照哈希与种子回放作为确定性契约。
 - **四大既有资产库帕累托演进（不删旧资产，新方案占优后再逐批替换）**：① `tools/blender_buildings/` 3D 建筑库（升 AI PBR + 直出 `.glb`，超越旧版后再逐批替换 823M 旧 2D 烘焙成品图）；② 已打磨完毕的纯程序化解析 SDF 3D 火柴人（`char3d_proc_capsule.gdshader` + `proc_stick_*`）；③ 既有 UI 体系（`core/ui_framework` + `modules/ui_global` 原地帕累托升级）；④ 2D `world_map` 与满意图标/音频。
-- **先立后破**：以下现役 Godot 模块化原则、目录结构与子模块纪律继续生效，随 M0~M4 新模块与替代文档落地后再逐项替换。
+- **性能预算与原生下沉**：每域建 tick/帧预算（`StickProf` + arena 探针），先做数据化与合批优化；只有超预算且优化无效的单一热域才原生下沉（GDExtension C++ 优先、Rust 可选），接口沿用现有 sim 边界，不引入第二套核心。
+- **先立后破**：以下现役 Godot 模块化原则、目录结构与子模块纪律继续生效，随 M0~M4 新模块落地后再逐项替换。
 
 ### Godot 模块化架构原则
 
 1. **文件夹结构**：模块一级目录按功能划分（`/modules/`、`/core/`），新功能 = 新模块，互不干扰，保证高可扩展性；模块内二级目录按类型划分（scenes/、scripts/、assets/ 等），找场景去 scenes/、找脚本去 scripts/，保证高速定位。功能定边界、类型定导航，两级结合。
 2. **耦合原则**：模块间通信优先使用 `core/autoload/event_bus.gd` 的全局事件总线，或通过模块的 `api.gd` 定义信号。不要跨模块 `get_node` 或引用非 API 内部方法。
 3. **接口契约**：模块对外交互须通过其根目录下的 `api.gd` 文件。
-4. **依赖分层**：只允许高层依赖低层——L0 `core/` → L1 基础设施（items/ui_global/fx/texture_gen/building_gen/environment/hd2d/stick_rig）→ L2 玩法（combat/formation/tactics/units/construction/organization/economy/resources/inventory/player_control/world_map/debug_gui/town_life/logistics/skill/achievement/blueprint）→ L3 组装（world 唯一 composition root）。stick_rig = 火柴人唯一视觉骨架（L1），tactics = 目标选择/战术号令共享词汇（L2，零出向）；items 为物品域 L1（ItemDef/ItemContainer 列表制/ItemTransfer，零出向），inventory 为其玩家侧消费者；logistics/blueprint 两模块为程序先行骨架占位（零出向、零装配，内容待策划，见各模块 api.gd 头注）；achievement 已做实（图章墙接管顶栏、事件驱动解锁）；skill 台账已有生产消费（组织明面前提 + 训练写入，装配步 priming）；economy 为焦点聚落实体经济（生产/施工/物流/人口/组织回铸，对外 api.gd + B 键面板）；organization 内含槽位板子域（scripts/slots/，组织即制度的挂点）。改动跨模块结构后跑 `python tools/audit_deps.py` 自检（零依赖环；跨模块 preload 仅限 api.gd 或行内 `audit-exempt` 标记+理由）。架构收敛工作项见 [待办事项](docs/项目/待办事项.md) `ENG` 域。
+4. **依赖分层**：只允许高层依赖低层——L0 `core/` → L1 基础设施（items/ui_global/fx/texture_gen/building_gen/environment/hd2d/stick_rig）→ L2 玩法（combat/formation/tactics/units/construction/organization/economy/resources/inventory/player_control/world_map/debug_gui/town_life/logistics/skill/achievement/blueprint）→ L3 组装（world 唯一 composition root）。stick_rig = 火柴人唯一视觉骨架（L1），tactics = 目标选择/战术号令共享词汇（L2，零出向）；items 为物品域 L1（ItemDef/ItemContainer 列表制/ItemTransfer，零出向），inventory 为其玩家侧消费者；logistics/blueprint 两模块为程序先行骨架占位（零出向、零装配，内容待策划，见各模块 api.gd 头注）；achievement 已做实（图章墙接管顶栏、事件驱动解锁）；skill 台账已有生产消费（组织明面前提 + 训练写入，装配步 priming）；economy 为焦点聚落实体经济（生产/施工/物流/人口/组织回铸，对外 api.gd + B 键面板）；organization 内含槽位板子域（scripts/slots/，组织即制度的挂点）。改动跨模块结构后跑 `python tools/audit_deps.py` 自检（零依赖环；跨模块 preload 仅限 api.gd 或行内 `audit-exempt` 标记+理由）。架构收敛与工位工作项见 [待办事项](docs/项目/待办事项.md)「工位与工程基础」。
 5. **新代码落点约定**：模块内单文件分四角色——**编排根/宿主**（状态字典+信号+公共 API+节拍编排，不新增成块逻辑，新域只落状态字段+API 壳）/ **子域助手**（`scripts/<域>/` 目录或 `<host>_<域>.gd`，RefCounted 持宿主回引，或状态自持组件）/ **纯算法** static 库 / **开发工装**（只准 `tools/dev/` 与 `tests/dev/`）。操作判据：单文件一次新增逻辑预计超约 100 行且功能域可命名 → 当场落子域助手文件，与功能同批提交，不等审计点名（行数棘轮 `python tools/file_size_ratchet.py` 拦 ≥400 新文件与在册增行）。
 
 **解耦核心策略**：

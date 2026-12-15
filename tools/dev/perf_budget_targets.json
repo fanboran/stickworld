@@ -1,0 +1,79 @@
+{
+  "frame_ms_60fps": 16.67,
+  "tick_ms_30hz": 33.33,
+  "arena_window_secs": 10,
+  "domains": {
+    "sim_tick": {
+      "label": "逻辑 tick（战斗模拟/AI/实体物理，48v48，headless）",
+      "command": "godot --headless --path stick-world res://tests/dev/battle_perf.tscn -- --preset=1 --headless-measure",
+      "source": "sim_tick",
+      "metrics": [
+        { "key": "ticks_per_sec", "op": ">=", "value": 30.0, "unit": "tick/s", "why": "30Hz 固定步实时可追随（tick <= 33.33ms）" },
+        { "key": "speed_ratio", "op": ">=", "value": 1.0, "unit": "x", "why": "物理 tick 速率不低于目标 30Hz" }
+      ]
+    },
+    "battle_render": {
+      "label": "战斗表现帧（48v48，含 HD-2D 角色渲染）",
+      "command": "bash tools/dev/shot.sh --project . res://tests/dev/battle_perf.tscn -- --preset=1",
+      "source": "battle_render",
+      "metrics": [
+        { "key": "fps_median", "op": ">=", "value": 60.0, "unit": "fps", "why": "60fps 帧预算 16.67ms" },
+        { "key": "worst_frame_ms", "op": "<=", "value": 33.34, "unit": "ms", "why": "稳态窗口内不出现超过 2 帧的长卡顿" }
+      ]
+    },
+    "world_render": {
+      "label": "世界/聚落场景帧（新档直载 game_root）",
+      "command": "bash tools/dev/shot.sh --project . res://tests/dev/world_perf.tscn",
+      "source": "world_render",
+      "metrics": [
+        { "key": "frame_ms_avg", "op": "<=", "value": 16.67, "unit": "ms", "why": "60fps 帧预算 16.67ms" },
+        { "key": "fps_avg", "op": ">=", "value": 60.0, "unit": "fps", "why": "对应 60fps" }
+      ]
+    },
+    "arena_breakdown": {
+      "label": "观察场帧成本分账（StickProf，48v48，带渲染）",
+      "command": "STICK_PROF=1 bash stick-world/tools/dev/arena_renderperf.sh 1 20 10 budget",
+      "source": "arena_breakdown",
+      "metrics": [
+        { "key": "frame_p95_ms", "op": "<=", "value": 16.67, "unit": "ms", "why": "48 密度稳态 p95 帧时落在 60fps 预算内" },
+        { "key": "fps", "op": ">=", "value": 60.0, "unit": "fps", "why": "60fps 帧预算 16.67ms" }
+      ]
+    },
+    "smap_open": {
+      "label": "战略图 L1/L2/L3 首开（headless 冷值）",
+      "command": "bash stick-world/tools/perf/smap_first_open.sh 3",
+      "source": "smap_open",
+      "metrics": [
+        { "key": "L1_cold_ms", "op": "<=", "value": 2000.0, "unit": "ms", "why": "L1 大图首开交互可接受上限" },
+        { "key": "L2_cold_ms", "op": "<=", "value": 500.0, "unit": "ms", "why": "L2 下钻首开交互可接受上限" },
+        { "key": "L3_cold_ms", "op": "<=", "value": 3000.0, "unit": "ms", "why": "L3 大世界首开交互可接受上限" }
+      ]
+    }
+  },
+  "stick_prof_domains": [
+    {
+      "name": "AI 思考/决策/攻击槽",
+      "basis": "tick",
+      "budget_ms": 10.0,
+      "patterns": ["AI思考", "AI决策钟", "AI行为更新", "AI看门狗", "攻击·"]
+    },
+    {
+      "name": "实体物理/分离/武器/状态",
+      "basis": "tick",
+      "budget_ms": 14.0,
+      "patterns": ["实体物理", "实体AI输入", "分离转向", "状态效果", "武器挂载", "武器瞄窗", "箭矢"]
+    },
+    {
+      "name": "战斗/编队/战团",
+      "basis": "tick",
+      "budget_ms": 6.0,
+      "patterns": ["战团tick"]
+    },
+    {
+      "name": "角色表现/渲染写行/血条",
+      "basis": "frame",
+      "budget_ms": 8.0,
+      "patterns": ["rig宿主", "rig骨骼", "rig行写", "rig喂条", "桶清尾", "血条回读", "血条镜像", "视觉控制", "LOD导演"]
+    }
+  ]
+}

@@ -4,8 +4,8 @@
 
 ## 一、首次初始化
 
-1. **Godot 4.x**：路径读环境变量 `GODOT_BIN`（未设时探测 `PATH`，Windows 回退 `F:\SteamLibrary\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe`）。
-2. **Python 3.10+**：工具与资产管线；产 3D 构件时 Blender 读 `BLENDER_BIN`。
+1. **一键自举与校验**：仓库根执行 `bash tools/bootstrap.sh`（Windows PowerShell：`.\tools\bootstrap.ps1`）；`--check` 只校验、`--dry-run` 只打印计划。脚本按 `GODOT_BIN`/`BLENDER_BIN`/`PYTHON_BIN` 与 PATH、各平台常见安装位探测，不写死单机盘符。
+2. **工具链**：Godot 4.x（读 `GODOT_BIN`）；Python 3.10+（虚拟环境固定在仓库根 `.venv/`）；产 3D 构件时 Blender 4.x+（读 `BLENDER_BIN`）。
 3. **克隆与子模块**：
 
    ```bash

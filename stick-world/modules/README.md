@@ -1072,10 +1072,9 @@ config/
 | EventBus 信号完整清单    | [`docs/技术/架构/数据与契约/系统交互与EventBus.md`](file:///f:/VSCode/stickworld/docs/技术/架构/数据与契约/系统交互与EventBus.md) |
 | Autoload 依赖图       | [`docs/技术/架构/数据与契约/自动加载依赖.md`](file:///f:/VSCode/stickworld/docs/技术/架构/数据与契约/自动加载依赖.md)               |
 | 核心实体/状态机（完整版）      | [`docs/技术/架构/数据与契约/核心实体与状态机.md`](file:///f:/VSCode/stickworld/docs/技术/架构/数据与契约/核心实体与状态机.md)           |
-| 建筑模块化设计            | [`docs/技术/架构/场景与战斗/建筑模块化设计.md`](file:///f:/VSCode/stickworld/docs/技术/架构/场景与战斗/建筑模块化设计.md)             |
+| 建筑模块化设计            | [`docs/设计/系统/21-建筑模块化设计.md`](file:///f:/VSCode/stickworld/docs/设计/系统/21-建筑模块化设计.md)             |
 | 数据流与存储             | [`docs/技术/架构/数据与契约/数据流全景.md`](file:///f:/VSCode/stickworld/docs/技术/架构/数据与契约/数据流全景.md)                 |
 | 存储架构               | [`docs/技术/架构/数据与契约/存储架构设计.md`](file:///f:/VSCode/stickworld/docs/技术/架构/数据与契约/存储架构设计.md)               |
-| 开发规范               | [`docs/技术/规范/开发指南.md`](file:///f:/VSCode/stickworld/docs/技术/规范/开发指南.md)                   |
 | 项目进度               | [`docs/项目/归档/项目进度-2026-09.md`](file:///f:/VSCode/stickworld/docs/项目/归档/项目进度-2026-09.md)                         |
 | 全项目审计快照           | [`docs/项目/归档/审计快照-2026-08-30.md`](file:///f:/VSCode/stickworld/docs/项目/归档/审计快照-2026-08-30.md) |
 | 贡献指南               | [`docs/CONTRIBUTING.md`](file:///f:/VSCode/stickworld/docs/CONTRIBUTING.md)               |

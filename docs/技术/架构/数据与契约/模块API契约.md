@@ -55,7 +55,7 @@ func get_available_workers() -> Array                  # 空闲工人名单（or
 func get_nearest_warehouse(pos: Vector2) -> Node2D     # 搬运取货点查询
 ```
 
-> **🔄 模块化重构后（B1+ 阶段，详见 [建筑模块化设计.md](../场景与战斗/建筑模块化设计.md)）**：
+> **🔄 模块化重构后（B1+ 阶段，详见 [21-建筑模块化设计.md](../../../设计/系统/21-建筑模块化设计.md)）**：
 > 
 > 上述 `building_type` 字符串将被 `BuildingDef` 配方取代，签名改为：
 > 
@@ -96,7 +96,7 @@ func get_roof(shape_id: String) -> RoofShape
 func generate_building(def: BuildingDef) -> Node2D
 # [P] def.default_material 或 def.layers[*].material_id 已注册
 # [P] def.layers[*].module_specs 引用的 module_id 已注册
-# [Q] 返回的节点树结构遵循 [建筑模块化设计.md] §三 的 BuildingEntity 节点结构
+# [Q] 返回的节点树结构遵循 [21-建筑模块化设计.md] §三 的 BuildingEntity 节点结构
 #     包含 Layers / Roof / InteractionZone / PassageBarrier / Footprint
 #     模块占位格的前景墙已挖洞（不生成）
 #     透明化时遍历所有层的 FrontLayer.Walls_Front 做批量 alpha→0.3

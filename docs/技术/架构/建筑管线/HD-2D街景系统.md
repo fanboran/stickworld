@@ -1,8 +1,8 @@
 # HD-2D 街景系统
 
-> **状态：旧街景框架实现记录（占位）。** 按 M0 街景重启口径，本档描述的运行时与旧角色宿主（`char_rig_3d`）均不作新街景的设计基线，仅留踩坑备查；重启后整份重写。
+> **状态：旧街景框架实现记录（占位）。** 按 M0 街景重启口径，本档描述的运行时不作新街景的设计基线，仅留踩坑备查；重启后整份重写。
 >
-> **定位**：旧 HD-2D 场景图的运行时技术记录。八方旅人式呈现：3D 场景 + Blender 烘焙卡 + 2D 逻辑角色经关节烘焙（`char_rig_3d` 预烘关节贴图→全局 MultiMesh）站进场景。
+> **定位**：旧 HD-2D 场景图的运行时技术记录。八方旅人式呈现：3D 场景 + Blender 烘焙卡 + 2D 逻辑角色经程序化解析 SDF 3D 角色（`char_stage/proc_stick_*`）站进场景。
 > 原型可行性论证与烘焙管线见 [`2.5D与HD-2D可行性.md`](../../参考/2.5D与HD-2D可行性.md)；本文写**运行时系统**怎么设计、为什么。
 > 背景分层、LOD、大气单一真相源与 BackdropSolver 的契约见 [`HD-2D纵深分层.md`](HD-2D纵深分层.md)。
 > 场景图（卷轴地图）整体架构见 [`场景与战斗架构.md`](../场景与战斗/场景与战斗架构.md)。
@@ -18,7 +18,7 @@
 ```
 Blender 离线端（tools/blender_buildings/）        Godot 运行时端
 ├─ buildings.py 27 装配器 → 烘建筑卡              ├─ modules/hd2d/scenes/hd2d_world.tscn  3D 世界（卡+地面+光照）
-├─ props.py 94 件 → 烘道具卡          ──卡库──→  ├─ modules/hd2d/scripts/（hd2d_world 门面 + 职责组件 + char_rig_3d）
+├─ props.py 94 件 → 烘道具卡          ──卡库──→  ├─ modules/hd2d/scripts/（hd2d_world 门面 + 职责组件 + char_stage/proc_stick_*）
 │                                              ├─ Hd2dMapBase 系宿主（world 侧，MapBase 子类）
 └─ city_layout.py 规模档布局算法                  └─ 布局 JSON ←── export_city_layout.py
 
@@ -89,42 +89,40 @@ Blender 离线端（tools/blender_buildings/）        Godot 运行时端
 - **设施门控**：`supports_village_facilities()`=false 跳过 2D 建筑设施（仓库；旧程序化资源点已撤除）；`wants_villager_npcs()`=true 照常生成村民——两个门控分开，因为村民不需要 2D 建筑也能活动（见 2.6）。
 - **建筑宿主**：`_setup_building_hosting()`（_ready 尾部）装配 `PlacementGrid`（duck 属性 + WorldAPI 子节点名双契约，覆盖整图含负 cell）、把 3D 前排建筑/杂物/城墙带登记为 blocked（玩家建筑不叠街景）、推导 `building_baseline_offset`（楼排墙脚线中位）与逐格 `get_building_baseline_at`（建造范围压到哪栋楼卡就站那栋的 foot 线——预览/工地/成品与 3D 邻居同线；foot = 516 + z×24，实测 530~574）、补 `BuildMaskLayer`（工地占位/进度条挂载）——建造菜单→选址→占用→落位链在本图全通。建筑视觉为过渡态：2D 程序化外观叠画在画布层（画布在 3D 之上），3D 卡视觉随 plan 物化（10.2）替换。
 
-### 2.4 角色渲染：2D 逻辑 + 3D 视觉（char_rig_3d.gd 关节烘焙）
+### 2.4 角色渲染：2D 逻辑 + 3D 视觉（程序化解析 SDF 路线）
 
 **为什么**：角色浮在 2D canvas 上永远盖住 3D（无遮挡/无接地/无纵深），且 2D 画布坐标与 3D 投影速度不一致（跟手框错位的根因）。定稿：**逻辑留 2D（物理/输入/AI 不动），视觉进 3D**。
 
-**机制（char_rig_3d，2026-10-10 创始人观感验收通过；前身整卡烘焙——每角色 SubViewport+回读成卡——已整体退役）**：每实体一个宿主持真 StickmanRig（Skeleton2D + AnimationTree + 程序化叠加），藏在隐藏 CanvasLayer 里只解算不绘制；晚优先级 `_process`（1100 = rig 推进(0) 与俯仰叠加(1000) 之后，写序铁律）读 rig 实建矢量部件节点（`sprite_*` 容器），每部件**一对行（描边+填充）**逐行写进 `char_direct_buckets` 的全局 MultiMesh（几何两遍，见 §2.5），填充遍内按画布树序（腿→躯干→颈/头→臂）。**写段官方 setter 全程**（set_instance_transform/color/custom_data 紧凑行制：帧戳游标追加+尾部退化清隐——裸 buffer 手打包布局无引擎保证，是历史事故源，禁用）。
+**机制（`char_stage/proc_stick_*`）**：每实体一个 `proc_stick_host`（纯算术姿态引擎 `proc_stick_pose` + 20 关节行组装 `proc_stick_writer`，零隐藏 CanvasLayer、零 Skeleton2D、零贴图烘焙）；晚优先级 `_process`（1100）把 36 行解析 SDF 胶囊/圆形写进 `proc_stick_buckets` 的全局单 MultiMesh 身体桶。**写段官方 setter 全程**（set_instance_transform/color/custom_data 紧凑行制：帧戳游标追加+尾部退化清隐——裸 buffer 手打包布局无引擎保证，是历史事故源，禁用）。
 
-- **贴图由引擎画布光栅化器预烘**（char_joint_atlas）：rig 同款 Line2D 圆头线段/40 边圆画进一次性 SubViewport 回读成白色胶囊/圆图集（RGB 恒白、形状在 alpha，实例色染描边白/填充身体色）——观感与画布渲染同源；格位 4px 量化（宽度变化只换贴图像素不换 UV），宿主按宽度指纹懒触发重烘；格位表与贴图**原子发布**（重烘期间宿主用旧套零错配帧）。
-- **血条 = char_bar_atlas 原版驱动镜像图集**：你逐值微调的 HealthBarIndicator 以驱动镜像画进共享视口（同一 apply_bar_state 协议，30Hz 回读），3D 面片贴头顶锚点。
-- 武器/盾：读武器场景 Sprite 贴图 + GripPoint 补偿挂手骨，贴图分桶 quad（ZB_WEAPON 恒在身体之上——原版树序「武器盾盖头」）。
+- **身体渲染 = 解析 SDF**：`char3d_proc_capsule.gdshader` 在片元内按胶囊/圆形距离场与 `fwidth` 连续覆盖率绘白轮廓/内芯/左上高光；36 行按微深度分层（外轮廓 `ZB_OUTER=-0.060`，内芯 `0..0.032`，头置顶）。
+- **血条 = char_bar_atlas 原版驱动镜像图集**：你逐值微调的 HealthBarIndicator 以驱动镜像画进共享视口（同一 apply_bar_state 协议，15Hz 回读），3D 面片贴头顶锚点。
+- 武器/盾：读武器场景 Sprite 贴图 + GripPoint 补偿挂到武器手关节，贴图分纹理桶 quad（`ZB_WEAPON` 恒在身体之上——原版树序「武器盾盖头」）。
 - 尸体：死亡动画播完停尾帧 + 插箭，实体淡出期 `set_master_alpha` 压实例色 alpha（透明混合单桶，不换桶）。
 - 接地影/劳作条/接管四角框为独立 3D quad，随宿主走；渲染帧插值（#9）：位置物理刻双缓冲 + 渲染帧分数插值。
 - feed API（set_world_pos/set_anim/set_weapon_type/set_stance_anims/apply_health_state…）由 `hd2d_map_base._sync_character_render` 逐帧驱动。
-- **装备皮肤**：实体 `get_equip_skin()` 的护甲档 spec 经 `char_rig_3d.set_equip_skin` 落到隐藏 rig 的 `sprite_armor_*` 部件（`stick_rig/scripts/stickman_armor.gd`），换装后重收集可见件并强制全写。关节图集**恒含全量护甲格位**（全场景共享指纹，档位间不重烘）；护甲行排在身体行之后（覆盖序），behind 件（头盔壳）排在身体之前只露外圈。
-- **引擎级约束（沿自整卡烘焙时代的实测，仍然有效）**：spatial 管线采样画布 RT 会在细亮线两侧逐通道色散（引擎/驱动层缺陷，不可修）——一切画布→3D 的纹路必须走「视口渲染→get_image 回读→ImageTexture」绕行（关节图集与血条图集同此口径）；画布视口 msaa_2d 必须关（同源色散，见下 msaa_2d 段）。
+- **装备皮肤**：实体 `get_equip_skin()` 仍每帧镜像给宿主，但 3D 程序化宿主 `set_equip_skin` 当前为空实现（护甲外观只落 2D rig，见 [`武器装备与个人库存.md`](../武器装备与个人库存.md) §4.4）。
+- **引擎级约束（沿自整卡烘焙时代的实测，仍然有效）**：spatial 管线采样画布 RT 会在细亮线两侧逐通道色散（引擎/驱动层缺陷，不可修）——一切画布→3D 的纹路必须走「视口渲染→get_image 回读→ImageTexture」绕行（血条图集同此口径）；画布视口 msaa_2d 必须关（同源色散，见下 msaa_2d 段）。
 
-### 2.5 剪影描边口径（几何两遍）
+### 2.5 剪影描边口径（解析 SDF）
 
-创始人定稿口径：**白描边只包整体剪影外轮廓，内部零描边**（肘/膝/臂身交界都不出线，肢体靠剪影读形）——与 2D 画布路径（矢量/批渲染/crowd）同一语义。**武器全场景无描边（创始人全游戏口径）**：武器桶只写武器贴图行，无 stroke 格位。
+创始人定稿口径：**白描边只包整体剪影外轮廓，内部零描边**（肘/膝/臂身交界都不出线，肢体靠剪影读形）——与 2D 画布路径（矢量/批渲染/crowd）同一语义。**武器全场景无描边（创始人全游戏口径）**：武器桶只写武器贴图行，无描边格位。
 
-**实现 = 几何两遍（裁决#24）**，照抄画布 `stickman_skeleton` 的「全局两遍」语义（所有描边层压底、所有填充层置顶）：
-
-1. **每部件一对行**：描边行（同容器变换 × 加宽胶囊格位——线宽 +2×eff / 圆半径 +eff，格位居中契约保证环与填充同心；白色实例色；`ZB_STROKE=-0.06` 沿 26° 法线垫后）+ 填充行（真色，zb=0）。`depth_draw_always` 下正交沿法线视角**视深 = 屏高线性函数**（同卡面部件屏内重叠必等深）⇒ 同角色填充恒比描边近 0.06 → 深度缓冲天然实现「填充盖描边、只在剪影外轮廓出线」＝画布 z=-1/z=0 层序的 3D 等价物。zb 沿法线无屏内位移（纯深度语义）；跨角色间距（~0.3+）远大于 0.06 ⇒ 前角色连描边整体压后角色（画布 y-sort 等价）；被建筑遮挡照旧走真深度，无需任何遮挡块。
-2. **两桶双刀抗锯齿**（同款 shader、不同 `edge_cutoff`）：描边桶 0.004 保留外缘 ~1px 软过渡（白对场景 AA）；填充桶 0.5 **硬切边**——填充边缘即描边内边界，图集对屏幕 ~5× 过采样（minification 恒吃 2~3 级 mip）下直通 alpha 的软坡叠在白描边上会显 2~3px 灰白镶边（关节白线/「mip 泛白」的机制），切在 0.5 等覆盖率线上后内边界 crisp、残余坡宽 ~1 屏幕像素＝恰到好处的 AA。cutoff 只作用于贴图 ramp（`t.a`），尸体淡出压实例色 alpha 时形状不提前蒸发。
-3. **描边宽补偿**（画布 `outline_world_width` 同款口径）：eff = max(2.0 rig px 设计世界宽, 1.0 屏幕像素下限 /(0.35625×zoom))——屏上 1 rig px = 0.35625×zoom 屏幕像素。`hd2d_world.set_cam_zoom` 推给桶 `update_outline_eff`，宿主按 0.5 rig px 量化档监视，跨档才重报图集规格（格位 4px 量化下多数缩放不换格位尺寸，零 UV 闪变）。
+1. **解析 SDF 单 shader**：身体桶 36 行按微深度分层——15 行统一外轮廓（外扩 `r+outline_w`，白实例色，`ZB_OUTER=-0.060`）+ 21 行分层内芯与裁根内白边（`z=0..+0.032`，头永置顶）。`depth_draw_always` 下正交沿法线视角视深随屏高线性变化，微深度分层实现轮廓/内芯/头部的遮挡顺序。
+2. **AA**：片元内 `fwidth(dist)` 连续覆盖率，任意缩放倍率白边与肢体恒 ~1px 柔边连续锐利；不依赖 mip/贴图图集，不存在小目标下贴图缩小吃 mip 的问题。
+3. **描边宽补偿**：`StickOutlineProfile` 统一口径（`SCREEN_PX=1.0` 屏宽下限、`WORLD_WIDTH_HD2D=1.5` 特写世界宽锚）；`hd2d_world.set_cam_zoom` 推给桶 `update_outline_eff`，`proc_stick_buckets` 即时发布 `outline_eff = max(hd2d_rig_width(zoom), 2.2)` rig px，宿主乘 `S × depth` 换算世界宽（解析 SDF 无图集重烘）。
 
 **HD-2D post 通道运行期关所在视口的 msaa_2d（hd2d_world 进树时改、_exit_tree 恢复）**：
 post（post_hd2d.gdshader）经 hint_screen_texture 整屏拷贝背缓冲，工程级 msaa_2d
 开着时逐通道错采样——全屏 RGB 色散，草地噪点/血条镶边即此（细白线处才肉眼
 可见）。HD-2D 场景内 3D 抗锯齿走 msaa_3d 不受影响；纯 2D 场景不经 hd2d_world，
-工程级 msaa_2d=2（2D 路径抗锯齿生命线，测试金丝雀锚定）保持不动。关节图集/
-血条图集的烘焙视口同理必须 MSAA_DISABLED（画布组缓冲直读出彩散）。
+工程级 msaa_2d=2（2D 路径抗锯齿生命线，测试金丝雀锚定）保持不动。血条图集的
+烘焙视口同理必须 MSAA_DISABLED（画布组缓冲直读出彩散）。
 
 **火柴人渲染踩坑备查**：
-- 骨架渲染是**全局两遍**（stickman_skeleton.gd，画布语义——3D 关节烘焙路线经 §2.5 几何两遍直译）；武器/盾相对 z=+7 盖全身肢体（weapon_mount）。
-- 渲染双路径：MultiMesh 批渲染（`render/batch_rig` 工程设置，默认开；环境变量 `STICK_BATCH_RIG` 强制覆盖）vs 矢量 Line2D 路径——3D 宿主读实建矢量节点，强制 `STICK_BATCH_RIG=0`。crowd 桶（`render/crowd_renderer` / `STICK_CROWD`）同款"描边先画、填充后画"语义（y 分带内）。
-- 描边宽 zoom 补偿（屏幕像素恒定，`Skeleton.outline_world_width`）三路并存：矢量 `stickman_rig._update_outline_zoom`（改 stroke 几何）、批渲染 `StickmanBatchRig.set_outline_width`（重烘预烘局部变换）、crowd `CrowdRenderer._refresh_outline_zoom`（重烘静态共享表）；3D 关节路线 = 桶 `update_outline_eff` → 图集加宽格位重烘（§2.5 第 3 条）。
+- 骨架渲染是**全局两遍**（stickman_skeleton.gd，2D 画布语义）；武器/盾相对 z=+7 盖全身肢体（weapon_mount）。HD-2D 程序化路线由解析 SDF 微深度分层承担同语义（§2.5）。
+- 2D 渲染双路径：MultiMesh 批渲染（`render/batch_rig` 工程设置，默认开；环境变量 `STICK_BATCH_RIG` 强制覆盖）vs 矢量 Line2D 路径。crowd 桶（`render/crowd_renderer` / `STICK_CROWD`）同款"描边先画、填充后画"语义（y 分带内）。
+- 描边宽 zoom 补偿（屏幕像素恒定，`Skeleton.outline_world_width`）在 2D 三路并存：矢量 `stickman_rig._update_outline_zoom`（改 stroke 几何）、批渲染 `StickmanBatchRig.set_outline_width`（重烘预烘局部变换）、crowd `CrowdRenderer._refresh_outline_zoom`（重烘静态共享表）；HD-2D 程序化路线 = 桶 `update_outline_eff` 即时发布世界宽（§2.5 第 3 条）。
 - 体色常量 `Skeleton.DEFAULT_BODY` = 深灰紫 (0.156,0.156,0.182)——经直方图核实与旧版逐像素一致，别再怀疑它。
 
 ### 2.6 碰撞模型（get_solid_rects → HD2DSolids）
@@ -138,7 +136,7 @@ post（post_hd2d.gdshader）经 hint_screen_texture 整屏拷贝背缓冲，工�
 - 落脚点：地图 `get_npc_spawn_points()` 按语义预排（铁砧旁/街市）；没有则退回 2D 村图的两簇硬编码。
 - **露天工位** duck：TownLife 找不到建筑工位时，向上找地图 `get_open_work_sites()`——铁匠铺卡前的露天铁砧就是铁匠工位（`work_site_def="smithy_lv1"`）。回退链：建筑 WorkSlots > 露天工位 > 占位表。
 - 旧伐木/矿工资源点已整体撤除（`ResourceNode`/`resource_gen`/落卡/采集演示一并删除）；村民当前只保留铁匠等工位活动，采集职业等新资源系统落地后再接。
-- **劳作可见（3D 角色通道）**：镜像层动画**全放行**——attack 是 oneshot，播完实体侧自动回切 idle/walk，逐拍重触发靠 `set_anim` 变更检测天然完成；此前 attack 被强制降级 walk/idle，挥镐/挥锤在街上不可见，干活与罚站无法区分。头顶进度条走双通道：2D 条挂 **RigHost**（街上随 RigHost 整体隐藏，不再重复渲染），角色宿主自带 3D 条（`char_rig_3d.set_work_progress`，bg+fill 双 quad 左锚定、随 depth 缩放）；数据源统一为 `entity.get_action_progress()`（VisualController 进度值缓存，采集/派工/搬运同源）。
+- **劳作可见（3D 角色通道）**：镜像层动画**全放行**——attack 是 oneshot，播完实体侧自动回切 idle/walk，逐拍重触发靠 `set_anim` 变更检测天然完成；此前 attack 被强制降级 walk/idle，挥镐/挥锤在街上不可见，干活与罚站无法区分。头顶进度条走双通道：2D 条挂 **RigHost**（街上随 RigHost 整体隐藏，不再重复渲染），角色宿主自带 3D 条（`proc_stick_host.set_work_progress`，bg+fill 双 quad 左锚定、随 depth 缩放）；数据源统一为 `entity.get_action_progress()`（VisualController 进度值缓存，采集/派工/搬运同源）。
 - **读档劳作恢复**：职业 id 与 `is_villager` 随 entities.extra_data 落档（`SaveHandler._save_entities`），读档回填并经 `TownLifeAPI.apply_profession_appearance` 重挂装具（工具不入档，按 id 重应用）——此前存档从不带这两字段，读档村民是"无职业、非村民"实体，AI 决策双拒（不采集也不闲逛），主街读档即全员罚站。老档（extra 无字段）安全回退保持默认；配置已删改的职业 id 回待业池。锁：`tests/unit/test_townlife_save_persistence.gd`。
 
 ## 三、跑法与资产再生产
@@ -430,19 +428,18 @@ FxLibrary 飘字粒子）就整体偏移多少×缩放**；而 3D 世界本身�
 - 行走带钳制、AI 站位、交互判定、存档坐标全部用 origin——物理上"角色站在 P"
   指的是髋部在 P，脚在 P+142。
 
-**HD-2D 视觉链（char_rig_3d.gd）**：
+**HD-2D 视觉链（`char_stage/proc_stick_*`）**：
 
-- RigHost（2D 骨架）与 2D 接触影隐藏；每实体一个宿主：真 rig 解算后部件折
-  26° 取景平面写全局 MultiMesh（机制见 §2.4），rig px→世界 S=0.35625/24，
-  脚底锚 FOOT_ANCHOR(3,141)（含 ~10px 圆头线墨迹修正）钉在角色世界脚点
-  （"**脚底落世界 y=0**"贴地落位）。
+- RigHost（2D 骨架）与 2D 接触影隐藏；每实体一个 `proc_stick_host`：20 关节
+  姿态纯算术解算后折 26° 取景平面写全局 MultiMesh（机制见 §2.4），
+  rig px→世界 S=0.35625/24，脚底在角色世界 y=0（"**脚底落世界 y=0**"贴地落位）。
 - **视觉脚线 = origin 的地面线**（z=(origin.y−516)/24）——接地影、脚下四角框、
   FX 飘字粒子（remap_fx_pos）全部锚同一条线，互相严格对齐。
 - 纵深缩放：`depth = lerp(0.92, 1.10, 行走带 t)` 由宿主逐帧传给
-  `set_world_pos`，乘进 billboard 与接地影（Hd2dStreetMap._apply_depth_visual
+  `set_world_pos`，乘进角色视觉与接地影（Hd2dStreetMap._apply_depth_visual
   是同口径的 2D 侧实现，**当前无人调用**，属死代码——读缩放链别把它算进去）。
-- 屏幕上角色高 ≈ 131 × SubViewport 像素倍率 × depth × effective_zoom
-  （ez = vp_h/1080 × user_zoom(默认 1.0)）。
+- 屏幕上的角色视觉缩放随 `RIG_SCALE` 与 `depth` 变化；悬浮/选中框锚定身高用
+  `hd2d_map_base.BILLBOARD_BODY_H_PX`，随身特效抬升用 `BILLBOARD_HIP_H_PX`。
 - **行走带钳制按 origin 空间（起）**：HD-2D 图实体 Y 钳制直用
   `[深端行走界, WALK_FRONT_Y]=[黄线+2px≈474.6, 1294]`——`MapBase._origin_space_walk_band()`
   虚方法（基类 false=2D 图脚部口径、内收 foot_offset），`Hd2dStreetMap` 覆写
@@ -541,7 +538,7 @@ offset/limits 变化时手搓漂、变换不会）。
 
 - 道路/守城/森林/室内/L1 聚落图仍是 2D 旧图；战斗类测试以 battlefield_2d（2D 空旷演练场，`boot_map_id_override` 开机）为底。
 - 设施类测试 7 套登记 SUSPENDED（.tscn.suspended 摘出矩阵；盘上 5 套，以 `tests/` 下实际 `.suspended` 为准）：待 `4.1` 翻 `supports_village_facilities()` + `4.3` 在生产图重建。设施宿主本体已就位——宿主装配已落 PlacementGrid/BuildingHost，plan 物化把 CityGen 前排做视觉壳 Building 实体（3D 烘卡继续只做视觉；映射表 `building_gen/api.gd`；`ConstructionManager.set_map` 自动物化，存档不落档）。
-- 角色 3D 视觉已镜像主手武器：`weapon_mount.weapon_type` → `char_rig_3d.set_weapon_type`，武器场景读 Sprite 贴图 + GripPoint 补偿挂手骨（贴图分桶 quad，口径同 WeaponMount._mount_one）——武器随 2D RigHost 隐藏导致的"村民空手=没有职业"观感由此闭合；副手/盾不在 WeaponMount 类型表内，未镜像。
+- 角色 3D 视觉已镜像主手武器与副手盾：`weapon_mount.weapon_type` → `proc_stick_host.set_weapon_type`，盾 → `set_shield_visible`，武器场景读 Sprite 贴图 + GripPoint 补偿挂到武器手关节（贴图分桶 quad，口径同 WeaponMount._mount_one）——武器随 2D RigHost 隐藏导致的"村民空手=没有职业"观感由此闭合。
 - 村民待业/工作行为依赖 WorldState.game_time 节律，与昼夜挂钩同源。
 
 ## 六、主街结构解剖（现状基线）

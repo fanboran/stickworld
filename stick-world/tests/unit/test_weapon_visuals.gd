@@ -8,7 +8,7 @@ signal test_done(code: int)
 ## ① 武器类型 7~11 各指向互不相同的组件场景，且都不与 0~6 的既有武器共用场景
 ##    （防退回占位复用：斧/锤→镐、戟→矛、弩/投石索→弓）；
 ## ② 每个组件场景实例化后有带贴图的 `Sprite` 与 `GripPoint`——这两个节点名是
-##    HD-2D 立牌路径（char_rig_3d.gd::_mount_weapon_scene）与 2D 骨架路径
+##    HD-2D 程序化路径（proc_stick_extras.gd::_load_weapon_spec）与 2D 骨架路径
 ##    （weapon_equip.gd::_mount_one）共同的硬契约，改名两路都读不到；
 ## ③ 五张新贴图两两不同、且不与既有武器贴图重名；尺寸落在各自占位的量级里
 ##    （长柄约 300~380 高、短柄约 180~200 高；原尺寸剪影可读优先）；

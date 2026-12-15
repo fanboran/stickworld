@@ -30,14 +30,14 @@ const SKELETON_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/stick
 const OUTLINE_PROFILE_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/stick_outline_profile.gd")
 ## 武器挂载/握点视觉规格（2D 实体、裸骨架、HD-2D 镜像共用）
 const WEAPON_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/stickman_weapon.gd")
-## 装备皮肤脚本（StickmanArmor：护甲/头盔分档程序化部件 + atlas 规格；units 喂 spec，
-## hd2d 关节烘焙链申报格位——跨模块消费一律经本常量）
+## 装备皮肤脚本（StickmanArmor：护甲/头盔分档程序化部件 + 几何规格；
+## 跨模块消费一律经本常量）
 const ARMOR_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/stickman_armor.gd")
-## crowd 预烘库（部件 4 桶表/骨骼拓扑——hd2d 直渲桶与 crowd 共用的部件数学）
+## crowd 预烘库（部件 4 桶表/骨骼拓扑——crowd 渲染共用的部件数学）
 const CROWD_BAKE_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/crowd_renderer_bake.gd")
 ## 批渲染骨架脚本（StickmanBatchRig：wobble 网格/静态网格与常量，直渲血条桶消费）
 const CROWD_BATCH_RIG_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/stickman_batch_rig.gd")
-## 骨架场景路径（StickmanRig 根；实体场景与 HD-2D billboard 共用的唯一骨架实例源）
+## 骨架场景路径（StickmanRig 根；2D 实体与装备肖像等共用的唯一骨架实例源）
 const RIG_SCENE_PATH: String = "res://modules/stick_rig/scenes/stickman_test.tscn"
 ## 程序化姿态求值器（完整运动学内核编排根；character 的 V2 近景逐单位实例化）
 const POSE_SOLVER_SCRIPT: GDScript = preload("res://modules/stick_rig/scripts/character/character_pose_solver.gd")

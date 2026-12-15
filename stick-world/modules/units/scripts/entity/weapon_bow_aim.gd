@@ -112,7 +112,7 @@ func end_bow_aim_visual(return_to_idle: bool) -> void:
 
 ## 持瞄窗 walk 换装开关（经实体 VisualController 的持瞄保持通道）：2D rig
 ## set_state_anim 换装与 billboard 镜像（visual_controller.get_stance_anims
-## 观测口 → char_rig_3d.set_stance_anims）两处同口径——状态留宿主挂载，
+## 观测口 → proc_stick_host.set_stance_anims）两处同口径——状态留宿主挂载，
 ## 名字解析与换装执行在 VisualController（walk state 资源替换，state 不增）。
 func set_bow_aim_walk_override(on: bool) -> void:
 	var owner_entity: CharacterBody2D = _mount.get_owner_entity()

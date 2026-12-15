@@ -16,17 +16,15 @@ extends RefCounted
 ##   shield / weapon 0..3（手持件材质档，留给贴图行消费者读取；本类不画）
 ##
 ## 为什么是"全量部件常驻 + 按档显隐"而不是按档建几何：
-##   HD-2D 关节烘焙链（char_rig_3d → char_joint_atlas）的图集规格是**全场景共享**
-##   的指纹——按单位档位增删部件会让图集在不同护甲的单位之间反复重烘并互相
-##   缺格位。故每个 rig 恒建全量部件（几何尺寸恒定），档位只改**显示/缩放/颜色**；
-##   图集规格恒申报全量（atlas_specs），可见部件才写行。
+##   部件几何尺寸与挂点跟档位无关，切换档位只改**显示/缩放/颜色**，不重建节点；
+##   全量几何规格（atlas_specs）也与可见集无关。
 ##
-## 渲染路径（两条都要接，语义一致）：
+## 渲染路径：
 ##   1. 2D 画布矢量路径：本类建真实 Node2D 容器（sprite_armor_* + stroke/fill 两层），
 ##      隐藏 = visible=false；填充层 z=0 与身体同层，靠树序压在同骨部件之上
 ##      （骨骼容器已由 reorder_limbs_before_bones 提前到骨 children 之前）。
-##   2. 2D 批渲染 / HD-2D 关节烘焙：各自扫描 rig 树里的 sprite_* 可见容器，
-##      把 fill 几何折成 quad/图集格位——本类只负责节点状态，不碰这两条链。
+##   2. 2D 批渲染：扫描 rig 树里的 sprite_* 可见容器，把 fill 几何折成实例行——
+##      本类只负责节点状态，不碰批渲染链。HD-2D 程序化 3D 宿主当前不消费护甲节点。
 ##
 ## 描标：护甲填充色经实例色相乘，尸体淡出/夜色 tint 自动跟随；描边沿用全局
 ## 白色剪影口径（描边层 z=-1，只在整体剪影外轮廓露出）。
@@ -204,8 +202,8 @@ static func apply_outline_zoom(parts: Dictionary, eff: float) -> void:
 			_set_circle_radius(stroke as Polygon2D, float(rec["base_r"]) + eff)
 
 
-## 图集规格（char_rig_3d 申报给 char_joint_atlas）：全量部件，与可见/档位无关。
-## 结构同 char_joint_atlas.ensure 契约（name/circle + length,w_fill / r_fill）。
+## 护甲部件几何规格（全量，与可见/档位无关）：
+## 结构为 name/circle + length,w_fill（线段件）或 r_fill（圆件）。
 static func atlas_specs() -> Array:
 	var out: Array = []
 	for desc: Dictionary in PARTS:

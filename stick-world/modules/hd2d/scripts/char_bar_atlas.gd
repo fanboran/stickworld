@@ -2,7 +2,7 @@ extends Node
 ## char_bar_atlas.gd —— 直渲路线的血条图集：原版血条的忠实复用载体。
 ##
 ## 是什么：一个共享 SubViewport（槽位网格）+ 每活跃单位一个 HealthBarIndicator
-## **驱动镜像**节点——与烘焙路线同一协议（宿主逐帧 apply_bar_state(
+## **驱动镜像**节点——与原版同一协议（宿主逐帧 apply_bar_state(
 ## get_bar_state())，同一套 _draw 画手绘血条，画法/常量/抖动逻辑一行不改）。
 ## 视口隔帧回读成一张 ImageTexture，3D 侧以 26° 取景平面面片（UV 子矩形 =
 ## 槽位）贴在角色头顶锚点：血条＝单位 HUD 层语义（创始人 2026-10-14 点正
@@ -10,7 +10,7 @@ extends Node
 ## 压过身体/武器桶，恒浮于一切单位件之上；条与条之间仍按 3D 深度排序
 ## （前排条盖后排条）。零屏幕空间数学（面片与身体部件同一折算平面）。
 ##
-## 尺寸契约（沿自整卡烘焙镜像条的历史口径，比例锚见 char_rig_3d 类头）：
+## 尺寸契约（沿自整卡烘焙镜像条的历史口径，比例锚见 proc_stick_host / hd2d_map_base）：
 ##   条原生 px → 世界 = PX/1.2（烘焙镜像条视口内 scale=px_scale/1.2、
 ##   视口 px→世界 PX/px_scale，合并即 PX/1.2）；
 ##   锚点高度 = (FOOT_ROW−8)×PX×depth（卡顶留白 8 原生行 = 条中心）——
@@ -19,6 +19,7 @@ extends Node
 const HEALTH_BAR_SCRIPT: GDScript = preload("res://modules/stick_rig/api.gd").HEALTH_BAR_SCRIPT
 const StickProf := preload("res://core/services/stick_prof.gd")
 const BAR_SHADER := preload("res://modules/hd2d/shaders/char3d_bar_atlas.gdshader")
+const QuadMesh3D := preload("res://modules/hd2d/scripts/char_quad_mesh.gd")
 
 const PX := 1.0 / 24.0
 ## 条原生 px → 世界单位（烘焙路线折算合并值）
@@ -91,7 +92,7 @@ func _ready() -> void:
 	_mm.transform_format = MultiMesh.TRANSFORM_3D
 	_mm.use_colors = true
 	_mm.use_custom_data = true
-	_mm.mesh = preload("res://modules/hd2d/scripts/char_direct_buckets.gd").get_quad3d()
+	_mm.mesh = QuadMesh3D.get_quad3d()
 	_mm.instance_count = 0
 	_mm.custom_aabb = AABB(Vector3(-30000.0, -2000.0, -30000.0), Vector3(60000.0, 4000.0, 60000.0))
 	mmi.multimesh = _mm
@@ -122,7 +123,7 @@ func feed(unit_id: int, state: Dictionary, center: Vector3, tilt_deg: float,
 		return
 	var slot := _ensure_slot(unit_id)
 	if slot < 0:
-		return   # 槽满且无可偷（理论少见：满编 96 全活跃恰好占满后又有新单位）
+		return   # 槽满且无可偷（理论少见：216 槽全活跃占满后又有新单位）
 	# 镜像条：喂快照 + shown 淡入淡出（自驱实例的 modulate.a 语义搬运）
 	var e: Dictionary = _slots[unit_id]
 	var mirror: Node2D = e["mirror"]
@@ -141,7 +142,7 @@ func feed(unit_id: int, state: Dictionary, center: Vector3, tilt_deg: float,
 	var t := deg_to_rad(tilt_deg)
 	var ct := cos(t)
 	var stn := sin(t)
-	var fx := -1.0 if flip_x else 1.0   # 烘焙路线整卡 UV 镜像 → 条随卡左右翻
+	var fx := -1.0 if flip_x else 1.0   # 角色左右翻面 → 条随角色左右翻
 	var np := UV_PAD / SUPERSAMPLE      # UV 内缩对应的原生 px（面片尺寸同扣，保条世界大小精确）
 	var sw: float = (SLOT_NATIVE.x - np * 2.0) * BAR_UNIT * depth * bs
 	var sh: float = (SLOT_NATIVE.y - np * 2.0) * BAR_UNIT * depth * bs

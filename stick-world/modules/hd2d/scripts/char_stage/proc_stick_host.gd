@@ -1,7 +1,6 @@
 extends Node3D
-## proc_stick_host.gd —— 程序化 3D 火柴人角色视觉宿主（取代旧 char_rig_3d.gd）。
+## proc_stick_host.gd —— 程序化 3D 火柴人角色视觉宿主。
 ##
-## 彻底摆脱隐藏 CanvasLayer + 2D Skeleton2D + AnimationTree + 关节贴图烘焙旧链：
 ## - 每实体零 2D 节点、零 SubViewport，仅持有纯算术 proc_stick_pose + proc_stick_writer；
 ## - 晚优先级 _process(1100) 将 20 关节写入全局 proc_stick_buckets 单 MultiMesh 桶；
 ## - 完整承接 hd2d_map_base._sync_character_render 全部 feed API、渲染帧插值与 LOD 节流。
@@ -11,11 +10,13 @@ const Writer := preload("res://modules/hd2d/scripts/char_stage/proc_stick_writer
 const Extras := preload("res://modules/hd2d/scripts/char_stage/proc_stick_extras.gd")
 const StickProf := preload("res://core/services/stick_prof.gd")
 
-## 1:1 对齐旧 HD-2D 体型锚（原版 268.90 rig px × S = 3.9915 世界单位 = 1.72m）
+## 体型锚（原版 268.90 rig px × S = 3.9915 世界单位 = 1.72m）
 const RIG_SCALE := 0.35625
 const PX := 1.0 / 24.0
 const S := RIG_SCALE * PX
 const M2W := (268.90 * S) / 1.72
+## billboard 髋高口径锚（rig px）：与 `hd2d_map_base.BILLBOARD_HIP_H_PX` 同步。
+const HIP_ANCHOR_RIG_PX := 141.0
 const _POS_WRITE_THRESH := 0.34
 
 var last_fed_xz := Vector2.ZERO

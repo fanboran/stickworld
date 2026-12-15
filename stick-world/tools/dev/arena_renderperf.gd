@@ -52,7 +52,7 @@ func _elapsed() -> float:
 	return Time.get_ticks_msec() / 1000.0 - _t0
 
 
-## 角色宿主扫描（char_rig_3d 关节烘焙宿主）
+## 角色宿主扫描（proc_stick_host 程序化 3D 宿主）
 func _scan_hosts() -> void:
 	_hosts.clear()
 	var arena := get_tree().current_scene

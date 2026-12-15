@@ -110,7 +110,7 @@ V2 必须画成和旧 `stick_rig` 同一个火柴人，不是细线骨架图。�
 - 小腿末端即圆头，**不画独立脚掌横线**；toe 通道只做脚掌贴平自检；
 - 膝弯方向必须是绝对世界方向（朝行进侧，+X），不能用相对髋→踝的 bend——脚一前一后会把两腿绞成菱形；肘弯方向与之相反（朝身后，-X），照旧 rig 的手臂 `flip_bend_direction=true`，否则胳膊反曲；
 - 支撑腿近直、摆动腿按离地高度收膝，否则步态只是两根棍子开合；
-- 街景 rig px → 屏幕 px 统一乘 `character_v2_layer.RIG_TO_SCREEN`（`char_rig_3d.RIG_SCALE` 同源），线宽同比缩放，不能把 rig px 直接当屏幕 px。
+- 街景 rig px → 屏幕 px 统一乘 `character_v2_layer.RIG_TO_SCREEN`（`proc_stick_host.RIG_SCALE` 同源），线宽同比缩放，不能把 rig px 直接当屏幕 px。
 
 对照基线：`temp/anim_review/after/clips`（旧）与 `temp/anim_review/v2/gif_out`（新）。
 

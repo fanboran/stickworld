@@ -7,12 +7,12 @@ extends Node
 ##
 ## 模式（--mode=，默认 all）：
 ##   probe   换装帧时探针：同一角色在几套外观间来回切，逐次记录换装调用耗时、
-##           其后若干帧的最大帧时、关节图集版本增量（>0 = 触发了重烘）。
+##           其后若干帧的最大帧时。
 ##   lineup  同一姿势多档并排一张（无/布/皮/锁子/板），带档位标签。
-##   matrix  单槽 × 档位特写：每格一张以该槽骨骼为画面中心的裁切图，文件名可
+##   matrix  单槽 × 档位特写：每格一张以该槽关节为画面中心的裁切图，文件名可
 ##           排序——拼图交给 tools/dev/contact_sheet.py（--cols 4）。
-##   anim    同一套装备下的 站/走/攻击/受击 帧（部件随骨骼的证据）。
-##   multi   多角色同场交替换装：逐个角色核对槽块容量 ≥ 部件数、槽块互不重叠
+##   anim    同一套装备下的 站/走/攻击/受击 帧。
+##   multi   多角色同场交替换装：逐个角色核对身体槽块容量 ≥ 行数、槽块互不重叠
 ##           （不串到别人身上的簿记证据）+ 换装后合影。
 ##   weapons 五类武器专属外观：剑/矛/弓/镐/杖/斧/锤/戟/弩/投石索 十人并排，
 ##           一张站姿整身图 + 一张攻击帧整身图；外加逐类单个角色的手部原尺寸
@@ -35,21 +35,18 @@ extends Node
 const _HD2D_WORLD_SCENE: PackedScene = preload("res://modules/hd2d/api.gd").WORLD_SCENE
 ## 动画名真相源（武器类型 → 站姿/攻击动画；weapons 模式按类型取真名）
 const _ANIMS := preload("res://modules/stick_rig/api.gd").ANIMS_SCRIPT
-## 骨骼下标（= char_rig_3d._acc 的下标序：骨架建树后的 Bone2D 先序，**不是**
-## stickman_skeleton.BONE_NAME_TO_ID 的 SWL id——两者的数完全对不上，按 id 取会
-## 把「脚」对到「上躯干」。先序来自 SKELETON_DATA 的建骨顺序：
-## 0 hip / 1 spine_root / 2 thigh_outer / 3 shin_outer / 4 foot_outer / 5 toe_outer /
-## 6 thigh_inner / 7 shin_inner / 8 foot_inner / 9 toe_inner / 10 lower_torso /
-## 11 chest_mid / 12 upper_torso / 13 neck / 14 head / 15 upper_arm_inner /
-## 16 forearm_inner / 17 hand_inner / 18 weapon_hand / 19 upper_arm_outer /
-## 20 forearm_outer / 21 hand_outer / 22 shield_hand（实跑 dump 校正过）
-const _B_SPINE := 1
-const _B_UPPER_TORSO := 12
-const _B_CHEST_MID := 11
-const _B_HEAD := 14
-const _B_FOOT_INNER := 8
-## 武器骨（武器挂在这里；手部裁切以它为中心）
-const _B_WEAPON_HAND := 18
+## 20 关节下标（= proc_stick_pose.J 的枚举值：0 PELVIS / 1 LOWER_TORSO /
+## 2 CHEST_MID / 3 UPPER_TORSO / 4 NECK / 5 HEAD / 6..8 SH_EL_HA_O /
+## 9..11 SH_EL_HA_I / 12..15 HIP_KN_AN_TOE_O / 16..19 HIP_KN_AN_TOE_I）
+const _J_LOWER_TORSO := 1
+const _J_UPPER_TORSO := 3
+const _J_CHEST_MID := 2
+const _J_HEAD := 5
+const _J_FOOT_INNER := 18
+## 武器手关节（武器握在内手/前手 HA_I；手部裁切以它为中心）
+const _J_WEAPON_HAND := 11
+const ProcStickHost := preload("res://modules/hd2d/scripts/char_stage/proc_stick_host.gd")
+const ProcStickWriter := preload("res://modules/hd2d/scripts/char_stage/proc_stick_writer.gd")
 
 ## 探针每次换装后观测的帧数
 const PROBE_FRAMES := 12
@@ -113,27 +110,27 @@ const _TIER_NAMES := ["无", "布", "皮", "锁子", "板"]
 ## 七个外观槽
 const _SLOTS := ["head", "shoulder", "chest", "hands", "legs", "feet", "back"]
 
-## 矩阵行：序号 / 标签 / 槽 / 骨骼锚点 / 裁切边长(px) / 四档各自的 (档, 形态)
+## 矩阵行：序号 / 标签 / 槽 / 关节锚点 / 裁切边长(px) / 四档各自的 (档, 形态)
 const _MATRIX_ROWS := [
-	{"id": "01", "label": "头-头盔", "slot": "head", "bone": _B_HEAD, "crop": 400,
+	{"id": "01", "label": "头-头盔", "slot": "head", "joint": _J_HEAD, "crop": 400,
 		"cells": [[1, 0], [2, 0], [3, 0], [4, 0]]},
-	{"id": "02", "label": "头-兜帽", "slot": "head", "bone": _B_HEAD, "crop": 400,
+	{"id": "02", "label": "头-兜帽", "slot": "head", "joint": _J_HEAD, "crop": 400,
 		"cells": [[1, 1], [2, 1], [3, 1], [4, 1]]},
-	{"id": "03", "label": "肩-护肩", "slot": "shoulder", "bone": _B_UPPER_TORSO, "crop": 560,
+	{"id": "03", "label": "肩-护肩", "slot": "shoulder", "joint": _J_UPPER_TORSO, "crop": 560,
 		"cells": [[1, 0], [2, 0], [3, 0], [4, 0]]},
-	{"id": "04", "label": "肩-披风", "slot": "shoulder", "bone": _B_SPINE, "crop": 920,
+	{"id": "04", "label": "肩-披风", "slot": "shoulder", "joint": _J_LOWER_TORSO, "crop": 920,
 		"cells": [[1, 1], [2, 1], [3, 1], [4, 1]]},
-	{"id": "05", "label": "胸-胸甲", "slot": "chest", "bone": _B_UPPER_TORSO, "crop": 600,
+	{"id": "05", "label": "胸-胸甲", "slot": "chest", "joint": _J_UPPER_TORSO, "crop": 600,
 		"cells": [[1, 0], [2, 0], [3, 0], [4, 0]]},
-	{"id": "06", "label": "胸-罩袍", "slot": "chest", "bone": _B_SPINE, "crop": 920,
+	{"id": "06", "label": "胸-罩袍", "slot": "chest", "joint": _J_LOWER_TORSO, "crop": 920,
 		"cells": [[1, 1], [2, 1], [3, 1], [4, 1]]},
-	{"id": "07", "label": "手-护腕", "slot": "hands", "bone": _B_SPINE, "crop": 1000,
+	{"id": "07", "label": "手-护腕", "slot": "hands", "joint": _J_LOWER_TORSO, "crop": 1000,
 		"cells": [[1, 0], [2, 0], [3, 0], [4, 0]]},
-	{"id": "08", "label": "腿-腿甲", "slot": "legs", "bone": _B_SPINE, "crop": 800,
+	{"id": "08", "label": "腿-腿甲", "slot": "legs", "joint": _J_LOWER_TORSO, "crop": 800,
 		"cells": [[1, 0], [2, 0], [3, 0], [4, 0]]},
-	{"id": "09", "label": "脚-靴", "slot": "feet", "bone": _B_FOOT_INNER, "crop": 480,
+	{"id": "09", "label": "脚-靴", "slot": "feet", "joint": _J_FOOT_INNER, "crop": 480,
 		"cells": [[1, 0], [2, 0], [3, 0], [4, 0]]},
-	{"id": "10", "label": "背-背包箭袋", "slot": "back", "bone": _B_CHEST_MID, "crop": 640,
+	{"id": "10", "label": "背-背包箭袋", "slot": "back", "joint": _J_CHEST_MID, "crop": 640,
 		"cells": [[1, 0], [2, 0], [3, 1], [4, 0]]},
 ]
 
@@ -186,29 +183,25 @@ func _process(delta: float) -> void:
 
 # ─────────────────────────────── probe ────────────────────────────────
 
-## 换装帧时探针。外观序列覆盖三种可见集：无甲 / 全锁子 / 全皮——若图集指纹依赖
-## 规格顺序（顺序又随可见集变），A→B→A 来回切也会每次重烘；指纹只随格位集合
-## 变时，首烘之后版本增量恒为 0。
+## 换装帧时探针。程序化 3D 宿主无关节图集烘焙，set_equip_skin 为幂等空实现
+## （护甲外观尚未接入 3D 程序化路径）；探针守换装调用成本与帧时稳定。
 func _run_probe() -> void:
 	var ch: Node = _spawn(0.0, 7.0)
 	ch.set_anim("idle", 0)
 	_hd.set_cam_zoom(2.0)
 	await _settle(_settle_s)
-	var atlas: Node = _atlas()
-	if atlas == null:
-		push_error("[equip_shots] 找不到关节图集（char_stage._joint_buckets.joint_atlas）")
+	if not ch.has_method("set_equip_skin"):
+		push_error("[equip_shots] 宿主缺少 set_equip_skin 入口")
 		return
 	var none := _all_slots(0)
 	var mail := _all_slots(3)
 	var leather := _all_slots(2)
 	var seq: Array = [none, mail, none, mail, leather, mail, leather, none]
 	var names: Array = ["无甲", "锁子", "无甲", "锁子", "皮", "锁子", "皮", "无甲"]
-	print("[probe] 图集尺寸(rig px)=%s 版本=%d（首烘后基线）" % [
-			str(atlas.get("_atlas_size")), int(atlas.version())])
+	print("[probe] 程序化 3D 宿主无关节图集烘焙，换装调用为幂等空实现")
 	print("[probe] 序列=%s  每次换装后观测 %d 帧  轮数=%d" % [
 			"无甲→锁子→无甲→锁子→皮→锁子→皮→无甲", PROBE_FRAMES, _probe_rounds])
-	print("[probe] swap | 轮 | 换装 | 距挂载s | call_ms | max_frame_ms | atlas_version_delta")
-	var prev_ver := int(atlas.version())
+	print("[probe] swap | 轮 | 换装 | 距挂载s | call_ms | max_frame_ms")
 	var n := 0
 	for round_i in _probe_rounds:
 		for i in seq.size():
@@ -220,13 +213,10 @@ func _run_probe() -> void:
 			_probe_frames_left = PROBE_FRAMES
 			while _probe_frames_left > 0:
 				await get_tree().process_frame
-			var ver := int(atlas.version())
-			print("[probe] %d | %d | %s | %.2f | %.2f | %.2f | %+d" % [
-					n, round_i + 1, names[i], at_s, call_ms, _probe_max_frame_ms, ver - prev_ver])
-			prev_ver = ver
+			print("[probe] %d | %d | %s | %.2f | %.2f | %.2f" % [
+					n, round_i + 1, names[i], at_s, call_ms, _probe_max_frame_ms])
 			n += 1
 			await _settle(PROBE_GAP_S)
-	print("[probe] 图集尺寸(rig px)=%s" % str(atlas.get("_atlas_size")))
 
 
 # ─────────────────────────────── lineup ────────────────────────────────
@@ -237,7 +227,7 @@ func _run_lineup() -> void:
 	var chars: Array = await _spawn_row(5, func(i: int) -> Dictionary: return _all_slots(i))
 	await _settle(0.3)
 	for i in 5:
-		var foot: Vector3 = _rig_point(chars[i], _B_FOOT_INNER)
+		var foot: Vector3 = _rig_point(chars[i], _J_FOOT_INNER)
 		_add_label("%s%s" % [_TIER_NAMES[i], "" if i == 0 else "甲"], foot + Vector3(0.0, -0.45, 0.0))
 	await _settle(0.3)
 	await _shot("lineup_五档并排_无布皮锁板", "lineup")
@@ -248,7 +238,7 @@ func _run_lineup() -> void:
 
 # ─────────────────────────────── matrix ────────────────────────────────
 
-## 单槽 × 四档特写：一格一张，以该槽骨骼锚点为画面中心的方形裁切
+## 单槽 × 四档特写：一格一张，以该槽关节为画面中心的方形裁切
 func _run_matrix() -> void:
 	_prepare_dir("matrix")
 	var ch: Node = _spawn(0.0, 7.0)
@@ -260,13 +250,13 @@ func _run_matrix() -> void:
 	await _settle(_settle_s)
 	for row: Dictionary in _MATRIX_ROWS:
 		var slot: String = row["slot"]
-		var bone: int = int(row["bone"])
-		await _put_anchor_at_y(ch, bone, 540.0)
+		var joint: int = int(row["joint"])
+		await _put_anchor_at_y(ch, joint, 540.0)
 		for col in row["cells"].size():
 			var cell: Array = row["cells"][col]
 			ch.set_equip_skin({slot: int(cell[0]), slot + "_kind": int(cell[1])})
 			await _settle(0.35)
-			await _put_anchor_at_y(ch, bone, 540.0)   # 骨位随 idle 微动，逐格对中
+			await _put_anchor_at_y(ch, joint, 540.0)   # 关节位随 idle 微动，逐格对中
 			var name := "%s_%s_%d%s" % [row["id"], row["label"], col + 1, _TIER_NAMES[col + 1]]
 			await _shot(name, "matrix", int(row["crop"]))
 	ch.queue_free()
@@ -275,7 +265,7 @@ func _run_matrix() -> void:
 
 # ─────────────────────────────── anim ────────────────────────────────
 
-## 部件随骨骼：全套板甲在 站/走/攻击/受击 四个时刻的帧
+## 整套外观在 站/走/攻击/受击 四个时刻的帧
 func _run_anim() -> void:
 	_prepare_dir("anim")
 	var ch: Node = _spawn(0.0, 7.0)
@@ -285,7 +275,7 @@ func _run_anim() -> void:
 	_hd.set_cam_x(0.0)
 	_hd.set_cam_zoom(4.6)
 	await _settle(_settle_s)
-	await _put_anchor_at_y(ch, _B_SPINE, 600.0)
+	await _put_anchor_at_y(ch, _J_LOWER_TORSO, 600.0)
 	var frames := [
 		["anim_1_站", "idle", 0.0],
 		["anim_2_走", "walk", 0.42],
@@ -306,7 +296,7 @@ func _run_anim() -> void:
 # ─────────────────────────────── multi ────────────────────────────────
 
 ## 多角色同场交替换装：5 个角色各自在「无甲」与「全板甲」之间交替（相邻角色
-## 相位相反），逐次核对每个角色的槽块容量 ≥ 当次部件数、槽块互不重叠；终态合影。
+## 相位相反），逐次核对每个角色的身体槽块容量 ≥ 行数、槽块互不重叠；终态合影。
 func _run_multi() -> void:
 	_prepare_dir("multi")
 	var chars: Array = await _spawn_row(5, func(i: int) -> Dictionary: return _all_slots(i))
@@ -319,22 +309,16 @@ func _run_multi() -> void:
 		await _settle(0.25)
 		var bases := {}
 		for i in chars.size():
-			var batch: RefCounted = chars[i].get("_batch")
-			var n_parts: int = (chars[i].get("_parts") as Array).size()
-			var base: int = int(batch.get("_slot_stroke"))
-			var body_base: int = int(batch.get("_slot_body"))
+			var base: int = int(chars[i].get("_slot_base"))
 			checks += 1
-			var ok := base >= 0 and body_base >= 0 \
-					and _slot_capacity("stroke", base) >= n_parts \
-					and _slot_capacity("body", body_base) >= n_parts
+			var ok := base >= 0 and _slot_capacity(base) >= ProcStickWriter.ROW_COUNT
 			if bases.has(base):
 				ok = false   # 两个角色领到同一块
 			bases[base] = true
 			if not ok:
 				bad += 1
-				print("[multi] 第 %d 轮 角色 %d 异常：stroke=%d/%d body=%d/%d parts=%d" % [
-						round_i + 1, i, base, _slot_capacity("stroke", base),
-						body_base, _slot_capacity("body", body_base), n_parts])
+				print("[multi] 第 %d 轮 角色 %d 异常：base=%d cap=%d rows=%d" % [
+						round_i + 1, i, base, _slot_capacity(base), ProcStickWriter.ROW_COUNT])
 	print("[multi] 角色数=%d 轮数=8 核对=%d 异常=%d" % [chars.size(), checks, bad])
 	for i in chars.size():
 		chars[i].set_equip_skin(_all_slots(i))
@@ -390,7 +374,7 @@ func _spawn_weapon_row() -> Array:
 		chars.append(ch)
 	await _settle(_settle_s)
 	var mid: int = n / 2
-	await _put_anchor_at_y(chars[mid], _B_SPINE, WEAPON_HIP_Y)
+	await _put_anchor_at_y(chars[mid], _J_LOWER_TORSO, WEAPON_HIP_Y)
 	var z: float = float(chars[mid].get("last_fed_xz").y)
 	for i in n:
 		if i != mid:
@@ -398,14 +382,14 @@ func _spawn_weapon_row() -> Array:
 	await _settle(0.4)
 	for i in n:
 		# 标签落在脚下（纵深行 +z 在屏幕上往下），不压兵器剪影
-		var foot: Vector3 = _rig_point(chars[i], _B_FOOT_INNER)
+		var foot: Vector3 = _rig_point(chars[i], _J_FOOT_INNER)
 		_add_label("%s %s" % [_WEAPON_LINEUP[i]["id"], _WEAPON_LINEUP[i]["label"]],
 				foot + Vector3(0.0, 0.0, 0.32))
 	await _settle(0.2)
 	return chars
 
 
-## 逐类手部裁切：单个角色站在画面中央（无邻位、无标签），以武器骨的屏幕位置为
+## 逐类手部裁切：单个角色站在画面中央（无邻位、无标签），以武器手关节的屏幕位置为
 ## 中心取原尺寸方块，再整数倍最近邻放大。长柄（矛/戟）放大裁切边长，短柄只取
 ## 手部周围；武器类型仍经 set_weapon_type 走生产入口装配。
 ## 站姿与命中帧各一套：镐/斧/锤的占位动画把武器搂在身侧，单看站姿大半被
@@ -433,9 +417,9 @@ func _shots_hand_crops() -> void:
 		await get_tree().process_frame
 
 
-## 以当前武器骨的屏幕位置为中心裁一张原尺寸 4× 图
+## 以当前武器手关节的屏幕位置为中心裁一张原尺寸 4× 图
 func _crop_at_weapon_hand(ch: Node, shot_name: String) -> void:
-	var center: Vector2 = _cam.unproject_position(_rig_point(ch, _B_WEAPON_HAND))
+	var center: Vector2 = _cam.unproject_position(_rig_point(ch, _J_WEAPON_HAND))
 	await _shot_crop_around(shot_name, center, HAND_CROP_SIDE, HAND_UPSCALE)
 
 
@@ -482,7 +466,7 @@ func _spawn_row(count: int, skin_of: Callable) -> Array:
 		chars.append(ch)
 	await _settle(_settle_s)
 	# 按中间角色的髋骨定纵深行，其余同 z（同 z = 同屏高）
-	await _put_anchor_at_y(chars[count / 2], _B_SPINE, LINEUP_HIP_Y)
+	await _put_anchor_at_y(chars[count / 2], _J_LOWER_TORSO, LINEUP_HIP_Y)
 	var z: float = float(chars[count / 2].get("last_fed_xz").y)
 	for i in count:
 		if i != count / 2:
@@ -497,37 +481,39 @@ func _spawn(x: float, z: float) -> Node:
 	return ch
 
 
-## 骨骼当前的 rig 空间位置折成世界点（与 char_rig_3d_batch._write_body 同式：
-## rig y-down 折 3D 取负、沿倾角上仰平面；只读宿主已写帧的累乘结果）
-func _rig_point(ch: Node, bone_id: int) -> Vector3:
+## 关节当前的场景世界位置（与 proc_stick_writer._push_capsule 同式：pose 米制
+## 关节乘 M2W×depth、按 flip 镜像、沿倾角折进取景平面；只读宿主已写帧的 pose）
+func _rig_point(ch: Node, joint_id: int) -> Vector3:
 	var pos: Vector3 = ch.get("_pos")
-	var acc: Array = ch.get("_acc")
-	if acc == null or bone_id >= acc.size():
-		return Vector3(pos.x, pos.y, pos.z)
-	var s: float = float(ch.S) * float(ch.get("_depth"))
-	var anchor: Vector2 = ch.FOOT_ANCHOR
-	var pad: float = float(ch.get("_foot_pad_rig"))
-	var p: Vector2 = (acc[bone_id] as Transform2D).origin
-	var x: float = pos.x + s * (p.x - anchor.x)
-	var oy: float = -s * (p.y - (anchor.y + pad))
+	var pose_obj: Variant = ch.get("_pose")
+	if pose_obj == null:
+		return pos
+	var pose_arr: PackedVector3Array = pose_obj.get("pose")
+	if joint_id < 0 or joint_id >= pose_arr.size():
+		return pos
+	var p: Vector3 = pose_arr[joint_id]
+	var m2w: float = float(ProcStickHost.M2W) * float(ch.get("_depth"))
+	var sx: float = -m2w if bool(ch.get("_flip")) else m2w
+	var px: float = p.x * sx
+	var py: float = p.y * m2w
 	var t := deg_to_rad(float(ch.get("_tilt_deg")))
-	return Vector3(x, pos.y + oy * cos(t), pos.z - oy * sin(t))
+	return Vector3(pos.x + px, pos.y + py * cos(t), pos.z - py * sin(t))
 
 
-## 把角色摆到「指定骨骼落在画面指定高度」的纵深行上。纵深 1 格沿屏幕竖向移动
+## 把角色摆到「指定关节落在画面指定高度」的纵深行上。纵深 1 格沿屏幕竖向移动
 ## sin(倾角)×每格像素——斜率用 unproject 实测，不写死常数；宿主对摆位做渲染帧
 ## 插值，故每轮等插值走完再量，收敛（±2px）即返。
-func _put_anchor_at_y(ch: Node, bone_id: int, target_y: float) -> void:
+func _put_anchor_at_y(ch: Node, joint_id: int, target_y: float) -> void:
 	for _iter in 4:
 		var fed: Vector2 = ch.get("last_fed_xz")
-		var w: Vector3 = _rig_point(ch, bone_id)
+		var w: Vector3 = _rig_point(ch, joint_id)
 		var y0: float = _cam.unproject_position(w).y
 		var slope: float = _cam.unproject_position(w + Vector3(0.0, 0.0, 1.0)).y - y0
 		if absf(slope) < 0.001:
 			return
 		ch.set_world_pos(fed.x, fed.y + (target_y - y0) / slope, false, 1.0, 0.0)
 		await _settle(0.25)
-		if absf(target_y - _cam.unproject_position(_rig_point(ch, bone_id)).y) < 2.0:
+		if absf(target_y - _cam.unproject_position(_rig_point(ch, joint_id)).y) < 2.0:
 			return
 
 
@@ -541,25 +527,25 @@ func _all_slots(tier: int) -> Dictionary:
 	return spec
 
 
-## 槽块容量（经桶节点的公开方法；base<0 = 未领）
-func _slot_capacity(which: String, base: int) -> int:
-	if base < 0:
-		return -1
-	var buckets: Variant = (_hd.get("char_stage") as RefCounted).get("_joint_buckets")
-	if buckets == null:
-		return -1
-	return ((buckets as Node).get(which) as Node).slot_capacity(base)
-
-
-## 关节图集节点（每 hd2d_world 一份，挂在角色桶下）
-func _atlas() -> Node:
+## 程序化角色桶节点（每 hd2d_world 一份，char_stage 懒装配）
+func _proc_buckets() -> Node:
 	var stage: Variant = _hd.get("char_stage")
 	if stage == null:
 		return null
-	var buckets: Variant = stage.get("_joint_buckets")
+	return stage.get("_proc_buckets")
+
+
+## 身体槽块容量（经桶节点的公开方法；base<0 = 未领）
+func _slot_capacity(base: int) -> int:
+	if base < 0:
+		return -1
+	var buckets: Node = _proc_buckets()
 	if buckets == null:
-		return null
-	return (buckets as Node).get("joint_atlas")
+		return -1
+	var body: Node = buckets.get("body")
+	if body == null:
+		return -1
+	return body.slot_capacity(base)
 
 
 func _add_label(text: String, world: Vector3) -> void:

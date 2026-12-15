@@ -1,32 +1,30 @@
 # HD-2D 角色渲染：描边/血条与抗锯齿
 
-> 关节烘焙路线（`modules/hd2d/scripts/char_rig_3d.gd` → `char_direct_buckets.gd` → `char_joint_atlas.gd`/`char_bar_atlas.gd`）的观感口径文档：四个渲染桶的深度/排序语义、血条 HUD 层裁定、以及全链抗锯齿（AA）分析。
+> 程序化解析 SDF 路线（`modules/hd2d/scripts/char_stage/proc_stick_*` → `char_stage/proc_stick_buckets.gd` → `char_row_bucket.gd` / `char_bar_atlas.gd`）的观感口径文档：渲染桶深度/排序语义、血条 HUD 层裁定、以及抗锯齿（AA）分析。
 
 ---
 
 ## 一、渲染桶与深度语义
 
-角色视觉由四个 3D MultiMesh 桶组成（每 hd2d_world 一份）：
+角色视觉由三类 3D MultiMesh 桶组成（每 hd2d_world 一份）：
 
 | 桶 | 材质关键语义 | 深度写 | 深度测 | 排序优先级 |
 |----|--------------|--------|--------|------------|
-| 描边桶 | mip 覆盖率连续透明、白实例色、沿法线垫后 ZB_STROKE | 不写 | 有 | -1 |
-| 身体填充桶 | edge_cutoff 0.5 硬切、真色 | 总是 | 有 | 0 |
-| 武器/盾桶 | 按纹理分桶、ZB_WEAPON 置前 | 从不 | 有 | 0 |
+| 身体桶（单桶，解析 SDF） | 胶囊/圆形 SDF + 微深度分层、白轮廓 + 内芯 | 总是 | 有 | 0 |
+| 武器/盾桶 | 按纹理分桶（每贴图一个 MultiMesh），实例色承载 tint/alpha | 是 | 有 | 0 |
 | 血条图集面片 | **免深度测试（HUD 层）**、priority 10 | 从不 | **无** | 10 |
 
-- 描边桶先画且不写深度；身体填充桶随后以 ZB_STROKE 覆盖环内区域，只在剪影外轮廓留下白线。跨角色/建筑的遮挡由身体填充桶写入的真深度负责。
+- 身体桶是全场百人/千人共用的一个 `MultiMesh`：36 行按固定槽位写入——15 行统一外轮廓（`ZB_OUTER = -0.060`，全关节零接缝）+ 21 行分层内芯与裁根内白边（`z = 0.000..+0.032`，头永置顶）。解析 SDF 在片元内直接算形状与覆盖率，不依赖贴图图集。
 - **血条＝单位 HUD 层**（创始人裁定）：免深度测试 + 透明排序优先级 10，恒浮于一切单位件之上；条与条之间同优先级仍按 3D 深度排序（前排条盖后排条）。劳作进度条/接管框同批改 HUD 语义（`no_depth_test`）。语义代价：城内单位躲在建筑后血条仍可见——RTS 惯例，可接受。
-- 为什么血条不能走真深度：血条面片沿法线只向相机前移 ZB_BAR（0.03 世界单位），而战场接战的行间距是几十世界单位（2D 行距 90px × 0.75 = 67 单位）——前排身体对后排血条是压倒性的深度优势，接战一团就成片吞条。血条是读件不是景片，遮挡语义归 HUD。
+- 为什么血条不能走真深度：血条面片沿法线只向相机前移 `ZB_BAR`（0.03 世界单位），而战场接战的行间距是几十世界单位（2D 行距 90px × 0.75 = 67 单位）——前排身体对后排血条是压倒性的深度优势，接战一团就成片吞条。血条是读件不是景片，遮挡语义归 HUD。
 - **血条显示门（降噪）**：不是所有单位都画条——满血未选中/未接管/无军衔的单位什么都不画；显著掉血（≤90% 血，回血 97% 收起）出横条；被选中（SelectionSystem 推 meta `ui_selected`）/被接管满血也出条；军衔单位未掉血画阵营色**小旗 + 军衔点**（混战可辨指挥节点，不占横条面积）。条幅世界尺寸再乘 `bar_scale`（相机缩放换算，zoom 0.75 基准 0.55）与 LOD 档（≤15Hz 再 ×0.88）收缩；同屏条幅按纵深相位正弦错开高度（`BAR_STAGGER_*`，免硬分带跳变）——大规模混战的血条层从此不再成片压盖。
-- 血条锚点/尺寸口径（沿自整卡烘焙时代常数）：锚高 `BAR_H = 136×PX ≈ 5.67` 世界单位 ≈ 2.65 倍角色身高（角色 144 rig px ≈ 2.14），槽宽 120 原生 px ≈ 1.9 倍角色身高；显示缩放把屏上条宽收到约一半（内部绘制/资产值不动，原版复用口径不变）。
+- 血条锚点/尺寸口径（沿自整卡烘焙时代常数）：锚高 `BAR_H = 136×PX ≈ 5.67` 世界单位 ≈ 2.65 倍角色身高，槽宽 120 原生 px ≈ 1.9 倍角色身高；显示缩放把屏上条宽收到约一半（内部绘制/资产值不动，原版复用口径不变）。血条图集 18×12 = 216 槽，回读节拍 15Hz（工作线程生成 mip）。
 
 ## 二、尺度链（AA 分析的底数）
 
 - 相机为正交、26° 俯角；zoom=1 时 1 世界单位 = 1 屏幕像素，1 格 = 24 单位。
-- 1 rig px 屏上 = `RIG_SCREEN(0.35625) × zoom` 屏幕像素；角色卡 144 rig px ≈ 51×zoom 屏 px。战场观察档 zoom=0.75 → 角色 ~38px 高。
-- 图集对屏幕的 minification：关节图集 2× 超采样后，texel:屏 ≈ 7.5:1（LOD≈2.9，恒吃 2~3 级 mip）；血条槽位同理 ~3× 缩小。
-- **核心矛盾：战场档下角色是"深度缩小的小目标"，一切屏上特征都按 ~4× minification 折算**——1 rig px 的特征到屏上只剩 0.27px，落在亚像素预算之外。
+- 角色视觉经 `proc_stick_host` 的 `RIG_SCALE(0.35625)` 与 `PX(1/24)` 折成世界单位（`S = RIG_SCALE × PX`）；描边宽由 `StickOutlineProfile` 统一发布（`outline_eff = max(hd2d_rig_width(zoom), 2.2)` rig px，宿主再乘 `S × depth`），战场观察档默认 zoom=0.75。
+- 解析 SDF 形状不经过 mip/图集缩小，屏幕空间导数 `fwidth(dist)` 直接决定边缘 AA 宽度，因此不存在小目标下贴图 minification 吃 mip 的问题。
 
 ## 三、抗锯齿手段矩阵
 
@@ -35,25 +33,15 @@
 | 边缘类型 | 例 | 有效手段 |
 |----------|----|----------|
 | 几何边 | 地面/建筑/天幕 quad 轮廓 | MSAA 3D 4×（工程级 `msaa_3d=2`） |
-| alpha 裁边 | 角色填充/武器/血条的可见轮廓（贴图 alpha） | **MSAA 无效**（fragment 结果按像素复制，discard 边缘锯齿照旧）→ mip 链 + alpha 坡道 |
-| 1px 级白描边 | 角色剪影外轮廓 | 保留 mip 覆盖率作为连续透明度；不得按固定阈值 discard，否则缩小时断成虚线 |
+| 角色解析 SDF 边 | 肢体/头的白轮廓与内芯 | 片元内 `fwidth(dist)` 连续覆盖率：任意缩放倍率恒 ~1px 柔边，不缺线不锯齿 |
+| 贴图 alpha 裁边 | 武器/盾贴图、血条图集（贴图 alpha） | **MSAA 无效**（fragment 结果按像素复制，discard 边缘锯齿照旧）→ mip 链 + alpha 坡道 |
 | 2D 画布矢量边 | 飘字底框、调试框 | hd2d_world 进树期间视口 msaa_2d 被 post 层关掉（整屏拷贝的历史教训）；文字有字体级 AA 不受影响 |
 
-### alpha 裁边链的既定口径
+### 贴图类资产的既定口径
 
-1. **关节图集**：引擎画布光栅化器 2× 超采样烘焙 → RGB 白化（防 mip 混入透明黑垫致外缘发暗）→ `generate_mipmaps()` → `filter_linear_mipmap` 采样。
-2. **身体填充**：`edge_cutoff=0.5` 等覆盖率硬切，内边界 crisp，mip 摊开后存活的残余坡宽约 1 屏 px。
-3. **1px 级白描边**：保留 mip 后的 alpha 覆盖率作为连续透明度，并给低覆盖像素一点增益；不设二值阈值、不 `discard`。非原生分辨率缩小时白环变淡但保持连续，避免逐像素断成虚线。
-4. **武器贴图**：导入管线自带 mip + shader 默认 `filter_linear_mipmap`。
-5. **血条图集**：回读纹理同样带 mip 链（回读时 `generate_mipmaps()`）+ `filter_linear_mipmap`；UV 内缩垫 8px（LOD2 足迹 4px，防低级 mip 吃邻槽）。无 mip 的细横条在 ~3× 缩小下闪断/爬行。
-
-### 亚像素特征预算（描边宽的定档依据）
-
-描边环带屏上宽 = `2 × eff × RIG_SCREEN × zoom`。缩小时 mip 会把覆盖率摊薄，但连续透明度不会把环带整像素丢弃；**环带仍以 ≥2 屏 px 为设计目标**，保证战场档下可读且不发糊：
-
-- `StickOutlineProfile.SCREEN_PX = 1.0`：屏宽下限口径。
-- `StickOutlineProfile.WORLD_WIDTH_HD2D = 1.5`：特写世界宽锚；2D 画布另有 `WORLD_WIDTH_2D = 2.0`。
-- 宽度由 `char_direct_buckets.outline_eff` 统一发布，按 0.5 rig px 量化，带滞回和最小换档间隔；换档才异步重烘图集，旧贴图原子换新。
+1. **武器/盾贴图**：导入管线自带 mip + shader 默认 `filter_linear_mipmap`；按纹理分桶，实例色只乘 tint/alpha。
+2. **血条图集**：回读纹理带 mip 链（工作线程 `generate_mipmaps()`）+ `filter_linear_mipmap`；UV 内缩垫 8px（LOD2 足迹 4px，防低级 mip 吃邻槽）。无 mip 的细横条在 ~3× 缩小下闪断/爬行。
+3. **描边宽度**：`StickOutlineProfile` 统一发布——`SCREEN_PX = 1.0` 屏宽下限、`WORLD_WIDTH_HD2D = 1.5` 特写世界宽锚、2D 画布 `WORLD_WIDTH_2D = 2.0`；解析 SDF 路线无图集重烘，桶 `update_outline_eff` 即时发布，`bar_scale` 同口换算。
 
 ## 四、post 链对边缘的染色（实测金/青镶边的来源）
 
@@ -73,7 +61,5 @@
 | 开关 | 作用 |
 |------|------|
 | `STICK_HD2D_STAGE=a/b` | 静默启动时跳过后处理/辉光/DOF（b = 有角色无 post），渲染链 A/B 二分 |
-| `STICK_DUMP_ATLAS=1` | 关节图集烘焙后整图落盘 `user://atlas_dump_*.png`（RGB 纯白性验证用） |
-| `STICK_TRACE_PARTS=1` | 部件搬运 trace（图集版本/格位/游标/描边实例色/tint） |
-| `STICK_TRACE_ATLAS=1` / `STICK_TRACE_WRITE=1` | 图集重烘 trace / 桶跳写塌陷 trace |
+| `STICK_TRACE_WRITE=1` | 行游标 < 高水位×0.7 时打跳写塌陷告警（`char_row_bucket.gd`，有单位跳帧不写行） |
 | `STICK_SUN_SHADOW=0` | 关实时太阳阴影（shadow pass 成本对照） |

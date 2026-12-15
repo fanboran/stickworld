@@ -35,7 +35,7 @@ const LOD_HZ_BAR_MID: float = 10.0
 ## 存活单位密度 60/30/20 自适应，T1/T2 固定 15/5）；<=0 = 未指定，按档位默认。
 ## 血条：T0 跟随动画频率、T1 固定 10Hz、T2 隐藏停更。
 ## 档位/解析后频率镜像到实体公共字段（lod_anim_hz）：HD-2D feed
-## 逐帧读去透传 char_rig_3d 宿主（隐藏 rig 与 2D rig 同一策略源）。
+## 逐帧读去透传 proc_stick_host 宿主（与 2D rig 同一策略源）。
 func set_perf_tier(tier: int, anim_hz: float = -1.0) -> void:
 	if _entity.is_dead() or _entity.is_queued_for_deletion():
 		return

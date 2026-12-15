@@ -181,9 +181,9 @@ func _apply_experiment() -> void:
 			r.visible = false
 		elif _anim_off:
 			_pause_rig_anim(r)
-	# HD-2D billboard 链（观察场/实战当前渲染路径，2026-10 战场观感重构后）：
-	# 每单位一个 char_rig_3d 宿主（duck 探测 set_chars_visible），行写进全局
-	# MultiMesh 桶；求解 rig 藏在 JointRigHosts 隐藏画布（CanvasLayer.visible=false）
+	# HD-2D billboard 链（观察场/实战当前渲染路径）：
+	# 每单位一个 proc_stick_host 宿主（duck 探测 set_chars_visible），行写进全局
+	# MultiMesh 桶（程序化姿态，无隐藏 2D rig/画布）
 	var hosts: Array = []
 	if _anim_off or _rig_hidden:
 		_collect_char_hosts(get_tree().root, hosts)
@@ -212,7 +212,7 @@ func _pause_rig_anim(r: Node) -> void:
 		ap.active = false   # AnimationMixer 基类属性（无 paused 属性）
 
 
-## char_rig_3d 宿主收集（HD-2D 链；duck 探测 set_chars_visible，免跨模块 preload）
+## HD-2D 程序化宿主收集（duck 探测 set_chars_visible，免跨模块 preload）
 func _collect_char_hosts(node: Node, out: Array) -> void:
 	if node.has_method("set_chars_visible") and node is Node3D:
 		out.append(node)
@@ -318,6 +318,7 @@ func _census_walk(node: Node, counts: Dictionary) -> void:
 		elif vis and node is Polygon2D:
 			counts["Polygon2D"] = int(counts.get("Polygon2D", 0)) + 1
 	if node.has_method("set_chars_visible") and node is Node3D:
+		# 键名 frozen：配套 tools/perf/battle_draws.sh 按此键读取
 		counts["char_rig_3d_hosts"] = int(counts.get("char_rig_3d_hosts", 0)) + 1
 	for c in node.get_children():
 		_census_walk(c, counts)

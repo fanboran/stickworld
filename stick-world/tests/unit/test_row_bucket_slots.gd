@@ -1,7 +1,7 @@
 extends Node
 ## 批量模式完成信号（TestRunner.finish_process 发射，batch_runner 消费）
 signal test_done(code: int)
-## 单元测试：行桶槽块领还（char_rig_3d 身体两桶的槽位簿记，char_row_bucket.gd）。
+## 单元测试：行桶槽块领还（程序化火柴人身体桶的槽位簿记，char_row_bucket.gd）。
 ##
 ## 钉死的缺陷：slot_block 的空闲块复用路径不校验容量。换装走「还槽 → 按新部件数
 ## 重新领」，部件数变多时（无甲 15 件 → 穿甲 29 件）复用了装不下的旧块，写入越过

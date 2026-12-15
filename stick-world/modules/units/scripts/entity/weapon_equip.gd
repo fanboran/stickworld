@@ -56,7 +56,7 @@ func reload_weapons() -> void:
 	# 武器走姿分层（2026-09-30 实机验收：持弓行走要有脚步+持弓姿态）：
 	# walk state 资源换装（盾姿态分层同款机制）。BOW → walk_bow（Archidon-Walk，
 	# 下肢走步 + 上肢保持持弓），其余兵种恢复通用走姿。HD-2D 镜像侧同步换装在
-	# char_rig_3d.set_weapon_type（本实体侧 rig 在该图型下为 null）。
+	# proc_stick_host.set_weapon_type（本实体侧 rig 在该图型下为 null）。
 	if owner_entity != null and "rig" in owner_entity:
 		var rig: Node = owner_entity.get("rig")
 		if rig != null and rig.has_method("set_state_anim"):
@@ -82,7 +82,7 @@ func _mount_weapons() -> void:
 		# is_shield_blocking 第一重判定只认 _shield 实例存在，此前本分支早退
 		# 使 blockChance 0.35 在观察场从未掷出。2D 骨架未建 → 盾以隐藏逻辑
 		# 实例挂 WeaponMount 自身（数据与状态留 2D 侧），billboard 视觉由
-		# char_rig_3d 镜像挂盾（渲染走镜像——HD-2D 铁律）。
+		# proc_stick_host 镜像挂盾（渲染走镜像——HD-2D 铁律）。
 		if _mount.shield_visual_enabled():
 			_mount_shield(owner_entity)
 		return
@@ -123,7 +123,7 @@ func _mount_shield(owner_entity: CharacterBody2D) -> void:
 	if off_hand == null:
 		# HD-2D billboard 图（2D 骨架未创建，rig==null）：逻辑盾挂 WeaponMount
 		# 自身并隐藏——格挡判定（weapon_block 只看 _shield 实例存在性）由此
-		# 真实生效；本实例不进任何渲染（billboard 视觉由 char_rig_3d 镜像
+		# 真实生效；本实例不进任何渲染（billboard 视觉由 proc_stick_host 镜像
 		# 挂盾，数据与状态留 2D 侧、渲染走镜像）。2D 图走到这里 = 骨骼缺失，仍告警。
 		if owner_entity.get("rig") == null:
 			_mount._shield = scene.instantiate() as Node2D

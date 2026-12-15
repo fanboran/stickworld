@@ -250,10 +250,10 @@ func run(which: String) -> void:
 				w.set_cam_zoom(0.75)
 
 			"k":
-				# 装备皮肤验收档：裸/布/皮/锁子四档并排（HD-2D 关节烘焙链），
+				# 装备皮肤验收档：裸/布/皮/锁子四档并排（HD-2D 程序化 3D 宿主），
 				# 白天与夜晚各一张 1920×1080 → user://shots/。
-				# 角色经生产入口 spawn_character 装配（隐藏 rig + 全局 MultiMesh），
-				# 皮肤走 refit 入口 set_equip_skin（与实体 feed 同一 API）。
+				# 角色经生产入口 spawn_character 装配（程序化 3D 宿主 + 全局 MultiMesh），
+				# 皮肤入口 set_equip_skin 与实体 feed 同一 API（当前 3D 程序化宿主为空实现）。
 				w.light._apply_light("day")
 				w.light._apply_stage("c")
 				await h._ensure_window_px(Vector2i(1920, 1080))

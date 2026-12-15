@@ -306,7 +306,7 @@ var _death: RefCounted = null
 ## LOD 分档助手（表现层性能分档方法体所在）
 var _lod: RefCounted = null
 ## LOD 动画频率镜像（规模化批）：entity_lod 写入，HD-2D feed 逐帧读去透传
-## char_rig_3d 宿主（隐藏 rig 与 2D 链同一策略源）；-1 = 未下发（全速）
+## proc_stick_host 宿主（与 2D 链同一策略源）；-1 = 未下发（全速）
 var lod_anim_hz: float = -1.0
 ## 数值校准助手（BalanceConfig 兵种/移动调参方法体所在）
 var _tuning: RefCounted = null

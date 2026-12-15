@@ -13,7 +13,7 @@ const SCREEN_PX := 1.0
 const WORLD_WIDTH_2D := 2.0
 ## HD-2D 特写世界宽锚（rig px）：3D 折算另乘 RIG_SCREEN×zoom。
 const WORLD_WIDTH_HD2D := 1.5
-## 1 rig px 在 zoom=1 时的屏幕像素（char_rig_3d.RIG_SCALE 同源）。
+## 1 rig px 在 zoom=1 时的屏幕像素（proc_stick_host.RIG_SCALE 同源）。
 const RIG_SCREEN := 0.35625
 ## 描边档步（rig px）：关节图集要按像素烘形状，连续值必须量化。
 const EFF_STEP := 0.5

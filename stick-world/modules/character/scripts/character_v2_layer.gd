@@ -52,10 +52,10 @@ var _loco_units: Dictionary = {}
 ## 每拍从 kernel.pose 拷出的表帧（复用，避免逐拍分配）
 var _frame_scratch := PackedFloat32Array()
 
-## rig px → 屏幕 px。旧 billboard 经 char_rig_3d.RIG_SCALE(0.35625) 把
+## rig px → 屏幕 px。HD-2D 程序化宿主经 proc_stick_host.RIG_SCALE(0.35625) 把
 ## ~274 rig px 压成街景里的人形；V2 若把 rig px 直接当屏幕 px 画，角色会
-## 比旧版大约 3 倍、挤成一团。与 hd2d/char_rig_3d.gd 的 RIG_SCALE 同源，
-## 改那边需同步此处（tests/unit/test_hd2d_projection.gd 另有口径断言）。
+## 大约放大 3 倍、挤成一团。与 hd2d/char_stage/proc_stick_host.gd 的 RIG_SCALE
+## 同源，改那边需同步此处（tests/unit/test_hd2d_projection.gd 另有口径断言）。
 const RIG_TO_SCREEN := 0.35625
 
 

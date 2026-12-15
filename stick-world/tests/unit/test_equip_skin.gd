@@ -327,7 +327,7 @@ func _test_atlas_stable() -> void:
 		else:
 			_runner.assert_gt(float(s["length"]), 0.0, n + " 长度>0")
 			_runner.assert_gt(float(s["w_fill"]), 0.0, n + " 宽度>0")
-	# 两次调用逐字相同（char_rig_3d 指纹稳定，不因档位重烘）
+	# 两次调用逐字相同（规格稳定，不随档位变化）
 	_runner.assert_equal(str(specs), str(Armor.atlas_specs()), "图集规格两次调用一致")
 
 

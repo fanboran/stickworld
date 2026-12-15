@@ -1,14 +1,13 @@
 extends Node
 ## char_row_bucket.gd —— 行桶（官方 setter 写行；多实例网格的一行 = 一个面片）。
 ##
-## 从 char_direct_buckets.gd 的内部类拆出（行数棘轮口径）：桶管理（谁用哪个桶、
-## 材质/图集绑定）留原文件，本文件只管「一个 MultiMesh 的行怎么写、怎么清、
-## 槽块怎么领怎么还」。
+## 行桶：一个 MultiMesh 的行怎么写、怎么清、槽块怎么领怎么还；桶装配/材质
+## 绑定归各自的桶管理脚本，本文件只管单桶写段。
 ##
 ## 两种用法：
 ##   紧凑游标桶（武器/盾）：row() 帧戳游标追加，end_tick 把本帧未写的旧行清隐。
-##   槽位桶（身体两桶）：slot_block/slot_rows/slot_release——每个宿主一块固定
-##   行段，行内容跨帧持久，不写的帧保持上帧姿态（跳写不闪断）。
+##   槽位桶（程序化火柴人身体桶）：slot_block/slot_rows/slot_release——每个宿主
+##   一块固定行段，行内容跨帧持久，不写的帧保持上帧姿态（跳写不闪断）。
 ##
 ## 写行铁律＝**官方 setter 全程**（set_instance_transform/color/custom_data）：
 ## 裸 buffer 手打包编码依赖渲染后端格式，官方 setter 是唯一无格式风险的坦途。
@@ -31,12 +30,12 @@ var _stamp := -1           # 帧戳（新帧自动复位游标）
 ## custom 通道是否启用（武器桶 use_custom=false——探针据此跳过
 ## get_instance_custom_data，否则每帧刷「isn't using custom data」报错）
 var use_custom := false
-## 槽位模式（身体两桶 = true）：行由宿主持久槽块持有，end_tick 不清尾
+## 槽位模式（程序化火柴人身体桶 = true）：行由宿主持久槽块持有，end_tick 不清尾
 ## （紧凑游标桶 = false：本帧未写行当帧清隐）
 var uses_slots := false
-## 色/UV 逐行缓存（P0 帧成本治理）：rig 宿主每帧重写的 color/custom 绝大多数
-## 与上帧逐位相同（描边白×tint、填充色、UV 子矩形全是静态量）——值不变就
-## 跳过 setter（MultiMesh 三通道调用是 rig 宿主 ~17ms/帧的大头之一）。
+## 色/自定义逐行缓存（P0 帧成本治理）：宿主每帧重写的 color/custom 绝大多数
+## 与上帧逐位相同（tint/alpha 不变时颜色与自定义通道值是静态量）——值不变就
+## 跳过 setter（MultiMesh 三通道调用曾是行写入的大头之一）。
 ## 写前值比较：行易主（单位死亡后游标前移、后继单位行序前移）时新值≠旧值
 ## 照样落写，无陈旧缓存风险。变换通道每帧必写（动画位移动态），不缓存。
 var _col_cache := PackedColorArray()
@@ -100,8 +99,8 @@ func row(xf: Transform3D, col: Color, custom: Color) -> void:
 		_cus_cache[cursor] = custom
 	cursor += 1
 
-# ── 槽位模式（char_rig_3d 身体两桶专用；武器桶仍走 row() 紧凑游标）──
-# 为什么：身体行占全场行数的 ~95%（38 行/单位），是密度档跳写节流的对象——
+# ── 槽位模式（程序化火柴人身体桶专用；武器桶仍走 row() 紧凑游标）──
+# 为什么：身体行占全场行数的绝大头（36 行/单位），是密度档跳写节流的对象——
 # 紧凑游标制下任何一帧不写 = end_tick 清尾 = 单位隐身一帧（跳帧闪断，2026-10-13
 # r35 连拍实锤的同族机制）。槽位制 = 每宿主一块固定行段（build 时领、
 # _exit_tree 还），不写的帧行内容**保持上帧姿态**（无闪断），跳写节流由此可行。
@@ -109,7 +108,7 @@ func row(xf: Transform3D, col: Color, custom: Color) -> void:
 
 ## 领一块 rows 行的槽段，返回基下标。
 ## 复用条件 = 空闲 **且容量 ≥ rows**。换装走「还槽 → 按新部件数重新领」：
-## 部件数变多时（无甲 15 件 → 穿甲 29 件）旧块装不下，必须按水位新拨并扩容。
+## 请求行数变多时旧块装不下，必须按水位新拨并扩容。
 ## 不校验容量的后果：写入越过块尾——单角色时越过高水位（引擎报 Instance index
 ## out of bounds + 缓存越界抛错，身体行停写）；多角色时静默写进**下一个角色的
 ## 行块**（邻居身体被覆盖），且复用路径水位不涨、坏了就一直坏。

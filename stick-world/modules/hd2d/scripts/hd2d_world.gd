@@ -16,7 +16,7 @@ extends Node3D
 ##   solids/     solid 数据域（碰撞/占地/城门/墙线的口径表）
 ##   interiors/  内景域（def 映射/`_back` 常驻层/交互区/前墙化开，见 HD-2D街景系统 §6.8）
 ##   walls/      城墙域（墙板/门楼几何/墙体材质）
-##   char_stage/ 角色舞台域（关节烘焙桶与每实体装配）
+##   char_stage/ 角色舞台域（程序化解析 SDF 角色宿主/桶与每实体装配）
 ##   clouds/     云牌域（画布件云池/漂移/昼夜着色/离远景天际线留净空；节点即 Clouds 容器）
 ##   sky/        天幕天体域（贴图天幕/日月弧线/云牌装配口）
 ##   weather/    天气雨层域（程序化 2D 雨丝，EnvironmentSystem 天气态驱动）
@@ -183,7 +183,7 @@ var walls := Hd2dWalls.new()                 # 城墙域（半包围城墙/门�
 var outskirts := Hd2dOutskirts.new()        # 城郊陈设域（城外土路 / 树卡 / 石灯笼）
 var far_cards := Hd2dFarCards.new()         # 远景卡落位域（城墙段 / 塔 / 树：卡底贴地 + 按深度的大气透视）
 var far_field := Hd2dFarField.new()        # 远场剖面域（后田以远的地面下倾剖面：远景高度透视的单一真相源）
-var char_stage := Hd2dCharStage.new()        # 角色舞台域（关节烘焙装配）
+var char_stage := Hd2dCharStage.new()        # 角色舞台域（程序化 3D 角色装配）
 var sky := Hd2dSkyCelestial.new()            # 天幕天体域（天幕 quad/日月弧线/云牌装配）
 var baker := Hd2dMinimapBaker.new()          # 小地图烘焙域（平面图/照片底图）
 var light := Hd2dLightRig.new()              # 光照后处理域（昼夜档/后处理/DOF 档）
@@ -869,8 +869,8 @@ func relayout(plan: Dictionary) -> void:
 	minimap_base_dirty.emit()
 
 
-## 游戏接入：生成一个独立角色实例（各自 rig/动画），由宿主逐帧驱动。
-## 关节烘焙路线（裁决#15）装配随角色舞台组件（char_stage）。
+## 游戏接入：生成一个独立程序化 3D 角色实例，由宿主逐帧驱动。
+## 装配随角色舞台组件（char_stage）。
 func spawn_character() -> Node:
 	return char_stage.spawn_character()
 

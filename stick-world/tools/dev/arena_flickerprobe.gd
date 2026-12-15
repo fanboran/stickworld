@@ -85,8 +85,7 @@ func run(_tag: String, _preset: int, _secs: int, _every: int) -> void:
 		series_a.append(_count_white(img, CROP_A))
 		series_b.append(_count_white(img, CROP_B))
 		if buckets != null:
-			var ja: Node = buckets.get("joint_atlas")
-			versions.append(int(ja.version()) if ja != null and ja.has_method("version") else -1)
+			versions.append(-1)   # 程序化路线无关节图集版本
 			effs.append(float(buckets.get("outline_eff")))
 		else:
 			versions.append(-1)
@@ -96,12 +95,10 @@ func run(_tag: String, _preset: int, _secs: int, _every: int) -> void:
 		if series_b.size() > 1 and series_b[-1] == 0:
 			_crop_stats(img, CROP_B, "B零值帧")
 			if buckets != null:
-				var st: Node = buckets.get("stroke")
 				var bd: Node = buckets.get("body")
-				print("[FlickerProbe] 零值帧桶游标 stroke=%s body=%s 水位=%s" % [
-						st.get("cursor") if st != null else "—",
+				print("[FlickerProbe] 零值帧桶游标 body=%s 水位=%s" % [
 						bd.get("cursor") if bd != null else "—",
-						st.get("high_water") if st != null else "—"])
+						bd.get("high_water") if bd != null else "—"])
 		if series_a.size() % 15 == 0:
 			print("[FlickerProbe] …%d 帧 A=%d B=%d v=%d" % [
 					series_a.size(), series_a[-1], series_b[-1], versions[-1]])
@@ -433,9 +430,9 @@ func _count_fight(img: Image) -> Array:
 
 
 func _find_buckets() -> Node:
-	# 经 GameRoot→当前地图→_hd→_joint_buckets 链取（结构稳定，duck 防御）
+	# 经 GameRoot→当前地图→_hd→char_stage._proc_buckets 链取（结构稳定，duck 防御）
 	for node in _iter_descendants(get_tree().root, 6):
-		if node != null and "joint_atlas" in node and "outline_eff" in node:
+		if node != null and "outline_eff" in node and "bar_atlas" in node:
 			return node
 	return null
 

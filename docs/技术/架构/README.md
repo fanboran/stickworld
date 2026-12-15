@@ -13,7 +13,7 @@
 | **3D 建筑管线与美术品控（`tools/blender_buildings/`）** | [建筑管线/README.md](建筑管线/README.md) · [建筑资产清单.md](建筑管线/建筑资产清单.md) · [写实PBR规范.md](建筑管线/写实PBR规范.md) · [美术品控-光照与景深.md](建筑管线/美术品控-光照与景深.md) · [美术品控-硬边与材质边缘.md](建筑管线/美术品控-硬边与材质边缘.md) · [块组合装配器.md](建筑管线/块组合装配器.md) · [建筑生成语法与多样性清单.md](建筑管线/建筑生成语法与多样性清单.md) · [建筑室内结构.md](建筑管线/建筑室内结构.md) · [HD-2D纵深分层.md](建筑管线/HD-2D纵深分层.md) | 完整保留 70+ Blender 3D 建模模块与品控标准；原地升级 AI 5 通道 PBR + 直出 `.glb` 进实时 HD-2D 场景，超越旧版后再逐批清 823M 旧 2D 烘焙成品图 |
 | **UI 工程与自检体系** | [`../UI/README.md`](../UI/README.md) · [`../教程/界面文字量棘轮.md`](../教程/界面文字量棘轮.md) | 保留既有 `core/ui_framework` + `modules/ui_global` 骨架与布局/弹窗/棘轮纪律，原地帕累托升级质感与组织面板/自定义底栏 |
 | **音乐与音频系统** | [音乐系统.md](音乐系统.md) · `docs/技术/音频/` | 保留并扩展动态情境与战斗声场架构 |
-| **纯程序化解析 SDF 3D 火柴人** | 源码：`stick-world/modules/hd2d/shaders/char3d_proc_capsule.gdshader` + `scripts/char_stage/proc_stick_*.gd` · 动作契约：[场景与战斗/角色动作架构.md](场景与战斗/角色动作架构.md) | 已取代旧 `char_rig_3d` 路线，M0 接主场景 sim 差量驱动 |
+| **纯程序化解析 SDF 3D 火柴人** | 源码：`stick-world/modules/hd2d/shaders/char3d_proc_capsule.gdshader` + `scripts/char_stage/proc_stick_*.gd` · 动作契约：[场景与战斗/角色动作架构.md](场景与战斗/角色动作架构.md) | 现役 HD-2D 角色渲染路线，M0 接主场景 sim 差量驱动 |
 
 ---
 

@@ -101,6 +101,17 @@ bash tools/shot_3d.sh --scene res://tests/dev/m0_stairs.tscn --size 1920x1080
 
 两条命令沿同一路线检查穿门、半坡停步、侧挡、折返、跨入二层房间、下楼和出门复原。出图命令额外记录沿途视角。
 
+### M0 住户通勤
+
+`res://tests/dev/m0_commute.tscn` 使用同一名蓝色住户，从二层床边下楼，穿过主路到左邻工坊，在工位劳动后沿原路返家。按移动键切回金色玩家，Tab 切换观察对象。住户按试块中的通行点走，遇阻等待，街面行人会向路中让行。
+
+```bash
+godot --headless --audio-driver Dummy --fixed-fps 60 --path stick-world res://tests/dev/m0_commute.tscn -- --check-commute
+bash tools/shot_3d.sh --scene res://tests/dev/m0_commute.tscn
+```
+
+无界面检查用玩家在楼梯口挡路后移开，连续走两个班次，验证沿途高度、位置连续性、到岗和归家。出图走正常班次。
+
 ### 其他调试场景表
 
 分两类：**人要亲手点的**（下表标「人操作」的行）由人直接起可见窗口；其余出图 / 断言类场景自己会退出，

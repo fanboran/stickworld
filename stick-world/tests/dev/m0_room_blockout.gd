@@ -148,12 +148,7 @@ func _setup_stage() -> void:
 	_barrier(Vector3(0.0, 1.0, 6.15), Vector3(17.0, 2.0, 0.3))
 	_barrier(Vector3(-8.35, 1.0, 2.9), Vector3(0.3, 2.0, 6.5))
 	_barrier(Vector3(8.35, 1.0, 2.9), Vector3(0.3, 2.0, 6.5))
-	for side: float in [-1.0, 1.0]:
-		_barrier(Vector3(side * 5.65, 1.0, 0.0), Vector3(5.7, 2.0, 0.3))
-	for i in 7:
-		var height := 2.0 + float((i * 7) % 4) * 0.65
-		_box(Vector3(float(i - 3) * 2.4, height / 2.0, -8.75),
-				Vector3(2.1, height, 1.6), Color(0.29, 0.35, 0.38))
+	_build_neighbors()
 	_box(Vector3(-7.2, 0.68, 5.25), Vector3(1.15, 1.36, 0.75), Color(0.23, 0.31, 0.37))
 	_barrier(Vector3(-7.2, 0.68, 5.25), Vector3(1.15, 1.36, 0.75))
 
@@ -163,6 +158,15 @@ func _setup_stage() -> void:
 		add_child(_buckets)
 		_visual = _spawn_visual()
 		_feed_visual(_player, _visual, _facing_left)
+
+
+func _build_neighbors() -> void:
+	for side: float in [-1.0, 1.0]:
+		_barrier(Vector3(side * 5.65, 1.0, 0.0), Vector3(5.7, 2.0, 0.3))
+	for i in 7:
+		var height := 2.0 + float((i * 7) % 4) * 0.65
+		_box(Vector3(float(i - 3) * 2.4, height / 2.0, -8.75),
+				Vector3(2.1, height, 1.6), Color(0.29, 0.35, 0.38))
 
 
 func _spawn_body(body_name: String, pos: Vector3) -> CharacterBody3D:

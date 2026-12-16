@@ -15,17 +15,25 @@ var _camera: Camera3D
 var _baseline: float
 
 
-func _ready() -> void:
+func _setup_duplex() -> void:
 	_setup_stage()
 	_camera = get_viewport().get_camera_3d()
 	_camera.size = 12.1
 	_baseline = _camera.position.y + 1.97
 	_build_stairs()
 	_build_storey()
-	_player.motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
-	_player.floor_snap_length = 0.22
-	_player.floor_constant_speed = true
-	_player.collision_mask |= 2
+	_ground(_player)
+
+
+func _ground(body: CharacterBody3D) -> void:
+	body.motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
+	body.floor_snap_length = 0.22
+	body.floor_constant_speed = true
+	body.collision_mask |= 2
+
+
+func _ready() -> void:
+	_setup_duplex()
 	_enable_resident()
 	_enable_crowd(CrowdProbe.new())
 	var args := OS.get_cmdline_user_args()
@@ -104,7 +112,7 @@ func _build_storey() -> void:
 
 
 func _walk(body: CharacterBody3D, direction: Vector2, speed: float) -> void:
-	if body != _player:
+	if body.motion_mode != CharacterBody3D.MOTION_MODE_GROUNDED:
 		super(body, direction, speed)
 		return
 	body.velocity = Vector3(direction.x * speed, -1.0, direction.y * speed)
@@ -113,7 +121,10 @@ func _walk(body: CharacterBody3D, direction: Vector2, speed: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	super(delta)
-	var p := _player.position
+	_focus_house(_player.position)
+
+
+func _focus_house(p: Vector3) -> void:
 	var street := maxf(smoothstep(-THRESHOLD, 1.15, p.z),
 			smoothstep(DOOR_HALF_WIDTH - BODY_RADIUS, DOOR_HALF_WIDTH, absf(p.x)) *
 			smoothstep(0.0, 0.4, p.z))

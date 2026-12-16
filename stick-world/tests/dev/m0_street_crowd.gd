@@ -32,6 +32,7 @@ class Walker:
 
 var _rng := RandomNumberGenerator.new()
 var _walkers: Array[Walker] = []
+var commuter: CharacterBody3D
 
 
 func spawn(stage: Node3D) -> void:
@@ -82,6 +83,9 @@ func tick(stage: Node3D) -> void:
 			var approaching: bool = pos.x < stage._player.position.x - 0.3
 			if walker.target == 1 and (stage._player.velocity.is_zero_approx() or approaching):
 				direction = _door_lane_direction(pos, stage._player.position, direction, stage.BODY_RADIUS)
+			# 靠墙逆行的住户需要走到另一扇门，横穿整条街时预留错身空间。
+			if commuter != null and walker.target == 1 and commuter.position.z > 0:
+				direction = _door_lane_direction(pos, commuter.position, direction, stage.BODY_RADIUS, 7.0)
 			desired = direction * walker.pace
 		walker.velocity = walker.velocity.move_toward(desired, 6.0 * dt)
 		stage._walk(walker.body, walker.velocity, 1.0)
@@ -107,12 +111,13 @@ func _steer(walker: Walker, pos: Vector2, forward: Vector2) -> Vector2:
 	return (forward + side * clampf(drift, -0.9, 0.9)).normalized()
 
 
-func _door_lane_direction(pos: Vector2, player: Vector3, forward: Vector2, radius: float) -> Vector2:
+func _door_lane_direction(pos: Vector2, player: Vector3, forward: Vector2, radius: float,
+		extent := 2.0) -> Vector2:
 	# 靠门一排向街心绕，留出住户进出的通道。越过玩家后平滑回线。
 	var lane: float = ROUTE[0].y
 	var ahead := player.x - pos.x
 	var gap := 2.0 * radius + 0.32
-	if absf(player.x) > 2.0 or absf(player.z - lane) >= gap or ahead > 1.8 or ahead < -1.5:
+	if absf(player.x) > extent or absf(player.z - lane) >= gap or ahead > 1.8 or ahead < -1.5:
 		return forward
 	var weight := 1.0 - smoothstep(gap, 1.5, absf(ahead))
 	var shift := maxf(0.0, player.z + gap - pos.y)

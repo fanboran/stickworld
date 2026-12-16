@@ -91,6 +91,10 @@ func _job(delta: float) -> bool:
 
 func _physics_process(delta: float) -> void:
 	super(delta)
+	_sync_mill()
+
+
+func _sync_mill() -> void:
 	_mill.sync(_order, _resident.position, _working)
 
 

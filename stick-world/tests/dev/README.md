@@ -125,6 +125,17 @@ bash tools/shot_3d.sh --scene res://tests/dev/m0_sawmill.tscn --size 1920x1080
 
 无界面测试先核配方、离岗暂停和物料守恒，再跑四班。第四班分别验证远处按键无效、缺料停工、补料后满架等待、提货后复工与返家。测试在两架前放置玩家触发 E，住户全程自行步行。出图记录正常一班。
 
+### M0 双人锯木班组
+
+`res://tests/dev/m0_crew.tscn` 保留锯木坊的玩家操作。蓝色锯工先出门，绿色刨工跟进。两人共用楼梯和街面通行点，进坊后分走左右两侧。锯工取料、锯解，两人在工坊中间同时站定才交接木材。刨工负责刨光和入架，交货后两人依次回到各自床边。镜头跟随锯工。街面行人为两人让路。
+
+```bash
+godot --headless --audio-driver Dummy --fixed-fps 60 --path stick-world res://tests/dev/m0_crew.tscn -- --check-crew
+bash tools/shot_3d.sh --scene res://tests/dev/m0_crew.tscn --size 1920x1080
+```
+
+无头测试在首班堵梯并延迟刨工到场，检查排队、交接前工序暂停、连续两班的物料守恒与归家。出图走正常班次。
+
 ### 其他调试场景表
 
 分两类：**人要亲手点的**（下表标「人操作」的行）由人直接起可见窗口；其余出图 / 断言类场景自己会退出，

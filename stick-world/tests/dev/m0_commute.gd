@@ -25,6 +25,7 @@ var _time := 0.0
 var _timeout := 110.0
 var _failed := false
 var _waited := 0.0
+var _block_seconds := 0.8
 
 
 func _ready() -> void:
@@ -32,8 +33,10 @@ func _ready() -> void:
 	_player.position.x = 3.25
 	_spawn_resident(BED)
 	_ground(_resident)
-	_enable_crowd(CrowdProbe.new())
-	_crowd.commuter = _resident
+	var crowd := CrowdProbe.new()
+	crowd.commuters.append(_resident)
+	_prepare_crew(crowd)
+	_enable_crowd(crowd)
 	# 床架、枕头和被褥都随二层裁切。
 	_upper(Vector3(-2.14, RISE + 0.19, -3.6), Vector3(0.88, 0.38, 2.04), RAIL)
 	_upper(Vector3(-2.14, RISE + 0.43, -3.38), Vector3(0.88, 0.1, 1.6), Color("668d98"))
@@ -48,6 +51,10 @@ func _ready() -> void:
 	if _checking:
 		_player.position = PATH[3]
 	$Overlay/Title.text = "M0  ·  Tab 跟随住户  ·  WASD 移动"
+
+
+func _prepare_crew(_group: CrowdProbe) -> void:
+	pass
 
 
 func _build_neighbors() -> void:
@@ -147,7 +154,7 @@ func _physics_process(delta: float) -> void:
 	if _checking and _days == 0 and _shift == Shift.OUTBOUND:
 		if _index == 3 and _resident.position.distance_to(_player.position) < 0.62:
 			_waited += delta
-		_drive_dir = Vector2.LEFT if _waited >= 0.8 and _player.position.x > -1.55 else Vector2.ZERO
+		_drive_dir = Vector2.LEFT if _waited >= _block_seconds and _player.position.x > -1.55 else Vector2.ZERO
 	_advance(delta)
 	var before := _resident.position
 	super(delta)

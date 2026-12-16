@@ -32,14 +32,15 @@ class Walker:
 
 var _rng := RandomNumberGenerator.new()
 var _walkers: Array[Walker] = []
-var commuter: CharacterBody3D
+var commuters: Array[CharacterBody3D] = []
+var slots := TOTAL_SLOTS
 
 
 func spawn(stage: Node3D) -> void:
 	_rng.seed = 317
 	var perimeter := 2.0 * (ROUTE[0].distance_to(ROUTE[1]) + ROUTE[1].distance_to(ROUTE[2]))
-	for index in TOTAL_SLOTS:
-		var along := perimeter * (float(index) + _rng.randf_range(0.35, 0.65)) / TOTAL_SLOTS
+	for index in slots:
+		var along := perimeter * (float(index) + _rng.randf_range(0.35, 0.65)) / slots
 		var walker := Walker.new()
 		for corner in ROUTE.size():
 			var next := (corner + 1) % ROUTE.size()
@@ -84,8 +85,10 @@ func tick(stage: Node3D) -> void:
 			if walker.target == 1 and (stage._player.velocity.is_zero_approx() or approaching):
 				direction = _door_lane_direction(pos, stage._player.position, direction, stage.BODY_RADIUS)
 			# 靠墙逆行的住户需要走到另一扇门，横穿整条街时预留错身空间。
-			if commuter != null and walker.target == 1 and commuter.position.z > 0:
-				direction = _door_lane_direction(pos, commuter.position, direction, stage.BODY_RADIUS, 7.0)
+			if walker.target == 1:
+				for commuter in commuters:
+					if commuter.position.z > 0:
+						direction = _door_lane_direction(pos, commuter.position, direction, stage.BODY_RADIUS, 7.0)
 			desired = direction * walker.pace
 		walker.velocity = walker.velocity.move_toward(desired, 6.0 * dt)
 		stage._walk(walker.body, walker.velocity, 1.0)

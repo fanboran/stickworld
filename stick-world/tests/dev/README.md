@@ -59,6 +59,35 @@ godot --path stick-world res://tests/dev/dev_playtest.tscn
 
 ## 其他手动检查场景
 
+### M0 主路—街屋空间灰盒
+
+用 Godot 编辑器打开 `res://tests/dev/m0_room_blockout.tscn`，按 F6 运行当前场景。WASD 或方向键移动，从主路穿门进入 7 米进深的街屋；Esc 退出。也可由人从仓库根启动：
+
+```bash
+godot --path stick-world res://tests/dev/m0_room_blockout.tscn
+godot --headless --audio-driver Dummy --path stick-world res://tests/dev/m0_room_blockout.tscn -- --check
+godot --headless --audio-driver Dummy --path stick-world res://tests/dev/m0_room_blockout.tscn -- --check-traffic
+godot --headless --audio-driver Dummy --fixed-fps 60 --path stick-world res://tests/dev/m0_room_blockout.tscn -- --check-crowd
+bash tools/shot_3d.sh --scene res://tests/dev/m0_room_blockout.tscn
+```
+
+正常试玩有一位住户沿门洞左侧固定路线来回走。站在他前面会挡住他；退一步或靠门洞右侧让行，就能继续通行。进门后走到前墙内侧，双脚可见，墙仍会挡住角色，必须回到门洞才能出去。剖视随穿门进度双向变化，在门外经过不会触发。
+
+`--check` 检查主路、前后墙碰撞、门槛折返、室内两侧脚底视线与出门复原；`--check-traffic` 用两只实体胶囊走主路迎面互挡和纵深错身、门洞迎面互挡和分流，再用试玩的固定路线复验挡路及让路。静默出图包含同机位下的单人路线和两人门洞让行。双人灰盒不验证人群规模、自动避让、屋顶与楼板，也不启动 GameRoot 或保存进度，不作正式 M0 街景验收。
+
+**32 人街道探针**：打开 `res://tests/dev/m0_street_crowd.tscn` 按 F6，按原键位操控带金色描边的角色；普通双人灰盒不变。30 位实体行人走固定环线，另外两人是玩家和住户。玩家停在门前人流中时，靠门一排行人朝街心绕行。松开方向键即可观察。人流把角色挤偏时，先对准门洞右侧再继续向上。`--check-crowd` 要求玩家停留 5 秒时至少 3 名左侧行人越过玩家，中心间距至少为角色直径减 5 毫米。玩家进屋再返回主路后，每位环线行人须在 3 秒内走过 2 米。
+
+同条件帧时对照（1080p、项目默认 30Hz 物理、关闭垂直同步、静音不可见窗口）：
+
+```bash
+bash tools/shot_3d.sh --scene res://tests/dev/m0_room_blockout.tscn --size 1920x1080 -- --crowd-bench=2
+bash tools/shot_3d.sh --scene res://tests/dev/m0_room_blockout.tscn --size 1920x1080 -- --crowd-bench=32
+```
+
+`[m0-crowd]` 输出预热后用八向移动横穿、调整对准门洞并进出期间的 p50/p95/p99 帧间隔、超 16.67ms 帧占比、角色接触、进屋时间和行人位移。退出码 1 表示路线和位移未达探针要求，帧时只记录、不作跨设备硬门槛。没有正式街景的材质、天气、角色装备、模拟和固定验收机，不能拿此数字当成正式 M0 的 60 FPS 通过。
+
+### 其他调试场景表
+
 分两类：**人要亲手点的**（下表标「人操作」的行）由人直接起可见窗口；其余出图 / 断言类场景自己会退出，
 一律经仓库根的 `tools/dev/shot.sh` 起在不可见桌面上（不占屏、不抢焦点、静音）。
 

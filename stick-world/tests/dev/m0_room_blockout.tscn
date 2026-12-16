@@ -1,0 +1,26 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/dev/m0_room_blockout.gd" id="1"]
+
+[node name="M0RoomBlockout" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Overlay" type="CanvasLayer" parent="."]
+
+[node name="Title" type="Label" parent="Overlay"]
+offset_left = 24.0
+offset_top = 18.0
+theme_override_colors/font_shadow_color = Color(0.04, 0.05, 0.06, 0.92)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 2
+theme_override_font_sizes/font_size = 21
+text = "M0 空间灰盒 · WASD / 方向键 · Esc 退出"
+
+[node name="Prompt" type="Label" parent="Overlay"]
+offset_left = 26.0
+offset_top = 54.0
+theme_override_colors/font_shadow_color = Color(0.04, 0.05, 0.06, 0.92)
+theme_override_constants/shadow_offset_x = 1
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 16
+text = "主路 · 门洞直进"

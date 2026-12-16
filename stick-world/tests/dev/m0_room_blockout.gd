@@ -249,7 +249,8 @@ func _feed_visual(body: CharacterBody3D, visual: Node3D, face_left: bool) -> boo
 	face_left = gait.advance(body.get_real_velocity(), face_left, get_physics_process_delta_time())
 	visual.set_anim(gait.animation())
 	visual.set_anim_speed(gait.cadence)
-	visual.set_world_pos(body.position.x, body.position.z, face_left, 1.0 / ProcStickHost.M2W)
+	visual.set_world_pos(body.position.x, body.position.z, face_left, 1.0 / ProcStickHost.M2W,
+			body.position.y)
 	return face_left
 
 
@@ -264,7 +265,7 @@ func _wall(origin: Vector3, width: float, depth: float, visible_height: float,
 	_barrier(origin + Vector3.UP * 1.2, Vector3(width, 2.4, depth))
 
 
-func _barrier(pos: Vector3, dims: Vector3) -> void:
+func _barrier(pos: Vector3, dims: Vector3) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -273,6 +274,7 @@ func _barrier(pos: Vector3, dims: Vector3) -> void:
 	body.position = pos
 	body.add_child(collision)
 	add_child(body)
+	return body
 
 
 func _box(pos: Vector3, dims: Vector3, tint: Color, material: Material = null) -> void:

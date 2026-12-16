@@ -22,6 +22,7 @@ var _output := ""
 var _seen := {}
 var _checking := false
 var _time := 0.0
+var _timeout := 110.0
 var _failed := false
 var _waited := 0.0
 
@@ -158,7 +159,7 @@ func _physics_process(delta: float) -> void:
 		if before.distance_to(_resident.position) > (PACE + 1) * delta:
 			_failed = true
 		_observe()
-		if _time > 110 or _failed:
+		if _time > _timeout or _failed:
 			push_error("住户路线异常 %s %s %s t=%.2f step=%.3f" % [
 					_status(), _index, _resident.position, _time, before.distance_to(_resident.position)])
 			get_tree().quit(1)

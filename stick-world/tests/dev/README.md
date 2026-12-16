@@ -112,6 +112,19 @@ bash tools/shot_3d.sh --scene res://tests/dev/m0_commute.tscn
 
 无界面检查用玩家在楼梯口挡路后移开，连续走两个班次，验证沿途高度、位置连续性、到岗和归家。出图走正常班次。
 
+### M0 锯木坊
+
+`res://tests/dev/m0_sawmill.tscn` 沿用通勤试块。蓝色住户每班加工一根原木。进门左侧取料，左后锯架锯解，右后刨台刨光，右前成品架交货。床位、站位、料架和机具共用场景坐标。实际到位才累计工时，运输中货物随人移动。工坊内镜头自动拉近。
+
+金色玩家用 WASD 移动，到左前料架旁按 E 补满原木，到右前料架旁按 E 取走木板。Tab 切回住户。缺料或满架时住户在料架前等待。两架容量各三件，补料和取走模拟外部物流边界。订单读取 `config/economy/orgs.json` 的 `sawmill_shop` 工序，试块只维护本地货物数量，不写聚落存档。
+
+```bash
+godot --headless --audio-driver Dummy --fixed-fps 60 --path stick-world res://tests/dev/m0_sawmill.tscn -- --check-sawmill
+bash tools/shot_3d.sh --scene res://tests/dev/m0_sawmill.tscn --size 1920x1080
+```
+
+无界面测试先核配方、离岗暂停和物料守恒，再跑四班。第四班分别验证远处按键无效、缺料停工、补料后满架等待、提货后复工与返家。测试在两架前放置玩家触发 E，住户全程自行步行。出图记录正常一班。
+
 ### 其他调试场景表
 
 分两类：**人要亲手点的**（下表标「人操作」的行）由人直接起可见窗口；其余出图 / 断言类场景自己会退出，

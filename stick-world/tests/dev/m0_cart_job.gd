@@ -9,6 +9,7 @@ var boards := 0
 var parts := 0
 var carts := 0
 var picked_up := 0
+var assigned := 0
 var iron := 1
 var iron_in := 1
 var timer := 0.0
@@ -45,6 +46,20 @@ func collect_cart() -> void:
 		picked_up += 1
 
 
+func dispatch() -> bool:
+	if carts != 1 or assigned != 0:
+		return false
+	carts -= 1
+	assigned += 1
+	return true
+
+
+func park() -> void:
+	assert(assigned == 1 and carts == 0)
+	assigned -= 1
+	carts += 1
+
+
 func blocked() -> String:
 	if phase == Phase.HOME:
 		if carts > 0:
@@ -55,7 +70,7 @@ func blocked() -> String:
 
 
 func balanced(mill: Mill) -> bool:
-	var converted := parts + carts + picked_up
+	var converted := parts + carts + picked_up + assigned
 	return mill.balanced() and mill.shipped == boards + BATCH * converted and (
 			iron_in == iron + converted and iron in [0, 1] and carts in [0, 1] and boards in [0, BATCH] and parts in [0, 1])
 

@@ -50,6 +50,10 @@ func furnish(stage: Node3D) -> void:
 	_cart.position = RACK + Vector3.UP * 0.2
 
 
+func cart_model() -> Node3D:
+	return _cart
+
+
 func display(job: Job, pos: Vector3) -> void:
 	_iron.visible = job.iron > 0
 	for i in _bundle.size():

@@ -19,6 +19,8 @@ CASES = {
     "crew": ("crew", "--check-crew", "ok=true"),
     "block": ("block", "--check-block", "ok=true"),
     "delivery": ("block", "--check-delivery", "ok=true"),
+    "freight": ("freight", "--check-freight", "ok=true"),
+    "diversion": ("freight", "--check-diversion", "ok=true"),
 }
 
 
@@ -34,7 +36,7 @@ def check(name):
         print(name, error, flush=True)
         return False
     log = run.stdout
-    passed = run.returncode == 0 and marker in log and "ERROR:" not in log
+    passed = run.returncode == 0 and marker in log and "ERROR:" not in log and "instances were leaked" not in log
     print(name, log.strip().splitlines()[-1] if passed else f"FAIL {run.returncode}\n{log}", flush=True)
     return passed
 

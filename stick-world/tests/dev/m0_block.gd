@@ -12,7 +12,7 @@ const PICK := [EAST_LANE, WEST_LANE, MillView.STOPS[3]]
 const HAUL := [WEST_LANE, EAST_LANE, East.TABLE]
 const REST := [EAST, DOOR, East.BED]
 var _job_cart := Job.new()
-var _east := East.new()
+var _east: East
 var _maker: CharacterBody3D
 var _maker_model: Node3D
 var _looks_left := false
@@ -26,6 +26,8 @@ var _delivery_test: RefCounted
 
 
 func _build_east() -> void:
+	# 派生场景替换宿主脚本时，只有真正建房的实例创建节点。
+	_east = East.new()
 	add_child(_east)
 	_east.furnish(self)
 
@@ -117,6 +119,10 @@ func _path_for(phase: Job.Phase) -> Array:
 
 func _advance(delta: float) -> void:
 	super(delta)
+	_advance_maker(delta)
+
+
+func _advance_maker(delta: float) -> void:
 	var phase := _job_cart.phase
 	var path := _path_for(phase)
 	var before := _maker.position

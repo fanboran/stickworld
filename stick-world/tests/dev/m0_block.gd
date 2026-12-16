@@ -22,6 +22,7 @@ var _watch := true
 var _wait_for_stock := 0.0
 var _crossed := false
 var _check_block := false
+var _delivery_test: RefCounted
 
 
 func _build_east() -> void:
@@ -45,6 +46,10 @@ func _ready() -> void:
 	super()
 	_check_block = "--check-block" in OS.get_cmdline_user_args()
 	_timeout = 145
+	if "--check-delivery" in OS.get_cmdline_user_args():
+		_delivery_test = preload("res://tests/dev/m0_delivery_check.gd").new()
+		_check_block = true
+		_timeout = 245
 	_scripted = _check_block or not _output.is_empty()
 	if not _job_cart.configure() or (_check_block and not Job.check()):
 		push_error("车料配方或提板竞争验证失败")
@@ -64,6 +69,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			_follow = false
 		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_E:
+		if _player.position.distance_to(East.TABLE) < 0.77:
+			_job_cart.supply_iron()
+		elif _player.position.distance_to(East.STAND) < 0.77:
+			_job_cart.collect_cart()
 	super(event)
 
 
@@ -74,6 +84,10 @@ func _focus_house(p: Vector3) -> void:
 			_camera.position.x = 3.8
 			_camera.size = 10
 			_prompt.text = "木器坊" if p.x > 5 else "住宅"
+			if p.distance_to(East.TABLE) < 0.77 and _job_cart.iron == 0:
+				_prompt.text = "E  补铁"
+			elif p.distance_to(East.STAND) < 0.77 and _job_cart.carts > 0:
+				_prompt.text = "E  提车"
 		return
 	if not _watch:
 		return
@@ -82,7 +96,11 @@ func _focus_house(p: Vector3) -> void:
 	_camera.position.x = lerpf(0, clampf(pos.x, -5.6, 5.6), interior)
 	_camera.position.y = _baseline
 	_camera.size = lerpf(11.4, 8.2, interior)
-	_prompt.text = "%s    木板 %d    手推车 %d" % [Job.LABEL[_job_cart.phase], _order.stock.plank, _job_cart.carts]
+	var action := _job_cart.blocked()
+	if action.is_empty():
+		action = Job.LABEL[_job_cart.phase]
+	_prompt.text = "%s    木板 %d    铁锭 %d    手推车 %d" % [
+			action, _order.stock.plank, _job_cart.iron, _job_cart.carts]
 
 
 func _path_for(phase: Job.Phase) -> Array:
@@ -158,6 +176,9 @@ func _observe() -> void:
 		_record("09_cart")
 	if _time > _timeout or _failed:
 		print("[block] stuck ", phase, " leg=", _leg, " pos=", pos, " mate=", _mate.position)
+	if _delivery_test != null:
+		_delivery_test.observe(self)
+		return
 	if _job_cart.trips == 1 and _job_cart.timer > 0.4:
 		var ok := _crowd.check_flow() and _seen.size() == 9 and _wait_for_stock > 1 and _crossed and _job_cart.carts == 1
 		ok = ok and _order.shipped == 2 and _passes >= 2 and pos.distance_to(East.BED) < 0.13

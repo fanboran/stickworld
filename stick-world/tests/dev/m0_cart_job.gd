@@ -8,6 +8,7 @@ var phase := Phase.HOME
 var boards := 0
 var parts := 0
 var carts := 0
+var picked_up := 0
 var iron := 1
 var iron_in := 1
 var timer := 0.0
@@ -32,9 +33,31 @@ func configure() -> bool:
 	return prep and assembly
 
 
+func supply_iron() -> void:
+	if iron == 0:
+		iron = 1
+		iron_in += 1
+
+
+func collect_cart() -> void:
+	if carts > 0:
+		carts -= 1
+		picked_up += 1
+
+
+func blocked() -> String:
+	if phase == Phase.HOME:
+		if carts > 0:
+			return "待提车"
+		if iron == 0:
+			return "缺铁"
+	return ""
+
+
 func balanced(mill: Mill) -> bool:
-	return mill.balanced() and mill.shipped == boards + BATCH * (parts + carts) and (
-			iron_in == iron + parts + carts and iron >= 0 and boards in [0, BATCH] and parts in [0, 1])
+	var converted := parts + carts + picked_up
+	return mill.balanced() and mill.shipped == boards + BATCH * converted and (
+			iron_in == iron + converted and iron in [0, 1] and carts in [0, 1] and boards in [0, BATCH] and parts in [0, 1])
 
 
 func advance(dt: float, present: bool, mill: Mill) -> void:
@@ -44,7 +67,7 @@ func advance(dt: float, present: bool, mill: Mill) -> void:
 	var previous := phase
 	match phase:
 		Phase.HOME:
-			if timer >= 7.0 and iron > 0:
+			if timer >= 7.0 and blocked().is_empty():
 				phase = Phase.START
 		Phase.START:
 			phase = Phase.WAIT

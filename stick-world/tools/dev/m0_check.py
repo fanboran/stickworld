@@ -18,6 +18,7 @@ CASES = {
     "sawmill": ("sawmill", "--check-sawmill", "ok=true"),
     "crew": ("crew", "--check-crew", "ok=true"),
     "block": ("block", "--check-block", "ok=true"),
+    "delivery": ("block", "--check-delivery", "ok=true"),
 }
 
 

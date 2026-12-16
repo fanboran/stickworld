@@ -1,0 +1,7 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://tests/dev/m0_crew.tscn" id="1"]
+[ext_resource type="Script" path="res://tests/dev/m0_block.gd" id="2"]
+
+[node name="M0block" instance=ExtResource("1")]
+script = ExtResource("2")

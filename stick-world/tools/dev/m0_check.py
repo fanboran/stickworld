@@ -1,0 +1,47 @@
+"""M0 灰盒街道回归。每个场景独立运行，核对退出码、脚本错误和末段断言。"""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+
+PROJECT = Path(__file__).resolve().parents[2]
+GODOT = (os.getenv("GODOT_BIN") or shutil.which("godot4") or shutil.which("godot")
+         or r"F:\SteamLibrary\steamapps\common\Godot Engine\godot.windows.opt.tools.64.exe")
+CASES = {
+    "space": ("room_blockout", "--check", "PASS 同一扇门返回主路"),
+    "traffic": ("room_blockout", "--check-traffic", "PASS 玩家侧移后巡行住户继续走"),
+    "crowd": ("room_blockout", "--check-crowd", "[m0-flow] progressed="),
+    "stairs": ("stairs", "--check-stairs", "PASS street restored"),
+    "commute": ("commute", "--check-commute", "ok=true"),
+    "sawmill": ("sawmill", "--check-sawmill", "ok=true"),
+    "crew": ("crew", "--check-crew", "ok=true"),
+    "block": ("block", "--check-block", "ok=true"),
+}
+
+
+def check(name):
+    scene, flag, marker = CASES[name]
+    cmd = [GODOT, "--headless", "--audio-driver", "Dummy", "--fixed-fps", "30",
+           "--path", str(PROJECT), f"res://tests/dev/m0_{scene}.tscn", "--", flag]
+    try:
+        run = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             encoding="utf-8", errors="replace", timeout=180,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(name, error, flush=True)
+        return False
+    log = run.stdout
+    passed = run.returncode == 0 and marker in log and "ERROR:" not in log
+    print(name, log.strip().splitlines()[-1] if passed else f"FAIL {run.returncode}\n{log}", flush=True)
+    return passed
+
+
+if __name__ == "__main__":
+    selected = sys.argv[1:] or list(CASES)
+    if set(selected) - CASES.keys():
+        sys.exit("可选场景 " + ", ".join(CASES))
+    failed = [case for case in selected if not check(case)]
+    if failed:
+        sys.exit("FAIL " + ", ".join(failed))

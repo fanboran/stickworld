@@ -12,6 +12,7 @@ var progress := 0.0
 var delivered := 0
 var received := CAPACITY
 var collected := 0
+var shipped := 0
 var _recipes := {}
 
 
@@ -51,6 +52,14 @@ func collect() -> void:
 	stock.plank = 0
 
 
+func ship(count: int) -> bool:
+	if count <= 0 or stock.plank < count:
+		return false
+	shipped += count
+	stock.plank -= count
+	return true
+
+
 func tick(delta: float, at_station: bool) -> void:
 	if not at_station or step == Step.LEAVE or not blocked().is_empty():
 		return
@@ -75,8 +84,8 @@ func tick(delta: float, at_station: bool) -> void:
 
 
 func balanced() -> bool:
-	return stock.log + stock.plank + int(cargo != "") + collected == received and (
-			delivered == stock.plank + collected) and stock.log >= 0 and stock.plank <= CAPACITY
+	return stock.log + stock.plank + int(cargo != "") + collected + shipped == received and (
+			delivered == stock.plank + collected + shipped) and stock.log >= 0 and stock.plank >= 0 and stock.plank <= CAPACITY
 
 
 static func check() -> bool:

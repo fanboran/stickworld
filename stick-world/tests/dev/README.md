@@ -136,6 +136,19 @@ bash tools/shot_3d.sh --scene res://tests/dev/m0_crew.tscn --size 1920x1080
 
 无头测试在首班堵梯并延迟刨工到场，检查排队、交接前工序暂停、连续两班的物料守恒与归家。出图走正常班次。
 
+### M0 两户与双工坊
+
+`res://tests/dev/m0_block.tscn` 让红色木匠住在东侧单人住宅，独立出门到木器坊等料。西侧锯木坊存够两块板后，木匠穿过主路到成品架提板，搬回木工台配一锭铁备料，再带车料到组装架装成手推车。原料数量与中间品按 `config/economy/orgs.json` 的 `woodcraft_shop` 校验。玩家提板、跨坊发货各自计账。两户与行人共用同一条街，Tab 轮看木匠、锯工和玩家。
+
+```bash
+godot --headless --audio-driver Dummy --fixed-fps 60 --path stick-world res://tests/dev/m0_block.tscn -- --check-block
+bash tools/shot_3d.sh --scene res://tests/dev/m0_block.tscn --size 1920x1080 --timeout 360
+```
+
+订单测试先模拟玩家在木匠赶到前取光木板，验证空手返回、重新取货和离岗暂停。场景测试跟踪等料、携板过街、车料转运、整车产出和归家，逐步检查两坊库存守恒。跨街搬货沿住宅门外侧走，普通行人按转弯线换向，逐人记录最长单段用时与转弯次数。
+
+街景回归入口为 `python stick-world/tools/dev/m0_check.py`，可追加 `crew block` 选跑班组和双工坊。
+
 ### 其他调试场景表
 
 分两类：**人要亲手点的**（下表标「人操作」的行）由人直接起可见窗口；其余出图 / 断言类场景自己会退出，

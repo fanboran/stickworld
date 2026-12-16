@@ -57,8 +57,12 @@ func _prepare_crew(_group: CrowdProbe) -> void:
 	pass
 
 
-func _build_neighbors() -> void:
+func _build_east() -> void:
 	_barrier(Vector3(5.65, 1, 0), Vector3(5.7, 2, 0.3))
+
+
+func _build_neighbors() -> void:
+	_build_east()
 	# 左邻为十米进深的开敞工坊，门前留出一条横向通勤带。
 	_box(Vector3(SHOP, -0.09, -5), Vector3(5.6, 0.18, 10), Color("897d70"))
 	_barrier(Vector3(SHOP, -0.1, -8.5), Vector3(5.6, 0.2, 3)).collision_layer = 2

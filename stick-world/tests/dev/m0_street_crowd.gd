@@ -21,9 +21,23 @@ class Walker:
 	var velocity := Vector2.ZERO
 	var pause := 0.0
 	var arrivals := 0
+	var since_turn := 0.0
+	var longest := 0.0
 
-	func choose_goal(rng: RandomNumberGenerator) -> void:
-		var depth := rng.randf_range(0.78, 1.85) if target < 2 else rng.randf_range(3.6, 5.5)
+	func at_corner(pos: Vector2, setback: float) -> bool:
+		if setback == 0:
+			return pos.distance_squared_to(goal) <= CORNER_MARGIN * CORNER_MARGIN
+		# 双向人流经过同一个路口时，越过转弯线即可换向，避免回头抢同一点。
+		match target:
+			0: return pos.y <= goal.y + 0.2
+			1: return pos.x >= goal.x - 0.2
+			2: return pos.y >= goal.y - 0.2
+			_: return pos.x <= goal.x + 0.2
+
+	func choose_goal(rng: RandomNumberGenerator, setback: float) -> void:
+		var depth := rng.randf_range(0.78, 1.85) + setback if target < 2 else rng.randf_range(3.6, 5.5)
+		if setback > 0:
+			depth = minf(depth, 2.87) if target < 2 else maxf(depth, 4.36)
 		goal = Vector2(signf(ROUTE[target].x) * rng.randf_range(4.3, 6.9), depth)
 		# 避开左下角的前景障碍物。
 		if goal.x < -6.0 and goal.y > 4.2:
@@ -34,6 +48,7 @@ var _rng := RandomNumberGenerator.new()
 var _walkers: Array[Walker] = []
 var commuters: Array[CharacterBody3D] = []
 var slots := TOTAL_SLOTS
+var lane_setback := 0.0
 
 
 func spawn(stage: Node3D) -> void:
@@ -51,8 +66,9 @@ func spawn(stage: Node3D) -> void:
 			var pos: Vector2 = ROUTE[corner].lerp(ROUTE[next], along / length)
 			if next % 2 == 1:
 				pos.y += _rng.randf_range(-0.42, 0.42)
+			pos.y = remap(pos.y, ROUTE[0].y, ROUTE[2].y, ROUTE[0].y + lane_setback, ROUTE[2].y)
 			walker.target = next
-			walker.choose_goal(_rng)
+			walker.choose_goal(_rng, lane_setback)
 			walker.pace = _rng.randf_range(1.31, 1.98)
 			walker.body = stage._spawn_body("StreetWalker%02d" % index, Vector3(pos.x, 0.0, pos.y))
 			if stage._buckets != null:
@@ -68,13 +84,16 @@ func tick(stage: Node3D) -> void:
 	for walker in _walkers:
 		var pos := Vector2(walker.body.position.x, walker.body.position.z)
 		var offset := walker.goal - pos
-		if offset.length_squared() <= CORNER_MARGIN * CORNER_MARGIN:
+		if walker.at_corner(pos, lane_setback):
 			walker.arrivals += 1
+			walker.since_turn = 0.0
 			walker.target = (walker.target + 1) % ROUTE.size()
 			if _rng.randf() < 0.48:
 				walker.pause = _rng.randf_range(0.38, 0.86)
-			walker.choose_goal(_rng)
+			walker.choose_goal(_rng, lane_setback)
 			offset = walker.goal - pos
+		walker.since_turn += dt
+		walker.longest = maxf(walker.longest, walker.since_turn)
 		var desired := Vector2.ZERO
 		if walker.pause > 0.0:
 			walker.pause -= dt
@@ -83,7 +102,9 @@ func tick(stage: Node3D) -> void:
 			# 玩家走动时只让尚未并肩的行人改道，避免贴身横切。
 			var approaching: bool = pos.x < stage._player.position.x - 0.3
 			if walker.target == 1 and (stage._player.velocity.is_zero_approx() or approaching):
-				direction = _door_lane_direction(pos, stage._player.position, direction, stage.BODY_RADIUS)
+				# 多户街面的玩家可以停在任一扇门外，整条横街都要主动让行。
+				direction = _door_lane_direction(pos, stage._player.position, direction,
+						stage.BODY_RADIUS, 7.0 if lane_setback > 0 else 2.0)
 			# 靠墙逆行的住户需要走到另一扇门，横穿整条街时预留错身空间。
 			if walker.target == 1:
 				for commuter in commuters:
@@ -117,7 +138,7 @@ func _steer(walker: Walker, pos: Vector2, forward: Vector2) -> Vector2:
 func _door_lane_direction(pos: Vector2, player: Vector3, forward: Vector2, radius: float,
 		extent := 2.0) -> Vector2:
 	# 靠门一排向街心绕，留出住户进出的通道。越过玩家后平滑回线。
-	var lane: float = ROUTE[0].y
+	var lane: float = ROUTE[0].y + lane_setback
 	var ahead := player.x - pos.x
 	var gap := 2.0 * radius + 0.32
 	if absf(player.x) > extent or absf(player.z - lane) >= gap or ahead > 1.8 or ahead < -1.5:
@@ -130,6 +151,18 @@ func _door_lane_direction(pos: Vector2, player: Vector3, forward: Vector2, radiu
 func reset_distances() -> void:
 	for walker in _walkers:
 		walker.distance = 0.0
+
+
+func check_flow() -> bool:
+	var longest := 0.0
+	var turns := 10000
+	for walker in _walkers:
+		if walker.longest > 18:
+			print("[jam] ", walker.body.position, " next=", walker.target, " goal=", walker.goal)
+		longest = maxf(longest, walker.longest)
+		turns = mini(turns, walker.arrivals)
+	print("[flow] walkers=", _walkers.size(), " min_turns=", turns, " max_segment=", longest)
+	return _walkers.size() == slots and turns >= 8 and longest < 18
 
 
 func moving_count() -> int:

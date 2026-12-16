@@ -1,9 +1,8 @@
 extends RefCounted
-## M0 灰盒中的实体行人试块。闭环是工装，不是导航、行为或道路系统。
+## 灰盒行人沿街边四个区域循环，每段独立挑落脚点。固定种子便于对照试走。
 
 const TOTAL_SLOTS := 30
-const SPEED := 1.55
-const CORNER_MARGIN := 0.11
+const CORNER_MARGIN := 0.38
 const ROUTE := [
 	Vector2(-6.15, 1.14), Vector2(6.15, 1.14),
 	Vector2(6.15, 5.05), Vector2(-6.15, 5.05)
@@ -17,15 +16,29 @@ class Walker:
 	var left := false
 	var target := 0
 	var distance := 0.0
+	var goal: Vector2
+	var pace: float
+	var velocity := Vector2.ZERO
+	var pause := 0.0
+	var arrivals := 0
+
+	func choose_goal(rng: RandomNumberGenerator) -> void:
+		var depth := rng.randf_range(0.78, 1.85) if target < 2 else rng.randf_range(3.6, 5.5)
+		goal = Vector2(signf(ROUTE[target].x) * rng.randf_range(4.3, 6.9), depth)
+		# 避开左下角的前景障碍物。
+		if goal.x < -6.0 and goal.y > 4.2:
+			goal.x = -6.0
 
 
+var _rng := RandomNumberGenerator.new()
 var _walkers: Array[Walker] = []
 
 
 func spawn(stage: Node3D) -> void:
+	_rng.seed = 317
 	var perimeter := 2.0 * (ROUTE[0].distance_to(ROUTE[1]) + ROUTE[1].distance_to(ROUTE[2]))
 	for index in TOTAL_SLOTS:
-		var along := perimeter * (float(index) + 0.5) / TOTAL_SLOTS
+		var along := perimeter * (float(index) + _rng.randf_range(0.35, 0.65)) / TOTAL_SLOTS
 		var walker := Walker.new()
 		for corner in ROUTE.size():
 			var next := (corner + 1) % ROUTE.size()
@@ -34,41 +47,76 @@ func spawn(stage: Node3D) -> void:
 				along -= length
 				continue
 			var pos: Vector2 = ROUTE[corner].lerp(ROUTE[next], along / length)
+			if next % 2 == 1:
+				pos.y += _rng.randf_range(-0.42, 0.42)
 			walker.target = next
+			walker.choose_goal(_rng)
+			walker.pace = _rng.randf_range(1.31, 1.98)
 			walker.body = stage._spawn_body("StreetWalker%02d" % index, Vector3(pos.x, 0.0, pos.y))
 			if stage._buckets != null:
 				walker.visual = stage._spawn_visual()
-				walker.left = ROUTE[next].x < pos.x
+				walker.left = walker.goal.x < pos.x
 				walker.left = stage._feed_visual(walker.body, walker.visual, walker.left)
 			_walkers.append(walker)
 			break
 
 
 func tick(stage: Node3D) -> void:
+	var dt := stage.get_physics_process_delta_time()
 	for walker in _walkers:
 		var pos := Vector2(walker.body.position.x, walker.body.position.z)
-		var offset: Vector2 = ROUTE[walker.target] - pos
+		var offset := walker.goal - pos
 		if offset.length_squared() <= CORNER_MARGIN * CORNER_MARGIN:
+			walker.arrivals += 1
 			walker.target = (walker.target + 1) % ROUTE.size()
-			offset = ROUTE[walker.target] - pos
-		var direction := offset.normalized()
-		if walker.target == 1 and stage._player.velocity.is_zero_approx():
-			direction = _door_lane_direction(pos, stage._player.position, direction, stage.BODY_RADIUS)
-		stage._walk(walker.body, direction, SPEED)
+			if _rng.randf() < 0.48:
+				walker.pause = _rng.randf_range(0.38, 0.86)
+			walker.choose_goal(_rng)
+			offset = walker.goal - pos
+		var desired := Vector2.ZERO
+		if walker.pause > 0.0:
+			walker.pause -= dt
+		else:
+			var direction := _steer(walker, pos, offset.normalized())
+			# 玩家走动时只让尚未并肩的行人改道，避免贴身横切。
+			var approaching: bool = pos.x < stage._player.position.x - 0.3
+			if walker.target == 1 and (stage._player.velocity.is_zero_approx() or approaching):
+				direction = _door_lane_direction(pos, stage._player.position, direction, stage.BODY_RADIUS)
+			desired = direction * walker.pace
+		walker.velocity = walker.velocity.move_toward(desired, 6.0 * dt)
+		stage._walk(walker.body, walker.velocity, 1.0)
 		walker.distance += walker.body.get_position_delta().length()
 		walker.left = stage._feed_visual(walker.body, walker.visual, walker.left)
+
+
+func _steer(walker: Walker, pos: Vector2, forward: Vector2) -> Vector2:
+	# 只对身前的慢行者预留侧向空间，实际碰撞仍交给胶囊体。
+	var side := Vector2(-forward.y, forward.x)
+	var drift := 0.0
+	for other in _walkers:
+		if other == walker:
+			continue
+		var diff := Vector2(other.body.position.x, other.body.position.z) - pos
+		var ahead := forward.dot(diff)
+		if ahead <= 0.0 or ahead > 1.25:
+			continue
+		var lateral := side.dot(diff)
+		if absf(lateral) < 0.76 and other.velocity.dot(forward) < walker.pace:
+			var strength := (1.25 - ahead) * (0.76 - absf(lateral))
+			drift += strength * (-2.0 if lateral > 0.0 else 2.0)
+	return (forward + side * clampf(drift, -0.9, 0.9)).normalized()
 
 
 func _door_lane_direction(pos: Vector2, player: Vector3, forward: Vector2, radius: float) -> Vector2:
 	# 靠门一排向街心绕，留出住户进出的通道。越过玩家后平滑回线。
 	var lane: float = ROUTE[0].y
 	var ahead := player.x - pos.x
-	var gap := 2.0 * radius + 0.16
+	var gap := 2.0 * radius + 0.32
 	if absf(player.x) > 2.0 or absf(player.z - lane) >= gap or ahead > 1.8 or ahead < -1.5:
 		return forward
 	var weight := 1.0 - smoothstep(gap, 1.5, absf(ahead))
-	var target_z := lerpf(lane, player.z + gap, weight)
-	return Vector2(1.0, (target_z - pos.y) * 4.0).normalized()
+	var shift := maxf(0.0, player.z + gap - pos.y)
+	return forward.lerp(Vector2(1.0, shift * 4.0).normalized(), weight).normalized()
 
 
 func reset_distances() -> void:
@@ -177,7 +225,8 @@ func check_passage(stage: Node3D) -> int:
 	for tick_index in 5 * Engine.physics_ticks_per_second:
 		await stage.get_tree().physics_frame
 		for walker in _walkers:
-			clearance = minf(clearance, walker.body.position.distance_to(stage._player.position))
+			var separation := walker.body.position.distance_to(stage._player.position)
+			clearance = minf(clearance, separation)
 	var passed := 0
 	for walker in waiting:
 		if walker.body.position.x > stop.x + 0.6:
@@ -189,4 +238,38 @@ func check_passage(stage: Node3D) -> int:
 	var moving := moving_count()
 	print("[m0-passage] stop=%s passed=%d clearance=%.3f entered=%s exited=%s moving=%d" %
 			[stop, passed, clearance, entered, exited, moving])
-	return 0 if passed >= 3 and clearance >= 2.0 * stage.BODY_RADIUS - 0.005 and entered and exited and moving == TOTAL_SLOTS else 1
+	if passed < 3 or clearance < 2.0 * stage.BODY_RADIUS - 0.005 or not entered or not exited or moving != TOTAL_SLOTS:
+		return 1
+	return await _check_flow(stage)
+
+
+func _check_flow(stage: Node3D) -> int:
+	# 距离会把原地抖动算作进展。长测要求每人实际到达新的目的地。
+	var before: Array[int] = []
+	var paces := {}
+	var destinations := {}
+	for walker in _walkers:
+		before.append(walker.arrivals)
+		paces[snappedf(walker.pace, 0.1)] = true
+		destinations[walker.goal] = true
+	if paces.size() < 3 or destinations.size() < TOTAL_SLOTS / 2:
+		push_error("[m0-flow] 步速或目的地缺少差异")
+		return 1
+	var rested := {}
+	var resumed := {}
+	for frame in 24 * Engine.physics_ticks_per_second:
+		await stage.get_tree().physics_frame
+		for walker in _walkers:
+			if walker.pause > 0.0 and walker.velocity.is_zero_approx():
+				rested[walker] = true
+			elif rested.has(walker) and walker.body.get_real_velocity().length() > 1.0:
+				resumed[walker] = true
+	var progressed := 0
+	for i in _walkers.size():
+		var walker := _walkers[i]
+		if walker.arrivals - before[i] >= 2:
+			progressed += 1
+		else:
+			print("[m0-flow] 未通过 ", i, " ", walker.body.position, " -> ", walker.goal)
+	print("[m0-flow] progressed=%d rested_and_resumed=%d" % [progressed, resumed.size()])
+	return 0 if progressed == TOTAL_SLOTS and resumed.size() >= 2 else 1

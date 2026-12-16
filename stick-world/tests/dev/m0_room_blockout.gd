@@ -4,6 +4,7 @@ extends Node3D
 const ProcStickHost := preload("res://modules/hd2d/scripts/char_stage/proc_stick_host.gd")
 const ProcStickBuckets := preload("res://modules/hd2d/scripts/char_stage/proc_stick_buckets.gd")
 const FrontCut := preload("res://tests/dev/m0_front_cut.gdshader")
+const StreetGait := preload("res://tests/dev/m0_street_gait.gd")
 const CrowdProbe := preload("res://tests/dev/m0_street_crowd.gd")
 const FRONT_HEIGHT := 0.75
 const FRONT_DEPTH := 0.26
@@ -27,6 +28,7 @@ const START := Vector3(0.0, 0.0, 2.6)
 @onready var _prompt: Label = $Overlay/Prompt
 var _player: CharacterBody3D
 var _crowd: CrowdProbe
+var _gaits: Dictionary[Node3D, StreetGait] = {}
 var _visual: Node3D
 var _buckets: Node
 var _resident: CharacterBody3D
@@ -181,6 +183,7 @@ func _spawn_body(body_name: String, pos: Vector3) -> CharacterBody3D:
 
 func _spawn_visual() -> Node3D:
 	var visual := ProcStickHost.new()
+	_gaits[visual] = StreetGait.new()
 	add_child(visual)
 	visual.build(self, _buckets, "idle", TILT_DEG)
 	return visual
@@ -242,10 +245,10 @@ func _walk(body: CharacterBody3D, direction: Vector2, speed: float) -> void:
 func _feed_visual(body: CharacterBody3D, visual: Node3D, face_left: bool) -> bool:
 	if visual == null:
 		return face_left
-	var motion := body.get_real_velocity()
-	if absf(motion.x) > 0.06:
-		face_left = motion.x < 0.0
-	visual.set_anim("walk" if motion.length_squared() > 0.02 else "idle")
+	var gait := _gaits[visual]
+	face_left = gait.advance(body.get_real_velocity(), face_left, get_physics_process_delta_time())
+	visual.set_anim(gait.animation())
+	visual.set_anim_speed(gait.cadence)
 	visual.set_world_pos(body.position.x, body.position.z, face_left, 1.0 / ProcStickHost.M2W)
 	return face_left
 
@@ -471,6 +474,10 @@ func _shot(out_dir: String, filename: String) -> bool:
 
 
 func _check_crowd() -> void:
+	if not StreetGait.check():
+		push_error("[m0-passage] 步态切换或转向失败")
+		get_tree().quit(1)
+		return
 	_enable_resident()
 	_enable_crowd(CrowdProbe.new())
 	get_tree().quit(await _crowd.check_passage(self))

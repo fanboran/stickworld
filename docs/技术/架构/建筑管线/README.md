@@ -1,6 +1,20 @@
-# 建筑管线（Blender 烘卡 + 引擎叠画 → HD-2D 运行时）
+# 建筑管线
 
-> 本文件夹汇集建筑管线的全部架构文档。管线一句话：**Python 代码建模（Blender）→ PBR 材质 → 装配器/道具/内景 → 八档城市布局 → 分层渲染出图 → 烘卡入库 → Godot HD-2D 场景消费；引擎侧 `texture_gen` 程序化材质与 `building_gen` 建筑实体宿主承当叠画视觉与建筑机制**。工具侧代码在仓库根 `tools/blender_buildings/`（模块地图见主规范 §十），引擎侧模块见 `modules/texture_gen`、`modules/building_gen` 各自 README。
+> 本文件夹汇集建筑管线的全部架构文档。烘卡路径为**Python 代码建模（Blender）→ PBR 材质 → 装配器/道具/内景 → 八档城市布局 → 分层渲染出图 → 烘卡入库 → Godot HD-2D 场景消费；引擎侧 `texture_gen` 程序化材质与 `building_gen` 建筑实体宿主承当叠画视觉与建筑机制**。工具侧代码在仓库根 `tools/blender_buildings/`（模块地图见主规范 §十），引擎侧模块见 `modules/texture_gen`、`modules/building_gen` 各自 README。
+
+## 实时建筑网格验收
+
+[米制 GLB 导出](../../../../tools/blender_buildings/export_glb.py)调用装配库的 `ASSEMBLERS`。一栋建筑一个文件，沿用 `PX_PER_M` 将长度换成米并写入顶点。导出时原坐标转换为 (X, Z, −Y)，Godot 中 +Y 朝上、+Z 为临街面。预览取库内基础色、金属度和粗糙度。五通道贴图、可进入的室内、碰撞和剖视需在场景装配时单独验收。
+
+在仓库根运行，环境变量未设时用 PATH 中的同名程序。下例为 PowerShell。将建筑参数换成 `--catalog` 可遍历 `PROBE_LIST`，批量回归建议另给输出目录，并用 `--models=绝对目录` 传给 Godot。
+
+```powershell
+& $env:BLENDER_BIN --background --factory-startup --python-exit-code 1 --python tools/blender_buildings/export_glb.py -- --out temp/m0_mesh house:8 townhouse:12 smithy1:8
+& $env:GODOT_BIN --headless --audio-driver Dummy --path stick-world res://tests/dev/m0_glb.tscn
+bash tools/shot_3d.sh --scene res://tests/dev/m0_glb.tscn --size 1440x810 --out temp/m0_gallery
+```
+
+[验收场景](../../../../stick-world/tests/dev/m0_glb.gd)读同目录 `buildings.json`，逐栋经 GLTFDocument 导入，检查单一网格、单位变换、包围盒各轴误差不超过一毫米、三角面数和材质槽。出图时按实际宽度排列，临街边界对齐，前沿台阶与屋檐均计入包围盒。无头回归以退出码 0 和 `[glb] verified=` 为通过依据。
 
 ## 阅读顺序
 

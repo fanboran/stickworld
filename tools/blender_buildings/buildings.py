@@ -1270,7 +1270,7 @@ def gable_infill(b, w, span, rise, mat, z=0.0, thickness=12.0, y=0.0, hole=None)
 
 def door(b, h=DOOR_H, w=50.0, mat="wood_dark", x=0.0, y=0.0, z=DOOR_SILL,
          frame_mat="timber", frame=8.0, depth=6.0, leaf_depth=5.0, iron=True,
-         planks=3, sill=True, sill_mat="stone"):
+         planks=3, sill=True, sill_mat="stone", leaf=True):
     """门：净高 h（默认 150）× 净宽 w 的门洞 + 门框 + 门扇（凹进 depth）。
 
     约定：门洞底面 z（默认 DOOR_SILL=8，门槛），洞口净高 h 即从 z 到 z+h。
@@ -1287,18 +1287,19 @@ def door(b, h=DOOR_H, w=50.0, mat="wood_dark", x=0.0, y=0.0, z=DOOR_SILL,
                  bevel=BEV_MID)
     b.box_bottom((w + 2 * frame, depth, frame), (x, y), z + h, frame_mat,
                  bevel=BEV_MID, ends=((1, 0, 0), "wood_end"))
-    # 门扇（凹进墙面 7px：有真实门洞进深才有阴影，齐平会读成一块贴板）
-    yl = y + 7.0 - depth * 0.5
-    b.box((w - 2.0, leaf_depth, h - 2.0), (x, yl, zc), mat)
-    if planks:                                       # 门板竖缝（细凸条）
-        for i in range(1, planks):
-            px = -w / 2.0 + w * i / float(planks)
-            b.box((2.5, leaf_depth * 0.5, h - 4.0), (x + px, yl - leaf_depth * 0.35, zc), "timber")
-    if iron:                                         # 铁铰链 + 门环
-        for zz in (z + h * 0.22, z + h * 0.78):
-            b.box((w - 8.0, 3.0, 5.0), (x, yl - leaf_depth * 0.55, zz), "iron")
-        b.cylinder((x + w * 0.24, yl - leaf_depth * 0.55, z + h * 0.5), 4.5, 3.0,
-                   "iron", segments=10, axis="Y")
+    if leaf:
+        # 门扇（凹进墙面 7px：有真实门洞进深才有阴影，齐平会读成一块贴板）
+        yl = y + 7.0 - depth * 0.5
+        b.box((w - 2.0, leaf_depth, h - 2.0), (x, yl, zc), mat)
+        if planks:                                       # 门板竖缝（细凸条）
+            for i in range(1, planks):
+                px = -w / 2.0 + w * i / float(planks)
+                b.box((2.5, leaf_depth * 0.5, h - 4.0), (x + px, yl - leaf_depth * 0.35, zc), "timber")
+        if iron:                                         # 铁铰链 + 门环
+            for zz in (z + h * 0.22, z + h * 0.78):
+                b.box((w - 8.0, 3.0, 5.0), (x, yl - leaf_depth * 0.55, zz), "iron")
+            b.cylinder((x + w * 0.24, yl - leaf_depth * 0.55, z + h * 0.5), 4.5, 3.0,
+                       "iron", segments=10, axis="Y")
     if sill:
         b.box_bottom((w + 2 * frame, 8.0, DOOR_SILL), (x, y), z - DOOR_SILL, sill_mat or "stone",
                      bevel=BEV_MID)
@@ -1647,7 +1648,7 @@ def _seg(b, axis, origin, fdir, u0, u1, o0, o1, z0, z1, mat, bevel=None, ends=No
 def timber_frame(b, w, h, mat="timber", origin=(0.0, 0.0), z=0.0, depth=7.0,
                  post=12.0, top_band=16.0, mid_band=None, bays=3, braces=True,
                  openings=(), axis="X", face_dir=-1.0, embed=3.0, bevel=BEV_MID,
-                 side_braces=False):
+                 side_braces=False, base_gap=None):
     """木骨架（半露木/木骨墙）：上下横带 + 竖柱 + 斜撑，贴墙面凸出。
 
     origin / axis / face_dir 见 `_pt`。openings=[(u, ow), ...] 为洞口（u 相对墙心），
@@ -1668,7 +1669,8 @@ def timber_frame(b, w, h, mat="timber", origin=(0.0, 0.0), z=0.0, depth=7.0,
         return _pt(axis, origin, face_dir, u, (o_in + o_out) / 2.0, zz)
 
     seg(-half, half, z + h - top_band, z + h)
-    seg(-half, half, z, z + top_band * 0.8)
+    for left, right in _solid_segments((-half, half), [base_gap] if base_gap else []):
+        seg(left, right, z, z + top_band * 0.8)
     if mid_band:
         seg(-half, half, z + h - top_band - mid_band, z + h - top_band)
     n = max(2, int(bays) + 1)
@@ -2010,7 +2012,7 @@ WIN_UP = "hall"          # 上层（窗台 69 / 窗高 100 / 宽 0.40 开间）
 WIN_TOP = "hall"         # 顶层：同一档收窄 + 加窗板（不新增窗型）
 
 
-def assemble_house(width_cells=8):
+def assemble_house(width_cells=8, *, walkable=False):
     """民居：单层，抹灰 + 木骨墙 / 茅草顶。
 
     §8.2 口径：带门建筑最小 6 格（4 格档取消）；开间 = 格数/4（6→2、8→2、12→3），
@@ -2022,6 +2024,12 @@ def assemble_house(width_cells=8):
     W = width_cells * CELL
     D = t["D"]
     plinth_h, wall_h, rise, wt, door_w = t["plinth"], t["wall"], t["rise"], t["wt"], t["door_w"]
+    # 烘卡沿用剪影表。实时住宅按前后墙中线定进深，D 是外墙外沿间距。
+    sill_z = DOOR_SILL
+    if walkable:
+        wt = 0.26 * PX_PER_M
+        D = 7.0 * PX_PER_M + wt
+        sill_z = plinth_h
     over = eave_over(W)
     eave = plinth_h + wall_h
     yf = -D / 2.0
@@ -2034,22 +2042,38 @@ def assemble_house(width_cells=8):
     gable_w["u"] = -D * 0.14
 
     b = Builder("house_w%d" % width_cells)
-    contact_shadow(b, W, D, spread=26.0)
-    plinth(b, W, D, plinth_h, "stone_dark", 0, 0, 0,
-           gap=(dx - door_w / 2.0 - 6.0, dx + door_w / 2.0 + 6.0))
+    if not walkable:
+        contact_shadow(b, W, D, spread=26.0)
+    # 室内木地板与门槛齐平，通道延伸至门外沿。
+    deck = 2.0 if walkable else 0.0
+    if walkable:
+        rows = 32
+        pitch = D / rows
+        for row in range(rows):
+            b.box_bottom((W, pitch, deck), (0, yf + pitch * (row + 0.5)),
+                         plinth_h - deck, "wood_light" if row % 5 in (1, 4) else "wood")
+    plinth(b, W, D, plinth_h - deck, "stone_dark", 0, 0, 0,
+           gap=None if walkable else (dx - door_w / 2.0 - 6.0, dx + door_w / 2.0 + 6.0))
     room_shell(b, W, D, plinth_h, wall_h, wt, "plaster",
-               front_openings=[(dx, door_w, DOOR_SILL, DOOR_SILL + DOOR_H)] + win_holes(wins),
+               front_openings=[(dx, door_w, sill_z, sill_z + DOOR_H)] + win_holes(wins),
                side_openings=[(side_w["u"], side_w["ow"], side_w["z0"], side_w["z1"])])
     timber_frame(b, W, wall_h, "timber", (0.0, yf), plinth_h, depth=7.0,
                  post=13.0, top_band=18.0, bays=bays, braces=True,
+                 base_gap=(dx - door_w / 2, dx + door_w / 2) if walkable else None,
                  openings=[(dx, door_w)] + [(w["cx"], w["ow"]) for w in wins])
-    door(b, h=DOOR_H, w=door_w, mat="wood_dark", x=dx, y=yf, z=DOOR_SILL,
-         frame_mat="timber", planks=3)
+    door(b, h=DOOR_H, w=door_w, mat="wood_dark", x=dx, y=yf, z=sill_z,
+         frame_mat="timber", planks=3, leaf=not walkable, sill=not walkable)
     step_stone(b, w=door_w + 30.0, depth=24.0, h=9.0, x=dx, y=yf - 17.0, z=0.0)
     for w in wins:
         put_window(b, w, w["cx"], yf, frame_mat="timber")
     put_window(b, side_w, side_w["u"], W / 2.0, axis="Y", face_dir=1.0,
                frame_mat="timber")
+    if walkable:
+        put_window(b, side_w, side_w["u"], -W / 2.0, axis="Y", face_dir=-1.0,
+                   frame_mat="timber")
+        for side in (-1, 1):
+            timber_frame(b, D, wall_h, "timber", (side * W / 2.0, 0), plinth_h,
+                         axis="Y", face_dir=side, openings=[(side_w["u"], side_w["ow"])])
     roof_gable(b, W, D, rise, over, "thatch", z=eave, thickness=18.0,
                mat_under="wood_dark", cap_size=(34.0, 14.0), board_h=10.0)
     gable_infill(b, W, D, rise, "plaster", z=eave, thickness=14.0,
@@ -2061,8 +2085,12 @@ def assemble_house(width_cells=8):
                    frame_mat="timber")
     # 烟囱：落地（foot=0）+ 穿前坡屋面处泛水裙；柱顶压到屋脊下（不抬剪影）
     ch_y = -D * 0.30
+    # 烟囱靠后墙右侧布置，避开入口通道和前侧窗。
+    ch_x = W * 0.26 if walkable else -W * 0.26
+    if walkable:
+        ch_y = D / 2 - wt - 13.0
     ch_top = eave + rise - 12.0
-    chimney(b, 26.0, 26.0, ch_top, "stone_dark", -W * 0.26, ch_y, foot=0.0,
+    chimney(b, 26.0, 26.0, ch_top, "stone_dark", ch_x, ch_y, foot=0.0,
             cap_mat="white_stone", cap=10.0,
             roof=gable_roof_z(eave, rise, D / 2.0 + over, ch_y))
 
@@ -2075,10 +2103,12 @@ def assemble_house(width_cells=8):
                                                     wins[0]["z0"] - plinth_h),
         "gable_window": (gable_w["ow"], gable_w["oh"], gable_w["u"],
                           gable_w["z0"]),
-        "chimneys": [{"x": -W * 0.26, "y": ch_y,
+        "chimneys": [{"x": ch_x, "y": ch_y,
                       "roof": gable_roof_z(eave, rise, D / 2.0 + over, ch_y),
                       "top": ch_top + 10.0, "foot": 0.0, "w": 26.0, "d": 26.0}],
         "material": "抹灰+木骨 / 茅草顶"})
+    if walkable:
+        spec["wall_thickness"] = wt
     return ob, spec
 
 

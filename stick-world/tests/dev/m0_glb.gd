@@ -1,5 +1,7 @@
 extends Node3D
 ## 读外部 GLB，直接对照 Blender 源网格，避免误用编辑器旧导入缓存。
+const HouseProbe := preload("res://tests/dev/m0_house_probe.gd")
+var _rooms: Array[HouseProbe] = []
 var _width := 0.0
 var _height := 0.0
 var _depth := 0.0
@@ -24,8 +26,22 @@ func _ready() -> void:
 	if not failed.is_empty():
 		_fail("网格、变换或材质不符 %s" % ", ".join(failed))
 		return
+	if not _rooms.is_empty():
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		for probe in _rooms:
+			if not probe.check():
+				_fail("住宅通行校验失败")
+				return
 	if not out.is_empty():
-		_light_stage()
+		var camera := _light_stage()
+		if "--cutaway" in OS.get_cmdline_user_args():
+			for probe in _rooms:
+				probe.cutaway()
+			var target := Vector3((_width - 0.6) / 2, 0.9, -_depth / 2)
+			camera.position = target + Vector3(3, 24, 13)
+			camera.look_at(target)
+			camera.size = maxf(camera.size, _depth + 2.0)
 		for i in 5:
 			await RenderingServer.frame_post_draw
 		var frame := get_viewport().get_texture().get_image()
@@ -73,13 +89,15 @@ func _place(folder: String, item: Dictionary) -> bool:
 	if triangles != int(item.triangles) or mesh.get_surface_count() != int(item.materials):
 		return false
 	root.position = Vector3(_width - bounds.position.x, -bounds.position.y, -bounds.end.z)
+	if item.has("room"):
+		_rooms.append(HouseProbe.new(model, item.room))
 	_width += bounds.size.x + 0.6
 	_height = maxf(_height, bounds.size.y)
 	_depth = maxf(_depth, bounds.size.z)
 	return true
 
 
-func _light_stage() -> void:
+func _light_stage() -> Camera3D:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("bfced8")
@@ -108,3 +126,4 @@ func _light_stage() -> void:
 	var target := Vector3((_width - 0.6) / 2, _height * 0.44, -_depth / 2)
 	camera.position = target + Vector3(5, 8, 25)
 	camera.look_at(target)
+	return camera

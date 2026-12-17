@@ -23,7 +23,8 @@ def parse_model(value):
 
 
 def export_one(folder, name, width):
-    obj, _ = library.ASSEMBLERS[name](width)
+    options = {"walkable": True} if name == "house" else {}
+    obj, spec = library.ASSEMBLERS[name](width, **options)
     try:
         # 把单位写进顶点，避免导入后建筑节点带有隐式缩放。
         obj.data.transform(Matrix.Scale(1.0 / library.PX_PER_M, 4))
@@ -41,10 +42,14 @@ def export_one(folder, name, width):
             export_cameras=False, export_lights=False)
         if "FINISHED" not in result or not file.is_file():
             raise RuntimeError(f"导出失败 {file}")
-        return dict(file=file.name, minimum=list(map(min, zip(*points))),
+        record = dict(file=file.name, minimum=list(map(min, zip(*points))),
                     maximum=list(map(max, zip(*points))),
                     triangles=sum(len(p.vertices) - 2 for p in obj.data.polygons),
                     materials=len(obj.data.materials))
+        if "wall_thickness" in spec:
+            record["room"] = {key: spec[key] / library.PX_PER_M for key in
+                              ("depth", "wall_thickness", "plinth_h", "door_x", "eave_h")}
+        return record
     finally:
         mesh = obj.data
         bpy.data.objects.remove(obj, do_unlink=True)

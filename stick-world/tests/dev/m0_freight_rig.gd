@@ -16,6 +16,7 @@ var axle := CharacterBody3D.new()
 var cart: Node3D
 var _stack: Array[Node3D] = []
 var _logs: Array[Node3D] = []
+var _bundle := Node3D.new()
 var _wheels: Array[Node3D] = []
 var _parked: Vector3
 
@@ -46,13 +47,19 @@ func build(stage: Node3D, east: East) -> void:
 	add_child(axle)
 	enable(false)
 	stage._barrier(STACK + Vector3.UP * 0.4, Vector3(0.56, 0.8, 1.38))
-	for i in Run.INITIAL:
+	# 每个木捆代表至多十根，画面保持在人物与车斗尺度内。
+	add_child(_bundle)
+	for i in 3:
+		var piece := east._piece(Vector3(0, 0.94 + i * 0.14, 0.22),
+				Vector3(1.02, 0.15, 0.15), East.OAK, true)
+		piece.reparent(_bundle, false)
+	for i in ceili(float(Run.INITIAL) / Run.HAND):
 		var piece := east._piece(STACK + Vector3.UP * (0.13 + i * 0.26),
 				Vector3(1.34, 0.26, 0.26), East.OAK, true)
 		piece.rotation.y = PI / 2
 		_stack.append(piece)
-	for i in Run.LOAD:
-		var log := east._piece(Vector3(0, 0.77 + i * 0.28, -0.14), Vector3(1.18, 0.28, 0.28), East.OAK, true)
+	for i in ceili(float(Run.LOAD) / Run.HAND):
+		var log := east._piece(Vector3((i % 2 - 0.5) * 0.29 if i < 4 else 0.0, 0.77 + floori(i / 2.0) * 0.28, -0.14), Vector3(1.18, 0.28, 0.28), East.OAK, true)
 		log.rotation.y = PI / 2
 		log.reparent(cart, false)
 		_logs.append(log)
@@ -70,26 +77,37 @@ func enable(active: bool) -> void:
 
 
 func advance(person: CharacterBody3D, target: float, dt: float, loaded: bool) -> bool:
-	var step := move_toward(along, target, dt * (1.35 if loaded else 1.78))
+	var rolling := axle.collision_layer != 0
+	# 徒手时沿用同一条街道，人物自己抵达装卸点。
+	if not rolling and target != HANDLE:
+		target += HANDLE
+	var speed := (1.35 if loaded else 1.78) if rolling else 2.0
+	var step := move_toward(along, target, dt * speed)
 	var cart_delta := track.sample_baked(step) - axle.position
 	var body_delta := track.sample_baked(step - HANDLE) - person.position
 	body_delta.y = 0
-	if axle.test_move(axle.global_transform, cart_delta) or person.test_move(person.global_transform, body_delta):
+	if (rolling and axle.test_move(axle.global_transform, cart_delta)) or person.test_move(person.global_transform, body_delta):
 		person.velocity = Vector3.ZERO
 		person.move_and_slide()
 		return false
-	axle.move_and_collide(cart_delta)
-	person.velocity = body_delta / dt
+	if rolling:
+		axle.move_and_collide(cart_delta)
+	# 人群擦肩时可能挤偏，回到曲线也受步速约束。
+	person.velocity = body_delta.limit_length(2.25 * dt) / dt
 	person.move_and_slide()
+	if person.position.distance_to(track.sample_baked(step - HANDLE)) > 0.045:
+		return false
 	along = step
 	return is_equal_approx(along, target)
 
 
-func show_load(run: Run, extension: float, assigned: bool) -> void:
+func show_load(run: Run, extension: float, assigned: bool, person: Vector3) -> void:
+	_bundle.visible = not assigned and run.cargo > 0
+	_bundle.position = person
 	for i in _stack.size():
-		_stack[i].visible = i < run.depot
+		_stack[i].visible = i * Run.HAND < run.depot
 	for i in _logs.size():
-		_logs[i].visible = i < run.cargo
+		_logs[i].visible = assigned and i * Run.HAND < run.cargo
 	if not assigned:
 		cart.position = _parked
 		cart.rotation.y = PI

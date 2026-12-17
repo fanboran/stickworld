@@ -149,18 +149,18 @@ bash tools/shot_3d.sh --scene res://tests/dev/m0_block.tscn --size 1920x1080 --t
 
 街景回归入口为 `python stick-world/tools/dev/m0_check.py`，可追加 `crew block` 选跑班组和双工坊。追加 `delivery` 运行 `--check-delivery`，测试玩家在架边连按 E 和远处按 E，核对待提车、缺铁、补料、复工与两班成车去向。
 
-### M0 手推车运木
+### M0 原木补给
 
-`res://tests/dev/m0_freight.tscn` 沿用双工坊。锯工在原木架前缺料时，木匠回组装架领车，从东侧木堆装货，沿街送到西侧锯木坊，再将车拉回原位。木堆、车载和料架分别记账，装车和卸车都按当时空位结算。玩家可在派车前按 E 提车，也可在卸货前补满原木，剩余货物由木匠运回木堆。
+`res://tests/dev/m0_freight.tscn` 沿用双工坊。锯工缺料时，木匠从东侧木堆给西侧锯木坊补货。原木架与成品架容量独立。单趟能徒手搬完的小单直接走，大单优先领车。玩家提前按 E 提车后，木匠徒手往返。运量见 `m0_log_run.gd`，货堆和车斗按捆显示，实际数量以库存为准。
 
 车轴和木匠共用固定曲线，沿曲线相隔车柄长度。每步分别检测车身和人体，任一遇阻即停，路通后续行。车轮按行程转动。试块使用有限本地货源，车身碰撞用轮轴处的圆柱近似。
 
 ```bash
-python stick-world/tools/dev/m0_check.py freight diversion
+python stick-world/tools/dev/m0_check.py manual freight diversion
 bash tools/shot_3d.sh --scene res://tests/dev/m0_freight.tscn --size 1920x1080 --timeout 540 -- --fast-warmup
 ```
 
-`--check-freight` 验证抢先提车、部分可收、玩家堵路停车、送木复工和还车归家。`--check-diversion` 在卸货前模拟玩家补满料架，验证载货返程与归堆。两场逐步检查原木、在制品与成车守恒。出图参数 `--fast-warmup` 等比例提高领车前的物理频率与时间倍率，保留每步时长，领车时恢复正常速度。
+`--check-manual` 模拟玩家先取车，验证徒手多趟送齐。`--check-freight` 验证整车运输、堵路停车、送木复工和还车归家。`--check-diversion` 在卸货前补满料架，验证余货退回木堆。各场逐步检查物料守恒。出图可加 `--manual` 选择徒手，`--fast-warmup` 在备运前等比例提高物理频率与时间倍率。
 
 ### 其他调试场景表
 

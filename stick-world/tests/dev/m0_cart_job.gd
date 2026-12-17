@@ -1,5 +1,5 @@
 extends RefCounted
-## 木匠一趟背两块板。车料在两个工位间随人走，原料扣除与产出在同一次状态转换中结算。
+## 两块板是一辆车的配方用量。车料在两个工位间随人走，原料扣除与产出在同一次状态转换中结算。
 const Mill := preload("res://tests/dev/m0_mill_order.gd")
 enum Phase { HOME, START, WAIT, FETCH, LOAD, CARRY, PREP, MOVE, BUILD, RETURN }
 const LABEL := ["休息", "上工", "等料", "取板", "装货", "搬板", "备料", "搬车料", "装配", "归家"]

@@ -1,23 +1,33 @@
 extends RefCounted
-## 原木堆是灰盒场景的有限外部货源。按料架空位装车，卸货时再核一次空位。
+## 原木堆是灰盒场景的有限外部货源。按单趟运量与料架空位取货，卸货时再核一次空位。
 const Job := preload("res://tests/dev/m0_cart_job.gd")
 const Mill := preload("res://tests/dev/m0_mill_order.gd")
-const LOAD := 2
-const INITIAL := 4
+const HAND := 10
+const LOAD := 50
+const INITIAL := 50
+var trips := 0
 var depot := INITIAL
 var cargo := 0
 var delivered := 0
 var loaded := false
 
 
-func needed(job: Job, mill: Mill) -> bool:
-	return job.carts == 1 and depot > 0 and mill.stock.log == 0
+func needed(mill: Mill) -> bool:
+	return depot > 0 and mill.stock.log == 0
+
+
+func use_cart(job: Job, mill: Mill) -> bool:
+	var quantity := mini(depot, mill.log_capacity - mill.stock.log)
+	return quantity > HAND and job.dispatch()
 
 
 func load_logs(job: Job, mill: Mill) -> void:
-	if job.assigned == 0 or loaded:
+	if loaded:
 		return
-	cargo = mini(mini(LOAD, depot), Mill.CAPACITY - mill.stock.log)
+	var limit := LOAD if job.assigned == 1 else HAND
+	cargo = mini(mini(limit, depot), mill.log_capacity - mill.stock.log)
+	if cargo > 0:
+		trips += 1
 	depot -= cargo
 	loaded = true
 
@@ -36,14 +46,14 @@ func restock() -> void:
 
 func balanced(job: Job, mill: Mill) -> bool:
 	return job.balanced(mill) and depot + cargo + delivered == INITIAL and depot >= 0 and (
-			cargo >= 0 and cargo <= LOAD and (cargo == 0 or job.assigned == 1))
+			cargo >= 0 and cargo <= LOAD and (cargo <= HAND or job.assigned == 1))
 
 
 static func check() -> bool:
 	var job := Job.new()
 	var mill := Mill.new()
 	var run := new()
-	if job.dispatch() or run.needed(job, mill):
+	if job.dispatch() or run.needed(mill):
 		return false
 	job.carts = 1
 	job.iron = 0
@@ -55,23 +65,30 @@ static func check() -> bool:
 	job.iron_in += 1
 	mill.shipped = 2 * Job.BATCH
 	mill.delivered = mill.shipped
-	if run.needed(job, mill) or not job.dispatch() or job.dispatch():
+	mill.log_capacity = LOAD
+	mill.supply_batch = HAND
+	mill.stock.log = LOAD - HAND
+	if run.needed(mill) or run.use_cart(job, mill):
+		return false
+	mill.stock.log -= 1
+	if not run.use_cart(job, mill) or job.dispatch():
 		return false
 	job.collect_cart()
 	if job.picked_up != 1:
 		return false
-	for free in [0, 1, 3]:
-		mill.stock.log = Mill.CAPACITY - free
+	for free in [0, 1, LOAD]:
+		mill.stock.log = mill.log_capacity - free
 		mill.received = mill.stock.log + mill.shipped
 		run.load_logs(job, mill)
 		run.load_logs(job, mill)
-		if run.cargo != mini(free, LOAD) or not run.balanced(job, mill):
+		if run.cargo != mini(free, INITIAL - run.delivered) or not run.balanced(job, mill):
 			return false
-		if free == 3:
-			mill.supply()
+		if free == LOAD:
+			for i in ceili(float(free) / HAND):
+				mill.supply()
 		run.unload(mill)
 		run.unload(mill)
-		if mill.stock.log != Mill.CAPACITY or not run.balanced(job, mill):
+		if mill.stock.log != mill.log_capacity or not run.balanced(job, mill):
 			return false
 		run.restock()
 	job.park()

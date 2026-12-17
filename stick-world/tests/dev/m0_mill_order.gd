@@ -6,6 +6,8 @@ const CAPACITY := 3
 const DURATION := [0.48, 2.4, 2.0, 0.58]
 const ACTION := ["取料", "锯解", "刨光", "入架", "收工"]
 var step := Step.TAKE
+var log_capacity := CAPACITY
+var supply_batch := CAPACITY
 var stock := {"log": CAPACITY, "plank": 0}
 var cargo := ""
 var progress := 0.0
@@ -43,11 +45,11 @@ func blocked() -> String:
 
 
 func supply() -> void:
-	receive_logs(CAPACITY)
+	receive_logs(supply_batch)
 
 
 func receive_logs(count: int) -> int:
-	var accepted := clampi(count, 0, CAPACITY - stock.log)
+	var accepted := clampi(count, 0, log_capacity - stock.log)
 	received += accepted
 	stock.log += accepted
 	return accepted
@@ -91,7 +93,7 @@ func tick(delta: float, at_station: bool) -> void:
 
 func balanced() -> bool:
 	return stock.log + stock.plank + int(cargo != "") + collected + shipped == received and (
-			delivered == stock.plank + collected + shipped) and stock.log >= 0 and stock.log <= CAPACITY and stock.plank >= 0 and stock.plank <= CAPACITY
+			delivered == stock.plank + collected + shipped) and stock.log >= 0 and stock.log <= log_capacity and stock.plank >= 0 and stock.plank <= CAPACITY
 
 
 static func check() -> bool:

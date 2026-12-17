@@ -74,22 +74,33 @@ func check() -> bool:
 
 func cutaway() -> void:
 	# 在物理检查之后仅裁掉遮挡视野的网格片元，保留碰撞。
+	install_cut(_model, _room.eave_h)
+	_model.set_instance_shader_parameter("reveal", 1.0)
+
+
+static func install_cut(model: MeshInstance3D, eave: float) -> void:
+	# 所有表面共享每栋房屋各自的剖切进度，避免按材质逐帧写参数。
 	var shader := Shader.new()
 	shader.code = """
 shader_type spatial;
 uniform vec4 tint : source_color;
 uniform float eave;
+instance uniform float reveal = 0.0;
 varying vec3 local;
 void vertex() { local = VERTEX; }
 void fragment() {
-	if (local.y > eave - 0.42 || local.z < -3.68 || (local.z > 3.31 && local.y > 0.48)) discard;
+	// 从临街面向后退去，避免剖切中屋脊两侧出现悬空的檐条。
+	float sweep = smoothstep(0.0, 0.58, reveal + (local.z - 4.6) * 0.044);
+	float cap = mix(eave + 3.0, eave - 0.42, sweep);
+	if (local.z > 3.31) cap = mix(eave + 3.0, 0.48, smoothstep(0.10, 1.0, reveal));
+	if (local.y > cap) discard;
 	ALBEDO = tint.rgb;
 }
 """
-	for i in _model.mesh.get_surface_count():
-		var base := _model.mesh.surface_get_material(i) as StandardMaterial3D
+	for i in model.mesh.get_surface_count():
+		var base := model.mesh.surface_get_material(i) as StandardMaterial3D
 		var mat := ShaderMaterial.new()
 		mat.shader = shader
-		mat.set_shader_parameter("eave", _room.eave_h)
+		mat.set_shader_parameter("eave", eave)
 		mat.set_shader_parameter("tint", base.albedo_color)
-		_model.set_surface_override_material(i, mat)
+		model.set_surface_override_material(i, mat)

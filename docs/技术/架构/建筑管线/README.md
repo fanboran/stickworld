@@ -22,6 +22,19 @@ bash tools/shot_3d.sh --scene res://tests/dev/m0_glb.tscn --size 1440x810 --out 
 
 [通行探针](../../../../stick-world/tests/dev/m0_house_probe.gd)用导入网格生成三角面碰撞。射线核对前后墙内外两面并沿入口采样地板，按街屋试块的胶囊尺寸在室内地板标高双向扫过门洞，再偏离门洞验证实体墙阻挡。出图时在命令末尾加 `-- --cutaway` 查看静态剖视，碰撞保持完整。按 `house:8 house:12 house:16` 导出可同屏比较不同面宽。
 
+### 单层民居实机试走
+
+`--furnish` 为 `house:12` 导出独立家具网格，局部原点在室内地板中心。墙体和家具分别生成三角面碰撞，门阶叠加短斜坡，出门时角色随地面下行。入口留空。摄像机和剖视读取角色的实际位置，进屋时先移除屋顶遮挡再降低临街墙，两个碰撞体全程有效。
+
+在仓库根运行，出图目录每次独立指定。无头检查以 `[living] roundtrip` 和 `ok=true` 为准。实机出图将阶段截图放在输出目录，逐帧录制在 `take/frames`。GIF 编码需 Pillow。
+
+```powershell
+& $env:BLENDER_BIN --background --factory-startup --python-exit-code 1 --python tools/blender_buildings/export_glb.py -- --out temp/m0_living --furnish house:12
+& $env:GODOT_BIN --headless --audio-driver Dummy --fixed-fps 30 --path stick-world res://tests/dev/m0_living.tscn -- --check-living
+bash tools/shot_3d.sh --scene res://tests/dev/m0_living.tscn --size 960x540 --out temp/living_walk
+python stick-world/tools/dev/m0_living_gif.py temp/living_walk
+```
+
 ## 阅读顺序
 
 | 序 | 文档 | 是什么 |

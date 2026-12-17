@@ -15,8 +15,9 @@ def encode(folder):
     if not frames or [int(p.stem) for p in frames] != list(range(3, int(result[1]) + 1, 2)):
         raise ValueError("帧号缺失或混入旧帧，请使用独立输出目录")
 
-    # 首两张实机帧还在预热 SDF 角色渲染。
-    frames = frames[2:]
+    # 跳过开头的 SDF 预热帧，多人场景需多一帧。
+    warmup = 3 if "[passage] order=" in log else 2
+    frames = frames[warmup:]
     if not frames:
         raise ValueError("预热后没有可用帧")
 

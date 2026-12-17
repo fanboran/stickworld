@@ -2,12 +2,14 @@ extends Node3D
 ## 每个实例独立持有门轴、碰撞和剖切进度。所有坐标在本户内计算。
 const Probe := preload("res://tests/dev/m0_house_probe.gd")
 const FRONT := 3.5
+var queue := preload("res://tests/dev/m0_door_queue.gd").new()
 var panel: MeshInstance3D
 var shell: MeshInstance3D
 var door_x: float
 var floor_y: float
 var reveal := 0.0
 var hinge := AnimatableBody3D.new()
+var _requested := false
 var _hold := 0.0
 var _width: float
 
@@ -56,7 +58,8 @@ func _load(path: String, parent: Node3D) -> Node3D:
 	return root
 
 
-func advance(visitor: CharacterBody3D, direction: Vector2, delta: float) -> void:
+# 本步先汇总所有人的接近方向及占位，再统一推进一次门轴。
+func request_passage(visitor: CharacterBody3D, direction: Vector2) -> void:
 	var pos := to_local(visitor.global_position)
 	var offset := pos.x - door_x
 	var dz := pos.z - hinge.position.z
@@ -64,12 +67,22 @@ func advance(visitor: CharacterBody3D, direction: Vector2, delta: float) -> void
 	var approaching := absf(offset) < 0.54 and ((dz >= 0 and dz < 1.24 and direction.y < -0.2)
 			or (dz < 0 and dz > -1.98 and direction.y > 0.2))
 	var sweep := absf(offset) < _width / 2 + 0.34 and dz > -_width - 0.34 and dz < 0.38
-	if approaching or (sweep and hinge.rotation.y > 0):
+	_requested = _requested or approaching or (sweep and hinge.rotation.y > 0)
+
+
+func advance(visitor: CharacterBody3D, direction: Vector2, delta: float) -> void:
+	request_passage(visitor, direction)
+	# 门口已有反向等候者时，保持已开的门至这批人交接，避免反复拍门。
+	if _requested or (queue.hold_open() and hinge.rotation.y > 0):
 		_hold = 0.24
 	else:
 		_hold = maxf(0, _hold - delta)
+	_requested = false
 	var target_angle := PI / 2 if _hold > 0 else 0.0
 	hinge.rotation.y = move_toward(hinge.rotation.y, target_angle, delta * 4.5)
+	# 门由所有人共用，屋内视野只跟随当前观察对象。
+	var pos := to_local(visitor.global_position)
+	var offset := pos.x - door_x
 	var inside := absf(pos.x) < 2.5 and pos.z > -FRONT and pos.z < FRONT - 0.15
 	var target := 1.0 - smoothstep(2.87, 4.52, pos.z) if inside or (absf(offset) < 0.56 and _hold > 0) else 0.0
 	reveal = move_toward(reveal, target, delta * 2.4)

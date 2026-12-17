@@ -59,16 +59,21 @@ func _build_room(record: Dictionary) -> void:
 		ramp.rotation.x = angle
 	_box(Vector3(0, -0.1, 0), Vector3(40, 0.2, 40), Color("929084"))
 	_barrier(Vector3(0, -0.1, 0), Vector3(40, 0.2, 40))
-	_player = _spawn_body("Visitor", Vector3(_door, 0.01, 5.65))
-	_player.motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
-	_player.floor_snap_length = 0.19
-	_player.floor_constant_speed = true
+	_player = _walker("Visitor", Vector3(_door, 0.01, 5.65))
 	_route = [Vector2(_door, 1.55), Vector2(1.36, 1.55), Vector2(1.36, -1.51),
 			Vector2(-0.75, -1.51), Vector2(_door, -1.51), Vector2(_door, 5.65),
 			Vector2(SPACING + _door, 5.65), Vector2(SPACING + _door, -1.55),
 			Vector2(SPACING + _door, 5.65)]
 	if DisplayServer.get_name() != "headless":
 		_setup_view()
+
+
+func _walker(label: String, at: Vector3) -> CharacterBody3D:
+	var body := _spawn_body(label, at)
+	body.motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
+	body.floor_snap_length = 0.19
+	body.floor_constant_speed = true
+	return body
 
 
 func _setup_view() -> void:

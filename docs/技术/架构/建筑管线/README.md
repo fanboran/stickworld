@@ -37,6 +37,18 @@ bash tools/shot_3d.sh --scene res://tests/dev/m0_living.tscn --size 960x540 --ou
 python stick-world/tools/dev/m0_living_gif.py temp/living_walk
 ```
 
+### 窄门让行
+
+[同门试走](../../../../stick-world/tests/dev/m0_passage.gd)复用单层民居的导出目录。每户有独立的[通行队列](../../../../stick-world/tests/dev/m0_door_queue.gd)。初次双向相遇先出后进，每批只收放行时已在等候的同向角色。跟随者按纵向间距停步，后到者留给下一批。反向有人等候时优先交接给对面。通行者离开门口或放弃排队时由路线控制器撤销登记。
+
+每个物理步先汇总各人的接近和占位，再更新一次门轴。队列交接时保持开启，剖视只响应镜头跟随的访客。自动检查穿门顺序、停步、碰撞间距、门扇保持、邻户遮挡及最终关门。门侧等候点与屋外拐点由试走路线指定。
+
+```powershell
+& $env:GODOT_BIN --headless --audio-driver Dummy --fixed-fps 30 --path stick-world res://tests/dev/m0_passage.tscn
+bash tools/shot_3d.sh --scene res://tests/dev/m0_passage.tscn --size 960x540 --out temp/passage
+python stick-world/tools/dev/m0_living_gif.py temp/passage
+```
+
 ## 阅读顺序
 
 | 序 | 文档 | 是什么 |

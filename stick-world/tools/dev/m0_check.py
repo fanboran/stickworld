@@ -20,6 +20,7 @@ CASES = {
     "block": ("block", "--check-block", "ok=true"),
     "delivery": ("block", "--check-delivery", "ok=true"),
     "freight": ("freight", "--check-freight", "ok=true"),
+    "bootstrap": ("freight", "--bootstrap", "ok=true"),
     "manual": ("freight", "--check-manual", "ok=true"),
     "diversion": ("freight", "--check-diversion", "ok=true"),
 }

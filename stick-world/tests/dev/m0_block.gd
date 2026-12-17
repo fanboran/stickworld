@@ -17,6 +17,7 @@ var _maker: CharacterBody3D
 var _maker_model: Node3D
 var _looks_left := false
 var _leg := 0
+var _jam_time := 0.0
 var _leg_time := 0.0
 var _watch := true
 var _wait_for_stock := 0.0
@@ -129,7 +130,15 @@ func _advance_maker(delta: float) -> void:
 	var offset: Vector3 = path[_leg] - before
 	var here := offset.length() < 0.13 and _maker.is_on_floor()
 	var drive := Vector2.ZERO if here else Vector2(offset.x, offset.z).normalized()
+	# 横穿主路时若迎面卡住，向靠墙侧错半个身位，绕开后渐回搬运线。
+	var crossing := not here and _leg == 1 and phase in [Job.Phase.FETCH, Job.Phase.CARRY]
+	if crossing and _jam_time >= 0.4 and before.z > 1.09:
+		drive = Vector2(signf(offset.x) * 0.35, -1).normalized()
 	_walk(_maker, drive, 2.28)
+	if crossing and absf(_maker.position.x - before.x) < 0.9 * delta:
+		_jam_time += delta
+	else:
+		_jam_time = 0
 	if _scripted:
 		_leg_time = 0.0 if here else _leg_time + delta
 		if _leg_time > 9:

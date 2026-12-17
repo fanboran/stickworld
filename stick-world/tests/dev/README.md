@@ -156,9 +156,11 @@ bash tools/shot_3d.sh --scene res://tests/dev/m0_block.tscn --size 1920x1080 --t
 车轴和木匠共用固定曲线，沿曲线相隔车柄长度。每步分别检测车身和人体，任一遇阻即停，路通后续行。车轮按行程转动。试块使用有限本地货源，车身碰撞用轮轴处的圆柱近似。
 
 ```bash
-python stick-world/tools/dev/m0_check.py manual freight diversion
+python stick-world/tools/dev/m0_check.py bootstrap manual freight diversion
 bash tools/shot_3d.sh --scene res://tests/dev/m0_freight.tscn --size 1920x1080 --timeout 540 -- --fast-warmup
 ```
+
+`--empty-mill` 从空原木架开局。锯工到架缺料、木匠在木工台等板时，木匠先徒手送一批原木，再回木工台等板。两块板入架后，木匠照常跨街提板、备料和装配。`--bootstrap` 自动检查从空架到首车归家的全过程。
 
 `--check-manual` 模拟玩家先取车，验证徒手多趟送齐。`--check-freight` 验证整车运输、堵路停车、送木复工和还车归家。`--check-diversion` 在卸货前补满料架，验证余货退回木堆。各场逐步检查物料守恒。出图可加 `--manual` 选择徒手，`--fast-warmup` 在备运前等比例提高物理频率与时间倍率。
 

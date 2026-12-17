@@ -16,6 +16,7 @@ var _before_drop := 0
 var _began_wait := false
 var _check_run := false
 var _blocked_time := 0.0
+var _bootstrap := false
 var _manual := false
 var _divert := false
 var _intervened := false
@@ -26,9 +27,14 @@ func _ready() -> void:
 	super()
 	_order.log_capacity = Run.INITIAL
 	_order.supply_batch = Run.HAND
+	_bootstrap = "--bootstrap" in OS.get_cmdline_user_args()
+	if _bootstrap or "--empty-mill" in OS.get_cmdline_user_args():
+		_order.stock.log = 0
+		_order.received = 0
+		_mill.sync(_order, BED, false)
 	_manual = "--check-manual" in OS.get_cmdline_user_args() or "--manual" in OS.get_cmdline_user_args()
 	_divert = "--check-diversion" in OS.get_cmdline_user_args()
-	_check_run = _manual or _divert or "--check-freight" in OS.get_cmdline_user_args()
+	_check_run = _bootstrap or _manual or _divert or "--check-freight" in OS.get_cmdline_user_args()
 	_scripted = _check_run or not _output.is_empty()
 	_timeout = 330
 	_rig = Rig.new()
@@ -65,7 +71,8 @@ func _focus_house(p: Vector3) -> void:
 	_camera.position.y = _baseline - 2.0 * street
 	_camera.position.x = clampf((_maker.position.x + _rig.axle.position.x) * 0.5, -5.5, 5.5) if (
 			_job_cart.assigned == 1) else clampf(_maker.position.x, -5.5, 5.5)
-	_prompt.text = "%s    载货 %d    已送 %d" % [ACTION[_trip], _run.cargo, _run.delivered]
+	var action: String = "回坊" if _trip == Trip.HOME and _job_cart.phase == Job.Phase.WAIT else ACTION[_trip]
+	_prompt.text = "%s    载货 %d    已送 %d" % [action, _run.cargo, _run.delivered]
 
 
 func _enter(next: Trip) -> void:
@@ -104,7 +111,9 @@ func _advance_maker(delta: float) -> void:
 		var waiting := _shift == Shift.WORK and _order.blocked() == "缺料" and (
 				_resident.position.distance_to(MillView.STOPS[0]) < 0.14)
 		_began_wait = _began_wait or waiting
-		if waiting and _job_cart.phase == Job.Phase.HOME and _run.needed(_order):
+		# 等板的木匠可先给上游送一批料，随后回到原工位继续等板。
+		if waiting and _job_cart.phase in [Job.Phase.HOME, Job.Phase.WAIT] and _run.needed(_order):
+			_leg_time = 0
 			_enter(Trip.FETCH)
 		return
 	_stop_time += delta
@@ -114,7 +123,7 @@ func _advance_maker(delta: float) -> void:
 		_walk(_maker, Vector2.ZERO, 0)
 	match _trip:
 		Trip.FETCH:
-			if _walk_route(GET):
+			if _walk_route([Rig.GRIP] if _job_cart.phase == Job.Phase.WAIT else GET):
 				if _manual:
 					_job_cart.collect_cart()
 				if not _run.needed(_order):
@@ -154,7 +163,8 @@ func _advance_maker(delta: float) -> void:
 		Trip.BACK:
 			if _rig.advance(_maker, _rig.at_depot, delta, _run.cargo > 0):
 				# 若玩家已补货，退回余货后结束这单，避免追着新消耗反复补一根。
-				var again: bool = _run.cargo == 0 and _run.depot > 0 and _order.stock.log < _order.log_capacity
+				var again: bool = _job_cart.phase == Job.Phase.HOME and _run.cargo == 0 and (
+						_run.depot > 0 and _order.stock.log < _order.log_capacity)
 				_run.restock()
 				_enter(Trip.LOAD if again else Trip.PUT)
 		Trip.PUT:
@@ -172,7 +182,7 @@ func _advance_maker(delta: float) -> void:
 				_trips += 1
 				_enter(Trip.HOME)
 		Trip.HOME:
-			if _walk_route(GO_HOME):
+			if _walk_route([East.TABLE] if _job_cart.phase == Job.Phase.WAIT else GO_HOME):
 				_job_cart.timer = 0
 				_enter(Trip.IDLE)
 	if _maker_model != null:
@@ -190,6 +200,9 @@ func _advance_maker(delta: float) -> void:
 func _observe() -> void:
 	if not _run.balanced(_job_cart, _order):
 		_failed = true
+	if _bootstrap:
+		_observe_bootstrap()
+		return
 	var carrier := _rig.axle if _job_cart.assigned == 1 else _maker
 	if _trip == Trip.FETCH and _maker.position.distance_to(Rig.GRIP) < 0.4:
 		_record("01_claim")
@@ -239,3 +252,25 @@ func _observe() -> void:
 		get_tree().quit(0 if ok else 1)
 	if _time > _timeout or _failed:
 		print("[freight] stuck=", _trip, " maker=", _maker.position, " axle=", _rig.axle.position, " s=", _rig.along)
+
+
+func _observe_bootstrap() -> void:
+	if _job_cart.assigned != 0 or _run.cargo > Run.HAND or _order.received != _run.delivered:
+		_failed = true
+	if _trip == Trip.PUSH and absf(_maker.position.x) < 0.14:
+		_record("01_logs")
+	if _order.cargo == "timber":
+		_record("02_timber")
+	if _job_cart.boards == Job.BATCH and absf(_maker.position.x) < 0.14:
+		_record("03_boards")
+	if _job_cart.parts == 1:
+		_record("04_parts")
+	if _job_cart.carts == 1:
+		_record("05_cart")
+	if _job_cart.trips == 1:
+		var ok := _began_wait and _seen.size() == 5 and _run.trips == 1 and _run.delivered == Run.HAND
+		ok = ok and _order.shipped == Job.BATCH and _job_cart.carts == 1 and _job_cart.iron == 0
+		ok = ok and _maker.position.distance_to(East.BED) < 0.13 and not _failed
+		print("[bootstrap] depot=", _run.depot, " logs=", _run.delivered, " boards=", _order.shipped,
+				" carts=", _job_cart.carts, " ok=", ok)
+		get_tree().quit(0 if ok else 1)

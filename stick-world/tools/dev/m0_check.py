@@ -28,6 +28,8 @@ CASES = {
 
 # 住宅组需要先导出带家具和门扇的 GLB，默认灰盒回归仍可独立运行。
 HOUSING = {
+    "visitors": ("visitors", "--check-living", "ok=true"),
+    "visitors-cancel": ("visitors", "--cancel", "ok=true"),
     "living": ("living", "--check-living", "ok=true"),
     **{f"passage-{mode}": ("passage", f"--{mode}", "ok=true")
        for mode in ("moving", "passing", "moving-blocked")},

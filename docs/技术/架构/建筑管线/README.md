@@ -45,6 +45,8 @@ python stick-world/tools/dev/m0_living_gif.py temp/living_walk
 
 [门侧选位](../../../../stick-world/tests/dev/m0_waiting_space.gd)在访客到达时，从门宽、坡道外沿和角色半径推导左右站位。用同一角色的胶囊扫掠检查靠近站位和从站位横移至门前的路径。直线被挡时尝试先沿街横移，比较可达路径的长度。两边都不可用时访客留在来路，获准通行后再对准门洞。靠近途中每步复查剩余路线，受阻即停，持续受阻每 0.15 秒尝试重选。无路时留在脚下等待，原路恢复后继续。换位保留队次，新路线畅通时不因旧位腾空而折返。试块使用平地和朝 +Z 的入口，放行后按固定路线进门。
 
+[多人到访试走](../../../../stick-world/tests/dev/m0_visitors.gd)让住户出门与三名访客到达发生在同一次调度中。每户按入队次序预留门侧位置，选路与换位时同时过滤同伴的预约和实际障碍。访客横移到门轴后释放站位，走出门区后释放通行权。折返同时撤销两者。未分到位置的人留在街面重试。用 `visitors` 和 `visitors-cancel` 检查正常交接、首人折返、后人提前请求、补位、间距和关门。
+
 导出带家具的民居后运行 `python stick-world/tools/dev/m0_check.py housing`。出图时在命令末尾加 `-- --block-right` 可检查右侧货箱遮挡，另可选 `--block-left`、`--block-both` 或 `--block-approach`。用 `--moving` 检查行人占位后换边，`--passing` 检查短暂擦过，`--moving-blocked` 检查对侧有货箱时停步等行人离开。
 
 ```powershell

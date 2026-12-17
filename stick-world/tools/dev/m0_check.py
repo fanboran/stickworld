@@ -29,6 +29,8 @@ CASES = {
 # 住宅组需要先导出带家具和门扇的 GLB，默认灰盒回归仍可独立运行。
 HOUSING = {
     "living": ("living", "--check-living", "ok=true"),
+    **{f"passage-{mode}": ("passage", f"--{mode}", "ok=true")
+       for mode in ("moving", "passing", "moving-blocked")},
     "passage": ("passage", "--check-living", "ok=true"),
     **{f"passage-{side}": ("passage", f"--block-{side}", "ok=true")
        for side in ("left", "right", "both", "approach")},

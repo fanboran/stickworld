@@ -43,9 +43,9 @@ python stick-world/tools/dev/m0_living_gif.py temp/living_walk
 
 每个物理步先汇总各人的接近和占位，再更新一次门轴。队列交接时保持开启，剖视只响应镜头跟随的访客。自动检查穿门顺序、停步、碰撞间距、门扇保持、邻户遮挡及最终关门。屋外拐点由试走路线指定。
 
-[门侧选位](../../../../stick-world/tests/dev/m0_waiting_space.gd)在访客到达时，从门宽、坡道外沿和角色半径推导左右站位。用同一角色的胶囊扫掠检查靠近站位和从站位横移至门前的路径。直线被挡时尝试先沿街横移，比较可达路径的长度。两边都不可用时访客留在来路，获准通行后再对准门洞。当前试块使用平地和朝 +Z 的入口，选位后沿既定路线移动。
+[门侧选位](../../../../stick-world/tests/dev/m0_waiting_space.gd)在访客到达时，从门宽、坡道外沿和角色半径推导左右站位。用同一角色的胶囊扫掠检查靠近站位和从站位横移至门前的路径。直线被挡时尝试先沿街横移，比较可达路径的长度。两边都不可用时访客留在来路，获准通行后再对准门洞。靠近途中每步复查剩余路线，受阻即停，持续受阻每 0.15 秒尝试重选。无路时留在脚下等待，原路恢复后继续。换位保留队次，新路线畅通时不因旧位腾空而折返。试块使用平地和朝 +Z 的入口，放行后按固定路线进门。
 
-导出带家具的民居后运行 `python stick-world/tools/dev/m0_check.py housing`。出图时在命令末尾加 `-- --block-right` 可检查右侧货箱遮挡，另可选 `--block-left`、`--block-both` 或 `--block-approach`。
+导出带家具的民居后运行 `python stick-world/tools/dev/m0_check.py housing`。出图时在命令末尾加 `-- --block-right` 可检查右侧货箱遮挡，另可选 `--block-left`、`--block-both` 或 `--block-approach`。用 `--moving` 检查行人占位后换边，`--passing` 检查短暂擦过，`--moving-blocked` 检查对侧有货箱时停步等行人离开。
 
 ```powershell
 & $env:GODOT_BIN --headless --audio-driver Dummy --fixed-fps 30 --path stick-world res://tests/dev/m0_passage.tscn

@@ -3,6 +3,14 @@ extends "res://tests/dev/m0_living.gd"
 const Queue := preload("res://tests/dev/m0_door_queue.gd")
 const WaitingSpace := preload("res://tests/dev/m0_waiting_space.gd")
 var _approach: Array[Vector2] = []
+var _watch := WaitingSpace.new()
+var _slots: Array[Vector2]
+var _passer: CharacterBody3D
+var _passer_model: Node3D
+var _passer_left := true
+var _passing := false
+var _returning := false
+var _stay := 1.45
 var _detour := false
 var _block_left := false
 var _block_right := false
@@ -27,7 +35,17 @@ func _ready() -> void:
 	_queue = _homes[0].queue
 	_player.position += Vector3(1.6, 0, 0.77)
 	var args := OS.get_cmdline_user_args()
-	_block_left = "--block-left" in args or "--block-both" in args
+	_slots = _homes[0].waiting_slots(BODY_RADIUS)
+	_passing = "--passing" in args
+	var trapped := "--moving-blocked" in args
+	if trapped:
+		_stay = 1.0
+	if _passing or trapped or "--moving" in args:
+		_passer = _walker("Passer", Vector3(_slots[1].x + 1.05, 0.01, _slots[1].y))
+		if _buckets:
+			_passer_model = _spawn_visual()
+			_passer_model.set_light(Color("ff6350"), Color.BLACK)
+	_block_left = trapped or "--block-left" in args or "--block-both" in args
 	_block_right = "--block-right" in args or "--block-both" in args
 	_detour = "--block-approach" in args
 	if _detour:
@@ -63,7 +81,7 @@ func _crate(offset: float, z := 4.83) -> void:
 
 
 func _plan_arrival() -> bool:
-	var slots := _homes[0].waiting_slots(BODY_RADIUS)
+	var slots := _slots
 	_approach = WaitingSpace.choose(_player, slots, _door)
 	var wait := _approach.back() as Vector2
 	var street := Vector2(_player.position.x, _player.position.z)
@@ -112,6 +130,22 @@ func _advance_locals(delta: float) -> void:
 			_left[i] = _feed_visual(body, _models[i], _left[i])
 
 
+func _advance_passer(delta: float) -> void:
+	var dir := Vector2.ZERO
+	var turn := _slots[1].x + (0.56 if _passing else 0.0)
+	if not _returning and _passer.position.x > turn:
+		dir = Vector2.LEFT
+	elif not _passing and _stay > 0:
+		_stay -= delta
+	else:
+		_returning = true
+		if _passer.position.x < _door + 4.0:
+			dir = Vector2.RIGHT
+	_move_actor(_passer, dir)
+	if _passer_model:
+		_passer_left = _feed_visual(_passer, _passer_model, _passer_left)
+
+
 func _physics_process(delta: float) -> void:
 	if not _player:
 		return
@@ -119,11 +153,19 @@ func _physics_process(delta: float) -> void:
 		return
 	_queue.dispatch()
 	_advance_locals(delta)
+	if _passer:
+		_advance_passer(delta)
+	var hold := _next == 0 and _watch.hold(_player, _approach, _slots, _door, delta)
+	if hold:
+		_route[0] = _approach.back()
+		_route[1] = Vector2(_door, _route[0].y)
 	var pos := _player.position
 	var aim := _approach[0] if _next == 0 else _route[_next]
 	var diff := aim - Vector2(pos.x, pos.z)
 	var dir := Vector2.ZERO
-	if _pause > 0:
+	if hold:
+		dir = Vector2.ZERO
+	elif _pause > 0:
 		_pause -= delta
 	elif diff.length() >= 0.042:
 		dir = diff.normalized()
@@ -155,6 +197,9 @@ func _physics_process(delta: float) -> void:
 	_closest = minf(_closest, _locals[0].position.distance_to(_locals[1].position))
 	for local in _locals:
 		_closest = minf(_closest, local.position.distance_to(_player.position))
+	if _passer:
+		for actor in [_player, _locals[0], _locals[1]]:
+			_closest = minf(_closest, actor.position.distance_to(_passer.position))
 	var angle := _homes[0].hinge.rotation.y
 	_was_open = _was_open or angle > 1.54
 	if _was_open and _crossings.size() < 3 and angle < 1.54:
@@ -171,6 +216,15 @@ func _physics_process(delta: float) -> void:
 
 
 func _finish() -> void:
+	print("[passage] pauses=", _watch.pauses, " changes=", _watch.changes, " target=", _route[0])
+	if _passer:
+		var side := 1 if _passing or _block_left else 0
+		if _block_left and _watch.pauses < Engine.physics_ticks_per_second:
+			_fail("两侧受阻时未持续等待")
+			return
+		if not _watch.pauses or _watch.changes != 1 - side or _route[0] != _slots[side]:
+			_fail("动态换位或短暂停步异常")
+			return
 	var order := ["Resident0", "Resident1", "Visitor", "Visitor"]
 	if _crossings != order or _wait < 0.5 or _follow_wait < 0.25 or not _inside or not _homes[0].closed():
 		_fail("门序或让行异常 %s 等候 %.2f 跟停 %.2f" % [_crossings, _wait, _follow_wait])

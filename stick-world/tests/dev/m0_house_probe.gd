@@ -78,13 +78,14 @@ func cutaway() -> void:
 	_model.set_instance_shader_parameter("reveal", 1.0)
 
 
-static func install_cut(model: MeshInstance3D, eave: float) -> void:
+static func install_cut(model: MeshInstance3D, eave: float, door_floor := -1.0) -> void:
 	# 所有表面共享每栋房屋各自的剖切进度，避免按材质逐帧写参数。
 	var shader := Shader.new()
 	shader.code = """
 shader_type spatial;
 uniform vec4 tint : source_color;
 uniform float eave;
+uniform float door_floor;
 instance uniform float reveal = 0.0;
 varying vec3 local;
 void vertex() { local = VERTEX; }
@@ -93,6 +94,8 @@ void fragment() {
 	float sweep = smoothstep(0.0, 0.58, reveal + (local.z - 4.6) * 0.044);
 	float cap = mix(eave + 3.0, eave - 0.42, sweep);
 	if (local.z > 3.31) cap = mix(eave + 3.0, 0.48, smoothstep(0.10, 1.0, reveal));
+	// 门扇绕本地轴转动，按与前墙相同的世界高度裁切。
+	if (door_floor >= 0.0) cap = mix(eave + 3.0, 0.48, smoothstep(0.10, 1.0, reveal)) - door_floor;
 	if (local.y > cap) discard;
 	ALBEDO = tint.rgb;
 }
@@ -102,5 +105,6 @@ void fragment() {
 		var mat := ShaderMaterial.new()
 		mat.shader = shader
 		mat.set_shader_parameter("eave", eave)
+		mat.set_shader_parameter("door_floor", door_floor)
 		mat.set_shader_parameter("tint", base.albedo_color)
 		model.set_surface_override_material(i, mat)

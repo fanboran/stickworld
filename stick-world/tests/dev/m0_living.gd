@@ -1,8 +1,12 @@
 extends "res://tests/dev/m0_room_blockout.gd"
 ## 米制住宅独立试走。墙体、家具取真实三角面，门阶沿用斜坡过渡。
-const Probe := preload("res://tests/dev/m0_house_probe.gd")
+const Home := preload("res://tests/dev/m0_home_unit.gd")
+const SPACING := 7.1
 const FRONT := 3.5
-var _house: MeshInstance3D
+var _homes: Array[Home] = []
+var _shut_inside := [false, false]
+var _entered := [false, false]
+var _blocked := [false, false]
 var _camera: Camera3D
 var _door: float
 var _floor_y: float
@@ -31,51 +35,38 @@ func _ready() -> void:
 	var records = JSON.parse_string(FileAccess.get_file_as_string(_folder.path_join("buildings.json")))
 	if records is Array:
 		for record in records:
-			if record.get("file") == "house_w12.glb" and record.has("furniture"):
+			if record.get("file") == "house_w12.glb" and record.has("furniture") and record.has("leaf"):
 				_build_room(record)
 				return
 	_fail("需要用 --furnish 导出 house:12")
 
 
-func _load_mesh(file: String, y: float) -> MeshInstance3D:
-	var doc := GLTFDocument.new()
-	var state := GLTFState.new()
-	if doc.append_from_file(_folder.path_join(file), state) != OK:
-		return null
-	var root := doc.generate_scene(state) as Node3D
-	if root == null:
-		return null
-	root.position.y = y
-	add_child(root)
-	var nodes := root.find_children("*", "MeshInstance3D", true, false)
-	if nodes.size() != 1:
-		return null
-	var mesh := nodes[0] as MeshInstance3D
-	mesh.create_trimesh_collision()
-	return mesh
-
-
 func _build_room(record: Dictionary) -> void:
 	_door = record.room.door_x
 	_floor_y = record.room.plinth_h
-	_house = _load_mesh(record.file, 0)
-	if _house == null or _load_mesh(record.furniture.file, _floor_y) == null:
-		_fail("无法载入建筑或家具")
-		return
-	Probe.install_cut(_house, record.room.eave_h)
+	for x in [0.0, SPACING]:
+		var home := Home.new()
+		add_child(home)
+		home.position.x = x
+		if not home.build(_folder, record):
+			_fail("无法载入建筑、家具或活动门")
+			return
+		_homes.append(home)
+		var run := 0.77
+		var angle := atan2(_floor_y, run)
+		var ramp := _barrier(Vector3(x + _door, _floor_y / 2 - 0.046, FRONT + 0.2 + run / 2),
+				Vector3(1.1, 0.1, run / cos(angle)))
+		ramp.rotation.x = angle
 	_box(Vector3(0, -0.1, 0), Vector3(40, 0.2, 40), Color("929084"))
 	_barrier(Vector3(0, -0.1, 0), Vector3(40, 0.2, 40))
-	var run := 0.77
-	var angle := atan2(_floor_y, run)
-	var ramp := _barrier(Vector3(_door, _floor_y / 2 - 0.046, FRONT + 0.2 + run / 2),
-			Vector3(1.1, 0.1, run / cos(angle)))
-	ramp.rotation.x = angle
 	_player = _spawn_body("Visitor", Vector3(_door, 0.01, 5.65))
 	_player.motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
 	_player.floor_snap_length = 0.19
 	_player.floor_constant_speed = true
 	_route = [Vector2(_door, 1.55), Vector2(1.36, 1.55), Vector2(1.36, -1.51),
-			Vector2(-0.75, -1.51), Vector2(_door, -1.51), Vector2(_door, 5.65)]
+			Vector2(-0.75, -1.51), Vector2(_door, -1.51), Vector2(_door, 5.65),
+			Vector2(SPACING + _door, 5.65), Vector2(SPACING + _door, -1.55),
+			Vector2(SPACING + _door, 5.65)]
 	if DisplayServer.get_name() != "headless":
 		_setup_view()
 
@@ -115,7 +106,7 @@ func _physics_process(delta: float) -> void:
 			_pause -= delta
 		elif diff.length() < 0.045:
 			_next += 1
-			if _next == 4:
+			if _next in [4, 8]:
 				_pause = 0.85
 			if _next == _route.size():
 				_finish()
@@ -128,18 +119,36 @@ func _physics_process(delta: float) -> void:
 	_player.move_and_slide()
 	pos = _player.position
 	_facing_left = _feed_visual(_player, _visual, _facing_left)
-	# 屋外从门侧贴墙走不应触发，跨过门槛后在整间室内保持剖视。
-	var near := absf(pos.x - _door) < 0.56 or pos.z < FRONT - 0.15
-	var inside := absf(pos.x) < 2.5 and pos.z > -FRONT
-	var target := 1.0 - smoothstep(2.87, 4.52, pos.z) if near and inside else 0.0
-	_reveal = move_toward(_reveal, target, delta * 2.4)
-	_house.set_instance_shader_parameter("reveal", _reveal)
+	_reveal = 0
+	var camera_x := clampf(pos.x - _door, 0, SPACING)
+	for home in _homes:
+		home.advance(_player, dir, delta)
+		if home.reveal > _reveal:
+			_reveal = home.reveal
+			camera_x = lerpf(camera_x, home.position.x + (pos.x - home.position.x) * 0.24, _reveal)
 	if _camera:
-		var focus := Vector3(0, 1.9, 0.65).lerp(Vector3(pos.x * 0.24, 1.45, pos.z * 0.31), _reveal)
+		var focus := Vector3(camera_x, lerpf(1.9, 1.45, _reveal), lerpf(0.65, pos.z * 0.31, _reveal))
 		_camera.position = focus + _camera.basis.z * 20
 		_camera.size = lerpf(8.8, 6.35, _reveal)
 	if _scripted:
 		_tick += 1
+		for i in _homes.size():
+			var home := _homes[i]
+			if _tick == 2:
+				var check := Transform3D(Basis.IDENTITY, Vector3(home.position.x + _door, _floor_y + 0.01, 4.18))
+				var collision := KinematicCollision3D.new()
+				_blocked[i] = _player.test_move(check, Vector3.FORWARD * 1.1, collision) and collision.get_collider() == home.hinge
+			if absf(pos.x - home.position.x) < 2.5 and pos.z < 2.6:
+				_entered[i] = home.reveal == 1.0
+				if is_zero_approx(home.hinge.rotation.y) and home.panel.get_instance_shader_parameter("reveal") == 1.0:
+					_shut_inside[i] = true
+				if not _homes[1-i].closed():
+					_fail("邻户误开")
+					return
+			if absf(pos.z - home.hinge.position.z) < 0.2 and absf(pos.x - home.position.x - _door) < 0.3:
+				if home.hinge.rotation.y < 1.54:
+					_fail("未开门即穿过")
+					return
 		if _tick > 24 * Engine.physics_ticks_per_second or pos.y < -0.04 or pos.y > _floor_y + 0.06:
 			_fail("路线异常")
 			return
@@ -167,6 +176,9 @@ func _capture() -> void:
 
 
 func _finish() -> void:
+	if false in _shut_inside or false in _blocked or false in _entered or not _homes[0].closed() or not _homes[1].closed():
+		_fail("双户门扇或剖视异常 %s %s" % [_blocked, _entered])
+		return
 	if not _reached or not _tested or _reveal > 0 or absf(_player.position.y) > 0.015:
 		_fail("床边、桌面碰撞或屋顶恢复异常")
 		return

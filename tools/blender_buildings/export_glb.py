@@ -75,6 +75,7 @@ def write_mesh(folder, stem, obj, spec):
         if "wall_thickness" in spec:
             record["room"] = {key: spec[key] / library.PX_PER_M for key in
                               ("depth", "wall_thickness", "plinth_h", "door_x", "eave_h")}
+            record["room"]["opening"] = [v / library.PX_PER_M for v in spec["door"]]
         return record
     finally:
         mesh = obj.data
@@ -102,7 +103,13 @@ def main():
     library.set_material_resolver(library._flat_pbr)
     records = [export_one(args.out, *model) for model in args.models]
     if args.furnish:
-        records[args.models.index(("house", 12))]["furniture"] = export_furniture(args.out)
+        home = records[args.models.index(("house", 12))]
+        home["furniture"] = export_furniture(args.out)
+        # 门轴在左侧，门板和碰撞共用门洞参数。
+        w, h = [v * library.PX_PER_M for v in home["room"]["opening"]]
+        leaf = library.Builder("house_w12_leaf")
+        library.door_leaf(leaf, w / 2, 0, 0, w, h, 5, "wood_dark", 3, True)
+        home["leaf"] = write_mesh(args.out, "house_w12_leaf", leaf.to_object(), {})
     (args.out / "buildings.json").write_text(json.dumps(records, indent=2), encoding="utf8")
 
 

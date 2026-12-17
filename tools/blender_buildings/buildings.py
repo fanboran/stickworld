@@ -1268,6 +1268,21 @@ def gable_infill(b, w, span, rise, mat, z=0.0, thickness=12.0, y=0.0, hole=None)
     return {"rise": rise, "thickness": thickness, "hole": hole}
 
 
+def door_leaf(b, x, yl, z, w, h, leaf_depth, mat, planks, iron):
+    """与门框分离的木门扇，yl 为板厚中心。"""
+    zc = z + h / 2.0
+    b.box((w - 2.0, leaf_depth, h - 2.0), (x, yl, zc), mat)
+    if planks:                                       # 门板竖缝（细凸条）
+        for i in range(1, planks):
+            px = -w / 2.0 + w * i / float(planks)
+            b.box((2.5, leaf_depth * 0.5, h - 4.0), (x + px, yl - leaf_depth * 0.35, zc), "timber")
+    if iron:                                         # 铁铰链 + 门环
+        for zz in (z + h * 0.22, z + h * 0.78):
+            b.box((w - 8.0, 3.0, 5.0), (x, yl - leaf_depth * 0.55, zz), "iron")
+        b.cylinder((x + w * 0.24, yl - leaf_depth * 0.55, z + h * 0.5), 4.5, 3.0,
+                   "iron", segments=10, axis="Y")
+
+
 def door(b, h=DOOR_H, w=50.0, mat="wood_dark", x=0.0, y=0.0, z=DOOR_SILL,
          frame_mat="timber", frame=8.0, depth=6.0, leaf_depth=5.0, iron=True,
          planks=3, sill=True, sill_mat="stone", leaf=True):
@@ -1278,7 +1293,6 @@ def door(b, h=DOOR_H, w=50.0, mat="wood_dark", x=0.0, y=0.0, z=DOOR_SILL,
     """
     if not (DOOR_W_RANGE[0] <= w <= DOOR_W_RANGE[1]):
         print("[warn] door width %.1f 超出规范 %s" % (w, DOOR_W_RANGE))
-    zc = z + h / 2.0
     # 门框：两侧立柱 + 上楣（在洞口外扩 frame）—— box_bottom 尺寸序为 (X, Y, Z)
     # 门框是"梁/柱"族的立面主构件 → 真倒角（20° 俯视下门楣顶棱给一道高光线）
     b.box_bottom((frame, depth, h + frame), (x - w / 2.0 - frame / 2.0, y), z, frame_mat,
@@ -1290,16 +1304,7 @@ def door(b, h=DOOR_H, w=50.0, mat="wood_dark", x=0.0, y=0.0, z=DOOR_SILL,
     if leaf:
         # 门扇（凹进墙面 7px：有真实门洞进深才有阴影，齐平会读成一块贴板）
         yl = y + 7.0 - depth * 0.5
-        b.box((w - 2.0, leaf_depth, h - 2.0), (x, yl, zc), mat)
-        if planks:                                       # 门板竖缝（细凸条）
-            for i in range(1, planks):
-                px = -w / 2.0 + w * i / float(planks)
-                b.box((2.5, leaf_depth * 0.5, h - 4.0), (x + px, yl - leaf_depth * 0.35, zc), "timber")
-        if iron:                                         # 铁铰链 + 门环
-            for zz in (z + h * 0.22, z + h * 0.78):
-                b.box((w - 8.0, 3.0, 5.0), (x, yl - leaf_depth * 0.55, zz), "iron")
-            b.cylinder((x + w * 0.24, yl - leaf_depth * 0.55, z + h * 0.5), 4.5, 3.0,
-                       "iron", segments=10, axis="Y")
+        door_leaf(b, x, yl, z, w, h, leaf_depth, mat, planks, iron)
     if sill:
         b.box_bottom((w + 2 * frame, 8.0, DOOR_SILL), (x, y), z - DOOR_SILL, sill_mat or "stone",
                      bevel=BEV_MID)

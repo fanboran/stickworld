@@ -1,6 +1,11 @@
 extends "res://tests/dev/m0_living.gd"
 ## 同门相遇试走。两名住户依次外出，访客先在门侧等候，入户后再原路出门。
 const Queue := preload("res://tests/dev/m0_door_queue.gd")
+const WaitingSpace := preload("res://tests/dev/m0_waiting_space.gd")
+var _approach: Array[Vector2] = []
+var _detour := false
+var _block_left := false
+var _block_right := false
 var _queue: Queue
 var _locals: Array[CharacterBody3D] = []
 var _models: Array[Node3D] = []
@@ -20,7 +25,17 @@ func _ready() -> void:
 	if not _player:
 		return
 	_queue = _homes[0].queue
-	_player.position.x += 1.6
+	_player.position += Vector3(1.6, 0, 0.77)
+	var args := OS.get_cmdline_user_args()
+	_block_left = "--block-left" in args or "--block-both" in args
+	_block_right = "--block-right" in args or "--block-both" in args
+	_detour = "--block-approach" in args
+	if _detour:
+		_crate(1.77, 5.49)
+	if _block_left:
+		_crate(-1)
+	if _block_right:
+		_crate(1)
 	_queue.join(_player, false)
 	for i in 2:
 		var body := _walker("Resident%d" % i, Vector3(_door, _floor_y + 0.005, 1.46 - i * 1.04))
@@ -33,8 +48,32 @@ func _ready() -> void:
 	if not Queue.check(_locals[0], _locals[1], _player):
 		_fail("反向轮候或折返撤销异常")
 		return
-	_route = [Vector2(_door + 1.08, 4.9), Vector2(_door, 4.9), Vector2(_door, -1.45),
-			Vector2(_door, 5.65)]
+	_route.clear()
+
+
+func _crate(offset: float, z := 4.83) -> void:
+	# 货箱坐标独立于选位算法，使用实际物理碰撞挡路。
+	var p := Vector3(_door + offset, 0.34, z)
+	_barrier(p, Vector3(0.7, 0.68, 0.64))
+	_box(p, Vector3(0.7, 0.68, 0.64), Color("92633c"))
+	for y in [-0.26, 0.26]:
+		_box(p + Vector3.UP * y, Vector3(0.74, 0.085, 0.68), Color("c4935c"))
+	for x in [-0.265, 0.265]:
+		_box(p + Vector3(x, 0, 0.33), Vector3(0.075, 0.64, 0.03), Color("553e30"))
+
+
+func _plan_arrival() -> bool:
+	var slots := _homes[0].waiting_slots(BODY_RADIUS)
+	_approach = WaitingSpace.choose(_player, slots, _door)
+	var wait := _approach.back() as Vector2
+	var street := Vector2(_player.position.x, _player.position.z)
+	var expected := street if _block_left and _block_right else slots[0 if _block_right else 1]
+	if not wait.is_equal_approx(expected) or (_detour and _approach.size() != 2):
+		_fail("选位异常 %s 预期 %s" % [wait, expected])
+		return false
+	print("[passage] approach=", _approach, " wait=", wait)
+	_route = [wait, Vector2(_door, wait.y), Vector2(_door, -1.45), Vector2(_door, 5.65)]
+	return true
 
 
 func _move_actor(body: CharacterBody3D, direction: Vector2) -> void:
@@ -76,15 +115,20 @@ func _advance_locals(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if not _player:
 		return
+	if _route.is_empty() and not _plan_arrival():
+		return
 	_queue.dispatch()
 	_advance_locals(delta)
 	var pos := _player.position
-	var diff := _route[_next] - Vector2(pos.x, pos.z)
+	var aim := _approach[0] if _next == 0 else _route[_next]
+	var diff := aim - Vector2(pos.x, pos.z)
 	var dir := Vector2.ZERO
 	if _pause > 0:
 		_pause -= delta
 	elif diff.length() >= 0.042:
 		dir = diff.normalized()
+	elif _next == 0 and _approach.size() > 1:
+		_approach.pop_front()
 	elif _next == 0 and not _queue.admitted(_player):
 		_wait += delta
 	else:
@@ -105,7 +149,7 @@ func _physics_process(delta: float) -> void:
 	_reveal = _homes[0].reveal
 	_inside = _inside or (_player.position.z < -1.3 and _reveal == 1)
 	if _camera:
-		var focus := Vector3(_door + 0.55, 1.43, 3.12).lerp(Vector3(-0.4, 1.45, 0), _reveal)
+		var focus := Vector3(_door + 0.30, 1.26, 3.45).lerp(Vector3(-0.4, 1.45, 0), _reveal)
 		_camera.position = focus + _camera.basis.z * 20
 		_camera.size = lerpf(6.25, 6.65, _reveal)
 	_closest = minf(_closest, _locals[0].position.distance_to(_locals[1].position))

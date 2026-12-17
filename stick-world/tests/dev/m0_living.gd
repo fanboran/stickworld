@@ -52,10 +52,10 @@ func _build_room(record: Dictionary) -> void:
 			_fail("无法载入建筑、家具或活动门")
 			return
 		_homes.append(home)
-		var run := 0.77
+		var run := Home.RAMP_RUN
 		var angle := atan2(_floor_y, run)
-		var ramp := _barrier(Vector3(x + _door, _floor_y / 2 - 0.046, FRONT + 0.2 + run / 2),
-				Vector3(1.1, 0.1, run / cos(angle)))
+		var ramp := _barrier(Vector3(x + _door, _floor_y / 2 - 0.046, Home.RAMP_START + run / 2),
+				Vector3(Home.RAMP_WIDTH, 0.1, run / cos(angle)))
 		ramp.rotation.x = angle
 	_box(Vector3(0, -0.1, 0), Vector3(40, 0.2, 40), Color("929084"))
 	_barrier(Vector3(0, -0.1, 0), Vector3(40, 0.2, 40))

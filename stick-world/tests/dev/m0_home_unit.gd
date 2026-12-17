@@ -2,6 +2,9 @@ extends Node3D
 ## 每个实例独立持有门轴、碰撞和剖切进度。所有坐标在本户内计算。
 const Probe := preload("res://tests/dev/m0_house_probe.gd")
 const FRONT := 3.5
+const RAMP_RUN := 0.77
+const RAMP_START := FRONT + 0.2
+const RAMP_WIDTH := 1.1
 var queue := preload("res://tests/dev/m0_door_queue.gd").new()
 var panel: MeshInstance3D
 var shell: MeshInstance3D
@@ -92,3 +95,14 @@ func advance(visitor: CharacterBody3D, direction: Vector2, delta: float) -> void
 
 func closed() -> bool:
 	return is_zero_approx(hinge.rotation.y) and is_zero_approx(reveal)
+
+
+func waiting_slots(radius: float) -> Array[Vector2]:
+	# 让出整条门洞正前方和坡道，横向另留一人通过的余量。
+	var margin := maxf(_width * 0.5 + radius * 2, RAMP_WIDTH * 0.5 + radius) + 0.06
+	var z := RAMP_START + RAMP_RUN + radius + 0.10
+	var slots: Array[Vector2] = []
+	for side in [-1, 1]:
+		var point := to_global(Vector3(door_x + side * margin, 0, z))
+		slots.append(Vector2(point.x, point.z))
+	return slots

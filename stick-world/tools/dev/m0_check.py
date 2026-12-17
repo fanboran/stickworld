@@ -26,8 +26,17 @@ CASES = {
 }
 
 
+# 住宅组需要先导出带家具和门扇的 GLB，默认灰盒回归仍可独立运行。
+HOUSING = {
+    "living": ("living", "--check-living", "ok=true"),
+    "passage": ("passage", "--check-living", "ok=true"),
+    **{f"passage-{side}": ("passage", f"--block-{side}", "ok=true")
+       for side in ("left", "right", "both", "approach")},
+}
+
+
 def check(name):
-    scene, flag, marker = CASES[name]
+    scene, flag, marker = (HOUSING if name in HOUSING else CASES)[name]
     cmd = [GODOT, "--headless", "--audio-driver", "Dummy", "--fixed-fps", "30",
            "--path", str(PROJECT), f"res://tests/dev/m0_{scene}.tscn", "--", flag]
     try:
@@ -45,8 +54,10 @@ def check(name):
 
 if __name__ == "__main__":
     selected = sys.argv[1:] or list(CASES)
-    if set(selected) - CASES.keys():
-        sys.exit("可选场景 " + ", ".join(CASES))
+    if selected == ["housing"]:
+        selected = list(HOUSING)
+    if set(selected) - CASES.keys() - HOUSING.keys():
+        sys.exit("可选场景 " + ", ".join([*CASES, "housing", *HOUSING]))
     failed = [case for case in selected if not check(case)]
     if failed:
         sys.exit("FAIL " + ", ".join(failed))

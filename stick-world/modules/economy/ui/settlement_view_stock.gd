@@ -81,6 +81,7 @@ static func _intake(panel, left: VBoxContainer) -> void:
 	var row := TypeFace.row(card, "Intakes")
 	for gid in ["log", "iron_ore", "crops"]:
 		var id := String(gid)
+		TypeFace.goods_icon(row, id)
 		var btn := TypeFace.button(row, "", func() -> void:
 			api.set_intake(id, not bool(api.get_intake().get(id, false)))
 			panel.request_refresh())
@@ -137,6 +138,7 @@ static func _tiles(panel, left: VBoxContainer) -> void:
 			continue
 		var row := TypeFace.row(grid, "Good_" + gid)
 		row.tooltip_text = String(def.get("desc", ""))
+		TypeFace.goods_icon(row, gid)
 		TypeFace.cell(TypeFace.label(row, String(def.get("name_zh", gid)), TypeFace.Kind.BODY, Color.TRANSPARENT, "Name"), 62.0)
 		var amount := TypeFace.cell(TypeFace.label(row, "", TypeFace.Kind.BODY, Color.TRANSPARENT, "Value"), 58.0)
 		amount.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -166,6 +168,7 @@ static func _buffers(panel, right: VBoxContainer) -> void:
 	for key in api.get_buffers():
 		var line := TypeFace.row(lines, "Buf_" + String(key).replace("|", "_"))
 		var parts := String(key).split("|")
+		TypeFace.goods_icon(line, parts[1])
 		TypeFace.cell(TypeFace.label(line, "%s · %s" % [parts[0], DB.goods_name(parts[1])], TypeFace.Kind.BODY,
 				Color.TRANSPARENT, "Name"), 104.0)
 		var amount := Chip.new("", StickTokens.TEXT)

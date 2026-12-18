@@ -125,3 +125,24 @@ static func chip_style(tone: Color) -> Vector2:
 	var neutral := tone.is_equal_approx(StickTokens.TEXT) or tone.is_equal_approx(StickTokens.TEXT_DIM) \
 			or tone.is_equal_approx(StickTokens.TEXT_FAINT)
 	return Vector2(0.05, 0.26) if neutral else Vector2(0.14, 0.46)
+
+
+## 货物图标占位：26px 对齐格；无匹配或空 motif 时保留空位，不改变行内原有名称与文字。
+static func goods_icon(parent: Control, gid: String = "") -> TextureRect:
+	var icon := TextureRect.new()
+	icon.name = "Icon"
+	icon.custom_minimum_size = Vector2(26.0, 26.0)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(icon)
+	set_goods_icon(icon, gid)
+	return icon
+
+
+## 运单和回执共用行。每次重绑覆盖旧纹理，防止未知货物沿用上笔货物图标。
+static func set_goods_icon(icon: TextureRect, gid: String) -> void:
+	var motif := StickIcons.goods(gid)
+	icon.texture = StickIcons.tex(motif) if not motif.is_empty() else null

@@ -14,6 +14,7 @@ const Gate := preload("res://modules/economy/ui/settlement_gate.gd")
 const Model := preload("res://modules/economy/ui/settlement_model.gd")
 const CityModel := preload("res://modules/economy/ui/settlement_city_model.gd")
 const TabStrip := preload("res://modules/economy/ui/settlement_tab_strip.gd")
+const StickIconsScript := preload("res://modules/ui_global/scripts/theme/stick_icons.gd")
 
 var _runner: TestRunner
 
@@ -35,6 +36,7 @@ func _ready() -> void:
 	_runner.add_test("街带布局: 厅在排上，施工块排翼端，卫星区只收仓库", _test_strip_layout)
 	_runner.add_test("开工拒因: 与 SimConstruction.build_blocked 同一真相源", _test_blocked)
 	_runner.add_test("页签条: 锁页点不出切页，解锁度逐帧收敛", _test_tab_strip)
+	_runner.add_test("图标注册表: AI 128 选图、旗帜原 64、缓存与 goods", _test_stick_icons)
 	_runner.run()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
@@ -389,3 +391,24 @@ func _test_tab_strip() -> void:
 	for i in 120:
 		strip._process(1.0 / 60.0)
 	_runner.assert_approx(float(strip._mix[1]), 0.0, 0.01, "上锁渐变收敛")
+
+
+# ───────────────────────── 图标注册表 ─────────────────────────
+
+func _test_stick_icons() -> void:
+	for motif in [&"齿轮", &"原木", &"木板"]:
+		var ai_icon: Texture2D = StickIconsScript.tex(motif)
+		_runner.assert_equal(ai_icon.resource_path, "res://assets/icons/ai/%s_128.png" % motif,
+				"%s 走 AI 128 成品" % motif)
+
+	var flag_icon: Texture2D = StickIconsScript.tex(&"旗帜")
+	_runner.assert_equal(flag_icon.resource_path, "res://assets/icons/旗帜_64.png", "未选入 AI 批次的旗帜走原 64 成品")
+
+	var gear_first: Texture2D = StickIconsScript.tex(&"齿轮")
+	var gear_again: Texture2D = StickIconsScript.tex(&"齿轮")
+	_runner.assert_true(gear_again == gear_first, "重复取齿轮命中同一缓存贴图")
+
+	_runner.assert_equal(StickIconsScript.goods(&"log"), &"原木", "goods log 映射到原木母题")
+	var unknown_goods: Variant = StickIconsScript.goods(&"unknown_goods")
+	_runner.assert_equal(unknown_goods, &"", "未知 goods 返回空 StringName")
+	_runner.assert_equal(typeof(unknown_goods), TYPE_STRING_NAME, "未知 goods 的空值仍是 StringName 类型")

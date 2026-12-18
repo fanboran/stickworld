@@ -45,6 +45,12 @@ func _draw() -> void:
 	Draw.text(self, Vector2(x, 0.0), "库存", Draw.FS_AUX, StickTokens.TEXT_FAINT, H)
 	x += Draw.text_w("库存", Draw.FS_AUX) + GAP
 	for gid in KEYS:
+		var start := x
+		var motif := StickIcons.goods(gid)
+		var icon := StickIcons.tex(motif) if not motif.is_empty() else null
+		if icon != null:
+			draw_texture_rect(icon, Rect2(x, 1.0, 20.0, 20.0), false)
+			x += 24.0
 		var amount := float(api.get_stocks().get(gid, 0.0))
 		var rate := float(api.get_rates().get(gid, 0.0))
 		var label := "%s %d" % [DB.goods_name(gid), int(amount)]
@@ -61,7 +67,7 @@ func _draw() -> void:
 					c + Vector2(2.8, base_y)]), StickTokens.TEXT_FAINT)
 			end += 12.0
 		var desc := String(DB.get_goods(gid).get("desc", ""))
-		_zones.append({"rect": Rect2(Vector2(x - 3.0, 0.0), Vector2(end - x + 6.0, H)),
+		_zones.append({"rect": Rect2(Vector2(start - 3.0, 0.0), Vector2(end - start + 6.0, H)),
 				"tip": "%s %d｜净流量 %+.1f/时%s" % [DB.goods_name(gid), int(amount), rate,
 						"\n" + desc if not desc.is_empty() else ""]})
 		x = end + GAP

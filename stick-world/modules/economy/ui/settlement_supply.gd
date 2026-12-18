@@ -8,17 +8,27 @@ const Face := preload("res://modules/economy/ui/settlement_type.gd")
 
 
 static func build(panel, box: VBoxContainer, org_id: String) -> void:
-	var output := Face.label(box, "", Face.Kind.BODY, StickTokens.SUCCESS, "Output_" + org_id)
-	output.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	output.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# 同一工坊可同时锯解与刨光，按货物复用独立的图文组，窄卡片整组折行。
+	var outputs := HFlowContainer.new()
+	outputs.name = "Output_" + org_id
+	outputs.add_theme_constant_override("h_separation", 16)
+	box.add_child(outputs)
+	Face.label(outputs, "产出 / 时", Face.Kind.BODY, StickTokens.SUCCESS)
+	var labels := {}
 	panel.bind(func() -> void:
 		var rates: Dictionary = panel.api.state.factory_activity.get(org_id, {}).get("rates", {})
-		var parts := PackedStringArray()
+		outputs.visible = not rates.is_empty()
+		for good in labels:
+			labels[good].get_parent().visible = rates.has(good)
 		for good in rates:
-			parts.append("%s +%s" % [Logistics.goods_name(good), String.num(rates[good], 2)])
-		output.text = "产出 / 时    " + "    ·    ".join(parts)
-		output.visible = not parts.is_empty())
+			if not labels.has(good):
+				var group := Face.row(outputs, "", 26.0)
+				var icon := Face.goods_icon(group, good)
+				icon.visible = icon.texture != null
+				labels[good] = Face.label(group, "", Face.Kind.BODY, StickTokens.SUCCESS)
+			labels[good].text = "%s +%s" % [Logistics.goods_name(good), String.num(rates[good], 2)])
 	var row := Face.row(box, "Supply_" + org_id)
+	var material := Face.goods_icon(row)
 	var label := Face.label(row, "", Face.Kind.BODY, StickTokens.DANGER, "Shortage")
 	var button := Face.button(row, "", func() -> void:
 		# 只执行玩家刚才看到的动作。信号先到、活绑定尚未刷新时不误派下一岗。
@@ -33,6 +43,8 @@ static func build(panel, box: VBoxContainer, org_id: String) -> void:
 		var info := inspect(panel.api, org_id)
 		row.visible = not info.is_empty()
 		row.set_meta("shown", info)
+		Face.set_goods_icon(material, info.get("goods", ""))
+		material.visible = material.texture != null
 		if info.is_empty():
 			return
 		label.text = "%s · %s" % [Logistics.goods_name(info.goods), info.status]

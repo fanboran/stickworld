@@ -68,7 +68,8 @@ static func _gather(panel, parent: HBoxContainer) -> void:
 		# 采集行：一条线一行，行高取清单行下限 ROW_H；芯片（24）与收货钮（30）在行内居中
 		var row := TypeFace.row(lines, "Gather_" + terrain)
 		var tag := Chip.new("%s线 · %s" % [terrain, CityModel.DB.goods_name(gid)], StickTokens.TEXT)
-		tag.custom_minimum_size.x = TAG_W
+		tag.icon = StickIcons.goods(gid)
+		tag.min_w = TAG_W
 		row.add_child(TypeFace.mid(tag))
 		var heap := Chip.new("", StickTokens.TEXT)
 		heap.name = "Heap"
@@ -100,7 +101,9 @@ static func _gather(panel, parent: HBoxContainer) -> void:
 				heap.tone = StickTokens.DANGER if over_line else StickTokens.TEXT
 			staff.text = "在编 %d · 净 %+.1f/时" % [_workers(api, terrain), rate]
 			staff.tone = StickTokens.SUCCESS if rate > 0.01 else StickTokens.TEXT_DIM)   # 在产＝绿
-	var sub := TypeFace.label(box, "", TypeFace.Kind.AUX, Color.TRANSPARENT, "Note")
+	var byproduct := TypeFace.row(box, "Byproduct", 26.0)
+	TypeFace.goods_icon(byproduct, "thatch")
+	var sub := TypeFace.label(byproduct, "", TypeFace.Kind.AUX, Color.TRANSPARENT, "Note")
 	panel.bind(func() -> void:
 		sub.text = "茅草 · 场地堆 %d" % int(
 				float(api.get_buffers().get("耕地|thatch", 0.0))))
@@ -128,8 +131,12 @@ static func _dispatch(panel, parent: HBoxContainer) -> void:
 	total.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var jump := TypeFace.button(head, "运输页", func() -> void: panel.set_tab("haul"))
 	var rows: Array[Label] = []
+	var icons: Array[TextureRect] = []
 	for i in 4:
-		var item := TypeFace.label(box, "", TypeFace.Kind.BODY)
+		var row := TypeFace.row(box, "", 26.0)
+		icons.append(TypeFace.goods_icon(row))
+		var item := TypeFace.label(row, "", TypeFace.Kind.BODY)
+		item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		item.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		rows.append(item)
 	panel.bind(func() -> void:
@@ -142,17 +149,21 @@ static func _dispatch(panel, parent: HBoxContainer) -> void:
 		total.text = "  进行中 %d" % ids.size() if unlocked else "  未接管"
 		for i in rows.size():
 			var item := rows[i]
-			item.visible = i < ids.size() + receipts.size()
-			if not item.visible:
+			var active := i < ids.size() + receipts.size()
+			item.get_parent().visible = active
+			if not active:
+				icons[i].texture = null
 				continue
 			if i >= ids.size():
 				var entry: Dictionary = receipts[i - ids.size()]
+				TypeFace.set_goods_icon(icons[i], entry.goods)
 				item.text = "%s    %s    %s × %s    实收    %s 时" % [entry.name,
 						"推车" if entry.cart else "徒手", CityModel.DB.goods_name(entry.goods),
 						String.num(entry.amount, 2), String.num(entry.at, 2)]
 				item.modulate = StickTokens.SUCCESS
 				continue
 			var job: Dictionary = jobs[ids[i]]
+			TypeFace.set_goods_icon(icons[i], job.goods)
 			var person: Dictionary = api.get_person(ids[i])
 			var phase := "取货" if job.phase == "pickup" else ("待卸" if job.remaining <= 0.000001 else "在途")
 			var amount := float(job.reserved if job.phase == "pickup" else job.amount)

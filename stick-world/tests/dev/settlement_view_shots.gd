@@ -240,6 +240,8 @@ func _shoot(tab_id: String, shot_name: String) -> int:
 	if veil != null and veil.visible:
 		_fails.append("%s 页被锁页蒙版盖住" % tab_id)
 		return 0
+	if _state == "supply":
+		_check_goods_icons(page, shot_name)
 	if _smoke:
 		print("[SettlementViewShots] 冒烟 %s 页节点 %d" % [tab_id, page.get_child_count()])
 		return 1
@@ -259,6 +261,28 @@ func _shoot(tab_id: String, shot_name: String) -> int:
 		return 0
 	print("[SettlementViewShots] %s -> %s" % [shot_name, path])
 	return 1
+
+
+## 只认业务区域里实际显示的图，避免页签或隐藏的复用行掩盖漏接。
+func _check_goods_icons(page: Control, shot_name: String) -> void:
+	var expected := {
+		"01_shortage": {"LineGrid": "原木"},
+		"02_transit": {"DispatchCard": "原木"},
+		"03_tracking": {"Good_log": "原木", "Good_plank": "木板"},
+		"04_resumed": {"DispatchCard": "原木", "LineGrid": "木板"},
+	}
+	for region in expected[shot_name]:
+		var root := page.find_child(region, true, false)
+		var path := "res://assets/icons/ai/%s_128.png" % expected[shot_name][region]
+		var found := false
+		if root != null:
+			for node in root.find_children("*", "TextureRect", true, false):
+				var icon := node as TextureRect
+				if icon.is_visible_in_tree() and icon.texture != null and icon.texture.resource_path == path and icon.size.x > 0:
+					found = true
+					break
+		if not found:
+			_fails.append("%s %s 未显示 %s" % [shot_name, region, path])
 
 
 func _settle(sec: float) -> void:

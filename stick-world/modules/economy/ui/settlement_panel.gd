@@ -154,7 +154,10 @@ func _notify_locked(tab_id: String) -> void:
 ## 选中组织（组织页右栏控制面板）；slot 非空 = 展开该槽位操作。
 func select_org(org_id: String, slot_name: String = "") -> void:
 	selection = {"org": org_id, "slot": slot_name, "building_type": "", "building_idx": -1}
-	_rebuild("org", false)
+	if current_tab_id() != "org":
+		set_tab("org")
+	else:
+		_rebuild("org", false)
 
 
 ## 跳到建造页的某座建筑（生产页工序列 → 内部结构/软装）。

@@ -11,6 +11,7 @@ signal organization_ready(org_id: String, template: String)
 signal building_completed(building_id: String, building_type: String)
 signal person_joined(person_id: String)
 signal person_left(person_id: String)
+signal production_resumed(org_id: String)
 signal production_stalled(org_id: String, reason: String)
 signal soldier_ready(person_id: String)
 signal soldiers_demobilized(person_ids: Array)
@@ -52,24 +53,14 @@ func _ready() -> void:
 
 func setup(seed_value: int = 0, origin: String = "tribal") -> void:
 	SimScript.reset(state, seed_value, origin)
-	_bind_unlock_checker()
-	_feed_seen = 0
-	_last_game_time = -1.0
-	_time_accum = 0.0
-	_initialized = true
-	_signals.snapshot(self)
+	_reset_observers()
 	if OS.get_environment("STICK_ECONOMY_VERBOSE") == "1":
 		print("[Economy] setup seed=%d people=%d orgs=%d" % [seed_value, state.people.size(), state.order.size()])
 	settlement_changed.emit()
 
 func load_demo() -> void:
 	DemoSript.load_demo(state)
-	_bind_unlock_checker()
-	_feed_seen = 0
-	_last_game_time = -1.0
-	_time_accum = 0.0
-	_initialized = true
-	_signals.snapshot(self)
+	_reset_observers()
 	settlement_changed.emit()
 
 ## 征募士兵/阵亡移除/占领反哺：规则在 sim，动作编排在 api_actions.gd
@@ -102,10 +93,13 @@ func is_initialized() -> bool:
 func advance(dt: float) -> void:
 	if not _initialized or dt <= 0.0:
 		return
+	_advance_step(dt)
+	settlement_changed.emit()
+
+func _advance_step(dt: float) -> void:
 	SimScript.advance(state, dt)
 	_flush_feed()
-	_signals.emit_diffs(self)
-	settlement_changed.emit()
+	_signals.emit_diffs(self, state.factory_activity)
 
 
 ## 游戏时钟驱动：按 WorldState.game_time 的小时差推进（暂停/倍速由时钟本身承担）。
@@ -129,8 +123,7 @@ func _process(_delta: float) -> void:
 	_time_accum += dh
 	while _time_accum >= TICK_STEP_HOURS:
 		_time_accum -= TICK_STEP_HOURS
-		SimScript.advance(state, TICK_STEP_HOURS)
-		_flush_feed()
+		_advance_step(TICK_STEP_HOURS)
 	settlement_changed.emit()
 
 
@@ -379,12 +372,18 @@ func to_dict() -> Dictionary:
 
 func from_dict(data: Dictionary) -> void:
 	state.from_dict(data)
+	_reset_observers()
+	settlement_changed.emit()
+
+
+## 新档、样板与读档同样重建时钟及信号基线，避免跨档回放上一局的事件。
+func _reset_observers() -> void:
 	_bind_unlock_checker()
-	_initialized = true
 	_feed_seen = 0
 	_last_game_time = -1.0
 	_time_accum = 0.0
-	settlement_changed.emit()
+	_initialized = true
+	_signals.snapshot(self)
 
 
 func _on_game_saving(slot_index: int) -> void:

@@ -30,6 +30,13 @@ static func plan_weight(state, org_data: Dictionary, goods_id: String, active: b
 	return 2.0 if plan.contains(goods_name(goods_id)) else 1.0
 
 
+static func keeper_staffed(state, slots: Dictionary) -> bool:
+	var keeper: Dictionary = slots.get("库管", {})
+	var office := String(keeper.get("institution", ""))
+	return not keeper.get("persons", []).is_empty() or (
+			not office.is_empty() and state.members_of(state.org(office)) > 0)
+
+
 static func advance_haul(state, dt: float, mult: float, flow: Dictionary,
 		notified: Dictionary) -> void:
 	var crew := {}
@@ -37,9 +44,7 @@ static func advance_haul(state, dt: float, mult: float, flow: Dictionary,
 	for oid in state.order:
 		var org: Dictionary = state.org(oid)
 		var slots: Dictionary = org.get("slots", {})
-		var keeper: Dictionary = slots.get("库管", {})
-		var office := String(keeper.get("institution", ""))
-		if not keeper.get("persons", []).is_empty() or (not office.is_empty() and state.members_of(state.org(office)) > 0):
+		if keeper_staffed(state, slots):
 			staffed = true
 		for pid in slots.get("搬运", {}).get("persons", []):
 			if not state.person(pid).is_empty():
@@ -179,7 +184,14 @@ static func _advance_trip(state, pid: String, job: Dictionary, dt: float, speed:
 		# 入库前再核一次。其它生产可能已用完当初的余量，未卸完的部分留在身上。
 		var room: float = state.category_room(String(DB.category_of(job.goods)))
 		var moved := minf(room, float(job.amount))
+		if moved <= 0.0:
+			return
 		state.add_stock(job.goods, moved)
+		# 只记本次真正卸下的部分，后续卸货另记；撤编退货不生成回执。
+		state.recent_receipts.push_front({"goods": job.goods, "amount": moved, "cart": job.cart,
+				"name": state.person(pid).get("name", pid), "at": state.hours})
+		if state.recent_receipts.size() > 4:
+			state.recent_receipts.pop_back()
 		flow[job.goods] = float(flow.get(job.goods, 0.0)) + moved
 		job.amount = float(job.amount) - moved
 		job.reserved = job.amount

@@ -182,7 +182,7 @@ static func prime() -> void   # 装配 priming：建单例挂存档订阅（boot
 
 **信号**：`settlement_changed` / `feed_posted(text, level)` / `organization_ready(org_id, template)` /
 `building_completed(building_id, type)` / `person_joined(person_id)` / `person_left(person_id)` /
-`production_stalled(org_id, reason)` / `soldier_ready(person_id)` / `soldiers_demobilized(person_ids)` /
+`production_stalled(org_id, reason)` / `production_resumed(org_id)` / `soldier_ready(person_id)` / `soldiers_demobilized(person_ids)` /
 `settlement_founded`
 
 **方法（节选）**：

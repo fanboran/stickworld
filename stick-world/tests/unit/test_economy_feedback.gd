@@ -13,6 +13,7 @@ const ServiceScript := preload("res://modules/world/scripts/settlement/economy_f
 class FakeEcon extends Node:
 	signal building_completed(building_id: String, building_type: String)
 	signal organization_ready(org_id: String, template: String)
+	signal production_resumed(org_id: String)
 	signal production_stalled(org_id: String, reason: String)
 	signal soldier_ready(person_id: String)
 	signal settlement_founded
@@ -36,6 +37,7 @@ func _ready() -> void:
 	_runner.add_test("组织就绪 → 通知带组织中文名", _test_org)
 	_runner.add_test("生产停摆 → 同因节流、异因放行", _test_stall)
 	_runner.add_test("士兵入列合并 / 聚落建立", _test_soldier_and_founded)
+	_runner.add_test("多坊同时复工合并回执", _test_resume)
 	_runner.run()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
@@ -61,6 +63,17 @@ func _cleanup(env: Array) -> void:
 		EventBus.ui_notification.disconnect(_on_notify)
 	(env[1] as Node).free()
 	(env[0] as Node).free()
+
+
+func _test_resume() -> void:
+	var env := _make()
+	env[0].production_resumed.emit("坊甲")
+	env[0].production_resumed.emit("坊乙")
+	_runner.assert_equal(_toasts, [["工坊复工", "坊甲"]], "合并窗口只即时通知首坊")
+	env[1]._pending.resume.until = 0.0
+	env[1]._process(0)
+	_runner.assert_equal(_toasts.size(), 2, "窗口结束补报一次")
+	_cleanup(env)
 
 
 func _test_build() -> void:

@@ -10,6 +10,7 @@ extends RefCounted
 ## 所在列（相邻列不跳位）。
 
 const Model := preload("res://modules/economy/ui/settlement_model.gd")
+const Transfer := preload("res://modules/economy/ui/settlement_transfer.gd")
 const Row := preload("res://modules/economy/ui/settlement_slot_row.gd")
 const Head := preload("res://modules/economy/ui/settlement_org_head.gd")
 const Side := preload("res://modules/economy/ui/settlement_org_side.gd")
@@ -121,10 +122,7 @@ static func _on_row(org_id: String, slot_name: String, panel) -> void:
 	if not String(slot.get("institution", "")).is_empty():
 		panel.select_org(org_id, "")
 		return
-	if (slot.get("persons", []) as Array).is_empty():
-		if Model.idle_count(api) == 0:
-			panel.notify("无待业者可派——先从别的槽撤下，或等移民来投", "bad")
-			return
+	if (slot.get("persons", []) as Array).is_empty() and Model.idle_count(api) > 0:
 		if api.put_best(org_id, slot_name):
 			panel.notify("已任命「%s」到「%s」" % [_appointee(api, org_id, slot_name), slot_name], "ok")
 		panel.select_org(org_id, slot_name)
@@ -165,7 +163,7 @@ static func _build_ops(panel, box: VBoxContainer, org: Dictionary, slot_name: St
 	pick.disabled = full or idles.is_empty()
 	# 置灰的两因各写各的悬停（为什么灰、等什么）：坑位满了要撤人，没待业者要么撤人要么等移民
 	pick.tooltip_text = "坑位已满：先撤下一位再派人" if full else (
-			"无待业者：先从别的槽撤下，或等移民来投（床位多、闲置久会来人）" if idles.is_empty()
+			"无待业者，可改派在岗者" if idles.is_empty()
 			else "点名任命：从待业者里挑一位进这个槽")
 	pick.item_selected.connect(func(index: int) -> void:
 		var pid := String(pick.get_item_metadata(index))
@@ -176,6 +174,8 @@ static func _build_ops(panel, box: VBoxContainer, org: Dictionary, slot_name: St
 				panel.notify("已任命「%s」到「%s」" % [who, slot_name], "ok")
 				Focus.flash_slot(panel, org_id, slot_name)
 			panel.request_refresh())
+	if not full:
+		Transfer.build(panel, bar, org_id, slot_name)
 	# 撤下 / 筹建候选：流式排布，列窄就换行
 	var flow := HFlowContainer.new()
 	flow.name = "Flow"

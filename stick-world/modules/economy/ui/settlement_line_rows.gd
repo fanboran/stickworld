@@ -6,6 +6,7 @@ extends RefCounted
 ## 与建筑详情的产线配置（settlement_building_detail.gd）共用——同一张卡两处摆。
 ## 点行与组织页同路：空槽＝自动任命；有人＝展开操作条（点名任命 / 撤下）。
 
+const Supply := preload("res://modules/economy/ui/settlement_supply.gd")
 const Row := preload("res://modules/economy/ui/settlement_slot_row.gd")
 const Head := preload("res://modules/economy/ui/settlement_org_head.gd")
 const OrgView := preload("res://modules/economy/ui/settlement_view_org.gd")
@@ -19,6 +20,7 @@ static func build(panel, box: VBoxContainer, org: Dictionary) -> void:
 	head.selected = sel_org and String(panel.selection["slot"]).is_empty()
 	head.head_pressed.connect(func(id: String) -> void: panel.select_org(id))
 	box.add_child(head)
+	Supply.build(panel, box, org_id)
 	var steps: Array = org.get("steps", [])
 	for i in steps.size():
 		var step_name := String((steps[i] as Dictionary).get("name", ""))

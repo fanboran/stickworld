@@ -10,7 +10,9 @@ const DB := preload("res://modules/economy/scripts/economy_db.gd")
 const SimGearQualityScript := preload("res://modules/economy/scripts/sim/sim_gear_quality.gd")
 
 
-static func advance(state, dt: float, mult: float, flow: Dictionary) -> void:
+static func advance(state, dt: float, mult: float, flow: Dictionary) -> Dictionary:
+	# 本拍真正加工过的组织。全城净流量会混入同名工坊和后续消耗，不能代替该凭据。
+	var worked := {}
 	for oid in state.order:
 		var o: Dictionary = state.orgs.get(oid, {})
 		var steps: Array = o.get("steps", [])
@@ -92,6 +94,9 @@ static func advance(state, dt: float, mult: float, flow: Dictionary) -> void:
 				produced = inner + outer
 			if produced <= 0.0:
 				continue
+			if not worked.has(oid):
+				worked[oid] = {"steps": {}, "rates": {}}
+			worked[oid].steps[step_name] = true
 			var wip_out := String(st.get("wip", ""))
 			if not wip_out.is_empty():
 				SimProduction._add_wip(state, o, wip_out, produced)
@@ -99,10 +104,14 @@ static func advance(state, dt: float, mult: float, flow: Dictionary) -> void:
 				for goods_id in out_city:
 					var added := float(out_city[goods_id]) * produced
 					state.add_stock(String(goods_id), added)
+					# 同拍出库或后道消耗不抹掉这一道的实际产量，数值按游戏小时归一。
+					var rates: Dictionary = worked[oid].rates
+					rates[goods_id] = float(rates.get(goods_id, 0.0)) + added / dt
 					flow[String(goods_id)] = float(flow.get(String(goods_id), 0.0)) + added
 					# 装备货物：按本批材料配比/工序质量记品质台账（出库戳记的真相源）
 					SimGearQualityScript.note_produced(state, o, st, persons,
 							String(goods_id), added)
+	return worked
 
 
 static func _alt_can(state, alt: Dictionary) -> float:

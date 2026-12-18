@@ -10,6 +10,8 @@ var _people: Dictionary = {}
 var _orgs: Dictionary = {}
 var _buildings: Dictionary = {}
 var _stalls: Dictionary = {}
+# 派工、改收货政策或补库存都不能提前报复工。只在首个实际加工步结清。
+var _awaiting_work: Dictionary = {}
 
 
 func snapshot(api) -> void:
@@ -23,15 +25,12 @@ func snapshot(api) -> void:
 	_buildings = {}
 	for type in api.state.buildings:
 		_buildings[String(type)] = (api.state.buildings[type] as Array).size()
-	_stalls = {}
-	for oid in api.state.order:
-		var o: Dictionary = api.state.orgs.get(oid, {})
-		var reason := SimProduction.stall_info(api.state, o)
-		if not reason.is_empty():
-			_stalls[String(oid)] = reason
+	_stalls.clear()
+	_awaiting_work.clear()
+	_update_work(api, {}, true)
 
 
-func emit_diffs(api) -> void:
+func emit_diffs(api, worked: Dictionary = {}) -> void:
 	# 人口进出
 	for p in api.state.people:
 		var pid := String(p.get("id", ""))
@@ -56,14 +55,24 @@ func emit_diffs(api) -> void:
 			api.building_completed.emit(String(inst.get("id", "")), String(type))
 		_buildings[String(type)] = count
 	# 停摆新出现
+	_update_work(api, worked, false)
+
+
+func _update_work(api, worked: Dictionary, silent: bool) -> void:
+	var current := {}
+	for oid in _awaiting_work.keys():
+		if not api.state.orgs.has(oid):
+			_awaiting_work.erase(oid)
 	for oid in api.state.order:
-		var o: Dictionary = api.state.orgs.get(oid, {})
-		var reason := SimProduction.stall_info(api.state, o)
-		if not reason.is_empty() and not _stalls.has(String(oid)):
-			api.production_stalled.emit(String(oid), reason)
-	_stalls = {}
-	for oid in api.state.order:
-		var o: Dictionary = api.state.orgs.get(oid, {})
-		var reason := SimProduction.stall_info(api.state, o)
-		if not reason.is_empty():
-			_stalls[String(oid)] = reason
+		var org: Dictionary = api.state.orgs[oid]
+		var reason := SimProduction.stall_info(api.state, org)
+		if reason.is_empty() and worked.has(oid) and _awaiting_work.erase(oid):
+			api.production_resumed.emit(oid)
+		if reason.is_empty():
+			continue
+		current[oid] = reason
+		if not silent and reason != _stalls.get(oid, ""):
+			api.production_stalled.emit(oid, reason)
+		if not org.get("steps", []).is_empty() and not SimProduction.target_hit(api.state, org):
+			_awaiting_work[oid] = true
+	_stalls = current

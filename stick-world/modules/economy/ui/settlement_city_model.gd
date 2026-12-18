@@ -270,6 +270,10 @@ static func step_state(api, org: Dictionary, st: Dictionary) -> String:
 	var wip_out := String(st.get("wip", ""))
 	if not wip_out.is_empty() and float(wip.get(wip_out, 0.0)) >= 20.0:
 		return "wip_full"
+	# 流水线上每拍都产出又用完的中间料，期末库存为零，仍属实际在产。
+	var activity: Dictionary = state.factory_activity.get(org.get("id", ""), {})
+	if activity.get("steps", {}).has(step_name) and Production.stall_info(state, org).is_empty():
+		return "running"
 	var in_city: Dictionary = st.get("in_city", {})
 	if not in_city.is_empty():
 		for goods_id in in_city:

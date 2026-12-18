@@ -207,7 +207,7 @@ static func put_best(state, org_id: String, slot_name: String) -> bool:
 		if not art.is_empty() and not org_arts.has(art):
 			org_arts.append(art)
 	var def := slot_def(org_data, slot_name)
-	var attr_key := "str" if not String(def.get("terrain", "")).is_empty() else "cft"
+	var attr_key := "str" if slot_name == "搬运" or not String(def.get("terrain", "")).is_empty() else "cft"
 	var best: Dictionary = {}
 	var best_score := -1.0
 	for p in idles:
@@ -220,8 +220,7 @@ static func put_best(state, org_id: String, slot_name: String) -> bool:
 			best_score = score
 			best = p
 	if not best.is_empty():
-		put_person(state, org_id, slot_name, String(best.get("id", "")))
-		return true
+		return put_person(state, org_id, slot_name, String(best.get("id", "")))
 	return false
 
 

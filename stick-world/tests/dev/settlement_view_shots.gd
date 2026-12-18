@@ -13,6 +13,7 @@ extends Node
 ## `--state` 换夹具（空态走查用）：demo＝样板 t=0（现有夹具，全建齐但还没产出）/ live＝样板推进 24 时
 ## （跑起来了）/ start＝刚开局（`setup`，只有组织页开）/ dept＝只建了生产局（`setup` + 生产局成编制）/
 ## bare＝开局只把「运输」「情报」槽派了人（两页解锁但没有对应的队 / 局——空态最全的样子）。
+## supply＝缺料工坊，同一局经生产页任命搬运、追踪货物并复工。
 ## 非 demo 态里被门控锁住的页照样跳过（页签点不进去，锁因在页签行内提示里），不算失败。
 ##
 ## 产物：仓库根 temp/shots_org/<序号_视图>.png（gitignored；在 res:// 之外，不生 .import），
@@ -80,11 +81,16 @@ func _run() -> void:
 	_panel.setup(fake)
 	_panel.open()
 	await _settle(SETTLE_OPEN)
-	for shot: Dictionary in SHOTS:
-		shots += await _shoot(String(shot["tab"]), String(shot["name"]))
+	var expected := SHOTS.size()
+	if _state == "supply":
+		expected = 4
+		shots = await _supply_sequence()
+	else:
+		for shot: Dictionary in SHOTS:
+			shots += await _shoot(String(shot["tab"]), String(shot["name"]))
 	if _fails.is_empty():
 		print("[SettlementViewShots] %s %d / %d 个视图正常 -> %s" % [
-				"冒烟通过" if _smoke else "出图完成", shots, SHOTS.size(), _out_dir])
+				"冒烟通过" if _smoke else "出图完成", shots, expected, _out_dir])
 		get_tree().quit(0)
 	else:
 		for f in _fails:
@@ -114,6 +120,31 @@ func _parse_args() -> void:
 ## bare 只派「运输」「情报」两槽（两页解锁、队 / 局都没有），是空态最全的样子。
 func _load_state() -> void:
 	match _state:
+		"supply":
+			_api.set_process(false)
+			_api.setup(1234)
+			var s = _api.state
+			var bureau := SimOrgs.add_org_raw(s, "production_bureau")
+			var center := SimOrgs.add_org_raw(s, "manufacturing_center")
+			s.org("o001").slots["生产"].institution = bureau.id
+			bureau.slots["制造"].institution = center.id
+			_api.put_best(bureau.id, "建造")
+			s.stocks.log = 0.0
+			s.stocks.timber = 0.0
+			s.stocks.plank = 0.0
+			s.intake.log = true
+			s.buffers["树林|log"] = 8.0
+			s.buildings.sawmill = [{"id": "mill", "type": "sawmill", "storeys": 1,
+					"interior": {"锯架": true, "刨台": true}, "org_id": "", "operational": true}]
+			var team := SimOrgs.add_org_raw(s, "transport_team")
+			s.org("o001").slots["运输"].institution = team.id
+			_api.put_best(team.id, "库管")
+			var mill := SimOrgs.add_org_raw(s, "sawmill_shop")
+			center.slots["锯木"].institution = mill.id
+			_api.put_best(mill.id, "锯解")
+			_api.put_best(mill.id, "刨光")
+			for person in s.idle_people():
+				person.attrs.str = 5
 		"start":
 			_api.setup(20261124)
 		"dept":
@@ -131,6 +162,60 @@ func _load_state() -> void:
 			_api.advance(24.0)
 		_:
 			_api.load_demo()
+
+
+func _supply_sequence() -> int:
+	var count := await _shoot("prod", "01_shortage")
+	var btn := _panel.find_child("SupplyAction", true, false) as Button
+	if btn == null or not btn.is_visible_in_tree() or btn.text != "派搬运":
+		_fails.append("缺料单未给出搬运岗位")
+		return count
+	btn.pressed.emit()
+	await _settle(0.3)
+	for i in 4:
+		_api.advance(0.25)
+	var jobs: Dictionary = _api.get_haul_jobs()
+	if jobs.size() != 1 or float(jobs.values()[0].amount) != 8.0:
+		_fails.append("派工后原木未按单装运")
+		return count
+	count += await _shoot("prod", "02_transit")
+	btn = _panel.find_child("SupplyAction", true, false) as Button
+	if btn == null or btn.text != "追踪":
+		_fails.append("运单缺少追踪入口")
+		return count
+	btn.pressed.emit()
+	if _panel.current_tab_id() != "haul":
+		_fails.append("追踪未打开运输页")
+		return count
+	count += await _shoot("haul", "03_tracking")
+	for i in 8:
+		_api.advance(0.25)
+	count += await _shoot("prod", "04_resumed")
+	if _api.state.stock("plank") <= 0 or not _api.get_haul_jobs().is_empty():
+		_fails.append("卸货后未复工")
+	var team: Dictionary = _api.state.first_org_of_template("transport_team")
+	var carrier: String = team.slots["搬运"].persons[0]
+	_panel.select_org(team.id, "调度")
+	await _settle(SETTLE_TAB)
+	var pick := _panel.find_child("TransferPick", true, false) as OptionButton
+	var submit := _panel.find_child("TransferSubmit", true, false) as Button
+	if pick == null or submit == null or _panel.current_tab_id() != "org":
+		_fails.append("跨页调配入口缺失")
+		return count
+	for i in range(1, pick.item_count):
+		if pick.get_item_metadata(i) == carrier:
+			pick.select(i)
+			pick.item_selected.emit(i)
+			break
+	if not submit.visible or team.slots["搬运"].persons.is_empty():
+		_fails.append("改派预览缺失或提前撤人")
+		return count
+	submit.pressed.emit()
+	# 改派后的行高亮要等面板重建并完成两帧布局。
+	await _settle(SETTLE_TAB)
+	if not team.slots["调度"].persons.has(carrier) or not team.slots["搬运"].persons.is_empty():
+		_fails.append("改派未生效")
+	return count
 
 
 ## 单个视图：页签须已解锁 → 切页 → 等落定 → 验页面建出内容 →（带窗）拍照。

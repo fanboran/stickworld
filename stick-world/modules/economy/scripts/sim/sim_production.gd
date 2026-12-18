@@ -332,5 +332,5 @@ static func advance_dept_gather(state, dt: float, mult: float, flow: Dictionary)
 # ─────────────────────────── ④ 工厂工序 ────────────────────────────
 
 ## 工厂工序推进已拆到 sim_factory.gd（行数棘轮 + 单一职责）；本壳保留调用面。
-static func advance_factories(state, dt: float, mult: float, flow: Dictionary) -> void:
-	SimFactory.advance(state, dt, mult, flow)
+static func advance_factories(state, dt: float, mult: float, flow: Dictionary) -> Dictionary:
+	return SimFactory.advance(state, dt, mult, flow)

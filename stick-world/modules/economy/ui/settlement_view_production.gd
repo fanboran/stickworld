@@ -9,6 +9,7 @@ extends RefCounted
 
 const TypeFace := preload("res://modules/economy/ui/settlement_type.gd")
 const CityModel := preload("res://modules/economy/ui/settlement_city_model.gd")
+const Gate := preload("res://modules/economy/ui/settlement_gate.gd")
 const Model := preload("res://modules/economy/ui/settlement_model.gd")
 const LineRows := preload("res://modules/economy/ui/settlement_line_rows.gd")
 const Chip := preload("res://modules/economy/ui/settlement_chip.gd")
@@ -33,15 +34,20 @@ static func build(panel, parent: VBoxContainer) -> void:
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 12)
 	scroll.add_child(box)
-	_gather(panel, box)
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 12)
+	box.add_child(top)
+	_gather(panel, top)
+	_dispatch(panel, top)
 	_lines(panel, box)
 
 
 ## 三线采集：场地堆（等搬运）/ 在编 / 净流量 / 收货政策（拉动制：开着才回运）。
-static func _gather(panel, parent: VBoxContainer) -> void:
+static func _gather(panel, parent: HBoxContainer) -> void:
 	var api: Node = panel.api
 	var card := SketchPanel.new()
 	card.name = "GatherCard"
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.tone = SketchPanel.Tone.LIGHT
 	parent.add_child(card)
 	var box := VBoxContainer.new()
@@ -50,7 +56,7 @@ static func _gather(panel, parent: VBoxContainer) -> void:
 	card.add_child(box)
 	var head := StickKit.row(box, 12)
 	TypeFace.label(head, "采集三线", TypeFace.Kind.CARD, Color.TRANSPARENT, "Title")
-	TypeFace.note(head, "产出进场地堆待运——仓库收货政策开着才回运（拉动制）", Color.TRANSPARENT, "Note")
+	head.tooltip_text = "开启收货后，搬运工从产地运至仓库"
 	# 三线一条人都没有时，块内第一行出「无人在编 + 去向钮」（整句进悬停）
 	var note := Notes.attach(box, panel, Notes.GATHER)
 	var lines := VBoxContainer.new()
@@ -92,11 +98,11 @@ static func _gather(panel, parent: VBoxContainer) -> void:
 				# 过了堆线＝堵（红）；没过＝中性
 				var over_line: bool = amount > float(api.state.knobs.get("buffer", 40.0))
 				heap.tone = StickTokens.DANGER if over_line else StickTokens.TEXT
-			staff.text = "在编 %d · %+.1f/时" % [_workers(api, terrain), rate]
+			staff.text = "在编 %d · 净 %+.1f/时" % [_workers(api, terrain), rate]
 			staff.tone = StickTokens.SUCCESS if rate > 0.01 else StickTokens.TEXT_DIM)   # 在产＝绿
 	var sub := TypeFace.label(box, "", TypeFace.Kind.AUX, Color.TRANSPARENT, "Note")
 	panel.bind(func() -> void:
-		sub.text = "耕地副产：茅草 场地堆 %d（收割副产，铺顶料；与农作物同堆同运）" % int(
+		sub.text = "茅草 · 场地堆 %d" % int(
 				float(api.get_buffers().get("耕地|thatch", 0.0))))
 	# 三条线都没有在编＝整块读数全是 0、收货全关：注脚出「无人在编」，点去向钮去组织页派
 	panel.bind(func() -> void:
@@ -104,6 +110,56 @@ static func _gather(panel, parent: VBoxContainer) -> void:
 		for line_v in TERRAIN_LINES:
 			staffed += _workers(api, String(line_v[0]))
 		Notes.sync(note, api, Notes.GATHER, staffed == 0))
+
+
+## 编制和运单合看。只呈现本地运输页可读的数据，编制未开时不泄露承运人。
+static func _dispatch(panel, parent: HBoxContainer) -> void:
+	var card := SketchPanel.new()
+	card.name = "DispatchCard"
+	card.tone = SketchPanel.Tone.LIGHT
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(card)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	card.add_child(box)
+	var head := TypeFace.row(box)
+	TypeFace.label(head, "运单", TypeFace.Kind.CARD)
+	var total := TypeFace.label(head, "", TypeFace.Kind.BODY)
+	total.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var jump := TypeFace.button(head, "运输页", func() -> void: panel.set_tab("haul"))
+	var rows: Array[Label] = []
+	for i in 4:
+		var item := TypeFace.label(box, "", TypeFace.Kind.BODY)
+		item.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		rows.append(item)
+	panel.bind(func() -> void:
+		var api: Node = panel.api
+		var unlocked: bool = Gate.tab_state(api, "haul").unlocked
+		jump.visible = unlocked
+		var jobs: Dictionary = api.get_haul_jobs() if unlocked else {}
+		var ids := jobs.keys()
+		var receipts: Array = api.state.recent_receipts if unlocked else []
+		total.text = "  进行中 %d" % ids.size() if unlocked else "  未接管"
+		for i in rows.size():
+			var item := rows[i]
+			item.visible = i < ids.size() + receipts.size()
+			if not item.visible:
+				continue
+			if i >= ids.size():
+				var entry: Dictionary = receipts[i - ids.size()]
+				item.text = "%s    %s    %s × %s    实收    %s 时" % [entry.name,
+						"推车" if entry.cart else "徒手", CityModel.DB.goods_name(entry.goods),
+						String.num(entry.amount, 2), String.num(entry.at, 2)]
+				item.modulate = StickTokens.SUCCESS
+				continue
+			var job: Dictionary = jobs[ids[i]]
+			var person: Dictionary = api.get_person(ids[i])
+			var phase := "取货" if job.phase == "pickup" else ("待卸" if job.remaining <= 0.000001 else "在途")
+			var amount := float(job.reserved if job.phase == "pickup" else job.amount)
+			item.text = "%s    %s    %s × %s    %s" % [person.get("name", ids[i]),
+					"推车" if job.cart else "徒手", CityModel.DB.goods_name(job.goods),
+					String.num(amount, 2), phase]
+			item.modulate = StickTokens.DANGER if phase == "待卸" else StickTokens.TEXT)
 
 
 static func _workers(api, terrain: String) -> int:
@@ -120,7 +176,7 @@ static func _workers(api, terrain: String) -> int:
 ## 厂房线卡阵：每厂一张（工序行组 + 驻址 + 跳到内部结构）。停摆的排前。
 static func _lines(panel, parent: VBoxContainer) -> void:
 	var api: Node = panel.api
-	TypeFace.label(parent, "厂房线卡——逐道工序：设备 / 配方 / 在编 / 厂内半成品 / 这道的态",
+	TypeFace.label(parent, "工坊",
 			TypeFace.Kind.CARD, Color.TRANSPARENT, "Title")
 	var stalled: Array = []
 	var running: Array = []

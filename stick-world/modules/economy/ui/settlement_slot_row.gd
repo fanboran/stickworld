@@ -242,9 +242,8 @@ func _draw() -> void:
 	if not bool(first["show_action"]):
 		return
 	var action_r: Rect2 = first["action"]
-	if persons.is_empty():
-		var why := "\n待业池空了，无人可派" if Model.idle_count(api) == 0 else ""
-		_action(action_r, "任命", "任命最合适的待业者入岗（会本组织手艺优先，对应属性次之）" + why)
+	if persons.is_empty() and Model.idle_count(api) > 0:
+		_action(action_r, "任命", "任命最合适的待业者入岗（会本组织手艺优先，对应属性次之）")
 	else:
 		_action(action_r, "收起" if selected else "调配", "点开这一槽的操作：点名任命 / 撤下 / 筹建")
 

@@ -74,6 +74,11 @@ var feed: Array = []
 var snapshot: Dictionary = {}
 ## 本拍净流量（每游戏小时；UI 用）
 var rates: Dictionary = {}
+## 上个模拟步实际加工的组织 → 已做工序与入库品毛产率。
+## 界面瞬时读数，无模拟副作用，不进入序列化或回放哈希。
+var factory_activity: Dictionary = {}
+## 本次进档的最近实收回执，最多四笔，沿用瞬时读数生命周期。
+var recent_receipts: Array = []
 
 const DB := preload("res://modules/economy/scripts/economy_db.gd")
 const SimResearchScript := preload("res://modules/economy/scripts/sim/sim_research.gd")
@@ -286,6 +291,8 @@ func snapshot_hash() -> String:
 
 
 func from_dict(data: Dictionary) -> void:
+	factory_activity = {}
+	recent_receipts = []
 	# 聚落 JSON 独立于 SQLite 表版本。v1 所有货物均在两端，旧档没有半途货物。
 	if int(data.get("economy_version", 1)) < 2:
 		data = data.duplicate()

@@ -5,6 +5,7 @@ signal test_done(code: int)
 ## 用假 DB 注入，不碰真 SQLite/autoload。
 
 @warning_ignore("shadowed_global_identifier")
+const Transfer := preload("res://modules/economy/ui/settlement_transfer.gd")
 const Orgs := preload("res://modules/economy/scripts/sim/sim_orgs.gd")
 const TestRunner := preload("res://tests/core/test_runner.gd")
 const ApiScript := preload("res://modules/economy/api.gd")
@@ -37,6 +38,9 @@ func _ready() -> void:
 	_runner.add_test("运输限制：人力、车损与收货关闭", _test_limits)
 	_runner.add_test("库存空仓：送达后锯解刨光，读档续作", _test_sawmill_supply)
 	_runner.add_test("运输队并发与替补", _test_reassignment)
+	_runner.add_test("实时时钟：跨夜接货后才发复工，读档不重放", _test_clock_recovery)
+	_runner.add_test("同量运货：徒手和推车的趟数与耗时", _test_trip_comparison)
+	_runner.add_test("改派：过期拒绝与退货守恒", _test_transfer)
 	_runner.run()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
@@ -172,7 +176,7 @@ func _test_limits() -> void:
 	api.free()
 
 
-func _test_sawmill_supply() -> void:
+func _mill_fixture() -> Node:
 	var api := _freight_fixture(8, 1)
 	var s = api.state
 	s.stocks.log = 0.0
@@ -184,6 +188,12 @@ func _test_sawmill_supply() -> void:
 	var pool: Array = s.idle_people()
 	_runner.assert_true(api.put_person(mill.id, "锯解", pool[0].id), "任命锯工")
 	_runner.assert_true(api.put_person(mill.id, "刨光", pool[1].id), "任命刨工")
+	return api
+
+
+func _test_sawmill_supply() -> void:
+	var api := _mill_fixture()
+	var s = api.state
 	for i in 7:
 		api.advance(0.25)
 	_runner.assert_approx(s.stock("plank") + s.stock("timber"), 0, 0.001, "在途原木不能提前加工")
@@ -217,4 +227,82 @@ func _test_reassignment() -> void:
 	api.disband_org(team)
 	_runner.assert_true(api.get_haul_jobs().is_empty(), "解散时回收其余委托")
 	_runner.assert_approx(api.state.buffers["树林|log"], 60, 0.001, "完成回收且没有重复退款")
+	api.free()
+
+
+func _test_clock_recovery() -> void:
+	var api := _mill_fixture()
+	var mill: Dictionary = api.state.first_org_of_template("sawmill_shop")
+	var events := []
+	api.production_resumed.connect(func(oid: String) -> void: events.append(oid))
+	var old_time := WorldState.game_time
+	add_child(api)
+	api.set_process(false)
+	WorldState.game_time = 23.0
+	api._process(0)
+	WorldState.game_time = 0.75
+	api._process(0)
+	_runner.assert_true(events.is_empty(), "取货和运输不能算复工")
+	_runner.assert_approx(api.state.stock("plank"), 0, 0.001, "在途无成品")
+	api._on_game_saving(0)
+	WorldState.game_time = 1.25
+	api._process(0)
+	var activity: Dictionary = api.state.factory_activity.get(mill.id, {})
+	_runner.assert_gt(activity.get("rates", {}).get("timber", 0.0), 0, "同拍消耗的木材仍记毛产量")
+	_runner.assert_gt(activity.get("rates", {}).get("plank", 0.0), 0, "独立记录成品")
+	_runner.assert_equal(api.state.recent_receipts.size(), 1, "一笔实收")
+	_runner.assert_equal(events, [mill.id], "跨夜多步复工只通知一次")
+	_runner.assert_gt(api.state.stock("plank"), 0, "真实时钟推进工序")
+	api._on_game_loaded(0)
+	_runner.assert_equal(events.size(), 1, "载入不重放")
+	_runner.assert_true(api.state.factory_activity.is_empty(), "读档清空未来产率")
+	_runner.assert_true(api.state.recent_receipts.is_empty(), "读档清空未来回执")
+	api.advance(0.25)
+	_runner.assert_equal(events.size(), 2, "从停摆状态恢复仍能通知")
+	api._on_game_saving(0)
+	api._on_game_loaded(0)
+	api.advance(0.25)
+	_runner.assert_equal(events.size(), 2, "运行中载入不会假复工")
+	WorldState.game_time = old_time
+	api.free()
+
+
+func _test_trip_comparison() -> void:
+	for cart in [false, true]:
+		var api := _freight_fixture(50, 1)
+		api.state.stocks.handcart = 1 if cart else 0
+		var initial: float = api.state.stock("log")
+		var trips := 0
+		var ticks := 0
+		while ticks < 48 and api.state.stock("log") < initial + 50:
+			var before: float = api.state.stock("log")
+			_step(api, 0.25)
+			ticks += 1
+			if api.state.stock("log") > before:
+				trips += 1
+		_runner.assert_equal(api.state.recent_receipts.size(), 1 if cart else 4, "回执窗口有界")
+		_runner.assert_equal(trips, 1 if cart else 5, "一人同路线，车只增加运量")
+		_runner.assert_equal(ticks, 8 if cart else 40, "每趟耗时相同")
+		_runner.assert_approx(api.state.stock("log") - initial, 50, 0.001, "同量送达")
+		api.free()
+
+
+func _test_transfer() -> void:
+	var api := _freight_fixture(18, 1)
+	var team: Dictionary = api.state.first_org_of_template("transport_team")
+	var pid: String = team.slots["搬运"].persons[0]
+	var before := Transfer.preview(api, pid, team.id, "调度")
+	_runner.assert_true(before.last, "改派会留下空岗")
+	_runner.assert_true(Transfer.preview(api, pid, team.id, "搬运").is_empty(), "同岗不能自调")
+	_step(api, 1.0)
+	_runner.assert_false(Transfer.confirm(api, before), "出现新运单后须重选")
+	var move := Transfer.preview(api, pid, team.id, "调度")
+	_runner.assert_approx(move.amount, 18, 0.001, "显示未卸货量")
+	_runner.assert_true(Transfer.confirm(api, move), "按预览改派")
+	_runner.assert_false(Transfer.confirm(api, move), "原预览不能再用")
+	_runner.assert_true(team.slots["搬运"].persons.is_empty(), "原岗空出")
+	_runner.assert_equal(team.slots["调度"].persons, [pid], "新岗只出现一次")
+	_runner.assert_true(api.state.haul_jobs.is_empty(), "无残单")
+	_runner.assert_approx(api.state.buffers["树林|log"], 18, 0.001, "货物退回")
+	_runner.assert_true(api.state.recent_receipts.is_empty(), "退货不算入库")
 	api.free()

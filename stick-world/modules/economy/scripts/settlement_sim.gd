@@ -69,6 +69,8 @@ static func reset(state, seed_value: int = 0, origin: String = "tribal") -> void
 	state.feed = []
 	state.snapshot = {}
 	state.rates = {}
+	state.factory_activity = {}
+	state.recent_receipts = []
 	state.mobilized = false
 
 	# 建筑类型全量建空表；只有部落首领开局带预置建筑
@@ -173,7 +175,7 @@ static func advance(state, dt: float) -> void:
 	# ③ 搬运
 	SimLogistics.advance_haul(state, dt, mult, flow, notices["notified"])
 	# ④ 工厂
-	SimProduction.advance_factories(state, dt, mult, flow)
+	state.factory_activity = SimProduction.advance_factories(state, dt, mult, flow)
 	# ⑤ 施工
 	SimConstruction.advance_construction(state, dt, mult)
 	# 筹建读条

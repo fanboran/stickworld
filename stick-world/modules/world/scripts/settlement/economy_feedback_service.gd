@@ -43,6 +43,8 @@ func setup_api(api: Node) -> void:
 		_api.organization_ready.connect(_on_organization_ready)
 	if _api.has_signal("production_stalled"):
 		_api.production_stalled.connect(_on_production_stalled)
+	if _api.has_signal("production_resumed"):
+		_api.production_resumed.connect(_on_production_resumed)
 	if _api.has_signal("soldier_ready"):
 		_api.soldier_ready.connect(_on_soldier_ready)
 	if _api.has_signal("settlement_founded"):
@@ -85,6 +87,13 @@ func _on_production_stalled(org_id: String, reason: String) -> void:
 		return
 	_stall_seen[key] = now
 	_toast("生产停摆", "%s：%s" % [_org_name_by_id(org_id), reason], "warn")
+
+
+func _on_production_resumed(org_id: String) -> void:
+	# 同拍多坊开机只响一次，静音时仍有首条和合并回执。
+	if not _pending.has("resume"):
+		AudioManager.play_event("ui_confirm")
+	_emit_merged("resume", "工坊复工", _org_name_by_id(org_id), "good")
 
 
 func _on_soldier_ready(_person_id: String) -> void:

@@ -164,16 +164,16 @@ static func assemble(root: Node) -> Node:
 ##   tech_tree(K) 技能台账 · logistics(L) 物流网络 · empire_overview(O) 总览报表
 ## 未登记环境（主菜单模板预览）仍回退 ui_global 占位内容。
 static func _register_empire_panels(root: Node) -> void:
-	UIAPI.register_empire_panel_opener("tech_tree", func(layer: Control) -> Control:
+	UIAPI.register_empire_panel_opener(root, "tech_tree", func(layer: Control) -> Control:
 		var panel := UIKit.full_rect(SkillLedgerPanelScript, "SkillLedgerPanel")
 		var econ: Node = root.get_tree().get_first_node_in_group("economy_api")
 		panel.setup(Callable(econ, "get_people") if econ != null else Callable())
 		return UIAPI.present_empire_screen(layer, panel))
-	UIAPI.register_empire_panel_opener("logistics", func(layer: Control) -> Control:
+	UIAPI.register_empire_panel_opener(root, "logistics", func(layer: Control) -> Control:
 		var panel := UIKit.full_rect(LogisticsPanelScript, "LogisticsNetworkPanel")
 		panel.setup(root.get_tree().get_first_node_in_group("economy_api"))
 		return UIAPI.present_empire_screen(layer, panel))
-	UIAPI.register_empire_panel_opener("empire_overview", func(layer: Control) -> Control:
+	UIAPI.register_empire_panel_opener(root, "empire_overview", func(layer: Control) -> Control:
 		var panel := UIKit.full_rect(OverviewReportPanelScript, "OverviewReportPanel")
 		panel.setup(root)
 		return UIAPI.present_empire_screen(layer, panel))

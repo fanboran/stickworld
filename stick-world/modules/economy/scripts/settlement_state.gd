@@ -26,6 +26,8 @@ var stocks: Dictionary = {}
 var gear_quality: Dictionary = {}
 ## 产地场地堆 {"terrain|goods_id": float}
 var buffers: Dictionary = {}
+## 搬运人 ID → 当前一趟。装货后独立于仓库与产地，读档仍由同一个人继续。
+var haul_jobs: Dictionary = {}
 ## 厂内半成品 {org_id: {wip_id: float}}
 var wip: Dictionary = {}
 ## 建筑实例 {building_id: {id, type, cell, storeys, interior{item:true}, org_id, operational}}
@@ -254,7 +256,7 @@ func building_by_id(building_id: String) -> Dictionary:
 # ─────────────────────────── 序列化 ────────────────────────────
 
 const SAVE_KEYS := [
-	"hours", "seq", "people", "orgs", "order", "stocks", "gear_quality", "buffers", "wip",
+	"hours", "seq", "people", "orgs", "order", "stocks", "gear_quality", "buffers", "haul_jobs", "wip",
 	"buildings", "city_left", "city_right", "city_satellite", "build_orders",
 	"org_tasks", "wear", "intake", "knobs", "seed", "auto_cooldown",
 	"pop_cooldown", "feed", "snapshot", "rates", "mobilized", "origin",
@@ -263,9 +265,13 @@ const SAVE_KEYS := [
 
 
 func to_dict() -> Dictionary:
-	var data: Dictionary = {}
+	var data: Dictionary = {"economy_version": 2}
 	for key in SAVE_KEYS:
 		data[key] = get(key)
+	# 运行时对象号在重启后可能属于另一实体。存档只保留经济人的持久 id。
+	data.people = people.duplicate(true)
+	for person_data in data.people:
+		person_data["entity_id"] = ""
 	return data
 
 
@@ -280,8 +286,16 @@ func snapshot_hash() -> String:
 
 
 func from_dict(data: Dictionary) -> void:
+	# 聚落 JSON 独立于 SQLite 表版本。v1 所有货物均在两端，旧档没有半途货物。
+	if int(data.get("economy_version", 1)) < 2:
+		data = data.duplicate()
+		data["haul_jobs"] = {}
+		data["economy_version"] = 2
 	for key in SAVE_KEYS:
 		if data.has(key):
 			set(key, data[key])
+	# 兼容曾写入对象号的旧档。绑定等新地图连同实体一起恢复。
+	for person_data in people:
+		person_data["entity_id"] = ""
 	# JSON 数值统一 float；id/计数逐处 int 化由消费端处理（本容器保持原样）
 	# 旧档兜底：缺字段保持默认（新开局由 reset 负责）

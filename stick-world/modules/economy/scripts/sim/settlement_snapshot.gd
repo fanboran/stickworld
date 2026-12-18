@@ -8,12 +8,12 @@ extends RefCounted
 ## - int 与整数值 float 归一编码（JSON 存档往返后同哈希）
 ## - 非整 float 按 IEEE754 位编码；String 带长度前缀；Array 保持原顺序
 
-const SNAPSHOT_SCHEMA: int = 1
+const SNAPSHOT_SCHEMA: int = 2
 
 ## 模拟权威字段（顺序即快照 schema；改字段须同步契约文档与往返用例）
 const SNAPSHOT_KEYS: Array[String] = [
 	"hours", "seq", "people", "orgs", "order", "stocks", "gear_quality",
-	"buffers", "wip", "buildings", "city_left", "city_right", "city_satellite",
+	"buffers", "haul_jobs", "wip", "buildings", "city_left", "city_right", "city_satellite",
 	"build_orders", "org_tasks", "wear", "research_prog", "renown", "renown_tier",
 	"hire_candidate", "hire_cooldown", "intake", "knobs", "seed", "origin",
 	"mobilized", "auto_cooldown", "pop_cooldown",
@@ -25,6 +25,8 @@ static func capture(state) -> Dictionary:
 	var out: Dictionary = {"schema": SNAPSHOT_SCHEMA}
 	for key in SNAPSHOT_KEYS:
 		out[key] = _copy_value(state.get(key))
+	for person in out.people:
+		person.erase("entity_id")
 	return out
 
 

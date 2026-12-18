@@ -39,6 +39,8 @@ var _work_point: Vector2 = Vector2.ZERO
 var _home_point: Vector2 = Vector2.ZERO
 ## 工作动作（build/harvest/haul）
 var _anim: String = "build"
+## 明确的取送任务只走向本段终点，载货与卸货由经济时钟决定。
+var _haul_phase := ""
 ## 通勤安全街面 y（world 侧给；0 = 回落实体地面带前段）
 var _lane_y: float = 0.0
 ## 所属建筑中心 x（劳作时面向）
@@ -64,6 +66,7 @@ func enter(previous: String, params: Dictionary) -> void:
 	_work_point = params.get("work_point", Vector2.ZERO)
 	_home_point = params.get("home_point", Vector2.ZERO)
 	_anim = String(params.get("anim", "build"))
+	_haul_phase = String(params.get("haul_phase", ""))
 	_lane_y = float(params.get("lane_y", 0.0))
 	_building_x = float(params.get("building_x", _work_point.x))
 	_arrived = false
@@ -79,7 +82,7 @@ func enter(previous: String, params: Dictionary) -> void:
 		finish()
 		return
 	if entity != null and entity.has_method("set_carrying"):
-		entity.set_carrying(_phase == "work" and _anim == "haul")
+		entity.set_carrying(_phase == "work" and _anim == "haul" and _haul_phase in ["", "deliver"])
 
 
 func update(delta: float) -> void:
@@ -108,7 +111,7 @@ func exit(_next: String) -> void:
 
 func _update_work(delta: float) -> void:
 	# 搬运：工作点两侧短驳（载货走动的可见形态）
-	if _anim == "haul":
+	if _anim == "haul" and _haul_phase.is_empty():
 		_update_haul(delta)
 		return
 	var target := _stand_point(_work_point)
@@ -120,6 +123,8 @@ func _update_work(delta: float) -> void:
 		return
 	if entity.has_method("ai_stop"):
 		entity.ai_stop()
+	if _anim == "haul":
+		return
 	# 面向所属建筑（挥锤/操作设备方向正确）
 	face_position(Vector2(_building_x, entity.global_position.y))
 	if _anim == "harvest":

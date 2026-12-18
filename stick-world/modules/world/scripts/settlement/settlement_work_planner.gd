@@ -14,11 +14,8 @@ extends RefCounted
 ##   - 无分派：经济建筑没有对应场景实体（离屏/未物化）→ 走数值推进，
 ##     场景侧不放人也不加产量。
 ##
-## 经济建筑 → 场景建筑：按「家族」配对——经济 type（smithy/sawmill/...）经
-## `ECON_TYPE_FAMILY` 映射到场景家族，同家族按 x 排序后以经济建筑在同型
-## 列表中的序号择位。场景家族由管线 def/分区/运行时 def 三路识别
-##（`classify_scene_building`，口径见 docs/技术/架构/场景与战斗/建筑与聚落.md
-## §4.3.5）。
+## 经济建筑按持久 instance_id 对位。无编号旧场景才按家族和横坐标择位。
+## 场景实体 ID 只供本次运行中的命令去重，不能作为跨图或存档标识。
 ##
 ## 测试：tests/unit/test_settlement_work_planner.gd（纯字典输入输出）。
 
@@ -153,14 +150,14 @@ static func fallback_work_point_xs(origin_x: float, width_cells: int) -> Array:
 ##
 ## people: economy people 数组（含 id/org_id/slot/soldier/entity_id）
 ## orgs/order/buildings_by_type: economy 状态原样（orgs 字典 / 顺序表 / 按型建筑表）
-## scene_buildings: [{scene_id, family, x, work_points:[Vector2]}]（driver 侧快照）
+## scene_buildings: [{scene_id, instance_id, family, x, work_points:[Vector2]}]（driver 侧快照）
 ## home_points: [Vector2] 归家锚点（住屋门前/街市落脚点）
 ## is_work: 是否上班时段
 ## 返回 {person_id: {phase, work_point, home_point, building_x, anim, ...}}。
 ## **不修改任何入参**（纯投影；产量归 economy tick）。
 static func plan(people: Array, orgs: Dictionary, order: Array,
 		buildings_by_type: Dictionary, scene_buildings: Array,
-		home_points: Array, is_work: bool) -> Dictionary:
+		home_points: Array, is_work: bool, haul_jobs: Dictionary = {}) -> Dictionary:
 	var person_by_id: Dictionary = {}
 	var person_index: Dictionary = {}
 	for i in people.size():
@@ -173,6 +170,7 @@ static func plan(people: Array, orgs: Dictionary, order: Array,
 	var econ_refs := _econ_building_refs(buildings_by_type)
 	var family_scenes := _family_scene_lists(scene_buildings)
 	var homes: Array = _valid_homes(home_points)
+	var exits := _street_exits(scene_buildings)
 	var out: Dictionary = {}
 	for oid_v: Variant in order:
 		var oid := String(oid_v)
@@ -182,9 +180,10 @@ static func plan(people: Array, orgs: Dictionary, order: Array,
 		var members: Array = _slot_members(org, person_by_id)
 		if members.is_empty():
 			continue
-		var ref: Dictionary = econ_refs.get(String(org.get("building_id", "")), {})
+		var bid := String(org.get("building_id", ""))
+		var ref: Dictionary = econ_refs.get(bid, {})
 		var family := String(ECON_TYPE_FAMILY.get(String(ref.get("type", "")), ""))
-		var scene: Dictionary = _pick_scene(family_scenes, family, int(ref.get("index", 0)))
+		var scene: Dictionary = _pick_scene(family_scenes, family, int(ref.get("index", 0)), bid)
 		for k in members.size():
 			var m: Dictionary = members[k]
 			var pid := String(m.get("person_id", ""))
@@ -195,6 +194,7 @@ static func plan(people: Array, orgs: Dictionary, order: Array,
 					if not homes.is_empty() else Vector2.ZERO
 			var assignment: Dictionary = {
 				"person_id": pid,
+				"building_id": bid,
 				"org_id": oid,
 				"slot": String(m.get("slot", "")),
 				"phase": "work" if is_work else "rest",
@@ -205,6 +205,15 @@ static func plan(people: Array, orgs: Dictionary, order: Array,
 				"lane_y": float(scene.get("lane_y", 0.0)),
 				"scene_id": String(scene.get("scene_id", "")),
 			}
+			var trip: Dictionary = haul_jobs.get(pid, {})
+			if not trip.is_empty() and trip.org_id == oid:
+				var depot := _pick_scene(family_scenes, "warehouse", 0, trip.destination)
+				if not depot.is_empty() and not depot.work_points.is_empty():
+					_route_haul(assignment, depot, trip, exits, k)
+					out[pid] = assignment
+				continue
+			if assignment.anim == "haul":
+				assignment["haul_phase"] = "idle"
 			if is_work:
 				var points: Array = scene.get("work_points", [])
 				if scene.is_empty() or points.is_empty():
@@ -222,6 +231,32 @@ static func plan(people: Array, orgs: Dictionary, order: Array,
 				assignment["work_point"] = base
 			out[pid] = assignment
 	return out
+
+
+## 产地在街区外。街区内的一段用楼排两端作交接点，不把路口当资源节点。
+static func _street_exits(scenes: Array) -> Vector2:
+	var span := Vector2(INF, -INF)
+	for scene in scenes:
+		var x := float(scene.get("x", 0.0))
+		span.x = minf(span.x, x)
+		span.y = maxf(span.y, x)
+	return span
+
+
+static func _route_haul(a: Dictionary, depot: Dictionary, trip: Dictionary, exits: Vector2, lane: int) -> void:
+	var point: Vector2 = depot.work_points[lane % depot.work_points.size()]
+	var front := float(depot.get("lane_y", point.y))
+	if trip.phase == "pickup":
+		var east: bool = String(trip.source).begins_with("矿洞|")
+		var cross := exits.y if east else exits.x
+		# 仓库恰在边缘时走向另一端，避免两段旅程压在一个点上。
+		if absf(cross - point.x) < 48.0:
+			cross = exits.x if east else exits.y
+		point = Vector2(cross, front if front > 0 else point.y)
+	a.merge({"phase": "work", "anim": "haul", "haul_phase": trip.phase,
+		"source": trip.source, "goods": trip.goods, "amount": trip.amount, "cart": trip.cart,
+		"building_id": trip.destination, "scene_id": depot.scene_id,
+		"work_point": point, "building_x": depot.x, "lane_y": front}, true)
 
 
 # ─────────────────────────── 内部 ────────────────────────────
@@ -280,12 +315,25 @@ static func _slot_members(org: Dictionary, person_by_id: Dictionary) -> Array:
 	return out
 
 
-## 择场景建筑：同家族第 index 座（超界取模），无家族返回 {}。
-static func _pick_scene(family_scenes: Dictionary, family: String, index: int) -> Dictionary:
+## 有编号的家族内，缺失或重复的目标暂缓投影，等重建完成再分派。
+static func _pick_scene(family_scenes: Dictionary, family: String, index: int, bid: String) -> Dictionary:
 	if family.is_empty() or not family_scenes.has(family):
 		return {}
 	var list: Array = family_scenes[family]
 	if list.is_empty():
 		return {}
+	var identified := false
+	var found := {}
+	for scene in list:
+		var id := String(scene.get("instance_id", ""))
+		if id.is_empty():
+			continue
+		identified = true
+		if id == bid:
+			if not found.is_empty():
+				return {}
+			found = scene
+	if identified:
+		return found
 	var i: int = posmod(index, list.size())
 	return list[i] as Dictionary

@@ -34,6 +34,8 @@ func _ready() -> void:
 	_runner.add_test("纯投影: 规划不修改入参", _test_plan_pure)
 	_runner.add_test("兜底工作点: 占地内派生 2~4 点", _test_fallback_points)
 	_runner.add_test("动作映射: 模板 → build/harvest/haul", _test_anim_map)
+	_runner.add_test("同类建筑持久身份", _test_stable_identity)
+	_runner.add_test("运输队按在途单投影到街口和收货仓", _test_haul_projection)
 	_runner.run()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
@@ -224,3 +226,65 @@ func _test_anim_map() -> void:
 	_runner.assert_equal(Planner.anim_for("lumber_team", "伐木"), "harvest", "伐木 = harvest")
 	_runner.assert_equal(Planner.anim_for("transport_team", "搬运"), "haul", "搬运 = haul")
 	_runner.assert_equal(Planner.anim_for("unknown_template", "任意"), "build", "未知模板 = build")
+
+
+func _test_stable_identity() -> void:
+	var people := [_person("p1"), _person("p2")]
+	var orgs := {
+		"o1": _org("o1", "smithy_shop", "b1", {"锻打": _slot("锻打", ["p1"])}),
+		"o2": _org("o2", "smithy_shop", "b2", {"锻打": _slot("锻打", ["p2"])}),
+	}
+	var buildings := {"smithy": [{"id": "b1"}, {"id": "b2"}]}
+	var scene_b2: Dictionary = _scene("s2", "smithy", 100.0, [Vector2(80, 0)])
+	scene_b2["instance_id"] = "b2"
+	var scene_b1: Dictionary = _scene("s1", "smithy", 400.0, [Vector2(380, 0)])
+	scene_b1["instance_id"] = "b1"
+	var plan: Dictionary = Planner.plan(people, orgs, ["o1", "o2"], buildings,
+			[scene_b2, scene_b1], [Vector2(600, 0)], true)
+	_runner.assert_equal(plan.size(), 2, "两栋同家族建筑均分派")
+	var a1: Dictionary = plan.get("p1", {})
+	var a2: Dictionary = plan.get("p2", {})
+	_runner.assert_equal(String(a1.get("scene_id", "")), "s1", "同家族逆序：b1 按 instance_id 分到 s1")
+	_runner.assert_equal(String(a2.get("scene_id", "")), "s2", "同家族逆序：b2 按 instance_id 分到 s2")
+	_runner.assert_equal(float(a1.get("building_x", 0.0)), 400.0,
+			"b1 跟自身场景中心 x，而非按家族座序借位")
+
+	var missing_people := [_person("p3")]
+	var missing_orgs := {
+		"o3": _org("o3", "smithy_shop", "b9", {"锻打": _slot("锻打", ["p3"])}),
+	}
+	var missing_buildings := {"smithy": [{"id": "b9"}]}
+	var missing_scene: Dictionary = _scene("s9", "smithy", 100.0, [Vector2(80, 0)])
+	missing_scene["instance_id"] = "b1"
+	var missing_plan: Dictionary = Planner.plan(missing_people, missing_orgs, ["o3"],
+			missing_buildings, [missing_scene], [Vector2(600, 0)], true)
+	_runner.assert_true(not missing_plan.has("p3"), "缺匹配不借别栋：b9 无匹配场景则不分派")
+
+	var dup_people := [_person("p4")]
+	var dup_orgs := {
+		"o4": _org("o4", "smithy_shop", "b1", {"锻打": _slot("锻打", ["p4"])}),
+	}
+	var dup_buildings := {"smithy": [{"id": "b1"}]}
+	var dup_a: Dictionary = _scene("sd1", "smithy", 100.0, [Vector2(80, 0)])
+	dup_a["instance_id"] = "b1"
+	var dup_b: Dictionary = _scene("sd2", "smithy", 400.0, [Vector2(380, 0)])
+	dup_b["instance_id"] = "b1"
+	var dup_plan: Dictionary = Planner.plan(dup_people, dup_orgs, ["o4"], dup_buildings,
+			[dup_a, dup_b], [Vector2(600, 0)], true)
+	_runner.assert_true(not dup_plan.has("p4"), "重复 instance_id 有歧义：不选择任一栋、不分派")
+
+
+func _test_haul_projection() -> void:
+	var org := _org("o1", "transport_team", "", {"搬运": _slot("搬运", ["p1"])})
+	var depot := _scene("warehouse1", "warehouse", 800, [Vector2(805, 850)])
+	depot["instance_id"] = "w1"
+	var street := [depot, _scene("house1", "house", 50, [])]
+	var trip := {"org_id": "o1", "destination": "w1", "source": "树林|log",
+		"goods": "log", "amount": 0, "cart": true, "phase": "pickup"}
+	var plan := Planner.plan([_person("p1")], {"o1": org}, ["o1"], {}, street, [], true, {"p1": trip})
+	_runner.assert_equal(plan.get("p1", {}).get("work_point"), Vector2(50, 850), "先到街口")
+	trip.phase = "deliver"
+	trip.amount = 25
+	plan = Planner.plan([_person("p1")], {"o1": org}, ["o1"], {}, street, [], false, {"p1": trip})
+	_runner.assert_equal(plan.get("p1", {}).get("work_point"), Vector2(805, 850), "跨晚班继续送货")
+	_runner.assert_equal(plan.get("p1", {}).get("amount"), 25, "携带实际货量")

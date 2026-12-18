@@ -17,6 +17,7 @@ const BehaviorEconomyWork := preload("res://modules/units/scripts/ai/behavior_ec
 signal test_done(code: int)
 
 var _runner: TestRunner
+var _fixtures: Array[Node] = []
 
 
 ## 实体桩：移动/动画/载货/朝向观察面。
@@ -59,7 +60,11 @@ func _ready() -> void:
 	_runner.add_test("haul: 到位后载货短驳", _test_haul_shuttle)
 	_runner.add_test("rest: 夜间归家后待机", _test_rest_home)
 	_runner.add_test("exit: 解除载货/动作并停车", _test_exit_cleanup)
+	_runner.add_test("取货空手，送货载货，到库停止", _test_haul_route)
 	_runner.run()
+	for node in _fixtures:
+		node.free()
+	_fixtures.clear()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
 
@@ -67,6 +72,8 @@ func _ready() -> void:
 func _make(entity: FakeWorker) -> Node:
 	var b: Node = BehaviorEconomyWork.new()
 	b.entity = entity
+	_fixtures.append(b)
+	_fixtures.append(entity)
 	return b
 
 
@@ -170,3 +177,23 @@ func _test_exit_cleanup() -> void:
 	_runner.assert_false(e.carrying, "退出解除载货")
 	_runner.assert_gt(e.clears, 0, "退出解除动作锁定")
 	_runner.assert_gt(e.stops, 0, "退出停车")
+
+
+func _test_haul_route() -> void:
+	var e := FakeWorker.new()
+	e.position = Vector2(120, 850)
+	var b := _make(e)
+	b.enter("", {"work_point": Vector2(30, 850), "anim": "haul", "haul_phase": "pickup"})
+	b.update(0.1)
+	_runner.assert_false(e.carrying, "未取货时空手")
+	_runner.assert_lt(e.move_dirs.back().x, 0.0, "走向交接点")
+	b.exit("economy_work")
+	b.enter("", {"work_point": Vector2(240, 850), "anim": "haul", "haul_phase": "deliver"})
+	b.update(0.1)
+	_runner.assert_true(e.carrying, "取货后载货")
+	_runner.assert_gt(e.move_dirs.back().x, 0.0, "走向仓库")
+	e.position = Vector2(240, 850)
+	var steps := e.move_dirs.size()
+	b.update(0.1)
+	b.update(3.0)
+	_runner.assert_true(b.has_arrived() and e.move_dirs.size() == steps, "到库后等待结算")

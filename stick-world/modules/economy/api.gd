@@ -158,6 +158,11 @@ func get_rates() -> Dictionary:
 	return state.rates
 
 
+## 在途委托只读视图。场景按经济人物与建筑编号投影，结算只由模拟执行。
+func get_haul_jobs() -> Dictionary:
+	return state.haul_jobs.duplicate(true)
+
+
 func get_buffers() -> Dictionary:
 	return state.buffers
 

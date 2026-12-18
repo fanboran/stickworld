@@ -101,7 +101,7 @@ func sync_now() -> void:
 	var is_work: bool = Planner.is_work_hour(hour, initialized)
 	var people: Array = _economy.get_people()
 	_last_plan = Planner.plan(people, _economy.get_orgs(), _economy.get_order(),
-			_economy.get_buildings(), _scene_buildings, _home_points, is_work)
+			_economy.get_buildings(), _scene_buildings, _home_points, is_work, _economy.get_haul_jobs())
 	_apply_plan(_last_plan, people, map)
 
 
@@ -201,10 +201,11 @@ func _in_battle(ent: Node) -> bool:
 func _signature(a: Dictionary) -> String:
 	var wp: Vector2 = a.get("work_point", Vector2.ZERO)
 	var hp: Vector2 = a.get("home_point", Vector2.ZERO)
-	return "%s|%.1f|%.1f|%.1f|%.1f|%.1f|%s|%s" % [
+	return "%s|%.1f|%.1f|%.1f|%.1f|%.1f|%s|%s|%s|%s" % [
 		String(a.get("phase", "")), wp.x, wp.y, hp.x, hp.y,
 		float(a.get("lane_y", 0.0)),
-		String(a.get("anim", "")), String(a.get("scene_id", ""))]
+		String(a.get("anim", "")), String(a.get("scene_id", "")),
+		String(a.get("haul_phase", "")), String(a.get("source", ""))]
 
 
 # ─────────────────────────── 场景快照 ────────────────────────────
@@ -234,7 +235,8 @@ func _rebuild_scene_cache(map: Node2D) -> void:
 		var def_id := String(b.get("def_id")) if "def_id" in b else ""
 		var width: int = int(b.get("width")) if "width" in b else 1
 		var origin_x: float = b.global_position.x
-		var entry: Dictionary = _match_plan_entry(plan_entries, origin_x)
+		var bid := String(b.get_meta("plan_instance_id", ""))
+		var entry: Dictionary = _match_plan_entry(plan_entries, origin_x, bid)
 		var family: String = Planner.classify_scene_building(
 				def_id, String(entry.get("def", "")), String(entry.get("zone", "")))
 		if family.is_empty():
@@ -253,6 +255,7 @@ func _rebuild_scene_cache(map: Node2D) -> void:
 		var center: float = origin_x + float(width) * CELL_PX * 0.5
 		_scene_buildings.append({
 			"scene_id": str(b.get_instance_id()),
+			"instance_id": bid if not bid.is_empty() else String(entry.get("instance_id", "")),
 			"family": family,
 			"x": center,
 			"work_points": points,
@@ -269,9 +272,13 @@ func _rebuild_scene_cache(map: Node2D) -> void:
 
 ## CityGen plan 条目反查：物化层把建筑左沿钉在 (x - cells/2)×24，
 ## 与 Building.global_position.x 同值（容差 1px）。
-func _match_plan_entry(entries: Array, origin_x: float) -> Dictionary:
+func _match_plan_entry(entries: Array, origin_x: float, bid: String) -> Dictionary:
 	for e_v: Variant in entries:
 		var e: Dictionary = e_v if e_v is Dictionary else {}
+		if not bid.is_empty():
+			if String(e.get("instance_id", "")) == bid:
+				return e
+			continue
 		var left: float = (float(e.get("x", 0.0)) - float(e.get("cells", 0.0)) * 0.5) * CELL_PX
 		if absf(left - origin_x) <= 1.0:
 			return e

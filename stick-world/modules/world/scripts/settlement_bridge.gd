@@ -24,7 +24,14 @@ func setup(root: Node) -> void:
 	_economy = root.get_tree().get_first_node_in_group("economy_api")
 	if _economy != null and _economy.has_signal("settlement_changed"):
 		_economy.settlement_changed.connect(_on_changed)
-	call_deferred("_sync")
+	# 读档时经济行可能先于地图恢复，此时旧实体仍活着。新地图落地要独立复核。
+	if "scene_loader" in root and root.scene_loader != null:
+		root.scene_loader.map_loaded.connect(_on_map_loaded)
+	_on_changed()
+
+
+func _on_map_loaded(_map_id: String, _map_type: int) -> void:
+	_on_changed()
 
 
 func _on_changed() -> void:
@@ -45,7 +52,6 @@ func _sync() -> void:
 	if map == null:
 		return
 	var people: Array = _economy.get_people()
-	var live_persons: Dictionary = {}
 	var bound: Dictionary = {}
 	# 跨图携带实体先认领：编队快照恢复的士兵带 meta economy_person_id，但经济
 	# person.entity_id 仍指旧实例——先按锚回绑，避免本桥再补生一个村民（双实体）。
@@ -53,12 +59,11 @@ func _sync() -> void:
 	for i in people.size():
 		var p: Dictionary = people[i]
 		var pid := String(p.get("id", ""))
-		live_persons[pid] = true
 		if String(p.get("name", "")) == "你":
 			_bind_player(p)
 			continue
 		var eid := String(p.get("entity_id", ""))
-		if _entity_alive(eid):
+		if _entity_alive(eid, map, pid):
 			bound[eid] = pid
 			_spawned[eid] = true
 			continue
@@ -71,6 +76,7 @@ func _sync() -> void:
 			continue
 		var npc := _spawn_person(map, pid, i)
 		if npc != null:
+			npc.set_meta("economy_person_id", pid)
 			var new_eid := str(npc.get_instance_id())
 			_economy.bind_entity(pid, new_eid)
 			bound[new_eid] = pid
@@ -114,7 +120,7 @@ func _bind_player(person: Dictionary) -> void:
 	var player: Node2D = _root.get_player_entity()
 	if player == null:
 		return
-	if String(person.get("entity_id", "")).is_empty():
+	if String(person.get("entity_id", "")) != str(player.get_instance_id()):
 		_economy.bind_entity(String(person.get("id", "")), str(player.get_instance_id()))
 
 
@@ -140,9 +146,17 @@ func _spawn_person(map: Node2D, person_id: String, index: int) -> Node2D:
 	return npc
 
 
-func _entity_alive(entity_id: String) -> bool:
+func _entity_alive(entity_id: String, map: Node2D, pid: String) -> bool:
 	if entity_id.is_empty():
 		return false
-	var inst: Object = instance_from_id(int(entity_id))
-	return inst != null and is_instance_valid(inst)
+	var inst := instance_from_id(int(entity_id)) as Node
+	if inst == null or inst.is_queued_for_deletion() or not map.is_ancestor_of(inst):
+		return false
+	# 进程内实例号不能跨存档标识人。初始居民由初始内容绑定，首次认领后打标。
+	if inst.has_meta("economy_person_id"):
+		return String(inst.get_meta("economy_person_id")) == pid
+	if not inst.has_method("get_ai_controller") or (_root.has_method("get_player_entity") and inst == _root.get_player_entity()):
+		return false
+	inst.set_meta("economy_person_id", pid)
+	return true
 

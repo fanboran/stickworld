@@ -106,18 +106,30 @@ static func mount_narrative_service(root: Node) -> void:
 # 自动路由到真面板（未登记的环境——主菜单模板预览——回退占位内容）。
 # 登记方只持 Callable，本层不反向依赖业务模块（L1 无 L2 出向）。
 
-## 预设 id → factory(layer: Control) -> Control（工厂自管 EMPIRE_PANEL 层压栈语义）
+## 进程共享，条目只活到注册宿主退出场景树。面板自行管理 EMPIRE_PANEL 压栈。
 static var _empire_openers: Dictionary = {}
 
 
 ## 业务模块登记接管（重复登记覆盖）。
-static func register_empire_panel_opener(preset_id: String, factory: Callable) -> void:
-	_empire_openers[preset_id] = factory
+static func register_empire_panel_opener(owner: Node, preset_id: String, factory: Callable) -> void:
+	var id := owner.get_instance_id()
+	_empire_openers[preset_id] = {"owner_id": id, "factory": factory}
+	# 同一宿主可以挂多个面板。每个宿主只接一次退场信号，避免绑参不同的 Callable 被判重。
+	var release := _release_empire_panels.bind(id)
+	if not owner.tree_exiting.is_connected(release):
+		owner.tree_exiting.connect(release, CONNECT_ONE_SHOT)
+
+
+static func _release_empire_panels(id: int) -> void:
+	# 进出地图时新旧宿主短暂并存，旧宿主只注销自己的入口。
+	for key in _empire_openers.keys():
+		if _empire_openers[key].owner_id == id:
+			_empire_openers.erase(key)
 
 
 ## 查接管工厂（未登记返回不可用 Callable）。
 static func empire_panel_opener(preset_id: String) -> Callable:
-	return _empire_openers.get(preset_id, Callable())
+	return _empire_openers.get(preset_id, {}).get("factory", Callable())
 
 
 ## 把 StickScreen 系全屏面板按 EMPIRE_PANEL 层语义压进模态槽（同类单例：

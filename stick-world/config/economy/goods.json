@@ -151,7 +151,7 @@
     "name_zh": "手推车",
     "category": "prod",
     "icon": "🛒",
-    "desc": "木器坊装配——运输队载具（运力 1.8/人时）"
+    "desc": "木器坊装配，运输队每趟可运 50 根原木"
   },
   "molten_iron": {
     "id": "molten_iron",

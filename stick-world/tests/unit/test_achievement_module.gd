@@ -16,6 +16,7 @@ func _ready() -> void:
 	_runner.add_test("解锁: 未知 id 拒绝", _test_unknown_reject)
 	_runner.add_test("计数器: 累加与读取", _test_counters)
 	_runner.add_test("记录: round-trip 保真（含计数器）", _test_roundtrip)
+	_runner.add_test("图章墙入口: 宿主交接与退场", _test_panel_owner)
 	_runner.run()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
@@ -87,3 +88,20 @@ func _test_roundtrip() -> void:
 	_runner.assert_equal(record.unlocked_at, 30.0, "round-trip 时刻")
 	_runner.assert_equal(String(record.empire_snapshot.get("era", "")), "测试纪元", "round-trip 快照")
 	_runner.assert_equal(m2.get_counter("battle_wins"), 7, "round-trip 计数器（阈值成就读档不重数）")
+
+
+func _test_panel_owner() -> void:
+	var old_owner := Node.new()
+	var current_owner := Node.new()
+	add_child(old_owner)
+	add_child(current_owner)
+	const KEY := "test_collection"
+	UIAPI.register_empire_panel_opener(old_owner, KEY, func(_layer): return "old")
+	UIAPI.register_empire_panel_opener(current_owner, KEY, func(_layer): return "new")
+	old_owner.free()
+	var active := UIAPI.empire_panel_opener(KEY)
+	_runner.assert_true(active.is_valid(), "前一宿主退出保留新入口")
+	if active.is_valid():
+		_runner.assert_equal(active.call(null), "new", "仅新宿主响应")
+	current_owner.free()
+	_runner.assert_true(UIAPI.empire_panel_opener(KEY).is_null(), "回到菜单没有残留工厂")

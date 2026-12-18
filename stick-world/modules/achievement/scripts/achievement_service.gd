@@ -36,7 +36,7 @@ func setup(root: Node) -> void:
 		if bus.has_signal("game_loaded"):
 			bus.game_loaded.connect(_on_game_loaded)
 	# 图章墙接管顶栏/快捷键的 "collection" 预设（未装配环境回退占位内容）
-	UIAPI.register_empire_panel_opener("collection", _open_wall)
+	UIAPI.register_empire_panel_opener(self, "collection", _open_wall)
 	_evaluate()
 
 

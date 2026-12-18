@@ -63,6 +63,9 @@ func _flow_async() -> void:
 	_api.state.add_stock("log", 55.0)
 	_api.advance(2.0)
 	await get_tree().process_frame
+	# 固定住经济时钟，读写期间不让地图加载耗时决定到货时间。
+	_api.set_process(false)
+	var carrier := _start_loaded_trip()
 	var before := _snapshot()
 	_runner.assert_gt(float(before["log"]), 0.0, "存档前有原木")
 	_runner.assert_gt(int(before["population"]), 0, "存档前有聚落人口")
@@ -71,6 +74,7 @@ func _flow_async() -> void:
 
 	# ── 3. 篡改内存 → 读档回滚 ──
 	_runner.begin_test("读档: game_loaded 回读经济行并覆盖内存")
+	_api.state.haul_jobs.clear()
 	_api.state.add_stock("log", 999.0)
 	_api.state.hours = 777.0
 	# 先订阅地图重载再触发读档（await_signal 是协程，不能先等后触发）
@@ -89,6 +93,7 @@ func _flow_async() -> void:
 	# 地图恢复后的下一帧再读经济态（EconomyAPI 在 game_loaded 同步回读，留一帧防桥接重入）
 	await get_tree().process_frame
 	var after := _snapshot()
+	_check_loaded_trip(carrier, float(before.log))
 	# 地图重载期间时间仍在走（PAUSABLE 世界），小时允许微量前推，但必须远离篡改值 777
 	_runner.assert_approx(float(after["hours"]), float(before["hours"]), 2.0,
 			"游戏小时恢复为存档时刻（非篡改值 777）")
@@ -103,9 +108,57 @@ func _flow_async() -> void:
 	_runner.assert_equal(int(after["housing"]), int(before["housing"]), "床位恢复")
 	_runner.end_test()
 
+	_runner.begin_test("退场: 面板工厂随宿主注销")
+	var panels := ["codex", "tech_tree", "logistics", "empire_overview", "collection"]
+	for key in panels:
+		_runner.assert_true(UIAPI.empire_panel_opener(key).is_valid(), "%s 已装配" % key)
 	_cleanup()
+	for key in panels:
+		_runner.assert_true(UIAPI.empire_panel_opener(key).is_null(), "%s 释放工厂" % key)
+	_runner.end_test()
 	print(_runner.summary())
 	TestRunner.finish_process(self, 0 if _runner.all_passed() else 1)
+
+
+# 仅注入运输队与一堆原木。装卸、分车、快照和落位都走运行时接口。
+func _start_loaded_trip() -> String:
+	var team := SimOrgs.add_org_raw(_api.state, "transport_team")
+	var idle: Array = _api.state.idle_people()
+	var pid := String(idle[1].id)
+	_runner.assert_true(_api.put_person(team.id, "库管", idle[0].id), "库管到岗")
+	_runner.assert_true(_api.put_person(team.id, "搬运", pid), "搬运者到岗")
+	_api.state.person(pid).attrs.str = 5
+	_api.state.buffers["树林|log"] = 23.0
+	_api.state.stocks.handcart = 1.0
+	_api.set_setting(team.id, "载具", "手推车")
+	_api.set_intake("log", true)
+	_api.advance(1.0)
+	var trip: Dictionary = _api.get_haul_jobs().get(pid, {})
+	_runner.assert_equal(trip.get("phase"), "deliver", "装货后存档")
+	_runner.assert_approx(float(trip.get("amount", 0)), 23, 0.001, "手推车承运全量")
+	return pid
+
+
+func _check_loaded_trip(pid: String, stock: float) -> void:
+	var trip: Dictionary = _api.get_haul_jobs().get(pid, {})
+	_runner.assert_equal(trip.get("phase"), "deliver", "地图重载后仍由原搬运者在途")
+	_runner.assert_approx(float(trip.get("amount", 0)), 23, 0.001, "SQLite 恢复货量")
+	var workforce := get_tree().get_first_node_in_group("settlement_workforce")
+	_runner.assert_true(workforce != null, "主街已装配岗位投影")
+	if workforce != null:
+		workforce.sync_now()
+		var assignment: Dictionary = workforce.get_last_plan().get(pid, {})
+		_runner.assert_equal(assignment.get("haul_phase"), "deliver", "在途者收到送货分派")
+		_runner.assert_equal(assignment.get("building_id"), trip.get("destination"), "收货仓与经济座号一致")
+		var eid := int(_api.get_person(pid).get("entity_id", "0"))
+		var worker := instance_from_id(eid) as Node
+		_runner.assert_true(worker != null and _game_root.get_current_map().is_ancestor_of(worker), "搬运者绑定当前主街")
+		if worker != null:
+			var command: Dictionary = worker.get_ai_controller().get_ordered_params()
+			_runner.assert_equal(command.get("haul_phase"), "deliver", "场景实体收到送货命令")
+	_api.advance(1.0)
+	_runner.assert_true(_api.get_haul_jobs().is_empty(), "卸货后解除在途")
+	_runner.assert_approx(_api.state.stock("log"), stock + 23, 0.001, "只入账一次")
 
 
 func _snapshot() -> Dictionary:

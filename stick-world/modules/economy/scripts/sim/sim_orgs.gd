@@ -92,6 +92,7 @@ static func add_immigrant(state, name: String = "村民") -> Dictionary:
 	return p
 
 static func remove_person(state, person_id: String) -> void:
+	_unassign_from_any(state, person_id)
 	for i in state.people.size():
 		if String(state.people[i].get("id", "")) == person_id:
 			state.people.remove_at(i)
@@ -265,6 +266,7 @@ static func pull_persons(state, org_id: String, slot_name: String) -> void:
 		return
 	var slot: Dictionary = org_data.get("slots", {}).get(slot_name, {})
 	for pid in (slot.get("persons", []) as Array):
+		SimLogistics.cancel(state, pid)
 		var p: Dictionary = state.person(String(pid))
 		if not p.is_empty():
 			p["org_id"] = ""
@@ -273,6 +275,7 @@ static func pull_persons(state, org_id: String, slot_name: String) -> void:
 
 
 static func _unassign_from_any(state, person_id: String) -> void:
+	SimLogistics.cancel(state, person_id)
 	for oid in state.order:
 		var o: Dictionary = state.orgs.get(oid, {})
 		for fn in (o.get("slots", {}) as Dictionary):
@@ -291,11 +294,7 @@ static func del_org(state, org_id: String) -> void:
 		if not inst.is_empty():
 			inst["org_id"] = ""
 	for fn in (o.get("slots", {}) as Dictionary):
-		for pid in (o.slots[fn].get("persons", []) as Array):
-			var p: Dictionary = state.person(String(pid))
-			if not p.is_empty():
-				p["org_id"] = ""
-				p["slot"] = ""
+		pull_persons(state, org_id, fn)
 	state.orgs.erase(org_id)
 	state.order.erase(org_id)
 	for oid in state.order:
@@ -337,7 +336,7 @@ static func create_org_at(state, container_id: String, slot_name: String, templa
 	var o := add_org_raw(state, template_id)
 	if o.is_empty():
 		return false
-	slot["persons"] = []
+	pull_persons(state, container_id, slot_name)
 	slot["institution"] = String(o.get("id", ""))
 	var head: String = String(movers[0]) if not movers.is_empty() else ""
 	var lead_slot := _lead_slot(o)
@@ -346,11 +345,6 @@ static func create_org_at(state, container_id: String, slot_name: String, templa
 		var p: Dictionary = state.person(head)
 		p["org_id"] = String(o.get("id", ""))
 		p["slot"] = lead_slot
-	for i in range(1, movers.size()):
-		var p: Dictionary = state.person(String(movers[i]))
-		if not p.is_empty():
-			p["org_id"] = ""
-			p["slot"] = ""
 	state.feed.append({"t": state.hours,
 		"text": "构筑 %s，入驻 %s「%s」槽" % [String(o.get("name", "")), String(container.get("name", "")), slot_name],
 		"level": "good"})

@@ -3,7 +3,7 @@ extends RefCounted
 ##
 ## 拉动制物流（裁决34）：产出先堆产地，仓库收货政策开着才回运；仓库逐座可限定收货类型，
 ## 某类容量＝收该类的仓库座数 × 单座容量（各类独立，满一类不堵别的）。
-## 载具磨损是物理 sink：手推车每 240 搬运人时折损一辆（木器坊持续有单）。
+## 载具磨损是物理 sink：手推车每 240 行车小时折损一辆（木器坊持续有单）。
 ## 数值走活绑定（宿主 bind），瓦片与容量条逐拍回填。
 ## 行高：这一页全是「一项一行」的读数清单（分类容量 / 库存 / 场地堆 / 半成品），一律取清单行
 ## 下限 ROW_H（36），与组织页槽位行同口径；行内成员垂直居中——芯片 24 高、读条 12 高、
@@ -21,8 +21,8 @@ const CATS := [["basic", "基础原料"], ["mat", "材料"], ["prod", "制品"]]
 ## 右栏宽：载具行「手推车磨损」（正文字号 70）+ 读条 + 「库中 2 辆」，与三条运输设置钮
 ## （最长「装卸规则：大宗优先」154）都要单行放下；再宽就挤左栏库存表。
 const SIDE_W := 440.0
-## 手推车折损周期（搬运人时/辆），与 SimLogistics.advance_haul 同值
-const CART_WEAR := 240.0
+## 手推车折损周期（行车小时/辆），与 SimLogistics.advance_haul 同值
+const CART_WEAR := SimLogistics.CART_LIFE
 
 
 static func build(panel, parent: VBoxContainer) -> void:
@@ -177,19 +177,36 @@ static func _buffers(panel, right: VBoxContainer) -> void:
 		rows[String(key)] = {"amount": amount, "state": state}
 	panel.bind(func() -> void:
 		var sum := 0.0
+		var loads := {}
+		var collecting := {}
+		var waiting := {}
+		for job in api.get_haul_jobs().values():
+			if job.phase == "pickup":
+				collecting[job.source] = true
+			else:
+				loads[job.source] = float(loads.get(job.source, 0)) + float(job.amount)
+				if float(job.remaining) <= 0.000001:
+					waiting[job.source] = true
 		for key in rows:
 			var amount := float(api.get_buffers().get(key, 0.0))
 			sum += amount
-			var parts: PackedStringArray = String(key).split("|")
 			(rows[key]["amount"] as Control).text = "%d" % int(amount)
-			var hauled: bool = bool(api.get_intake().get(String(parts[1]), true))
+			var enabled := bool(api.get_intake().get(String(key).get_slice("|", 1), true))
 			var state: Control = rows[key]["state"]
-			state.text = "回运中" if hauled else "收货关·堆着"
-			# 在运＝绿；关着收货还堆过线＝堵（红）；关着没堆起来＝中性
-			state.tone = StickTokens.SUCCESS if hauled else (
-					StickTokens.DANGER if amount > float(api.state.knobs.get("buffer", 40.0)) else StickTokens.TEXT_DIM)
+			state.tone = StickTokens.TEXT_DIM
+			if loads.has(key):
+				state.text = ("待卸 %.1f" if waiting.has(key) else "在途 %.1f") % loads[key]
+				state.tone = StickTokens.DANGER if waiting.has(key) else StickTokens.SUCCESS
+			elif collecting.has(key):
+				state.text = "取货中"
+			elif enabled:
+				state.text = "待运" if amount > 0 else "空"
+			else:
+				state.text = "收货关"
+				if amount > float(api.state.knobs.get("buffer", 40.0)):
+					state.tone = StickTokens.DANGER
 		total.text = "共 %d" % int(sum)
-		Notes.sync(note, api, Notes.BUFFERS, sum <= 0.001))
+		Notes.sync(note, api, Notes.BUFFERS, sum <= 0.001 and loads.is_empty() and collecting.is_empty()))
 
 
 ## 厂内半成品：不可出厂，堆到 20 本道满料停机。没工序在转时块里只有栏头——
@@ -247,16 +264,21 @@ static func _transport(panel, right: VBoxContainer) -> void:
 	panel.bind(func() -> void:
 		var w := float(api.state.wear.get("cart", 0.0))
 		wear.ratio = w / CART_WEAR
-		stock.text = "库中 %d 辆" % int(float(api.get_stocks().get("handcart", 0.0)))
-		stock.tone = StickTokens.TEXT if float(api.get_stocks().get("handcart", 0.0)) > 0.0 else StickTokens.DANGER)
-	wear.get_parent().tooltip_text = "每 %d 搬运人时折损一辆——车是用坏的，木器坊持续有单" % int(CART_WEAR)
+		var count := int(api.get_stocks().get("handcart", 0))
+		var busy := 0
+		for job in api.get_haul_jobs().values():
+			if job.cart:
+				busy += 1
+		stock.text = "空闲 %d/%d" % [maxi(0, count - busy), count]
+		stock.tone = StickTokens.TEXT if count > busy else StickTokens.TEXT_DIM)
+	wear.get_parent().tooltip_text = "累计行车 %d 小时折损一辆" % int(CART_WEAR)
 	var settings: Dictionary = team.get("settings", {})
 	var org_id := String(team.get("id", ""))
 	var keys := ["载具", "装卸规则", "运输计划"]
 	var tips := {
-		"载具": "手推车 1.8/人时、人力 1.2/人时——一队一车按队占编，库中需有车",
-		"装卸规则": "均匀分运＝各场地按堆量比例；大宗优先＝先清最大堆",
-		"运输计划": "被偏重线运力翻倍——调度在岗才生效",
+		"载具": "徒手每趟 10，手推车 50。无空车时徒手分运",
+		"装卸规则": "均匀分运＝按堆量与运距轮转；大宗优先＝先清最大堆",
+		"运输计划": "均运时偏重线调度权重翻倍——调度在岗才生效",
 	}
 	for key in keys:
 		var k := String(key)
@@ -281,12 +303,12 @@ static func _setting_tip(api, key: String, base: String) -> String:
 		"载具":
 			var carts := int(float(api.get_stocks().get("handcart", 0.0)))
 			return base + ("\n库中还没有手推车（木器坊出品）——换到这档也还是人力搬" if carts <= 0
-					else "\n库中 %d 辆——一队一车，换上这档运力 ×1.5" % carts)
+					else "\n库中 %d 辆——按趟分配，大单优先用车" % carts)
 		"运输计划":
 			var team: Dictionary = api.state.first_org_of_template("transport_team")
 			var slots: Dictionary = team.get("slots", {})
 			var staffed := not ((slots.get("调度", {}) as Dictionary).get("persons", []) as Array).is_empty()
-			return base + ("\n调度岗无人在编——现在换偏重也不生效" if not staffed else "\n调度在岗——被偏重线运力翻倍")
+			return base + ("\n调度岗无人在编——现在换偏重也不生效" if not staffed else "\n调度在岗——均运时偏重线调度权重翻倍")
 		"装卸规则":
 			return base + "\n随时可换，没有前提：改的只是搬运先后次序"
 	return base

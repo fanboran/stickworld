@@ -60,7 +60,7 @@ func _apply_slot_z_orders() -> void:
 ## collection 是成就图章墙的预设（成就服务装配时登记），图鉴此前把同一预设
 ## 覆盖掉，导致图章墙在游戏内永远打不开（审计实测）。两个面板各用各的键。
 func _register_codex_opener() -> void:
-	UIAPI.register_empire_panel_opener("codex", func(layer: Control) -> void:
+	UIAPI.register_empire_panel_opener(self, "codex", func(layer: Control) -> void:
 		UIAPI.open_codex(layer))
 
 

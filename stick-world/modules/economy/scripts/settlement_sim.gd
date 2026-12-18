@@ -43,6 +43,7 @@ static func reset(state, seed_value: int = 0, origin: String = "tribal") -> void
 			"rope": 0.0, "iron_sword": 0.0, "potion": 0.0, "handcart": 0.0,
 			"coin": 30.0}
 	state.buffers = {}
+	state.haul_jobs = {}
 	state.wip = {}
 	state.gear_quality = {}
 	state.buildings = {}
@@ -152,10 +153,6 @@ static func _add_building_instance(state, building_type: String, interior: Dicti
 	return inst
 
 
-# ─────────────────────────── 完全体样板 ────────────────────────────
-
-## 完全体展示样板（参数面板/dev 工装载入）：满编 55 村民、六厂/采集/施工/
-## 运输/军事/科研/情报/人事全树，三线收货全开，仓库近满自动扩建可见。
 # ─────────────────────────── 推进 ────────────────────────────
 
 static func advance(state, dt: float) -> void:
@@ -230,6 +227,7 @@ static func _refresh_snapshot(state) -> void:
 		"stocks": state.stocks.duplicate(true),
 		"rates": state.rates.duplicate(true),
 		"buffers": state.buffers.duplicate(true),
+		"haul_jobs": state.haul_jobs.duplicate(true),
 		"queue": state.build_orders.duplicate(true),
 		"lines": lines,
 		"feed": state.feed.slice(maxi(0, state.feed.size() - 40)),

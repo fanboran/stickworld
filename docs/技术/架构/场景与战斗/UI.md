@@ -456,7 +456,7 @@ hide_legend()
 
 #### 帝国功能面板接管登记（占位 → 真面板）
 
-`UIAPI.register_empire_panel_opener(preset_id, factory)`：业务模块 setup 时登记预设 id → 开面板工厂，`UIPlaceholderPanel.open_panel`（顶栏按钮与 K/O/J/L 快捷键同路）优先路由真面板，未登记环境（主菜单模板预览）回退占位内容。压栈语义单点实现在 `UIAPI.present_empire_screen`（EMPIRE_PANEL 层同类单例：同脚本提栈顶、异类替换）。现役接管：achievement 图章墙接管 `"collection"` 预设。
+`UIAPI.register_empire_panel_opener(owner, preset_id, factory)`：业务模块 setup 时登记预设 id → 开面板工厂，`UIPlaceholderPanel.open_panel`（顶栏按钮与 K/O/J/L 快捷键同路）优先路由真面板，未登记环境（主菜单模板预览）回退占位内容。压栈语义单点实现在 `UIAPI.present_empire_screen`（EMPIRE_PANEL 层同类单例：同脚本提栈顶、异类替换）。工厂与已入树的宿主同寿命，宿主退出场景树时同步注销仍属于自己的回调。替换宿主后，旧宿主退出保留新入口。图鉴由 UIRoot 持有，图章墙由成就服务持有，技能台账、物流与总览由 GameRoot 持有。
 
 ### 10.7 UI 布局原则与槽位路由
 

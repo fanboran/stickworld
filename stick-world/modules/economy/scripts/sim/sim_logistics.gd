@@ -1,9 +1,9 @@
 class_name SimLogistics
 extends RefCounted
-## 拉动制物流子域：产地堆→仓库收货政策→分类容量→搬运坑位/运距/载具/
-## 装卸规则/运输计划；载具磨损是物理 sink（车会用坏）。
-##
-## 规则真相源 tools/org_sim_web/src/sim.js advance ③（裁决 34/53）。
+## 产地到仓库的拉动运输。每个搬运者独占一趟，货物只在装卸时转账。
+const HAND_CAP := 10.0
+const CART_CAP := 50.0
+const CART_LIFE := 240.0
 
 const DB := preload("res://modules/economy/scripts/economy_db.gd")
 
@@ -32,99 +32,166 @@ static func plan_weight(state, org_data: Dictionary, goods_id: String, active: b
 
 static func advance_haul(state, dt: float, mult: float, flow: Dictionary,
 		notified: Dictionary) -> void:
-	var haulers := 0
-	var keeper := false
+	var crew := {}
+	var staffed := false
 	for oid in state.order:
-		var o: Dictionary = state.orgs.get(oid, {})
-		var kp: Dictionary = o.get("slots", {}).get("库管", {})
-		if not kp.is_empty():
-			var inst := String(kp.get("institution", ""))
-			if not (kp.get("persons", []) as Array).is_empty() or (not inst.is_empty() and state.members_of(state.org(inst)) > 0):
-				keeper = true
-		var hp: Dictionary = o.get("slots", {}).get("搬运", {})
-		if not hp.is_empty():
-			haulers += (hp.get("persons", []) as Array).size()
-	if not keeper or haulers <= 0:
-		return
+		var org: Dictionary = state.org(oid)
+		var slots: Dictionary = org.get("slots", {})
+		var keeper: Dictionary = slots.get("库管", {})
+		var office := String(keeper.get("institution", ""))
+		if not keeper.get("persons", []).is_empty() or (not office.is_empty() and state.members_of(state.org(office)) > 0):
+			staffed = true
+		for pid in slots.get("搬运", {}).get("persons", []):
+			if not state.person(pid).is_empty():
+				crew[pid] = org
 
-	var bulk_first := false
-	var plan := ""
-	var disp_staffed := false
-	var haul_pids: Array = []
-	var carts_left := int(state.stock("handcart"))
-	var boosted := 0
-	for oid in state.order:
-		var o: Dictionary = state.orgs.get(oid, {})
-		var hp: Dictionary = o.get("slots", {}).get("搬运", {})
-		if hp.is_empty():
+	# 先清理撤岗/换队的委托，再计算这一步真正可用的车和库容。
+	var reserved := {}
+	var pending := {}
+	var carts := int(state.stock("handcart"))
+	for pid in state.haul_jobs.keys():
+		var job: Dictionary = state.haul_jobs[pid]
+		if not crew.has(pid) or crew[pid].id != job.org_id or state.building_by_id(job.destination).is_empty():
+			cancel(state, pid)
 			continue
-		var n := (hp.get("persons", []) as Array).size()
-		if String(o.get("settings", {}).get("载具", "")) == "手推车" and n > 0 and carts_left >= 1:
-			carts_left -= 1
-			boosted += n
-		if String(o.get("settings", {}).get("装卸规则", "")) == "大宗优先":
-			bulk_first = true
-		plan = String(o.get("settings", {}).get("运输计划", ""))
-		disp_staffed = (o.get("slots", {}).get("调度", {}).get("persons", []) as Array).size() > 0
-		for pid in (hp.get("persons", []) as Array):
-			haul_pids.append(String(pid))
+		if job.cart:
+			carts -= 1
+		if job.phase == "pickup":
+			pending[job.source] = float(pending.get(job.source, 0.0)) + float(job.reserved)
+		var category := String(DB.category_of(job.goods))
+		reserved[category] = float(reserved.get(category, 0.0)) + float(job.reserved)
+	if not staffed or mult <= 0 or dt <= 0:
+		return
+	for pid in crew:
+		var job: Dictionary = state.haul_jobs.get(pid, {})
+		if job.is_empty():
+			job = _dispatch(state, crew[pid], reserved, pending, carts > 0, notified)
+			if job.is_empty():
+				continue
+			state.haul_jobs[pid] = job
+			if job.cart:
+				carts -= 1
+	# 同一拍先派完所有委托，再移动装卸。否则先到者扣货后又会被未提货预留扣第二次。
+	for pid in crew:
+		var job: Dictionary = state.haul_jobs.get(pid, {})
+		if job.is_empty():
+			continue
+		var speed := SimProduction.attr_mult(state, [pid], "str") * mult
+		speed *= float(state.knobs.get("haul", 1.2)) / 1.2
+		_advance_trip(state, pid, job, dt, speed, flow)
 
-	var haul_str := SimProduction.attr_mult(state, haul_pids, "str")
-	var sat := sat_warehouses(state)
-	var keys: Array = []
-	var w_sum := 0.0
-	for key in state.buffers.keys():
-		var amount := float(state.buffers.get(key, 0.0))
+
+static func cancel(state, pid: String) -> void:
+	var job: Dictionary = state.haul_jobs.get(pid, {})
+	if job.is_empty():
+		return
+	# 撤销未交付数量，原堆可能已被其他搬运者取空。
+	if float(job.amount) > 0:
+		state.buffers[job.source] = float(state.buffers.get(job.source, 0.0)) + float(job.amount)
+	state.haul_jobs.erase(pid)
+
+
+static func _dispatch(state, org: Dictionary, reserved: Dictionary, pending: Dictionary, cart_free: bool,
+		notified: Dictionary) -> Dictionary:
+	var settings: Dictionary = org.get("settings", {})
+	var bulk: bool = settings.get("装卸规则", "") == "大宗优先"
+	var planned: bool = not org.slots.get("调度", {}).get("persons", []).is_empty()
+	var best := {}
+	var best_score := 0.0
+	var keys: Array = state.buffers.keys()
+	keys.sort()
+	for key in keys:
+		var amount := float(state.buffers[key]) - float(pending.get(key, 0.0))
 		if amount <= 0.001:
 			continue
-		var goods_id := String(key).split("|")[1]
-		# 只有三类基础原料有收货开关；副产茅草等未登记项默认允许回运
-		# （sim intake[key] !== false 口径：未登记 ≠ 关闭）
-		if state.intake.has(goods_id) and state.intake[goods_id] == false:
+		var goods := String(key).get_slice("|", 1)
+		if not state.intake.get(goods, true):
 			continue
-		keys.append(String(key))
-		var w := plan_weight(state, _transport_org(state), goods_id, disp_staffed)
-		var dist := (1.0 if sat > 0 else 0.6) if String(key).begins_with("矿洞|") else 1.0
-		w_sum += amount * w / dist
-	var total_buf := 0.0
-	for key in keys:
-		total_buf += float(state.buffers.get(key, 0.0))
-	if keys.is_empty() or w_sum <= 0.0:
-		return
-	var move := minf(float(state.knobs.get("haul", 1.2)) * haul_str
-			* (float(boosted) * 1.5 + float(haulers - boosted)) * mult * dt, total_buf)
-	if move <= 0.0:
-		return
-	if bulk_first:
-		keys.sort_custom(func(a, b): return float(state.buffers.get(a, 0.0)) > float(state.buffers.get(b, 0.0)))
-	var remaining := move
-	for key in keys:
-		var goods_id := String(key).split("|")[1]
-		var amount := float(state.buffers.get(key, 0.0))
-		var w := plan_weight(state, _transport_org(state), goods_id, disp_staffed)
-		var dist := (1.0 if sat > 0 else 0.6) if String(key).begins_with("矿洞|") else 1.0
-		var share := minf(remaining, amount) if bulk_first else move * (amount * w / dist) / w_sum
-		var disc := float(state.knobs.get("uninfo", 0.5)) if notified.get(key, true) == false else 1.0
-		var room: float = state.category_room(String(DB.category_of(goods_id)))
-		var moved := minf(minf(share * disc, amount), room)
-		if bulk_first:
-			remaining -= moved
-		state.buffers[key] = amount - moved
-		state.add_stock(goods_id, moved)
-		flow[goods_id] = float(flow.get(goods_id, 0.0)) + moved
-	if boosted > 0:
-		state.wear["cart"] = float(state.wear.get("cart", 0.0)) + dt * float(boosted)
-		while float(state.wear["cart"]) >= 240.0:
-			state.wear["cart"] = float(state.wear["cart"]) - 240.0
-			if state.stock("handcart") >= 1.0:
-				state.add_stock("handcart", -1.0)
-				flow["handcart"] = float(flow.get("handcart", 0.0)) - 1.0
-				state.feed.append({"t": state.hours, "text": "一辆手推车损耗报废（木器坊可再产）", "level": "warn"})
+		var category := String(DB.category_of(goods))
+		var room: float = state.category_room(category) - float(reserved.get(category, 0.0))
+		if room <= 0.001:
+			continue
+		var dest := _warehouse(state, category)
+		if dest.is_empty():
+			continue
+		var distance := 1.0 / 0.6 if String(key).begins_with("矿洞|") and sat_warehouses(state) == 0 else 1.0
+		var info := 1.0 if notified.get(key, true) else float(state.knobs.get("uninfo", 0.5))
+		if info <= 0.0:
+			continue
+		var score := amount
+		if not bulk:
+			# 均运按各线累积的调度额度轮转，避免大堆持续产出饿死小堆。
+			score = _credit(org, key, amount * plan_weight(state, org, goods, planned) * info / distance)
+		if score <= best_score:
+			continue
+		best_score = score
+		var cart: bool = cart_free and settings.get("载具", "") == "手推车" and minf(room, amount) > HAND_CAP
+		best = {"org_id": org.id, "source": key, "goods": goods, "destination": dest,
+			"amount": 0.0, "reserved": minf(minf(room, amount), CART_CAP if cart else HAND_CAP),
+			"cart": cart, "phase": "pickup", "remaining": distance / info, "distance": distance}
+	if not best.is_empty():
+		if not bulk:
+			org.haul_credit[best.source] = 0.0
+		var cat := String(DB.category_of(best.goods))
+		reserved[cat] = float(reserved.get(cat, 0.0)) + float(best.reserved)
+		pending[best.source] = float(pending.get(best.source, 0.0)) + float(best.reserved)
+	return best
 
 
-static func _transport_org(state) -> Dictionary:
-	for oid in state.order:
-		var o: Dictionary = state.orgs.get(oid, {})
-		if String(o.get("template", "")) == "transport_team":
-			return o
-	return {}
+static func _credit(org: Dictionary, key: String, value: float) -> float:
+	if not org.has("haul_credit"):
+		org["haul_credit"] = {}
+	org.haul_credit[key] = float(org.haul_credit.get(key, 0.0)) + value
+	return float(org.haul_credit[key])
+
+
+static func _warehouse(state, category: String) -> String:
+	for building in state.buildings_of_type("warehouse"):
+		var accepts: Array = building.get("accepts", [])
+		if building.get("operational", true) and (accepts.is_empty() or category in accepts):
+			return String(building.id)
+	return ""
+
+
+static func _advance_trip(state, pid: String, job: Dictionary, dt: float, speed: float, flow: Dictionary) -> void:
+	if speed <= 0:
+		return
+	var travel := minf(dt, float(job.remaining) / speed)
+	job.remaining = maxf(0.0, float(job.remaining) - travel * speed)
+	if job.cart:
+		_wear(state, travel, flow)
+	if float(job.remaining) > 0.000001:
+		return
+	if job.phase == "pickup":
+		var available := float(state.buffers.get(job.source, 0.0))
+		var load := minf(available, float(job.reserved))
+		if load <= 0.0 or not state.intake.get(job.goods, true):
+			cancel(state, pid)
+			return
+		state.buffers[job.source] = available - load
+		job.amount = load
+		job.reserved = load
+		job.phase = "deliver"
+		job.remaining = float(job.distance)
+		if dt > travel:
+			_advance_trip(state, pid, job, dt - travel, speed, flow)
+	else:
+		# 入库前再核一次。其它生产可能已用完当初的余量，未卸完的部分留在身上。
+		var room: float = state.category_room(String(DB.category_of(job.goods)))
+		var moved := minf(room, float(job.amount))
+		state.add_stock(job.goods, moved)
+		flow[job.goods] = float(flow.get(job.goods, 0.0)) + moved
+		job.amount = float(job.amount) - moved
+		job.reserved = job.amount
+		if float(job.amount) <= 0:
+			state.haul_jobs.erase(pid)
+
+
+static func _wear(state, hours: float, flow: Dictionary) -> void:
+	state.wear.cart = float(state.wear.get("cart", 0.0)) + hours
+	while float(state.wear.cart) >= CART_LIFE:
+		state.wear.cart -= CART_LIFE
+		if state.stock("handcart") >= 1.0:
+			state.add_stock("handcart", -1.0)
+			flow["handcart"] = float(flow.get("handcart", 0.0)) - 1.0
+			state.feed.append({"t": state.hours, "text": "一辆手推车损耗报废（木器坊可再产）", "level": "warn"})

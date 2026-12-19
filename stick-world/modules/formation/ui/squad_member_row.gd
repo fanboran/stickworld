@@ -45,6 +45,9 @@ func _ready() -> void:
 	# 字号/颜色只从 StickTokens 取（场景不写死视觉 token）
 	_role.add_theme_font_size_override("font_size", StickTokens.FONT_TINY)
 	_state.add_theme_font_size_override("font_size", StickTokens.FONT_TINY)
+	var ai_man := StickIcons.tex(&"火柴人")
+	if ai_man != null:
+		_icon.texture = ai_man
 	set_selected(false)
 
 

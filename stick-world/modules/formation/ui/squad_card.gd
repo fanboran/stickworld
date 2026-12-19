@@ -598,9 +598,9 @@ func _apply_tokens() -> void:
 	_overflow_label.modulate = StickTokens.TEXT_FAINT
 	_forming_label.add_theme_font_size_override("font_size", StickTokens.FONT_TINY)
 	_forming_label.modulate = StickTokens.TEXT_FAINT
-	# 成员行容器：鼠标事件下透（行按钮自己收）——避免空白区吃掉世界框选
-	_members_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_members_box.mouse_filter = Control.MOUSE_FILTER_IGNORE  # 鼠标下透，避免空白区吃掉世界框选
 	_overflow_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_auth_part.sync_icons()
 
 
 ## 操作按钮（StickKit 装配：统一点击音 + hover 微缩放；场景只声明容器骨架）

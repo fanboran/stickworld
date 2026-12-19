@@ -25,6 +25,25 @@ func setup(host: Node, data: RefCounted) -> void:
 	_data = data
 
 
+## 用 StickIcons 同步卡片图标（有 AI 128px 成品自动接管，缺图保留 tscn 默认 64px）
+func sync_icons() -> void:
+	for pair in [
+		["Body/Header/Flag", &"旗帜"],
+		["Body/OrderRow/OrderIcon", &"战鼓"],
+		["Body/Commander/LeaderIcon", &"星章"],
+		["Body/Forming/FormingIcon", &"帐篷"],
+	]:
+		var tr := _host.get_node_or_null(String(pair[0])) as TextureRect
+		var tex := StickIcons.tex(pair[1] as StringName)
+		if tr != null and tex != null:
+			tr.texture = tex
+	var star_tex := StickIcons.tex(&"星章")
+	if star_tex != null and _host._stars_box != null:
+		for s in _host._stars_box.get_children():
+			if s is TextureRect:
+				(s as TextureRect).texture = star_tex
+
+
 # ─────────────────── 权威对比块渲染（AuthCompare 子树）───────────────────
 
 ## 权威对比块：本班权威/星级 + 邻近可投奔班对比 +「N 人有意转投 X 班」提示条。

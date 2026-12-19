@@ -37,14 +37,21 @@ python tools/assets_pipeline/ingest_batch.py \
 
 脚本行为：图片原样复制到 `originals/`（压缩包额外保留到 `source/`）；生成批次登记（尺寸、模式、字节、sha256）；同批次内容不一致时拒绝覆盖，内容一致时幂等通过。脚本只依赖 Python 标准库，Pillow 可用时额外记录尺寸/模式。
 
-## 2×2 网格切图
+## 2×2 网格切图与批量生成
 
 ```bash
-.venv/Scripts/python.exe -I tools/assets_pipeline/slice_icon_grid.py \
-  --source <网格目录|zip> --out temp/imagegen/<批次>_128
+# 切图（透明底或纯色底自动泛洪去底 + 深色轮廓反白边 + 双底 QA 拼图）
+python tools/assets_pipeline/slice_icon_grid.py \
+  --source <网格目录|zip> --out temp/imagegen/<批次>_128 \
+  [--remove-bg] [--preview temp/imagegen/<批次>_qa.png]
+
+# 剩余 111 枚 AI 图标分批生成（28 组 2×2 网格，支持 Gemini / 火山 Ark）
+python tools/assets_pipeline/generate_remaining_icons.py --status
+GEMINI_API_KEY=... python tools/assets_pipeline/generate_remaining_icons.py --provider gemini --apply
+ARK_API_KEY=... python tools/assets_pipeline/generate_remaining_icons.py --provider ark --apply
 ```
 
-输入文件名约定 `序号_名1_名2_名3_名4_2x2.png`（按左上/右上/左下/右下次序）；每格按 alpha 包围盒裁切、统一留白居中、LANCZOS 缩到 128×128 RGBA。切图结果先作候选审阅，通过后再复制进正式 icons。
+输入文件名约定 `序号_名1_名2_名3_名4_2x2.png`（按左上/右上/左下/右下次序；分类前缀名写作 `技能-近战` 会在输出转为 `技能_近战_128.png`）；每格按 alpha 包围盒裁切、统一留白居中、LANCZOS 缩到 128×128 RGBA。切图结果经暗/浅双底审阅图复核后复制进正式 `stick-world/assets/icons/ai/`。
 
 ## 批次登记模板
 

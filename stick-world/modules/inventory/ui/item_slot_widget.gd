@@ -15,10 +15,10 @@ const CAPTION_H: float = 15.0
 ## 换装高亮时长（秒）
 const FLASH_S: float = 0.45
 
-## 动作格图标（图标管线成品，母题中文名）；缺图回退 null 走程序简笔
+## 动作格图标母题名（经 StickIcons.tex 优先取 AI 128px，缺图回退 64px / 程序简笔）
 const ACTION_ICONS := {
-	"interact": "res://assets/icons/钥匙串_64.png",
-	"inventory": "res://assets/icons/背包_64.png",
+	"interact": &"钥匙串",
+	"inventory": &"背包",
 }
 ## 无贴图物品的简笔线色
 const GLYPH_INK := Color(0.85, 0.82, 0.75, 0.8)
@@ -334,11 +334,11 @@ static func draw_category_glyph(c: CanvasItem, category: int, r: Rect2,
 			c.draw_polyline(dia + PackedVector2Array([dia[0]]), ink, w, true)
 
 
-## 动作格图标：图标管线成品贴图（按 action_id 查表，静态缓存）；缺图画空框
+## 动作格图标：优先 AI 128px 图标（经 StickIcons.tex 取图，缺失回退 64px / 空框）
 func _draw_action_icon() -> void:
 	if not _action_tex_cache.has(action_id):
-		var path: String = ACTION_ICONS.get(action_id, "")
-		_action_tex_cache[action_id] = load(path) if ResourceLoader.exists(path) else null
+		var motif: StringName = ACTION_ICONS.get(action_id, &"")
+		_action_tex_cache[action_id] = StickIcons.tex(motif) if not motif.is_empty() else null
 	var tex: Texture2D = _action_tex_cache[action_id]
 	if tex != null:
 		var tex_size: Vector2 = tex.get_size()

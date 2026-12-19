@@ -54,7 +54,7 @@ func _build_buttons() -> void:
 			StickKit.ButtonKind.PRIMARY)
 	# ICON_SQUARE 变体（纯图标钮）：自绘沸腾方底 + center 图标（HUD 设置齿轮同款）
 	var square := SketchGearButton.new()
-	square.icon = load("res://assets/icons/齿轮_64.png")
+	square.icon = StickIcons.tex(&"齿轮")
 	square.tooltip_text = "ICON_SQUARE 变体（纯图标钮）"
 	row3.add_child(square)
 

@@ -6,9 +6,10 @@ extends Object
 ## 且 icon_path 全悬空；类型化导出落地后，把 _build_defs() 换成表装载即可迁移
 ## （设计文档 §2.2）。
 
-## 图标目录（图标管线成品，母题中文名命名）；武器/盾的实战模型贴图由
-## modules/units 的武器场景直接引用（weapon_*.tscn），与 UI 图标两不相干
+## 图标目录：优先 AI 128px 成品（assets/icons/ai/<母题>_128.png），缺项回退旧 64px 成品；
+## 武器/盾的实战模型贴图由 modules/units 的武器场景直接引用（weapon_*.tscn），与 UI 图标两不相干
 const ICONS := "res://assets/icons/"
+const AI_ICONS := "res://assets/icons/ai/"
 
 static var _defs: Dictionary = {}
 static var _loaded: bool = false
@@ -31,6 +32,24 @@ static func _ensure_loaded() -> void:
 	_build_defs()
 
 
+## 按母题名优先加载 AI 128px 图标，缺失回退旧 64px 成品
+static func _load_icon(icon_path: String) -> Texture2D:
+	if icon_path.is_empty():
+		return null
+	var stem: String = icon_path.get_basename()
+	for suffix in ["_64", "_128", "_256"]:
+		if stem.ends_with(suffix):
+			stem = stem.substr(0, stem.length() - suffix.length())
+			break
+	var ai_path := "%s%s_128.png" % [AI_ICONS, stem]
+	if ResourceLoader.exists(ai_path):
+		return load(ai_path) as Texture2D
+	var fallback := ICONS + icon_path
+	if ResourceLoader.exists(fallback):
+		return load(fallback) as Texture2D
+	return null
+
+
 static func _def(id: String, name: String, cat: int, max_stack: int,
 		icon_path: String = "", stats: Dictionary = {}, weapon_type: int = -1,
 		two_handed: bool = false, desc: String = "", ammo_id: String = "") -> void:
@@ -39,8 +58,7 @@ static func _def(id: String, name: String, cat: int, max_stack: int,
 	d.display_name = name
 	d.category = cat as ItemDef.Category
 	d.max_stack = max_stack
-	if not icon_path.is_empty():
-		d.icon = load(ICONS + icon_path)
+	d.icon = _load_icon(icon_path)
 	d.stats = stats
 	d.weapon_type = weapon_type
 	d.two_handed = two_handed
@@ -133,7 +151,7 @@ static func _build_defs() -> void:
 			{"damage_reduction": 0.14, "speed_penalty": 0.96, "weight": 4, "armor_tier": 3})
 	# ── 板（档 4，军械坊铆接位出品；军械坊货物 plate_armor 的实例化目标）──
 	# 减伤/重量沿布0.05→皮0.10→锁0.18梯度外推
-	_def("arm_chest_plate", "板甲", ItemDef.Category.ARMOR_CHEST, 1, "",
+	_def("arm_chest_plate", "板甲", ItemDef.Category.ARMOR_CHEST, 1, "甲片_64.png",
 			{"damage_reduction": 0.26, "speed_penalty": 0.90, "weight": 9, "armor_tier": 4})
 	# ── 部位化补位（chest 四档之外的槽 × 材质；暂无产线，开局发放可得）──
 	# 头/腿板甲档沿各自 布→皮→锁 梯度按胸甲的 锁→板 比例外推。
@@ -216,9 +234,9 @@ static func _build_defs() -> void:
 	# ── 资源品（与 resources.resource_id 一一映射，见 items/api.gd
 	#    RESOURCE_BY_ITEM——村仓 RegionStorage 桥的双语词典。堆叠上限=玩家
 	#    背包携带口径；村仓大宗仓储经容器 stack_overrides 放大）
-	_def("mat_wood", "木材", ItemDef.Category.MATERIAL, 50, "",
+	_def("mat_wood", "木材", ItemDef.Category.MATERIAL, 50, "木材_64.png",
 			{"weight": 2}, -1, false, "建筑与冶炼的基础材料。")
-	_def("mat_iron_ingot", "铁锭", ItemDef.Category.MATERIAL, 30, "",
+	_def("mat_iron_ingot", "铁锭", ItemDef.Category.MATERIAL, 30, "铁锭_64.png",
 			{"weight": 3}, -1, false, "冶炼成型的铁，锻造的原料。")
-	_def("mat_silk", "丝绸", ItemDef.Category.MATERIAL, 20, "",
+	_def("mat_silk", "丝绸", ItemDef.Category.MATERIAL, 20, "布_64.png",
 			{"weight": 1}, -1, false, "轻软华贵的高档织物。")

@@ -29,12 +29,17 @@ const SEMANTIC: Dictionary = {
 ## 经济货物 id → 物品外观。缺少对应图形时由调用方保留货名。
 const GOODS := {
 	"log": &"原木", "iron_ore": &"矿石", "crops": &"麦穗", "thatch": &"茅草",
+	"stone": &"石料", "gold_ore": &"金砂", "diamond": &"钻石",
 	"timber": &"木材", "charcoal": &"木炭", "plank": &"木板", "beam": &"木梁",
 	"shingle": &"木瓦", "door": &"木门", "window": &"窗扇", "iron_ingot": &"铁锭",
-	"nail": &"铁钉", "iron_plate": &"铁板", "rope": &"绳索", "cloth": &"布",
+	"nail": &"铁钉", "iron_plate": &"铁板", "iron_spearhead": &"铁矛头",
+	"iron_arrowhead": &"铁箭头", "horseshoe": &"马蹄铁",
+	"rope": &"绳索", "thread": &"线", "cloth": &"布", "bandage": &"绷带", "sack": &"麻袋",
 	"handcart": &"手推车", "iron_sword": &"短剑", "potion": &"药瓶", "iron_spear": &"长矛",
-	"wood_bow": &"弓箭", "iron_axe": &"斧头", "iron_halberd": &"长戟", "wood_crossbow": &"弩",
-	"wood_shield": &"圆盾", "cloth_robe": &"布衣", "leather_vest": &"皮甲", "chain_mail": &"锁子甲",
+	"wood_bow": &"弓箭", "iron_axe": &"斧头", "iron_hammer": &"锻造锤",
+	"iron_halberd": &"长戟", "wood_crossbow": &"弩", "rope_sling": &"弹弓",
+	"wood_shield": &"圆盾", "cloth_robe": &"布衣", "leather_vest": &"皮甲",
+	"chain_mail": &"锁子甲", "plate_armor": &"甲片",
 }
 
 ## 进程级贴图与缺图告警缓存，测试销毁时统一复位。
@@ -73,6 +78,15 @@ static func tex(motif: StringName) -> Texture2D:
 ## 按语义 id 取图标（走 SEMANTIC 映射）；未登记返回 null
 static func semantic(id: StringName) -> Texture2D:
 	return tex(SEMANTIC.get(id, id))
+
+
+## 分类前缀图标入口（技能/特质/属性/地标/组织界面）：有分类 AI 成品即取，缺失时回退给定母题
+static func categorized(category_zh: String, name_zh: String, fallback_motif: StringName = &"") -> Texture2D:
+	var key := StringName("%s_%s" % [category_zh, name_zh])
+	var ai_path := "%s%s_128.png" % [AI_DIR, key]
+	if ResourceLoader.exists(ai_path):
+		return tex(key)
+	return tex(fallback_motif) if not fallback_motif.is_empty() else null
 
 
 static func goods(id: String) -> StringName:
